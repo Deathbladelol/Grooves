@@ -427,9 +427,17 @@ const CHARS={
   light:{wind:10,active:7,rec:14,dmg:10,st:14},heavy:{wind:25,active:8,rec:24,dmg:23,st:29},
   c:{skin:'#d4ad88',torso:'#8b8e92',arm:'#8b8e92',fore:'#6f7276',hand:'#55585c',leg:'#2a2622',shin:'#6c6f73',boot:'#2a2420',belt:'#3a2a1e',veil:'#1e1c1e',wimple:'#e8e2d4',skirt:'#1e1c1e',skirtLen:.9,trim:'#c9a85a'},
   mods:{guard:{bs:1.1,be:.55},block:{fs:1.2,fe:1.1,w:2.4,bs:1.6,be:.4},windL:{bs:1.1,be:.5},atkL:{bs:.8,be:.6},recL:{bs:.9,be:.6},windH:{bs:1,be:.6}},
-  desc:'A war-nun in mail beneath her habit. Her flail swings round a raised guard.'}
+  desc:'A war-nun in mail beneath her habit. Her flail swings round a raised guard.'},
+ giant:{name:'Old Brakk',title:'the Hill Giant',hp:240,speed:1.05,scale:1.55,weapon:'trunk',two:false,head:'bald',boss:true,poise:true,
+  light:{wind:14,active:8,rec:18,dmg:12,st:12},heavy:{wind:32,active:9,rec:28,dmg:27,st:24},
+  c:{skin:'#b8936e',torso:'#b8936e',bare:true,arm:'#b8936e',fore:'#b8936e',hand:'#b8936e',leg:'#5a4a36',shin:'#6a5a44',boot:'#3a2e22',belt:'#2e2218',beard:'#5a5a52',skirt:'#5a4a36',skirtLen:.5},
+  desc:'Older than the wood itself. Light blows barely make him blink.'},
+ blackknight:{name:'The Black Rider',title:'of Ravenhold',hp:210,speed:1.55,scale:1.05,weapon:'longsword',two:true,head:'helm',boss:true,mount:true,
+  light:{wind:9,active:6,rec:13,dmg:10,st:13},heavy:{wind:23,active:7,rec:21,dmg:22,st:26},
+  c:{skin:'#c9a07a',torso:'#34363a',arm:'#34363a',fore:'#26282c',hand:'#26282c',leg:'#2e3034',shin:'#26282c',boot:'#1a1a1c',belt:'#1a1414',helm:'#3e4146',plume:'#8a2a1a',skirt:'#141416',trim:'#8a2a1a',skirtLen:.45,horse:'#5a4e44',bard:'#141416',bardTrim:'#8a2a1a'},
+  desc:'Lord of Ravenhold, who was said to be dead. Unhorse him first.'}
 };
-const ORDER=Object.keys(CHARS);
+const ORDER=Object.keys(CHARS).filter(k=>!CHARS[k].boss);
 const OUTFITS={
  knight:[['Oathsworn',{}],['Azure Crusader',{skirt:'#2a4a6e',trim:'#d8d0b0',plume:'#d8d0b0'}],['Black Knight',{torso:'#3a3c40',arm:'#3a3c40',fore:'#2a2c30',hand:'#2a2c30',leg:'#34363a',shin:'#2a2c30',helm:'#45484c',skirt:'#1a1a1c',trim:'#8a2a1a',plume:'#8a2a1a'}],['Ashen Oath',{skirt:'#e0d8c8',trim:'#7a1a10',helm:'#d8d4cc',torso:'#b8b4ac',arm:'#b8b4ac',plume:'#7a1a10'}]],
  raider:[['Sea-Raider',{}],['Wolf Pelt',{torso:'#6a5a48',arm:'#6a5a48',skirt:'#6a5a48',beard:'#d8c08a',shieldCol:'#2e4a3a'}],['Jarl\u2019s Red',{torso:'#7a2a20',arm:'#7a2a20',skirt:'#7a2a20',beard:'#3a2818',shieldCol:'#c9a85a'}]],
@@ -441,6 +449,7 @@ const OUTFITS={
  warden:[['Gravecloth',{}],['Bone Mask',{mask:'#e8e0d0',hat:'#3a2a20',torso:'#3a2a20',arm:'#3a2a20',fore:'#3a2a20',skirt:'#3a2a20'}],['Plague Lord',{mask:'#2a2a2a',hat:'#4a1a14',torso:'#4a1a14',arm:'#4a1a14',fore:'#4a1a14',skirt:'#4a1a14'}]],
  headsman:[['Black Hood',{}],['Crimson Hood',{hood:'#5a1410'}],['Pale Judge',{hood:'#d8d0c0',skirt:'#2a2420'}]],
  poacher:[['Greenwood',{}],['Winter Coat',{torso:'#6a6a66',arm:'#6a6a66',cap:'#d8d0c0',skirt:'#5a5a56'}],['Crimson Cap',{cap:'#7a2018',feather:'#e8e0d0',torso:'#3a3026',arm:'#3a3026'}]],
+ giant:[['Hill Giant',{}]],blackknight:[['Black Iron',{}]],
  nun:[['Iron Veil',{}],['White Sister',{veil:'#e8e2d4',skirt:'#e8e2d4',wimple:'#c9b48a'}],['Crimson Order',{veil:'#5a1410',skirt:'#5a1410',shieldCol:'#5a1410'}]]
 };
 function unlocked(k,i){return i===0||(i===1&&(SET.wins[k]||0)>=3)||(i===2&&!!SET.fin[k])||(i===3&&SET.story>=8)}
@@ -459,15 +468,18 @@ const FINISHERS={
  warden:{name:'Harvest of Souls',segs:[{p:'windH',d:22},{p:'atkH',d:12,fx:'kill',kill:'behead'},{p:'recH',d:38}]},
  poacher:{name:'Field Dressing',segs:[{p:'dodge',d:8,vx:-3},{p:'aim',d:26},{p:'aim',d:8,fx:'kill',kill:'shot'},{p:'aim',d:20},{p:'victory',d:24}]},
  nun:{name:'Absolution',segs:[{p:'victory',d:24},{p:'windH',d:18},{p:'atkH',d:10,fx:'kill',kill:'crush'},{p:'recH',d:36}]},
+ giant:{name:'Ground to Dust',segs:[{p:'windH',d:28},{p:'atkH',d:12,fx:'kill',kill:'crush'},{p:'recH',d:40}]},
+ blackknight:{name:'Black Judgement',segs:[{p:'windH',d:24},{p:'atkH',d:10,vx:1,fx:'kill',kill:'behead'},{p:'recH',d:34},{p:'victory',d:30}]},
  headsman:{name:'The Executioner\u2019s Due',segs:[{p:'victory',d:30},{p:'windH',d:22},{p:'atkH',d:10,fx:'kill',kill:'behead'},{p:'recH',d:40}]}
 };
 const WEAP={longsword:{back:9,len:50},sword:{back:7,len:42},falchion:{back:7,len:40},axe:{back:14,len:46},mace:{back:4,len:31},spear:{back:30,len:74},greatsword:{back:13,len:60},hammer:{back:12,len:50},scythe:{back:22,len:64,extra:[[50,13],[38,17]]},
- halberd:{back:26,len:72,extra:[[60,10]]},glaive:{back:24,len:70},morningstar:{back:4,len:34},warpick:{back:5,len:36,extra:[[30,13]]},club:{back:4,len:33},dagger:{back:5,len:24},flail:{back:4,len:40}};
+ halberd:{back:26,len:72,extra:[[60,10]]},glaive:{back:24,len:70},morningstar:{back:4,len:34},warpick:{back:5,len:36,extra:[[30,13]]},club:{back:4,len:33},dagger:{back:5,len:24},flail:{back:4,len:40},trunk:{back:6,len:54},lance:{back:34,len:104}};
 const WPROF={longsword:{d:1,w:0,gb:1,n:'Longsword',tip:'Balanced'},sword:{d:1,w:0,gb:1,n:'Arming sword',tip:'Balanced'},falchion:{d:.95,w:-1,gb:1,n:'Falchion',tip:'Quick cuts'},
  mace:{d:1.05,w:1,gb:1.25,n:'Flanged mace',tip:'Dents guards'},spear:{d:.95,w:1,gb:1,n:'Spear',tip:'Longest reach'},axe:{d:1.15,w:2,gb:1.2,n:'Long axe',tip:'Heavy bite'},
  hammer:{d:1.25,w:3,gb:1.35,n:'Great hammer',tip:'Slow, crushes guards'},scythe:{d:1.1,w:2,gb:1,n:'War scythe',tip:'Hooks round shields'},greatsword:{d:1.25,w:3,gb:1.1,n:'Greatsword',tip:'Huge, slow arcs'},
  halberd:{d:1.15,w:2,gb:1.2,n:'Halberd',tip:'Long reach, axe head'},glaive:{d:1.05,w:1,gb:1,n:'Glaive',tip:'Long, fast blade'},
  morningstar:{d:1.1,w:1,gb:1.3,n:'Morning star',tip:'Spiked, dents guards'},warpick:{d:1.05,w:1,gb:1.6,n:'War pick',tip:'Breaks guards fast'},club:{d:.9,w:-1,gb:1.15,n:'Knotted club',tip:'Fast and crude'},
+ trunk:{d:1,w:0,gb:1.4,n:'Uprooted oak',tip:'Crushing'},lance:{d:1.1,w:2,gb:1.2,n:'War lance',tip:'Couched charge'},
  dagger:{d:.85,w:-2,gb:.9,n:'Hunting knife',tip:'Very fast, very short'},flail:{d:1.1,w:1,gb:1.1,n:'Flail',tip:'Chips through blocks'}};
 const ONEH=['sword','falchion','mace','morningstar','warpick','club','dagger','flail'],TWOH=['longsword','greatsword','spear','axe','hammer','scythe','halberd','glaive'];
 const wList=k=>CHARS[k].two?TWOH:ONEH;
@@ -508,6 +520,9 @@ const SPECIALS={
  warden:{name:'The Reaping',segs:[{p:'windH',d:14},{p:'atkH',d:10,vx:1,hit:{dmg:18,pull:1,steal:.7,ub:1}},{p:'recH',d:20}]},
  poacher:{name:'Crossbow Bolt',segs:[{p:'dodge',d:8,vx:-4},{p:'aim',d:18},{p:'aim',d:6,fx:'bolt'},{p:'aim',d:12},{p:'recL',d:10}]},
  nun:{name:'Penance',segs:[{p:'windH',d:10,armor:1},{p:'atkH',d:6,vx:2.5,hit:{dmg:9},armor:1},{p:'windL',d:5,armor:1},{p:'atkL',d:6,vx:2.5,hit:{dmg:9},armor:1},{p:'windH',d:5,armor:1},{p:'atkH',d:8,vx:3,hit:{dmg:14,stun:30}},{p:'recH',d:20}]},
+ giant:{name:'Earthshaker',segs:[{p:'windH',d:24,armor:1},{p:'atkH',d:10,vx:1,hit:{dmg:24,ub:1},fx:'quake',armor:1},{p:'recH',d:28}]},
+ blackknight:{name:'Trample',segs:[{p:'windL',d:16,armor:1},{p:'atkL',d:30,vx:8.5,hit:{dmg:22,ub:1,stun:40},armor:1},{p:'recL',d:20}]},
+ blackknight_foot:{name:'The Black Oath',segs:[{p:'windL',d:12,armor:1},{p:'atkL',d:14,vx:7.5,hit:{dmg:24,ub:1},armor:1},{p:'windH',d:8},{p:'atkH',d:8,vx:2,hit:{dmg:16}},{p:'recH',d:20}]},
  headsman:{name:'Final Verdict',segs:[{p:'windH',d:26,armor:1},{p:'atkH',d:9,vx:3,hit:{dmg:36,ub:1},armor:1},{p:'recH',d:26}]}
 };
 
@@ -517,13 +532,15 @@ class Fighter{
   this.maxHp=this.ch.hp;this.fury=0;this.hp=this.hpLag=this.maxHp;this.st=100;this.state='idle';this.t=0;this.vx=0;this.yOff=0;this.rot=0;
   this.pose={...this.tp('guard')};this.ctrl=newCtrl();this.buf=null;this.atkId=0;this.combo=0;this.trail=[];this.ph=0;this.blockT=99;this.regen=0;this.dur=0;this.hitDone=true;this.wounds=[];this.gore=0;this.exhaust=0;
   const w=WEAP[this.wp];this.reach=(13*S+14*this.s+38*this.s+w.len*this.s)*.86;
+  if(this.ch.mount){this.mounted=true;this.setWp('lance');this.spd=2.6}
   this.skel();
  }
- tp(n){const m=this.ch.mods&&this.ch.mods[n];return m?{...POSES[n],...m}:POSES[n]}
+ setWp(wp){this.wp=wp;const P=WPROF[wp],B=WPROF[this.ch.weapon],r=P.d/B.d,dw=P.w-B.w,c=this.ch;this.gb=P.gb;this.L={...c.light,dmg:Math.round(c.light.dmg*r*10)/10,wind:Math.max(5,c.light.wind+Math.round(dw*.5))};this.H={...c.heavy,dmg:Math.round(c.heavy.dmg*r*10)/10,wind:Math.max(10,c.heavy.wind+dw),st:Math.round(c.heavy.st*(1+dw*.04))};this.reach=(13*S+14*this.s+38*this.s+WEAP[wp].len*this.s)*.86}
+ tp(n){const m=this.ch.mods&&this.ch.mods[n],b=m?{...POSES[n],...m}:POSES[n];return this.mounted?{...b,lfh:1.3,lfk:-1.45,lbh:1.15,lbk:-1.35}:b}
  go(s){this.state=s;this.t=0;if(s!=='special')this.aimX=false}
  get free(){return this.state==='idle'||this.state==='walk'||this.state==='block'}
  act(a){
-  if(a==='special'){if(this.fury<100)return false;this.fury=0;this.sp=SPECIALS[this.key];if(G.mode==='train'&&this===G.f1){const sg=this.sp.segs,hi=sg.findIndex(x=>x.hit);G.tr.last={n:this.sp.name,w:sg.slice(0,hi).reduce((a,x)=>a+x.d,0),a:sg.filter(x=>x.hit).reduce((a,x)=>a+x.d,0),r:sg.slice(sg.length-1).reduce((a,x)=>a+x.d,0),d:sg.reduce((a,x)=>a+(x.hit?x.hit.dmg:0),0),res:'whiffed'}}this.seg=0;this.atkId++;this.go('special');if(this.live)superFlash(this);return true}
+  if(a==='special'){if(this.fury<100)return false;this.fury=0;this.sp=SPECIALS[this.spKey||this.key];if(G.mode==='train'&&this===G.f1){const sg=this.sp.segs,hi=sg.findIndex(x=>x.hit);G.tr.last={n:this.sp.name,w:sg.slice(0,hi).reduce((a,x)=>a+x.d,0),a:sg.filter(x=>x.hit).reduce((a,x)=>a+x.d,0),r:sg.slice(sg.length-1).reduce((a,x)=>a+x.d,0),d:sg.reduce((a,x)=>a+(x.hit?x.hit.dmg:0),0),res:'whiffed'}}this.seg=0;this.atkId++;this.go('special');if(this.live)superFlash(this);return true}
   if(a==='dodge'){if(this.st<10)return false;this.st-=20;this.go('dodge');this.vx=-this.facing*5.4*(this.live&&G.arena&&G.arena.rain?.8:1);this.regen=30;sfx.step();return true}
   const k=a==='light'?this.L:this.H;
   if(this.st<k.st*.5){this.exhaust=20;return false}
@@ -544,7 +561,7 @@ class Fighter{
     if(c.block){if(this.state!=='block'){this.go('block');this.blockT=0}this.vx*=.5;break}
     if(this.state==='block')this.go('idle');
     const dir=(c.right?1:0)-(c.left?1:0);
-    if(dir){const back=dir!==this.facing;this.vx=dir*this.ch.speed*(back?.8:1);if(this.state!=='walk')this.go('walk')}
+    if(dir){const back=dir!==this.facing;this.vx=dir*(this.spd||this.ch.speed)*(back?.8:1);if(this.state!=='walk')this.go('walk')}
     else{this.vx*=this.live&&G.arena&&G.arena.snow?.88:.6;if(this.state!=='idle')this.go('idle')}
     break}
    case 'windL':case 'windH':
@@ -596,7 +613,7 @@ class Fighter{
   if(this.state==='dazed'){P.lean+=Math.sin(this.t*.09)*.18;P.head+=Math.sin(this.t*.07)*.25;P.fs+=Math.sin(this.t*.05)*.3}
   const th=26*s,sh=25*s,to=36*s,ua=20*s,fa=18*s,hr=9.5*s,o={x:0,y:0};
   const kF=pt(o,P.lfh,th),fF=pt(kF,P.lfh+P.lfk,sh),kB=pt(o,P.lbh,th),fB=pt(kB,P.lbh+P.lbk,sh);
-  const hy=-Math.max(fF.y,fB.y)-this.yOff;
+  const hy=this.mounted?-60*s:-Math.max(fF.y,fB.y)-this.yOff;
   [kF,fF,kB,fB].forEach(p=>p.y+=hy);
   const hip={x:0,y:hy},neck=pt(hip,Math.PI-P.lean,to),shF=pt(hip,Math.PI-P.lean,to*.86),shB={x:shF.x-2*s,y:shF.y+1};
   const hc=pt(neck,Math.PI-P.lean-P.head*.5,hr*1.15);
@@ -613,15 +630,16 @@ class Fighter{
   for(let i=0;i<=6;i++)out.push(wp(w.len*i/6,0));
   if(w.extra)for(const [a,b] of w.extra)out.push(wp(a,b));
   return out}
- box(){const k=this.sk,cx=this.x+this.facing*k.neck.x*.5,hw=13*this.s;return{x0:cx-hw,x1:cx+hw,y0:GROUND+k.headTop,y1:GROUND}}
+ box(){const k=this.sk,cx=this.x+this.facing*k.neck.x*.5,hw=(this.mounted?32:13)*this.s;return{x0:cx-hw,x1:cx+hw,y0:GROUND+k.headTop,y1:GROUND}}
 
  draw(g,gy=GROUND,shadow=true){
   const k=this.sk,C=this.C,s=this.s;if(this.sinkY)gy+=this.sinkY;
   g.save();g.translate(Math.round(this.x),gy);
-  if(shadow){g.fillStyle='rgba(0,0,0,.33)';g.beginPath();g.ellipse(this.rot>.5?-this.facing*30*s*this.rot/1.5:0,1,(24+this.rot*22)*s,4*s,0,0,7);g.fill()}
+  if(shadow){g.fillStyle='rgba(0,0,0,.33)';g.beginPath();g.ellipse(this.rot>.5?-this.facing*30*s*this.rot/1.5:0,1,(this.mounted?44:24+this.rot*22)*s,4*s,0,0,7);g.fill()}
   g.scale(this.facing,1);
   if(this.rot){g.translate(-20*s,0);g.rotate(-this.rot);g.translate(20*s,0)}
   const dk=c=>shade(c,.68);
+  if(this.mounted)horse(g,s,C,this.state==='special'||this.state==='walk'?(this.state==='special'?G.t*.32:this.ph*1.4):0,this.state==='walk'||this.state==='special');
   g.lineCap='round';g.lineJoin='round';
   limb(g,k.shB,k.elB,7*s,dk(C.arm));limb(g,k.elB,k.haB,6*s,dk(C.fore));dot(g,k.haB,3.3*s,dk(C.hand));
   limb(g,k.hip,k.kB,9.5*s,dk(C.leg));limb(g,k.kB,k.fB,8*s,dk(C.shin));foot(g,k.fB,s,dk(C.boot));
@@ -639,6 +657,19 @@ class Fighter{
 }
 
 /* ===== drawing helpers ===== */
+function horse(g,s,C,ph,moving){const hc=C.horse||'#2a2420',dk=shade(hc,.7);g.lineCap='round';
+ const leg=(hx,off,col)=>{const a=moving?Math.sin(ph+off)*.55:0,b=moving?Math.max(0,Math.sin(ph+off+1.2))*.9:0;const h={x:hx*s,y:-44*s},kn={x:h.x+Math.sin(a)*18*s,y:h.y+Math.cos(a)*18*s},ft={x:kn.x+Math.sin(a-b)*22*s,y:Math.min(0,kn.y+Math.cos(a-b)*22*s)};limb(g,h,kn,7*s,col);limb(g,kn,ft,4.6*s,col);g.fillStyle=O;g.fillRect(ft.x-3*s,ft.y-3*s,6*s,3*s)};
+ leg(20,Math.PI,dk);leg(-26,0,dk);
+ g.strokeStyle=O;g.lineWidth=1.4;g.fillStyle=hc;g.beginPath();g.ellipse(-4*s,-50*s,34*s,13*s,0,0,7);g.fill();g.stroke();
+ g.strokeStyle=hc;g.lineWidth=5*s;g.beginPath();g.moveTo(-36*s,-56*s);g.quadraticCurveTo(-50*s,-44*s,-46*s,-22*s);g.stroke();g.strokeStyle=O;g.lineWidth=1.3;
+ poly(g,[{x:20*s,y:-58*s},{x:34*s,y:-86*s},{x:46*s,y:-84*s},{x:34*s,y:-46*s}],hc);
+ poly(g,[{x:32*s,y:-90*s},{x:56*s,y:-74*s},{x:54*s,y:-66*s},{x:38*s,y:-72*s}],hc);
+ poly(g,[{x:34*s,y:-89*s},{x:52*s,y:-76*s},{x:48*s,y:-72*s},{x:36*s,y:-79*s}],'#4a4d52',1);
+ poly(g,[{x:35*s,y:-90*s},{x:37*s,y:-98*s},{x:40*s,y:-91*s}],hc,1);
+ g.strokeStyle='#1a1614';g.lineWidth=4*s;g.beginPath();g.moveTo(34*s,-90*s);g.quadraticCurveTo(26*s,-74*s,20*s,-58*s);g.stroke();g.lineWidth=1.3;g.strokeStyle=O;g.fillStyle='#e8e0d0';g.fillRect(44*s,-82*s,2*s,2*s);
+ g.fillStyle=C.bard||'#141416';g.beginPath();g.moveTo(-38*s,-60*s);g.lineTo(26*s,-60*s);g.quadraticCurveTo(34*s,-48*s,30*s,-30*s);g.lineTo(-38*s,-30*s);g.quadraticCurveTo(-42*s,-46*s,-38*s,-60*s);g.fill();g.stroke();
+ g.strokeStyle=C.bardTrim||'#8a2a1a';g.lineWidth=2.4*s;g.beginPath();g.moveTo(-38*s,-32*s);g.lineTo(30*s,-32*s);g.stroke();g.strokeStyle=O;g.lineWidth=1.3;
+ leg(16,0,hc);leg(-30,Math.PI,hc)}
 function line(g,a,b){g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.stroke()}
 function limb(g,a,b,w,col){g.strokeStyle=O;g.lineWidth=w+2.4;line(g,a,b);g.strokeStyle=col;g.lineWidth=w;line(g,a,b)}
 function dot(g,p,r,col){g.fillStyle=O;g.beginPath();g.arc(p.x,p.y,r+1.2,0,7);g.fill();g.fillStyle=col;g.beginPath();g.arc(p.x,p.y,r,0,7);g.fill()}
@@ -812,6 +843,17 @@ function weapon(g,k,s,type,gore){
   g.fillStyle='#4e3826';for(const [x,y] of [[w.len-6,-2.5],[w.len-12,2],[w.len-3,2.4],[w.len-17,-1]])dot(g,{x,y},1.1,'#4e3826');
   g.fillStyle='#3a2a1c';g.fillRect(-w.back,-2,5,4);
   if(gore>.02){g.fillStyle=`rgba(120,12,9,${Math.min(.85,gore)})`;g.beginPath();g.ellipse(w.len-4,0,5,4.5,0,0,7);g.fill()}
+ }else if(type==='trunk'){
+  g.fillStyle='#5a4430';g.beginPath();g.moveTo(-w.back,-2.4);g.lineTo(w.len-8,-5.5);g.quadraticCurveTo(w.len+1,-6,w.len,0);g.quadraticCurveTo(w.len+1,6,w.len-8,5.5);g.lineTo(-w.back,2.4);g.closePath();g.fill();g.stroke();
+  g.strokeStyle='#3a2a1c';g.lineWidth=.8/s;for(let i=0;i<4;i++){g.beginPath();g.moveTo(8+i*10,-3-i*.5);g.lineTo(16+i*10,-3.4-i*.5);g.stroke()}
+  g.strokeStyle=O;g.lineWidth=1.3/s;g.fillStyle='#4a3626';g.beginPath();g.moveTo(w.len-22,-4.5);g.lineTo(w.len-17,-12);g.lineTo(w.len-15,-11);g.lineTo(w.len-17,-4.8);g.fill();g.stroke();
+  if(gore>.02){g.fillStyle=`rgba(120,12,9,${Math.min(.85,gore)})`;g.beginPath();g.ellipse(w.len-5,0,6,5,0,0,7);g.fill()}
+ }else if(type==='lance'){
+  rect(-w.back,-1.6,w.back+w.len-30,3.2,'#4a3a2a');
+  g.fillStyle='#8a2a1a';g.beginPath();g.moveTo(w.len-30,-2);g.lineTo(w.len-2,-.6);g.lineTo(w.len,0);g.lineTo(w.len-2,.6);g.lineTo(w.len-30,2);g.closePath();g.fill();g.stroke();
+  g.strokeStyle='#1a1a1c';g.lineWidth=2/s;for(let i=0;i<4;i++){g.beginPath();g.moveTo(w.len-28+i*7,-2);g.lineTo(w.len-24+i*7,2);g.stroke()}g.strokeStyle=O;g.lineWidth=1.3/s;
+  g.fillStyle='#4a4d52';g.beginPath();g.moveTo(2,-1.6);g.lineTo(8,-7);g.lineTo(8,7);g.lineTo(2,1.6);g.closePath();g.fill();g.stroke();
+  if(gore>.02){g.fillStyle=`rgba(120,12,9,${Math.min(.9,gore)})`;g.fillRect(w.len-14,-1.8,12,3.6)}
  }else if(type==='dagger'){
   rect(-w.back,-1.5,w.back,3,'#4a3322');rect(-1,-4,2.4,8,'#7a6a4a');
   g.fillStyle='#d2cfc6';g.beginPath();g.moveTo(1.5,-2.2);g.lineTo(w.len-5,-2);g.lineTo(w.len,0);g.lineTo(w.len-6,2.4);g.lineTo(1.5,2.2);g.closePath();g.fill();g.stroke();
@@ -1033,7 +1075,7 @@ class AI{
   if(c.block&&(o.state==='recL'||o.state==='recH'||o.state==='idle'||o.state==='walk'||o.state==='stun')){c.block=0;this.choice=null}
   if(c.block)return;
   if(!f.free)return;
-  if(f.fury>=100&&d<f.reach*(f.key==='friar'?3:f.key==='poacher'?6:1.05)&&Math.random()<.06){c.specialP=1;return}
+  if(f.fury>=100&&d<f.reach*(f.key==='friar'?3:f.key==='poacher'?6:f.mounted?3:1.05)&&Math.random()<.06){c.specialP=1;return}
   if((o.state==='recH'||o.state==='recL'&&o.t<o.atk.rec-8||o.state==='stun')&&d<f.reach+4&&!this.punished){
    this.punished=true;if(Math.random()<p.punish){if((o.state==='stun'||o.state==='recH')&&f.st>40)c.heavyP=1;else c.lightP=1;return}}
   if(o.state!=='recL'&&o.state!=='recH'&&o.state!=='stun')this.punished=false;
@@ -1114,7 +1156,7 @@ function startDemo(){G.hz=null;
 }
 function startBout(){
  if(G.mode==='surv'){G.surv=0;G.carry=null;G.p2=randFoe()}
- const opp=G.mode==='tour'?G.ladder[G.bout]:G.p2;
+ const opp=G.mode==='tour'?G.ladder[G.bout]:G.p2;G.need=G.mode==='story'&&STORY[G.chap].boss?1:2;
  G.arena=buildArena(G.mode==='tour'?arenaFor(G.bout):G.mode==='story'?STORY[G.chap].ar:G.mode==='online'?NET.go.a:(G.mode==='vs'||G.mode==='train')&&G.vsArena>=0?G.vsArena:Math.random()*ARENAS.length|0);G.oppKey=opp;G.wins=[0,0];G.round=1;
  G.stats=[mkStats(),mkStats()];clearGore();
  SND.init();SND.ambient(G.arena);
@@ -1132,15 +1174,16 @@ function startRound(){
  if(G.carry){Object.assign(G.f1,G.carry);G.f1.hpLag=G.f1.hp;G.carry=null}
  const boss=G.mode==='surv'&&(G.surv+1)%5===0;if(boss){G.f2.maxHp=G.f2.hp=G.f2.hpLag=G.f2.ch.hp*1.35}
  G.ai=G.mode==='train'?new TrainAI(G.f2,G.f1):G.mode==='surv'?new AI(G.f2,G.f1,Math.min(3.2,G.diff*.6+G.surv*.22+(boss?.4:0))):G.mode==='tour'?new AI(G.f2,G.f1,G.diff+G.bout*.3):G.mode==='story'?new AI(G.f2,G.f1,STORY[G.chap].lvl+(G.diff-1)*.6):null;
- G.hz=mkHazards();G.bolts=[];G.f1.sinkY=G.f2.sinkY=0;
- G.timer=60*60;G.phase='intro';G.pt=0;G.ts=1;G.slow=0;G.hitstop=0;G.red=0;
+ G.hz=mkHazards();G.bolts=[];G.horse=null;G.f1.sinkY=G.f2.sinkY=0;
+ G.timer=(G.need===1?99:60)*60;G.phase='intro';G.pt=0;G.ts=1;G.slow=0;G.hitstop=0;G.red=0;
  G.stats.forEach(s=>s.combo=0);
  $('n1').textContent=G.f1.ch.name;$('t1').textContent=G.mode==='vs'?'P1':G.mode==='online'?(NET.me===0?'You':'Rival'):G.f1.ch.title;
  $('n2').textContent=G.f2.ch.name;$('t2').textContent=G.mode==='vs'?'P2':G.mode==='online'?(NET.me===1?'You':'Rival'):G.f2.ch.title;
- $('arena').textContent=G.arena.name+(G.arena.rain?' · Rain':G.arena.snow?' · Snow':'');$('rnd').textContent=G.mode==='surv'?'Foe '+(G.surv+1):G.mode==='train'?'Training':G.round===3?'Final round':'Round '+G.round;
- $('hud').classList.toggle('nopips',G.mode==='surv'||G.mode==='train');
+ $('arena').textContent=G.arena.name+(G.arena.rain?' · Rain':G.arena.snow?' · Snow':'');$('rnd').textContent=G.need===1?'Boss':G.mode==='surv'?'Foe '+(G.surv+1):G.mode==='train'?'Training':G.round===3?'Final round':'Round '+G.round;
+ $('hud').classList.toggle('nopips',G.mode==='surv'||G.mode==='train'||G.need===1);
  if(G.mode==='surv')banner(boss?'Champion Bout':'Foe '+(G.surv+1),G.f2.ch.name+' '+G.f2.ch.title);
  else if(G.mode==='train'){if(G.pt===0&&!G.quietRound)banner('Training','No timer. No stakes.');G.quietRound=false}
+ else if(G.need===1)banner(G.f2.ch.name,'One round. No mercy.');
  else banner(G.round===3?'Final Round':'Round '+G.round,G.arena.name);
  updPips();hud(true);show('');
 }
@@ -1158,6 +1201,10 @@ function statsGrid(){
  $('endStats').innerHTML=h;
 }
 function foeWeapon(k){const L=wList(k);return Math.random()<.4?L[Math.random()*L.length|0]:CHARS[k].weapon}
+function unhorse(b,a){b.mounted=false;b.spd=0;b.setWp(b.ch.weapon);b.spKey=b.key+'_foot';b.sp=null;b.go('stun');b.dur=80;b.vx=a.facing*3;
+ G.horse={x:b.x,dir:b.x<a.x?-1:1,C:b.C,s:b.s,t:0};G.shake=9;dust(b.x,GROUND-10,30,a.facing,true);sfx.ko();pop('UNHORSED!',b.x,GROUND-190*b.s,'big');banner('Unhorsed!','The Black Rider fights on foot');
+ if(G.ai&&G.ai.f===b&&G.ai.p){const p=G.ai.p;p.aggr+=.15;p.react=Math.max(5,p.react-3);p.block=Math.min(.92,p.block+.06)}}
+
 /* ================= BOLTS ================= */
 function stepBolts(){if(!G.bolts||!G.bolts.length)return;
  for(let i=G.bolts.length-1;i>=0;i--){const bt=G.bolts[i],a=bt.o,b=a===G.f1?G.f2:G.f1;bt.x+=bt.vx;bt.l--;
@@ -1300,7 +1347,7 @@ function trainInfo(){const L=G.tr.last,c=G.f1.ch;let h='';
  h+=`Combo: <b>${G.tr.cn} hits, ${Math.round(G.tr.cd)} damage</b><br>Special: <b>${SPECIALS[G.p1].name}</b><br>Finisher: <b>${FINISHERS[G.p1].name}</b>`;
  if($('trInfo').innerHTML!==h)$('trInfo').innerHTML=h}
 function matchEnd(){
- const won=G.wins[0]>=2;hud(false);SND.stopAmb();
+ const won=G.wins[0]>=(G.need||2);hud(false);SND.stopAmb();
  const eb=$('endBtns');eb.innerHTML='';
  const btn=(t,fn,main)=>{const b=document.createElement('button');b.className='btn'+(main?' main':'');b.textContent=t;b.onclick=()=>{sfx.ui();fn()};eb.appendChild(b)};
  statsGrid();G.phase='menu';
@@ -1363,9 +1410,13 @@ const STORY=[
  {t:'The Ossuary Gate',opp:'warden',ar:3,lvl:2.1,intro:[['','Gallows Hill. The air smells of rain and old bones. A masked figure leans on a scythe among the graves.'],['warden','Every soul on this hill is mine to keep. Yours too, soon.'],['knight','I’ve come for one soul. Edwin of Ashford.'],['warden','Then join him in the earth.']],
   outro:[['warden','Hhh... He waits at the gallows. He has always waited.']]},
  {t:'The Final Verdict',opp:'headsman',ar:3,lvl:2.5,hp:1.4,intro:[['','Beneath the gallows beam stands the Headsman, his great blade planted in the mud. The whole hill has come to watch.'],['headsman','Edwin of Ashford. I remember. He did not beg.'],['knight','Neither will I.'],['headsman','Then kneel, and let us finish the family’s business.']],
-  outro:[['headsman','The blade... was never... the crime...']]}
+  outro:[['headsman','The blade... was never... the crime...']]},
+ {t:'The Hill Giant',opp:'giant',ar:0,lvl:2.2,boss:1,intro:[['','The oath should be kept. But on the road south through Blackpine Wood, the trees themselves have been torn from the earth.'],['giant','SMALL KNIGHT. THE RIDER PAYS BRAKK IN SHEEP TO SQUASH YOU.'],['knight','Rider? What rider?'],['giant','BLACK HORSE. BLACK IRON. NO MORE TALK.']],
+  outro:[['giant','Brakk... tired now... The Rider waits at the Keep. The Rider is not dead...']]},
+ {t:'The Black Rider',opp:'blackknight',ar:2,lvl:2.6,boss:1,intro:[['','Ravenhold Keep at midnight. In the courtyard a black destrier stamps the stones, and its rider lowers a lance.'],['blackknight','Sir Aldric. You have killed my headsman, my smith and my warden. I am impressed.'],['knight','Ravenhold. The smith swore you died of fever.'],['blackknight','The dead sign no warrants and answer no oaths. Come. Let us finish what your brother began.']],
+  outro:[['blackknight','Edwin... knew... what I was. And now... so do you.']]}
 ];
-const EPILOGUE=[['','The Headsman falls, and the crowd on Gallows Hill goes silent.'],['','Aldric carves his brother’s name into the gallows beam, then burns it to ash. By dawn the rain has stopped.'],['knight','Rest now, Edwin. The oath is kept.'],['','The end. Thank you for playing.']];
+const EPILOGUE=[['','Lord Ravenhold dies in his own courtyard. By morning the Keep\u2019s black banners are cut down.'],['','Aldric carves his brother’s name into the gallows beam, then burns it to ash. By dawn the rain has stopped.'],['knight','Rest now, Edwin. The oath is kept.'],['','The end. Thank you for playing.']];
 let DLG=null;
 function dialogue(head,title,lines,done){DLG={lines,i:0,done};$('chNum').textContent=head;$('chTitle').textContent=title;show('sStory');dlgLine()}
 function dlgLine(){const [sp,tx]=DLG.lines[DLG.i],face=$('dlgFace');if(sp){face.classList.remove('off');headshot(face,sp,1)}else face.classList.add('off');
@@ -1455,8 +1506,10 @@ function hurt(a,b,I,hp){
  if(b.state==='stun')dmg*=1.15;
  if(armored)dmg*=.6;
  b.hp-=dmg;b.lastHurt=G.t;
+ if(b.mounted&&b.hp<b.maxHp*.55){if(b.hp<1)b.hp=1;unhorse(b,a)}
  if(G.mode==='train'&&a===G.f1){if(G.tr.last)G.tr.last.res=counter?'counter hit':'hit';if(sa.combo===0||G.t-sa.last>=110){G.tr.cd=0;G.tr.cn=0}G.tr.cd+=dmg;G.tr.cn++}
  if(armored)pop('ARMOR',b.x,GROUND-150*b.s);
+ else if(b.ch.poise&&!heavy&&!I.stun&&b.state!=='stun'){b.vx=a.facing*1;b.regen=20}
  else{if(I.stun){b.go('stun');b.dur=I.stun}else{b.go('hit');b.dur=heavy?26:16}b.vx=I.pull?-a.facing*5:a.facing*(heavy?5:3);b.combo=0;b.regen=20}
  if(I.steal&&a.state!=='ko'){const h=Math.min(dmg*I.steal,a.maxHp-a.hp);a.hp+=h;if(h>=1)pop('+'+Math.round(h),a.x,GROUND-150*a.s,'heal')}
  if(!I.sp)a.fury=Math.min(100,a.fury+dmg*1.5);b.fury=Math.min(100,b.fury+dmg*2);
@@ -1470,7 +1523,7 @@ function hurt(a,b,I,hp){
  if(b.hp<=0){b.hp=0;if(canFinish(a))enterFinish(a,b);else ko(b,a)}
 }
 function neckWorld(f){const k=f.sk,s=f.s;let x=k.neck.x,y=k.neck.y;if(f.rot){const px=-20*s,dx=x-px,a=-f.rot;x=px+dx*Math.cos(a)-y*Math.sin(a);y=dx*Math.sin(a)+y*Math.cos(a)}return{x:f.x+f.facing*x,y:GROUND+y}}
-function canFinish(a){return G.phase==='fight'&&(G.mode==='surv'||G.mode==='train'||G.wins[a===G.f1?0:1]===1)}
+function canFinish(a){return G.phase==='fight'&&(G.mode==='surv'||G.mode==='train'||G.wins[a===G.f1?0:1]===(G.need||2)-1)}
 function enterFinish(a,b){b.go('dazed');b.vx*=.3;b.sp=null;G.phase='finish';G.pt=0;G.finA=a;G.finB=b;G.slow=0;G.ts=1;
  banner('END IT!','',true);sfx.crowd(1);G.exc=1}
 function startFinisher(a,b){const F=FINISHERS[a.key],D=a.reach*.6;
@@ -1551,7 +1604,7 @@ function step(){
   if(G.pt===40&&G.pendingBanner){banner(...G.pendingBanner);G.pendingBanner=null;updPips()}
   if(G.mode==='train'){if(G.pt>=70){G.quietRound=true;startRound();G.phase='fight'}}
   else if(G.mode==='surv'){if(G.pt>=150){if(G.endW===0)nextFoe();else matchEnd()}}
-  else if(G.pt>=150){if(G.wins[0]>=2||G.wins[1]>=2)matchEnd();else{if(G.endW>=0)G.round++;startRound()}}
+  else if(G.pt>=150){if(G.wins[0]>=(G.need||2)||G.wins[1]>=(G.need||2))matchEnd();else{if(G.endW>=0)G.round++;startRound()}}
  }
 }
 function updPips(){[0,1].forEach(i=>$('pp'+(i+1)).querySelectorAll('span').forEach((s,j)=>s.classList.toggle('on',j<G.wins[i])))}
@@ -1572,6 +1625,7 @@ function render(){
  ctx.drawImage(decal,0,0);
  for(const p of G.pools){if(p.r<=0)continue;const f=p.f,x=f.x-f.facing*50*f.s;ctx.fillStyle='rgba(70,6,5,.9)';ctx.beginPath();ctx.ellipse(x,GROUND+3,p.r,p.r*.2,0,0,7);ctx.fill();ctx.fillStyle='rgba(160,40,30,.35)';ctx.beginPath();ctx.ellipse(x-p.r*.25,GROUND+2,p.r*.4,p.r*.05,0,0,7);ctx.fill()}
  if(G.hz&&G.f1)drawHazards(ctx,t);
+ if(G.horse){const h=G.horse;h.t++;h.x+=h.dir*5.5;ctx.save();ctx.translate(h.x,GROUND);ctx.scale(h.dir,1);horse(ctx,h.s,h.C,h.t*.32,true);ctx.restore();if(h.x<-120||h.x>W+120)G.horse=null}
  if(G.bolts)for(const b of G.bolts){ctx.strokeStyle='#3a2a1c';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(b.x-Math.sign(b.vx)*16,b.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.fillStyle='#d8d0c0';ctx.fillRect(b.x-Math.sign(b.vx)*16-1,b.y-2,4,4);ctx.fillStyle='#bdbab2';ctx.fillRect(b.x-1,b.y-1,3,2)}
  for(const tc of A.torches){ctx.fillStyle='#2a1c14';ctx.fillRect(tc.x-2,tc.y,4,22);flames.push({x:tc.x,y:tc.y,sc:1.3})}
  for(const fl of flames)flame(ctx,fl.x,fl.y,t,fl.sc||1);
