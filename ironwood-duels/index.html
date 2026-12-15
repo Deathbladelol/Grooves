@@ -150,7 +150,7 @@ h2{font-size:3.6cqw;letter-spacing:.05em;text-shadow:0 .4cqw 0 #000;margin-botto
 .chb b{display:block;font-size:1.2cqw;font-weight:400;font-style:italic;opacity:.7}
 .chb:disabled{opacity:.35;cursor:default}
 .chb.done{border-color:#a8843e}
-.tb[data-k=special]{right:3vw;bottom:calc(6vh + 36vh);width:14vh;height:14vh;opacity:.45}
+.tb[data-k=special]{right:4vw;bottom:52vh;width:15vh;height:15vh;opacity:.45;z-index:2}
 .tb[data-k=special].ready{opacity:1;border-color:#ffb347;box-shadow:0 0 3vh #ff8a2a;animation:fury .4s infinite alternate}
 .outfit{display:flex;align-items:center;gap:.8cqw;margin:.2cqh 0 .4cqh}
 .wrow span{color:#e8d6a8}.wrow em{font-size:1.2cqw;opacity:.75;margin-left:.6cqw}
@@ -200,7 +200,7 @@ h2{font-size:3.6cqw;letter-spacing:.05em;text-shadow:0 .4cqw 0 #000;margin-botto
 .fopts input{font:inherit;font-size:1.6cqw;grid-column:2/6;background:#1c130c;color:#f0e4c6;border:.25cqw solid #c9ab6e;border-radius:.4cqw;padding:.6cqh 1cqw}
 .fnote{min-height:3cqh;margin:1cqh 0;font-style:italic;color:#f0d48a;font-size:1.6cqw}
 #ofBuy{display:none;font:inherit;font-size:1.2cqw;margin:.3cqh auto;background:linear-gradient(#7a5a20,#4a3410);color:#ffe9a0;border:.18cqw solid #e6c77a;border-radius:.3cqw;padding:.3cqh .8cqw;cursor:pointer}
-#trainPanel{position:absolute;right:2cqw;top:25cqh;width:26cqw;background:rgba(20,14,10,.85);border:.25cqw solid #c9ab6e;border-radius:.6cqw;padding:1cqh 1.2cqw;font-size:1.3cqw;display:none;pointer-events:auto;z-index:2}
+#trainPanel{z-index:6!important;position:absolute;right:2cqw;top:25cqh;width:26cqw;background:rgba(20,14,10,.85);border:.25cqw solid #c9ab6e;border-radius:.6cqw;padding:1cqh 1.2cqw;font-size:1.3cqw;display:none;pointer-events:auto;z-index:2}
 #trainPanel.min .tp-body{display:none}
 .tp-head{display:flex;justify-content:space-between;align-items:center;cursor:pointer;font-weight:700;color:#f0d48a;background:none;border:0;width:100%;font-size:1.4cqw}
 .tp-row{display:flex;justify-content:space-between;align-items:center;margin:.5cqh 0;gap:1cqw}
@@ -211,16 +211,17 @@ h2{font-size:3.6cqw;letter-spacing:.05em;text-shadow:0 .4cqw 0 #000;margin-botto
 #hud.nopips .pips{visibility:hidden}
 #touch{position:fixed;inset:0;pointer-events:none;display:none;z-index:5}
 #touch.on{display:block}
+.tz{position:absolute;bottom:0;width:46vw;height:64vh;pointer-events:auto;touch-action:none}#tzL{left:0}#tzR{right:0}
+.stk{position:absolute;width:30vh;height:30vh;border-radius:50%;background:radial-gradient(rgba(60,40,24,.42),rgba(25,16,10,.38));border:.5vh solid rgba(230,210,160,.45);pointer-events:none;opacity:.75;transition:opacity .15s}
+#tbL{left:5vw;bottom:7vh}#tbR{right:5vw;bottom:7vh}.stk.act{opacity:1;transition:none}
+.stk .kn{position:absolute;left:50%;top:50%;width:13vh;height:13vh;margin:-6.5vh 0 0 -6.5vh;border-radius:50%;background:radial-gradient(circle at 40% 35%,rgba(245,225,175,.9),rgba(150,112,60,.85));border:.4vh solid rgba(40,26,14,.8);box-shadow:0 .6vh 1.4vh rgba(0,0,0,.5)}
+.stk .h{position:absolute;font-style:normal;font-size:2.1vh;letter-spacing:.08em;color:rgba(245,232,200,.8);transform:translate(-50%,-50%);white-space:nowrap}
+.stk .hu{left:50%;top:9%}.stk .hd{left:50%;top:91%}.stk .hl{left:9%;top:50%}.stk .hr{left:91%;top:50%}.stk .hf,.stk .hb{top:50%}.stk .hf{left:91%}.stk .hb{left:9%}.stk.fl .hf{left:9%}.stk.fl .hb{left:91%}
+.stk .cap{position:absolute;left:50%;top:-4.5vh;transform:translateX(-50%);font-size:2vh;letter-spacing:.15em;color:rgba(245,232,200,.65);white-space:nowrap}
 .tb{position:absolute;pointer-events:auto;width:16vh;height:16vh;border-radius:50%;background:radial-gradient(rgba(60,40,24,.55),rgba(25,16,10,.5));border:.5vh solid rgba(230,210,160,.55);color:rgba(245,232,200,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;font:700 1.9vh Georgia,serif;letter-spacing:.05em;box-shadow:0 .6vh 1.4vh rgba(0,0,0,.4)}
 .tb svg{width:46%;height:46%;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .tb span{pointer-events:none;margin-top:.3vh}
 .tb.down{background:radial-gradient(rgba(240,210,140,.6),rgba(160,120,60,.45));transform:scale(.94)}
-.tb[data-k=left]{left:3vw;bottom:9vh;width:19vh;height:19vh}
-.tb[data-k=right]{left:calc(3vw + 22vh);bottom:9vh;width:19vh;height:19vh}
-.tb[data-k=heavy]{right:calc(3vw + 15vh);bottom:calc(6vh + 30vh)}
-.tb[data-k=light]{right:3vw;bottom:calc(6vh + 15vh);width:18vh;height:18vh;border-color:rgba(240,200,120,.75)}
-.tb[data-k=block]{right:calc(3vw + 30vh);bottom:calc(6vh + 15vh)}
-.tb[data-k=dodge]{right:calc(3vw + 15vh);bottom:4vh}
 #rotate{position:fixed;inset:0;background:#0b0907;display:none;align-items:center;justify-content:center;flex-direction:column;z-index:20;font-size:6vw;text-align:center;padding:8vw}
 #rotate svg{width:22vw;height:22vw;margin-bottom:5vw;animation:rot 2s ease-in-out infinite;fill:none;stroke:#cdb88a;stroke-width:1.5}
 @keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(90deg)}}
@@ -307,6 +308,7 @@ h2{font-size:3.6cqw;letter-spacing:.05em;text-shadow:0 .4cqw 0 #000;margin-botto
       <b>Online</b>: host a room and share the four-letter code (everyone must be signed in to Claude). Duel one friend, or switch the room to <b>Bracket</b> for 3 to 8 fighters. Anyone not fighting watches and can cheer or throw rotten veg. Online wins earn renown, from Squire up to Champion.</div>
       <div class="keys"><b>Keys:</b> A D or ← → move · J slash · K heavy · L block · Space dodge · U special · Esc pause<br>
       <b>Versus:</b> P1 A D · F slash · G heavy · H block · S dodge · R special — P2 ← → · , slash · . heavy · / block · ↓ dodge · ' special<br>
+      <b>Touch:</b> left stick moves (pull down to dodge) · right stick: tap or flick toward your foe to slash, flick up for heavy, hold down to block, flick away to dodge<br>
       <b>Gamepad:</b> stick move · X slash · Y heavy · B or bumpers block · A dodge · LT special · Start pause</div>
     </div>
     <button class="btn" data-go="title">Back</button>
@@ -380,13 +382,9 @@ h2{font-size:3.6cqw;letter-spacing:.05em;text-shadow:0 .4cqw 0 #000;margin-botto
 </div>
 
 <div id="touch">
-  <div class="tb" data-k="left"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg></div>
-  <div class="tb" data-k="right"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></div>
-  <div class="tb" data-k="special"><svg viewBox="0 0 24 24"><path d="M12 2c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 0-5 0-8z"/></svg><span>FURY</span></div>
-  <div class="tb" data-k="heavy"><svg viewBox="0 0 24 24"><path d="M5 20 14 11M10 6l8 8 3-3-8-8z"/></svg><span>HEAVY</span></div>
-  <div class="tb" data-k="light"><svg viewBox="0 0 24 24"><path d="M4 20 18 6l2-3-3 2L3 19M6 15l3 3"/></svg><span>SLASH</span></div>
-  <div class="tb" data-k="block"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/></svg><span>BLOCK</span></div>
-  <div class="tb" data-k="dodge"><svg viewBox="0 0 24 24"><path d="M19 17c0-6-5-9-11-7M11 5 6 10l5 4"/></svg><span>DODGE</span></div>
+  <div class="tz" id="tzL"><div class="stk" id="tbL"><i class="kn" id="tkL"></i><em class="h hl">◀</em><em class="h hr">▶</em><em class="h hd">DODGE</em><span class="cap">MOVE</span></div></div>
+  <div class="tz" id="tzR"><div class="stk" id="tbR"><i class="kn" id="tkR"></i><em class="h hu">HEAVY</em><em class="h hd">BLOCK</em><em class="h hf">SLASH</em><em class="h hb">DODGE</em><span class="cap">TAP: SLASH</span></div></div>
+  <div class="tb" data-k="special" id="tFury"><svg viewBox="0 0 24 24"><path d="M12 2c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 0-5 0-8z"/></svg><span>FURY</span></div>
 </div>
 <div id="rotate"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>Turn your device sideways to duel</div>
 
@@ -1164,12 +1162,29 @@ const inGame=()=>G.f1&&['intro','fight','ko','roundEnd','finish','finisher'].inc
 addEventListener('keydown',e=>{if(['Space','ArrowLeft','ArrowRight','ArrowDown','ArrowUp','Slash'].includes(e.code))e.preventDefault();keys[e.code]=1;if((e.code==='Escape'||e.code==='KeyP')&&inGame())togglePause()});
 addEventListener('keyup',e=>{keys[e.code]=0});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=0});
-const touch={},tptr={},touchEl=$('touch'),spBtn=touchEl.querySelector('[data-k=special]');
-function tset(){for(const k in touch)touch[k]=0;for(const id in tptr)if(tptr[id])touch[tptr[id]]=1;touchEl.querySelectorAll('.tb').forEach(b=>b.classList.toggle('down',!!touch[b.dataset.k]))}
-function tkey(x,y){const el=document.elementFromPoint(x,y);const b=el&&el.closest&&el.closest('.tb');return b?b.dataset.k:null}
-touchEl.addEventListener('pointerdown',e=>{e.preventDefault();SND.init();tptr[e.pointerId]=tkey(e.clientX,e.clientY);tset()});
-addEventListener('pointermove',e=>{if(e.pointerId in tptr){tptr[e.pointerId]=tkey(e.clientX,e.clientY);tset()}});
-['pointerup','pointercancel'].forEach(ev=>addEventListener(ev,e=>{if(e.pointerId in tptr){delete tptr[e.pointerId];tset()}}));
+const touch={},touchEl=$('touch'),spBtn=$('tFury'),STK={};
+/* Twin joysticks. Left: move, pull down to dodge. Right: tap to slash, flick toward the foe to slash,
+   flick up for a heavy, hold down to block, flick away to dodge. */
+function pulse(k){touch[k]=1;clearTimeout(pulse['t'+k]);pulse['t'+k]=setTimeout(()=>{touch[k]=0},90)}
+const meF=()=>G.mode==='online'&&NET.me===1?G.f2:G.f1;
+function stickPos(side){const S=STK[side],b=$('tb'+side),k=$('tk'+side);if(!S){b.style.left=b.style.top=b.style.right=b.style.bottom='';b.classList.remove('act');k.style.transform='';return}
+ let dx=S.dx,dy=S.dy;const l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l}k.style.transform=`translate(${dx*S.R*.62}px,${dy*S.R*.62}px)`}
+function stickUpd(side){const S=STK[side],dx=S.dx,dy=S.dy,l=Math.hypot(dx,dy);S.max=Math.max(S.max,l);
+ if(side==='L'){touch.left=dx<-.3?1:0;touch.right=dx>.3?1:0;if(dy>.6&&dy>Math.abs(dx)){if(S.fired!=='d'){pulse('dodge');S.fired='d'}}else if(dy<.3)S.fired=''}
+ else{if(l<.38){touch.block=0;S.fired='';return}
+  const v=Math.abs(dy)>Math.abs(dx);let d;if(v)d=dy<0?'up':'down';else{const f=G.f1?meF().facing:1;d=Math.sign(dx)===f?'fwd':'back'}
+  touch.block=d==='down'?1:0;if(l<.55||d==='down'||d===S.fired)return;S.fired=d;pulse(d==='up'?'heavy':d==='fwd'?'light':'dodge')}
+ stickPos(side)}
+['L','R'].forEach(side=>{const z=$('tz'+side);
+ z.addEventListener('pointerdown',e=>{e.preventDefault();SND.init();if(STK[side])return;try{z.setPointerCapture(e.pointerId)}catch(_){}
+  const r=z.getBoundingClientRect(),b=$('tb'+side),R=b.offsetWidth/2;b.style.right=b.style.bottom='auto';b.style.left=(e.clientX-r.left-R)+'px';b.style.top=(e.clientY-r.top-R)+'px';b.classList.add('act');
+  STK[side]={id:e.pointerId,x0:e.clientX,y0:e.clientY,R,dx:0,dy:0,t0:performance.now(),max:0,fired:''};stickUpd(side)});
+ z.addEventListener('pointermove',e=>{const S=STK[side];if(!S||S.id!==e.pointerId)return;S.dx=(e.clientX-S.x0)/S.R;S.dy=(e.clientY-S.y0)/S.R;stickUpd(side)});
+ const end=e=>{const S=STK[side];if(!S||S.id!==e.pointerId)return;if(side==='R'&&S.max<.38&&performance.now()-S.t0<260)pulse('light');
+  if(side==='L'){touch.left=touch.right=0}else touch.block=0;delete STK[side];stickPos(side)};
+ z.addEventListener('pointerup',end);z.addEventListener('pointercancel',end)});
+spBtn.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();SND.init();touch.special=1;spBtn.classList.add('down')});
+['pointerup','pointercancel','pointerleave'].forEach(ev=>spBtn.addEventListener(ev,()=>{touch.special=0;spBtn.classList.remove('down')}));
 const isTouch=('ontouchstart' in window)||matchMedia('(pointer:coarse)').matches;
 let prev=[{},{}];let padStart=0;
 function readPad(i){const ps=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean):[];const p=ps[i];if(!p)return null;const b=n=>p.buttons[n]&&p.buttons[n].pressed;const ax=p.axes[0]||0;
@@ -1987,7 +2002,7 @@ function updHud(){
   $('sb'+n).classList.toggle('ex',f.st<25||f.exhaust>0);$('hb'+n).classList.toggle('low',f.hp<f.maxHp*.25)});
  $('timer').textContent=G.mode==='train'?'∞':Math.ceil(Math.max(0,G.timer)/60);
  if(G.mode==='train'&&G.t%6===0)trainInfo();
- const fh=G.phase==='finish'&&human(G.finA);{const me=G.mode==='online'&&NET.me===1?G.f2:G.f1;spBtn.classList.toggle('ready',me.fury>=100||(fh&&G.finA===me))}$('finHint').style.display=fh?'block':'none';
+ const fh=G.phase==='finish'&&human(G.finA);{const me=G.mode==='online'&&NET.me===1?G.f2:G.f1;$('tbR').classList.toggle('fl',me.facing<0);spBtn.classList.toggle('ready',me.fury>=100||(fh&&G.finA===me))}$('finHint').style.display=fh?'block':'none';
 }
 
 let last=performance.now(),acc=0;
