@@ -1,0 +1,71 @@
+name: Android release
+
+# Builds a signed APK of Ironwood Duels and publishes it as a GitHub Release.
+# The app checks the latest release on launch and offers to install it.
+on:
+  push:
+    branches: [main, claude/jolly-dijkstra-oa6bn1]
+    paths: ['ironwood-duels/**', 'android/**', '.github/workflows/android-release.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check signing secrets
+        id: keys
+        env:
+          KS: ${{ secrets.IW_KEYSTORE_B64 }}
+          PW: ${{ secrets.IW_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS" ] || [ -z "$PW" ]; then
+            echo "::notice::IW_KEYSTORE_B64 and IW_KEYSTORE_PASSWORD are not set, so no release was built. Add them under Settings > Secrets and variables > Actions."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.keys.outputs.ok == 'true'
+
+      - uses: actions/setup-java@v4
+        if: steps.keys.outputs.ok == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build signed APK
+        if: steps.keys.outputs.ok == 'true'
+        env:
+          IW_KEYSTORE_PASSWORD: ${{ secrets.IW_KEYSTORE_PASSWORD }}
+          KS_B64: ${{ secrets.IW_KEYSTORE_B64 }}
+        run: |
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/ironwood.jks"
+          export IW_KEYSTORE="$RUNNER_TEMP/ironwood.jks"
+          # The first APK was built by hand as version 1, so releases start at 2.
+          CODE=$(( GITHUB_RUN_NUMBER + 1 ))
+          echo "CODE=$CODE" >> "$GITHUB_ENV"
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease -PversionCode=$CODE
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/IronwoodDuels-1.0.$CODE.apk"
+          rm -f "$IW_KEYSTORE"
+
+      - name: Publish release
+        if: steps.keys.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          MSG=$(git log -1 --pretty=%s)
+          gh release create "v$CODE" "$RUNNER_TEMP/IronwoodDuels-1.0.$CODE.apk" \
+            --title "Ironwood Duels 1.0.$CODE" \
+            --notes "$MSG" \
+            --target "$GITHUB_SHA" \
+            --latest

@@ -111,6 +111,7 @@ h2{font-size:3.6cqw;letter-spacing:.05em;text-shadow:0 .4cqw 0 #000;margin-botto
 .diff .btn.on{border-color:#f3dc95;background:linear-gradient(#8a6038,#5a3a22)}
 /* other */
 .howto{font-size:1.32cqw;line-height:1.42;text-align:left;background:rgba(0,0,0,.45);padding:2cqh 2.4cqw;border:.2cqw solid #6e5636;max-width:90cqw;border-radius:.5cqw;display:grid;grid-template-columns:1fr 1fr;gap:1cqh 2.4cqw;max-height:74cqh;overflow:auto}
+.set .app{display:none}
 .howto h3{margin:0 0 .6cqh;font-weight:400;color:#f0d48a;font-size:1.9cqw;letter-spacing:.06em}.howto .keys{grid-column:1/-1;font-size:1.3cqw;border-top:.15cqw solid #5e4a30;padding-top:1cqh}
 .howto b{color:#f0d48a}
 .vsrow{display:flex;align-items:center;gap:4cqw;margin:2cqh 0}
@@ -319,6 +320,7 @@ h2{font-size:3.6cqw;letter-spacing:.05em;text-shadow:0 .4cqw 0 #000;margin-botto
       <span>Touch buttons</span><button class="btn small" id="optTouch"></button>
       <span>Arena hazards</span><button class="btn small" id="optHz"></button>
       <span>Weapons can break</span><button class="btn small" id="optBrk"></button>
+      <span class="app" id="appL">App version <b id="appVer"></b></span><button class="btn small app" id="appUpd">Check for updates</button>
     </div>
     <button class="btn" data-go="title">Back</button>
   </div>
@@ -1490,7 +1492,7 @@ function localBits(){const r={};for(const k in KM.solo)r[k]=KM.solo[k].some(c=>k
 async function netJoin(host,code){
  onStat('Connecting…');$('onHost').disabled=$('onJoin').disabled=true;
  const lobby=await getRoom();$('onHost').disabled=$('onJoin').disabled=false;
- if(!lobby){onStat('Online play needs the live room, which works when you are signed in to Claude and open this page from inside Claude. It is not available here.');return}
+ if(!lobby){onStat(window.IronwoodApp?'Online play needs the Claude version of Ironwood Duels: open the game inside Claude while signed in. Everything else works offline here.':'Online play needs the live room, which works when you are signed in to Claude and open this page from inside Claude. It is not available here.');return}
  let room;try{room=await lobby.join('iw-'+code.toLowerCase())}catch(e){onStat('Could not open the room. Try again in a moment.');return}
  Object.assign(NET,{room,host,code,me:-1,ready:false,pick:null,started:0,go:null,bk:null,fmt:'duel',left:'',missed:0,seen:{},ex:null,cvS:null,live:false});
  room.onPeers(()=>netPeers());room.onConnection(c=>{if(!c&&NET.live)$('netMsg').textContent='Reconnecting…'});
@@ -1767,6 +1769,10 @@ function openSelect(n){selFor=n;$('selTitle').textContent=G.mode==='online'?'Cho
 buildSelect();
 function syncSet(){$('optGore').textContent=SET.gore?'On':'Off';$('optTouch').textContent={auto:'Auto',on:'Always',off:'Never'}[SET.touch];$('optHz').textContent=SET.hz?'On':'Off';$('optBrk').textContent=SET.brk?'On':'Off';syncMute()}
 $('optBrk').onclick=()=>{SET.brk=!SET.brk;saveSet();syncSet();sfx.ui()};
+/* ---- Android app bridge (only present inside the Ironwood Duels app) ---- */
+const APP=window.IronwoodApp||null;
+if(APP){document.querySelectorAll('.app').forEach(e=>e.style.display='block');try{$('appVer').textContent=APP.version()}catch(e){}$('appUpd').onclick=()=>{sfx.ui();try{APP.checkUpdate()}catch(e){}}}
+window.__iwBack=()=>{if(inGame()){togglePause();return true}if(G.phase==='joust'){$('jQuit').click();return true}const on=document.querySelector('.screen.on');if(on&&on.id!=='sTitle'){if(G.mode==='online'&&NET.room&&on.id==='sOnline'){netLeave();return true}const b=on.querySelector('#selBack,[data-go="title"],#onBack,#vsBack');if(b){b.click();return true}toTitle();return true}return false};
 $('optHz').onclick=()=>{SET.hz=!SET.hz;saveSet();syncSet();sfx.ui()};
 $('optGore').onclick=()=>{SET.gore=!SET.gore;saveSet();syncSet();sfx.ui()};
 $('optSnd').onclick=()=>{SET.sound=!SET.sound;saveSet();syncSet();sfx.ui()};

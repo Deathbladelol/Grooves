@@ -1,0 +1,60 @@
+plugins { id 'com.android.application' }
+
+// The release workflow passes -PversionCode=<n>; local builds default to 1.
+def vc = (project.findProperty('versionCode') ?: '1').toString().toInteger()
+
+android {
+    namespace 'com.ironwood.duels'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.ironwood.duels'
+        minSdk 24
+        targetSdk 35
+        versionCode vc
+        versionName "1.0.${vc}"
+        // Where the app looks for newer releases.
+        buildConfigField 'String', 'UPDATE_REPO', '"deathbladelol/grooves"'
+    }
+
+    buildFeatures { buildConfig true }
+
+    signingConfigs {
+        release {
+            // Supplied by the release workflow (repository secrets) or by local env vars.
+            def ks = System.getenv('IW_KEYSTORE')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('IW_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('IW_KEY_ALIAS') ?: 'ironwood'
+                keyPassword System.getenv('IW_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv('IW_KEYSTORE') ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // The game itself lives in ../ironwood-duels; copy it in at build time so there is one source.
+    sourceSets { main { assets.srcDirs += ["$buildDir/generated/gameAssets"] } }
+}
+
+tasks.register('copyGame', Copy) {
+    from("$rootDir/../ironwood-duels") { include 'index.html' }
+    into "$buildDir/generated/gameAssets/game"
+}
+preBuild.dependsOn copyGame
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.core:core:1.13.1'
+}
