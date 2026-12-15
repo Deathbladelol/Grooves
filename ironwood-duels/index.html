@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Ironwood Duels</title>
-<meta name="claude:search" content="A side-view medieval dueling game: nine champions fight bloody one-on-one duels with swords, axes, halberds, maces, hammers and scythes before a jeering crowd. Play a story, a tournament, endless survival, a training ground, local versus or an online duel against a friend with a room code. Slash, heavy strike, block, parry, dodge, fury specials and finishers, with unlockable outfits and a choice of weapons. Muted sepia painted look; a 2D fighting game in the vein of duel brawlers.">
+<meta name="claude:search" content="A side-view medieval dueling game: eleven champions and two bosses (a hill giant and a mounted black knight) fight bloody one-on-one duels with swords, axes, halberds, flails, hammers and scythes before a jeering crowd. Story, tournament, survival, a seeded daily challenge, a jousting yard, a training ground, local versus, and online duels or 3-8 player brackets with spectators and a ranked ladder. Earn crowns to build and outfit your own fighter in the Armoury. Arena hazards, weather, weapon breakage, finishers and slow-motion replays. Muted sepia painted look.">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%;background:#0b0907;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -168,7 +168,10 @@ h2{font-size:3.6cqw;letter-spacing:.05em;text-shadow:0 .4cqw 0 #000;margin-botto
 #onCode:focus{outline:.3cqw solid #f0d690}
 #onLobby{display:none;flex-direction:column;align-items:center}
 .oncode{font-size:2.2cqw}.oncode b{font-size:4.2cqw;letter-spacing:.3em;color:#f0d48a;margin-left:1cqw}
-.onpl{display:grid;grid-template-columns:auto auto;gap:.6cqh 3cqw;font-size:1.9cqw;margin:2cqh 0;text-align:left}
+.onpl{display:grid;grid-template-columns:auto auto auto auto;gap:.3cqh 2.4cqw;font-size:1.45cqw;margin:1.4cqh 0;text-align:left;max-height:28cqh;overflow:auto}.onpl .hd{opacity:.6;font-size:1.15cqw;letter-spacing:.1em;text-transform:uppercase}.onpl i{opacity:.6}
+.onrank{font-size:1.45cqw;margin:-1cqh 0 1.2cqh;opacity:.9}.onrank b{color:#f0d48a;font-weight:400}.onfmt{margin-left:3cqw;font-size:1.6cqw}.onfmt .btn{margin:0 0 0 1cqw}
+.onbk{display:flex;gap:1.6cqw;align-items:center;font-size:1.25cqw}.onbk:empty{display:none}.onbk .bc{display:flex;flex-direction:column;justify-content:space-around;gap:.8cqh;align-self:stretch}.onbk .bm{display:flex;flex-direction:column;border:.15cqw solid #6e5636;border-radius:.3cqw;background:rgba(0,0,0,.35);min-width:13cqw}.onbk .bm span{padding:.2cqh .8cqw}.onbk .bm span+span{border-top:.1cqw solid #4a3a26}.onbk .bm.now{border-color:#f0d48a;box-shadow:0 0 .8cqw rgba(240,212,138,.5)}.onbk .wn{color:#f0d48a}.onbk .champ{justify-content:center;text-align:center;color:#f0d48a}
+#specBar{position:absolute;left:50%;bottom:2cqh;transform:translateX(-50%);display:none;align-items:center;gap:.6cqw;background:rgba(20,14,10,.8);border:.2cqw solid #c9ab6e;border-radius:.5cqw;padding:.5cqh 1cqw;z-index:4;font-size:1.4cqw;white-space:nowrap}#specBar .btn{margin:0;font-size:1.2cqw;padding:.5cqh 1cqw}#specBar b{font-weight:400;color:#f0d48a}#specBar .sv{opacity:.7}
 .onpl .ok{color:#b9d68a}.onpl .no{opacity:.6;font-style:italic}
 .netmsg{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);font-size:2.4cqw;background:rgba(10,7,5,.8);padding:1cqh 2.4cqw;border:.2cqw solid #c9ab6e;border-radius:.4cqw;display:none}
 #jUI{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;pointer-events:none;z-index:4}
@@ -227,6 +230,7 @@ h2{font-size:3.6cqw;letter-spacing:.05em;text-shadow:0 .4cqw 0 #000;margin-botto
 <body>
 <div id="stage">
   <canvas id="cv" width="640" height="360"></canvas>
+  <div id="specBar"><span class="sv">Watching</span><b id="svA"></b><button class="btn small" data-sv="00">Cheer</button><button class="btn small" data-sv="10">Rotten veg</button><span class="sv">·</span><b id="svB"></b><button class="btn small" data-sv="01">Cheer</button><button class="btn small" data-sv="11">Rotten veg</button></div>
   <div id="jUI"><div class="jsc" id="jSc"></div><div class="jmsg" id="jMsg"></div>
     <div class="jrow" id="jPick"><span>Aim <small>(A)</small></span><button class="btn small" data-ja="0">Helm</button><button class="btn small" data-ja="1">Body</button><span>Guard <small>(D)</small></span><button class="btn small" data-jg="0">High</button><button class="btn small" data-jg="1">Low</button><button class="btn small main" id="jGo">Charge!</button></div>
     <button class="btn main" id="jStrike">Strike!</button><button class="btn small" id="jQuit">Leave</button></div>
@@ -299,7 +303,7 @@ h2{font-size:3.6cqw;letter-spacing:.05em;text-shadow:0 .4cqw 0 #000;margin-botto
       <b>Jousting yard</b>: three passes on horseback. Pick where to aim (helm or body) and which way to guard (high guards the helm, low the body), charge, then <b>Strike</b> as the marker crosses the gold. Helm 3, body 2, glance 1. A perfect helm strike unhorses. In a tournament you can joust before a bout to start it with full fury.<br>
       <b>The Armoury</b>: win crowns in any mode and spend them on gear and weapons for your own champion, or on outfits for the others.<br>
       <b>Survival</b>: foe after foe, some health back after each. <b>Training ground</b>: set the dummy’s behaviour, see hitboxes and timing. <b>Replays</b>: rewatch the deciding round from the results screen.<br>
-      <b>Online duel</b>: host a room and share the four-letter code. Both must be signed in to Claude.</div>
+      <b>Online</b>: host a room and share the four-letter code (everyone must be signed in to Claude). Duel one friend, or switch the room to <b>Bracket</b> for 3 to 8 fighters. Anyone not fighting watches and can cheer or throw rotten veg. Online wins earn renown, from Squire up to Champion.</div>
       <div class="keys"><b>Keys:</b> A D or ← → move · J slash · K heavy · L block · Space dodge · U special · Esc pause<br>
       <b>Versus:</b> P1 A D · F slash · G heavy · H block · S dodge · R special — P2 ← → · , slash · . heavy · / block · ↓ dodge · ' special<br>
       <b>Gamepad:</b> stick move · X slash · Y heavy · B or bumpers block · A dodge · LT special · Start pause</div>
@@ -357,10 +361,11 @@ h2{font-size:3.6cqw;letter-spacing:.05em;text-shadow:0 .4cqw 0 #000;margin-botto
   </div>
 
   <div class="screen" id="sOnline">
-    <h2>Online duel</h2>
-    <p class="onst" id="onStat">Duel a friend over the internet. One of you hosts and shares the room code.</p>
-    <div class="row" id="onStart"><button class="btn main" id="onHost">Host a duel</button><span class="onjoin"><input id="onCode" maxlength="4" placeholder="Code" autocomplete="off" spellcheck="false" aria-label="Room code"><button class="btn" id="onJoin">Join</button></span></div>
-    <div id="onLobby"><div class="oncode">Room code <b id="onCodeShow"></b></div><div class="onpl" id="onPl"></div><button class="btn main" id="onPick">Choose champion</button></div>
+    <h2>Online</h2><div class="onrank" id="onRank"></div>
+    <p class="onst" id="onStat"></p>
+    <div class="row" id="onStart"><button class="btn main" id="onHost">Host a room</button><span class="onjoin"><input id="onCode" maxlength="4" placeholder="Code" autocomplete="off" spellcheck="false" aria-label="Room code"><button class="btn" id="onJoin">Join</button></span></div>
+    <div id="onLobby"><div class="oncode">Room code <b id="onCodeShow"></b><span class="onfmt">Format <button class="btn small" id="onFmt">Duel</button></span></div><div class="onpl" id="onPl"></div><div class="onbk" id="onBk"></div>
+     <div class="row"><button class="btn main" id="onPick">Choose champion</button><button class="btn" id="onWatch">Just watch</button><button class="btn main" id="onBkGo">Start bracket</button><button class="btn main" id="onNext">Next bout</button></div></div>
     <button class="btn small" id="onBack">Leave</button>
   </div>
 
@@ -393,7 +398,7 @@ function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1
 function shade(hex,f){const n=parseInt(hex.slice(1),16);const r=n>>16&255,g=n>>8&255,b=n&255;const m=(c,d)=>Math.round(d+(c-d)*f);return`rgb(${m(r,20)},${m(g,15)},${m(b,12)})`}
 
 /* ================= SETTINGS ================= */
-const SET={gore:true,sound:true,touch:'auto',story:0,wins:{},fin:{},of:{},wp:{},best:0,bestK:'',hz:true,brk:true,coins:0,own:{},bought:{},custom:null};
+const SET={rank:{pts:0,w:0,l:0},gore:true,sound:true,touch:'auto',story:0,wins:{},fin:{},of:{},wp:{},best:0,bestK:'',hz:true,brk:true,coins:0,own:{},bought:{},custom:null};
 try{Object.assign(SET,JSON.parse(localStorage.getItem('iw_set')||'{}'))}catch(e){}
 const saveSet=()=>{try{localStorage.setItem('iw_set',JSON.stringify(SET))}catch(e){}};
 
@@ -1198,7 +1203,7 @@ const touchOn=()=>SET.touch==='on'||(SET.touch==='auto'&&isTouch);
 function hud(on){$('hud').style.display=on?'block':'none';$('trainPanel').style.display=on&&G.mode==='train'?'block':'none';$('pauseBtn').style.display=$('muteBtn').style.display=on?'block':'none';touchEl.classList.toggle('on',on&&touchOn())}
 const mkStats=()=>({hits:0,parries:0,dmg:0,combo:0,maxCombo:0,last:-999,breaks:0,fin:0});
 const arenaFor=b=>b===G.ladder.length-1?3:G.arenaOrder[b%G.arenaOrder.length];
-const human=f=>G.mode==='vs'||G.mode==='online'&&f===(NET.me?G.f2:G.f1)||G.mode!=='online'&&f===G.f1;
+const human=f=>G.mode==='vs'||G.mode==='online'&&NET.me>=0&&f===(NET.me?G.f2:G.f1)||G.mode!=='online'&&f===G.f1;
 
 function startDemo(){G.hz=null;
  const a=ORDER[Math.random()*ORDER.length|0];let b;do{b=ORDER[Math.random()*ORDER.length|0]}while(b===a);
@@ -1215,7 +1220,7 @@ function startBout(){
  G.of1=chosenOutfit(G.p1);G.of2=G.mode==='vs'?chosenOutfit(opp):0;if(opp===G.p1&&G.of2===G.of1)G.of2=(G.of1+1)%OUTFITS[opp].length;
  G.snap=unlockSnap();
  G.wp1=G.mode==='daily'?G.daily.wp:chosenWeapon(G.p1);G.dayT=0;G.wp2=G.mode==='vs'||G.mode==='train'?chosenWeapon(opp):G.mode==='surv'?foeWeapon(opp):CHARS[opp].weapon;
- if(G.mode==='online'){const o=NET.go;G.of1=o.h.of;G.of2=o.g.of;G.wp1=o.h.wp;G.wp2=o.g.wp;if(opp===G.p1&&G.of2===G.of1)G.of2=(G.of1+1)%OUTFITS[opp].length;headshot($('fc1'),G.p1,1,G.of1);headshot($('fc2'),opp,-1,G.of2)}
+ if(G.mode==='online'){const o=NET.go;G.of1=o.A.of;G.of2=o.B.of;G.wp1=o.A.wp;G.wp2=o.B.wp;if(opp===G.p1&&G.of2===G.of1)G.of2=(G.of1+1)%OUTFITS[opp].length;headshot($('fc1'),G.p1,1,G.of1);headshot($('fc2'),opp,-1,G.of2)}
  headshot($('fc1'),G.p1,1,G.of1);headshot($('fc2'),opp,-1,G.of2);
  startRound();
 }
@@ -1231,8 +1236,8 @@ function startRound(){
  G.hz=mkHazards();G.bolts=[];G.horse=null;G.drops=[];G.f1.sinkY=G.f2.sinkY=0;
  G.timer=(G.need===1?99:60)*60;G.phase='intro';G.pt=0;G.ts=1;G.slow=0;G.hitstop=0;G.red=0;
  G.stats.forEach(s=>s.combo=0);
- $('n1').textContent=G.f1.ch.name;$('t1').textContent=G.mode==='vs'?'P1':G.mode==='online'?(NET.me===0?'You':'Rival'):G.f1.ch.title;
- $('n2').textContent=G.f2.ch.name;$('t2').textContent=G.mode==='vs'?'P2':G.mode==='online'?(NET.me===1?'You':'Rival'):G.f2.ch.title;
+ $('n1').textContent=G.f1.ch.name;$('t1').textContent=G.mode==='vs'?'P1':G.mode==='online'?netTag(0):G.f1.ch.title;
+ $('n2').textContent=G.f2.ch.name;$('t2').textContent=G.mode==='vs'?'P2':G.mode==='online'?netTag(1):G.f2.ch.title;
  $('arena').textContent=G.arena.name+(G.arena.rain?' · Rain':G.arena.snow?' · Snow':'');$('rnd').textContent=G.need===1?'Boss':G.mode==='surv'?'Foe '+(G.surv+1):G.mode==='train'?'Training':G.round===3?'Final round':'Round '+G.round;
  $('hud').classList.toggle('nopips',G.mode==='surv'||G.mode==='train'||G.need===1);
  if(G.mode==='surv')banner(boss?'Champion Bout':'Foe '+(G.surv+1),G.f2.ch.name+' '+G.f2.ch.title);
@@ -1469,73 +1474,152 @@ function drawHazards(g,t){const Z=G.hz;if(!Z.on)return;
 
 /* ================= ONLINE ================= */
 const BITS=['left','right','light','heavy','block','dodge','special'];
-const NET={room:null,role:null,code:'',opp:null,me:0,live:false,started:0,go:null,pick:null,ready:false,N:0,loc:[],rem:[],cur:[0,0],DELAY:5,stall:0,tick:0,snaps:{},fixF:0,offs:null};
+const NET={room:null,id:'',host:false,code:'',me:-1,live:false,started:0,go:null,pick:null,ready:false,N:0,loc:[],rem:[[],[]],cur:[0,0],DELAY:5,stall:0,tick:0,snaps:{},fixF:0,fmt:'duel',bk:null,ex:null,cvN:0,cvS:null,seen:{},left:'',missed:0,lastB:'',paid:''};
+const WIN=180,packI=a=>a.map(b=>String.fromCharCode(256+(b&127))).join(''),unpackI=s=>[...s].map(c=>(c.charCodeAt(0)-256)&127);
+const RANKS=[[0,'Squire'],[100,'Man-at-arms'],[250,'Sergeant'],[450,'Knight'],[700,'Knight Banneret'],[1000,'Champion']];
+const netTag=k=>NET.me===k?'You':NET.me<0?rankOf(NET.go&&NET.go[k?'B':'A'].rk):'Rival';
+function rankOf(p){p=+p||0;let r=RANKS[0][1];for(const [m,n] of RANKS)if(p>=m)r=n;return r}
+function rankAdd(won,bonus){const R=SET.rank||(SET.rank={pts:0,w:0,l:0});const before=rankOf(R.pts);if(won){R.w++;R.pts+=25+(bonus||0)}else{R.l++;R.pts=Math.max(0,R.pts-15)}saveSet();const a=rankOf(R.pts);return a!==before?a:null}
+function rankLine(){const R=SET.rank||{pts:0,w:0,l:0},i=RANKS.findIndex(r=>r[1]===rankOf(R.pts)),nx=RANKS[i+1];return `Your rank: <b>${rankOf(R.pts)}</b> · ${R.pts} renown · ${R.w} won, ${R.l} lost`+(nx?` · ${nx[0]-R.pts} to ${nx[1]}`:'')}
 let roomP=null;
 function getRoom(){if(!roomP)roomP=new Promise(res=>{let done=false;const fin=v=>{if(!done){done=true;res(v)}};setTimeout(()=>fin(null),25000);
  try{if(!window.claude||!window.claude.use)return fin(null);window.claude.use('room').then(fin,()=>fin(null))}catch(e){fin(null)}});return roomP}
 function onStat(t){$('onStat').textContent=t}
-function netOpen(){show('sOnline');if(NET.room){netLobby();return}$('onStart').style.display='';$('onLobby').style.display='none';onStat('Duel a friend over the internet. One of you hosts and shares the room code.')}
+function netOpen(){show('sOnline');$('onRank').innerHTML=rankLine();if(NET.room){netLobby();return}$('onStart').style.display='';$('onLobby').style.display='none';onStat('Fight friends over the internet. One of you hosts and shares the room code; up to eight can join for a bracket, and anyone else can watch.')}
 function localBits(){const r={};for(const k in KM.solo)r[k]=KM.solo[k].some(c=>keys[c]);for(const k in touch)if(touch[k])r[k]=1;const pad=readPad(0);if(pad)for(const k in pad)if(pad[k])r[k]=1;let b=0;BITS.forEach((k,j)=>{if(r[k])b|=1<<j});return b}
-async function netJoin(role,code){
- onStat('Connecting\u2026');$('onHost').disabled=$('onJoin').disabled=true;
+async function netJoin(host,code){
+ onStat('Connecting…');$('onHost').disabled=$('onJoin').disabled=true;
  const lobby=await getRoom();$('onHost').disabled=$('onJoin').disabled=false;
- if(!lobby){onStat('Online duels need the live room, which works when you are signed in to Claude and open this page from inside Claude. It is not available here.');return}
+ if(!lobby){onStat('Online play needs the live room, which works when you are signed in to Claude and open this page from inside Claude. It is not available here.');return}
  let room;try{room=await lobby.join('iw-'+code.toLowerCase())}catch(e){onStat('Could not open the room. Try again in a moment.');return}
- NET.room=room;NET.role=role;NET.code=code;NET.me=role==='h'?0:1;NET.ready=false;NET.pick=null;NET.started=0;NET.opp=null;NET.go=null;
- room.onPeers(()=>netPeers());room.onConnection(c=>{if(!c&&NET.live)$('netMsg').textContent='Reconnecting\u2026'});
+ Object.assign(NET,{room,host,code,me:-1,ready:false,pick:null,started:0,go:null,bk:null,fmt:'duel',left:'',missed:0,seen:{},ex:null,cvS:null,live:false});
+ room.onPeers(()=>netPeers());room.onConnection(c=>{if(!c&&NET.live)$('netMsg').textContent='Reconnecting…'});
  netPresence();netLobby();
 }
-function netPresence(extra){if(!NET.room)return;const st={v:1,r:NET.role,pk:NET.pick,rd:NET.ready,m:NET.started};if(NET.role==='h'&&NET.go)st.go=NET.go;if(extra)Object.assign(st,extra);NET.room.presence({iw:st}).catch(()=>{})}
-function netFindOpp(){if(!NET.room)return null;const want=NET.role==='h'?'g':'h';return NET.room.peers().find(p=>!p.sameTab&&p.presence&&p.presence.iw&&p.presence.iw.v===1&&p.presence.iw.r===want)||null}
-function netLobby(){show('sOnline');$('onStart').style.display='none';$('onLobby').style.display='flex';$('onCodeShow').textContent=NET.code;netPeers()}
+const myId=()=>{const p=NET.room&&NET.room.peers().find(p=>p.sameTab);return p?p.peer:''};
+function others(){return NET.room?NET.room.peers().filter(p=>!p.sameTab&&p.presence&&p.presence.iw&&p.presence.iw.v===2):[]}
+const peerBy=id=>others().find(p=>p.peer===id)||null,hostPeer=()=>others().find(p=>p.presence.iw.h)||null;
+function netPresence(extra){if(!NET.room)return;const st={v:2,h:NET.host?1:0,pk:NET.pick,rd:NET.ready?1:0,m:NET.started,lv:NET.live?1:0,rk:(SET.rank&&SET.rank.pts)||0};if(NET.cvS)st.cv=NET.cvS;
+ if(NET.host){st.fmt=NET.fmt;if(NET.go)st.go=NET.go;if(NET.bk)st.bk=NET.bk}if(NET.live&&NET.ex)Object.assign(st,NET.ex);if(extra)Object.assign(st,extra);NET.room.presence({iw:st}).catch(()=>{})}
+function netLobby(){show('sOnline');$('onStart').style.display='none';$('onLobby').style.display='flex';$('onCodeShow').textContent=NET.code;$('onRank').innerHTML=rankLine();netPeers()}
 function esc(t){return String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')}
+const pkName=pk=>pk&&pk.c==='custom'&&pk.cu?cleanCu(pk.cu).name:pk&&CHARS[pk.c]?CHARS[pk.c].name:'';
+const valid=pk=>!!pk&&(pk.c==='custom'?!!pk.cu&&cleanCu(pk.cu).wp===pk.wp:!!CHARS[pk.c]&&ORDER.includes(pk.c)&&!!OUTFITS[pk.c][pk.of|0]&&wList(pk.c).includes(pk.wp));
+function slotPick(pk){return{c:pk.c,of:pk.of|0,wp:pk.wp,cu:pk.c==='custom'?cleanCu(pk.cu):undefined}}
+/* ---- bracket ---- */
+function bkPart(bk,j){const h=bk.size/2;if(j<h)return[bk.s[2*j],bk.s[2*j+1]];const c=2*(j-h);return[bk.w[c],bk.w[c+1]]}
+function bkNext(bk){for(let j=0;j<bk.size-1;j++){if(bk.w[j]!==undefined&&bk.w[j]!==-1)continue;const [a,b]=bkPart(bk,j);if(a===undefined||b===undefined||a===-1||b===-1)return -1;
+  const ga=a&&!(a===NET.id||peerBy(a)),gb=b&&!(b===NET.id||peerBy(b));const A=ga?null:a,B=gb?null:b;
+  if(!A||!B){bk.w[j]=A||B||null;continue}return j}
+ bk.champ=bk.w[bk.size-2]||null;return null}
+function bkStart(){const ps=[];if(NET.ready&&valid(NET.pick))ps.push({id:NET.id,pk:NET.pick,rk:(SET.rank&&SET.rank.pts)||0});
+ for(const p of others()){const o=p.presence.iw;if(o.rd&&valid(o.pk)&&ps.length<8)ps.push({id:p.peer,pk:o.pk,rk:o.rk|0})}
+ if(ps.length<3)return;for(let i=ps.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[ps[i],ps[j]]=[ps[j],ps[i]]}
+ const size=ps.length<=4?4:8,ord=size===4?[0,2,1,3]:[0,2,4,6,1,3,5,7],s=Array(size).fill(null),nm={};ps.forEach((p,i)=>{s[ord[i]]=p.id;nm[p.id]=pkName(p.pk).slice(0,18)});
+ NET.bk={id:Math.random().toString(36).slice(2,7),size,s,w:Array(size-1).fill(-1),nm,champ:null,cur:-1};netNext()}
+function netNext(){if(!NET.host)return;const bk=NET.bk;if(!bk){netPresence();netLobby();return}const j=bkNext(bk);
+ if(j===null||j<0){bk.cur=-1;netPresence();netLobby();return}
+ const [a,b]=bkPart(bk,j),pa=a===NET.id?NET.pick:peerBy(a).presence.iw.pk,pb=b===NET.id?NET.pick:peerBy(b).presence.iw.pk;
+ if(!valid(pa)||!valid(pb)){netLobby();onStat('A bracket fighter has no champion chosen. Waiting for them…');return}
+ bk.cur=j;netGo(a,pa,b,pb)}
+function bkDone(bk){if(!bk||!bk.champ||NET.paid===bk.id)return;NET.paid=bk.id;if(bk.champ===NET.id){earn(200);rankAdd(true,60);syncPurse();NET.left='You are the bracket champion! +200 crowns and 85 renown.';netPresence();if($('sOnline').classList.contains('on'))netLobby()}}
+function netGo(a,pa,b,pb){const m=NET.started+1;NET.go={m,hz:SET.hz?1:0,br:SET.brk?1:0,a:G.vsArena>=0?G.vsArena:Math.random()*ARENAS.length|0,A:{id:a,...slotPick(pa)},B:{id:b,...slotPick(pb)},bj:NET.bk?NET.bk.cur:-1,bk:NET.bk?NET.bk.id:''};
+ const rk=id=>id===NET.id?((SET.rank&&SET.rank.pts)||0):((peerBy(id)||{presence:{iw:{}}}).presence.iw.rk|0);NET.go.A.rk=rk(a);NET.go.B.rk=rk(b);netStart()}
+function bkHtml(bk){if(!bk)return'';const rounds=[],h=bk.size/2;let j=0,n=h;const nm=id=>id===null?'<i>bye</i>':id===undefined||id===-1?'<i>…</i>':esc((bk.nm[id]||'?')+(id===NET.id?' (you)':''));
+ while(n>=1){const col=[];for(let k=0;k<n;k++,j++){const [a,b]=bkPart(bk,j),w=bk.w[j];col.push(`<div class="bm${bk.cur===j?' now':''}"><span class="${w!==-1&&w===a&&a?'wn':''}">${nm(a)}</span><span class="${w!==-1&&w===b&&b?'wn':''}">${nm(b)}</span></div>`)}rounds.push(`<div class="bc">${col.join('')}</div>`);n/=2}
+ return rounds.join('')+(bk.champ?`<div class="bc champ">Champion<br><b>${nm(bk.champ)}</b></div>`:'')}
 function netPeers(){
- const prevOpp=NET.opp;const p=netFindOpp();NET.opp=p;if(p)NET.left=false;const o=p&&p.presence.iw;
- if(prevOpp&&!p&&(NET.live||inGame())){netGone();return}
+ if(!NET.room)return;NET.id=NET.id||myId();
+ const os=others(),hp=NET.host?null:hostPeer(),H=NET.host?{fmt:NET.fmt,go:NET.go,bk:NET.bk}:hp&&hp.presence.iw;
+ if(NET.live&&NET.go){const ids=[NET.go.A.id,NET.go.B.id].filter(id=>id!==NET.id);if(ids.some(id=>!peerBy(id))){netGone(ids.find(id=>!peerBy(id)));return}if(!NET.host&&!hp){netGone('host');return}}
+ cheers(os);if(H&&H.bk&&H.bk.champ)bkDone(H.bk);
  if($('sOnline').classList.contains('on')){
-  const nm=pk=>pk&&pk.c==='custom'&&pk.cu?esc(cleanCu(pk.cu).name):pk&&CHARS[pk.c]?esc(CHARS[pk.c].name):'choosing\u2026';
-  $('onPl').innerHTML=`<span>You (${NET.role==='h'?'host':'guest'})</span><span class="${NET.ready?'ok':'no'}">${NET.ready?nm(NET.pick)+' \u2713':'not ready'}</span><span>Rival</span><span class="${o&&o.rd?'ok':'no'}">${!o?'waiting to join\u2026':o.rd?nm(o.pk)+' \u2713':'not ready'}</span>`;
-  $('onPick').style.display=NET.ready?'none':'';
-  onStat(!o?(NET.left?'Your rival left the field. Waiting for a new rival\u2026':NET.role==='h'?'Send this code to your rival. They choose Online duel, then Join.':'Waiting for the host\u2026'):NET.ready?'Waiting for your rival to choose\u2026':'Your rival is here. Choose your champion.')}
- if(!o||NET.live)return;
- const valid=pk=>!!pk&&(pk.c==='custom'?!!pk.cu&&cleanCu(pk.cu).wp===pk.wp:!!CHARS[pk.c]&&ORDER.includes(pk.c)&&!!OUTFITS[pk.c][pk.of|0]&&wList(pk.c).includes(pk.wp));
- if(NET.role==='h'&&NET.ready&&o.rd&&valid(o.pk)&&valid(NET.pick)&&o.m===NET.started){
-  NET.go={m:NET.started+1,hz:SET.hz?1:0,br:SET.brk?1:0,a:G.vsArena>=0?G.vsArena:Math.random()*ARENAS.length|0,h:NET.pick,g:{c:o.pk.c,of:o.pk.of|0,wp:o.pk.wp,cu:o.pk.cu}};netStart();netPresence()}
- else if(NET.role==='g'&&NET.ready&&o.go&&o.go.m>NET.started&&valid(o.go.h)&&valid(o.go.g)&&o.go.g.c===NET.pick.c&&ARENAS[o.go.a]){NET.go=o.go;netStart();netPresence()}
+  const row=(nm,pk,rd,rk,tag)=>`<span>${nm}</span><span>${pk?esc(pkName(pk)):'<i>no champion</i>'}</span><span>${rankOf(rk)}</span><span class="${rd?'ok':'no'}">${rd?'ready':tag}</span>`;
+  let h='<span class="hd">Who</span><span class="hd">Champion</span><span class="hd">Rank</span><span class="hd"></span>'+row('You'+(NET.host?' (host)':''),NET.pick,NET.ready,(SET.rank&&SET.rank.pts)||0,'watching');
+  let gi=0;for(const p of os.slice().sort((x,y)=>x.peer<y.peer?-1:1)){const o=p.presence.iw;h+=row(o.h?'Host':'Guest '+(++gi),o.pk,o.rd,o.rk,o.lv?'fighting':'watching')}
+  $('onPl').innerHTML=h;const fmt=H&&H.fmt||'duel',bk=H&&H.bk;
+  $('onFmt').textContent=fmt==='br'?'Bracket':'Duel';$('onFmt').disabled=!NET.host||!!(bk&&!bk.champ);$('onBk').innerHTML=fmt==='br'?bkHtml(bk):'';
+  $('onPick').textContent=NET.ready?'Change champion':'Choose champion';$('onWatch').style.display=NET.ready||(NET.host&&!NET.watching&&(H&&H.fmt)!=='br')?'':'none';$('onWatch').textContent=NET.ready?'Just watch':'Watch guests fight';
+  const nr=(NET.ready?1:0)+os.filter(p=>p.presence.iw.rd).length;
+  $('onBkGo').style.display=NET.host&&fmt==='br'&&(!bk||bk.champ)?'':'none';$('onBkGo').disabled=nr<3;$('onBkGo').textContent=nr<3?'Bracket needs 3+ ready':`Start bracket (${Math.min(8,nr)})`;
+  $('onNext').style.display=NET.host&&fmt==='br'&&bk&&!bk.champ&&!NET.live?'':'none';
+  onStat(NET.left?NET.left:!NET.host&&!hp?'Waiting for the host…':!os.length?'Send this code to your friends. They choose Online, then Join.':fmt==='br'?(bk&&!bk.champ?'Bracket under way. Fighters are called in turn; everyone else watches.':bk&&bk.champ?`${bk.nm[bk.champ]||'A champion'} wins the bracket! `+(NET.host?'Start another when 3 or more are ready.':'The host can start another.'):NET.host?'Bracket: everyone who wants to fight chooses a champion. Start when 3 to 8 are ready.':'Bracket: choose a champion to enter. The host starts it.'):NET.ready?'Waiting for a rival to choose…':'Choose a champion to fight, or stay to watch the next bout.')}
  if(NET.live)return;
-}
-function netInputs(){const o=NET.opp&&NET.opp.presence.iw;if(!o||o.m!==NET.started||!Array.isArray(o.i))return;const f=o.f|0;for(let k=0;k<o.i.length;k++){const n=f+k;if(NET.rem[n]===undefined)NET.rem[n]=o.i[k]&127}
- if(NET.role==='g'&&Array.isArray(o.sn))netFix(o.sn)}
+ if(NET.host){if(NET.fmt==='duel'&&NET.ready&&valid(NET.pick)){const c=os.filter(p=>{const o=p.presence.iw;return o.rd&&!o.lv&&valid(o.pk)}).sort((x,y)=>(y.peer===NET.lastB)-(x.peer===NET.lastB)||(x.peer<y.peer?-1:1))[0];
+  if(c){NET.lastB=c.peer;netGo(NET.id,NET.pick,c.peer,c.presence.iw.pk)}}
+  else if(NET.fmt==='duel'&&!NET.ready&&NET.watching&&$('sOnline').classList.contains('on')){const c=os.filter(p=>{const o=p.presence.iw;return o.rd&&!o.lv&&valid(o.pk)}).sort((x,y)=>x.peer<y.peer?-1:1);if(c.length>=2)netGo(c[0].peer,c[0].presence.iw.pk,c[1].peer,c[1].presence.iw.pk)}return}
+ if(!hp||!H.go||H.go.m<=NET.started||H.go.m===NET.missed)return;
+ const g=H.go;if(!valid(g.A)||!valid(g.B)||!ARENAS[g.a])return;
+ const mine=g.A.id===NET.id||g.B.id===NET.id;
+ if(!mine){if(!$('sOnline').classList.contains('on')&&!$('sEnd').classList.contains('on'))return;
+  const fresh=[g.A.id,g.B.id].every(id=>{const p=peerBy(id);if(!p)return false;const o=p.presence.iw;return o.m<g.m||(o.m===g.m&&o.lv&&(o.f|0)===0)});
+  if(!fresh){NET.missed=g.m;onStat('A bout is under way. You will watch from the next one.');return}}
+ NET.go=g;netStart()}
+function netInputs(){const g=NET.go;if(!g)return;
+ [g.A.id,g.B.id].forEach((id,k)=>{if(k===NET.me)return;const p=peerBy(id);const o=p&&p.presence.iw;if(!o||o.m!==NET.started||typeof o.i!=='string')return;const f=o.f|0,a=unpackI(o.i),R=NET.rem[k];
+  if(NET.me<0&&f>NET.N&&R[NET.N]===undefined){NET.lost=1}for(let j=0;j<a.length;j++)if(R[f+j]===undefined)R[f+j]=a[j];
+  if(k===0&&NET.me!==0&&Array.isArray(o.sn))netFix(o.sn)})}
 function netStart(){
- NET.started=NET.go.m;NET.ready=false;NET.live=true;NET.N=0;NET.loc=[];NET.rem=[];NET.stall=0;NET.snaps={};NET.fixF=0;for(let i=0;i<NET.DELAY;i++)NET.loc[i]=0;
- G.mode='online';G.p1=NET.go.h.c==='custom'?regCustom('cu_h',NET.go.h.cu):NET.go.h.c;G.p2=NET.go.g.c==='custom'?regCustom('cu_g',NET.go.g.cu):NET.go.g.c;G.t=0;prev=[{},{}];G.paused=false;$('netMsg').style.display='none';
- startBout();
+ const g=NET.go;NET.started=g.m;NET.me=g.A.id===NET.id?0:g.B.id===NET.id?1:-1;NET.ready=NET.me>=0?false:NET.ready;NET.live=true;NET.N=0;NET.loc=[];NET.rem=[[],[]];NET.stall=0;NET.snaps={};NET.fixF=0;NET.lost=0;NET.ex=null;NET.left='';
+ for(let i=0;i<NET.DELAY;i++)NET.loc[i]=0;
+ G.mode='online';G.p1=g.A.c==='custom'?regCustom('cu_h',g.A.cu):g.A.c;G.p2=g.B.c==='custom'?regCustom('cu_g',g.B.cu):g.B.c;G.t=0;prev=[{},{}];G.paused=false;$('netMsg').style.display='none';
+ netPresence();startBout();$('specBar').style.display=NET.me<0?'flex':'none';
+ if(NET.me<0){$('svA').textContent=CHARS[G.p1].name;$('svB').textContent=CHARS[G.p2].name;banner('Watching',NET.bk?'Bracket bout':'Online duel')}
 }
 function snapOf(){const a=G.f1,b=G.f2;return[NET.N,+a.x.toFixed(2),+a.hp.toFixed(2),+a.st.toFixed(1),+a.fury.toFixed(1),+b.x.toFixed(2),+b.hp.toFixed(2),+b.st.toFixed(1),+b.fury.toFixed(1)]}
 function netFix(sn){const F=sn[0]|0;if(F<=NET.fixF)return;const mine=NET.snaps[F];if(!mine)return;NET.fixF=F;
  const fs=[G.f1,G.f1,G.f1,G.f1,G.f2,G.f2,G.f2,G.f2],ks=['x','hp','st','fury','x','hp','st','fury'];
  for(let i=0;i<8;i++){const d=(+sn[i+1]||0)-mine[i+1];if(Math.abs(d)>.01&&Math.abs(d)<400){const f=fs[i];f[ks[i]]+=d;if(ks[i]==='hp')f.hpLag=Math.max(f.hpLag,f.hp)}}}
 function netTick(dt){
- netInputs();acc+=dt*G.ts;let n=0;
- while(acc>=16.667&&n<6&&NET.live){
-  const N=NET.N;if(NET.loc[N+NET.DELAY]===undefined)NET.loc[N+NET.DELAY]=localBits();
-  const r=NET.rem[N];if(r===undefined){NET.stall++;break}
-  NET.cur[NET.me]=NET.loc[N];NET.cur[1-NET.me]=r;step();NET.N++;acc-=16.667;n++;NET.stall=0;
+ netInputs();if(NET.lost&&NET.me<0){netGone('feed');return}
+ acc+=dt*G.ts;let n=0;const sp=NET.me<0,behind=sp?Math.min(NET.rem[0].length,NET.rem[1].length)-NET.N:0,lim=sp&&behind>20?12:6;
+ while((acc>=16.667||(sp&&behind>20&&n<lim))&&n<lim&&NET.live){
+  const N=NET.N;
+  if(!sp){if(NET.loc[N+NET.DELAY]===undefined)NET.loc[N+NET.DELAY]=localBits();const r=NET.rem[1-NET.me][N];if(r===undefined){NET.stall++;break}NET.cur[NET.me]=NET.loc[N];NET.cur[1-NET.me]=r}
+  else{const a=NET.rem[0][N],b=NET.rem[1][N];if(a===undefined||b===undefined){NET.stall++;break}NET.cur[0]=a;NET.cur[1]=b}
+  step();NET.N++;acc=Math.max(0,acc-16.667);n++;NET.stall=0;
   if(NET.N%30===0&&G.f1){NET.snaps[NET.N]=snapOf();delete NET.snaps[NET.N-600]}
  }
  if(acc>50)acc=50;
- const m=$('netMsg');if(NET.live&&NET.stall>40){m.style.display='block';if(NET.stall>40&&NET.stall<45)m.textContent='Waiting for your rival\u2026'}else m.style.display='none';
- if(++NET.tick%2===0&&NET.live){const hi=NET.loc.length-1,lo=Math.max(0,hi-119),ex={f:lo,i:NET.loc.slice(lo,hi+1)};
-  if(NET.role==='h'){const ks=Object.keys(NET.snaps).map(Number);if(ks.length)ex.sn=NET.snaps[Math.max(...ks)]}netPresence(ex)}
+ const m=$('netMsg');if(NET.live&&NET.stall>40){m.style.display='block';if(NET.stall<45)m.textContent=sp?'Waiting for the fighters…':'Waiting for your rival…'}else m.style.display='none';
+ if(++NET.tick%2===0&&NET.live){if(!sp){const hi=NET.loc.length-1,lo=Math.max(0,hi-WIN+1);NET.ex={f:lo,i:packI(NET.loc.slice(lo,hi+1))};
+  if(NET.me===0){const ks=Object.keys(NET.snaps).map(Number);if(ks.length)NET.ex.sn=NET.snaps[Math.max(...ks)]}}netPresence()}
 }
-function netReady(on,keep){if(!NET.room){toTitle();return}NET.ready=on;if(on&&!(keep&&NET.pick))NET.pick={c:G.p1,of:chosenOutfit(G.p1),wp:chosenWeapon(G.p1)};if(G.p1==='custom')NET.pick.cu=SET.custom;netPresence();netLobby()}
-function netGone(){const was=NET.live||inGame();NET.live=false;$('netMsg').style.display='none';if(!was)return;hud(false);SND.stopAmb();G.phase='menu';NET.left=true;NET.ready=false;netPresence();netLobby()}
-async function netLeave(){NET.live=false;$('netMsg').style.display='none';const r=NET.room;NET.room=null;NET.opp=null;NET.ready=false;if(r)try{await r.leave()}catch(e){}G.mode='vs';toTitle()}
-$('onHost').onclick=()=>{sfx.ui();const A='ABCDEFGHJKLMNPQRSTUVWXYZ';let c='';for(let i=0;i<4;i++)c+=A[Math.random()*A.length|0];netJoin('h',c)};
-$('onJoin').onclick=()=>{sfx.ui();const c=$('onCode').value.toUpperCase().replace(/[^A-Z]/g,'');if(c.length!==4){onStat('Enter the four-letter code your rival gave you.');return}netJoin('g',c)};
+function netReady(on,keep){if(!NET.room){toTitle();return}NET.ready=on;if(on)NET.watching=false;if(on&&!(keep&&NET.pick))NET.pick={c:G.p1,of:chosenOutfit(G.p1),wp:chosenWeapon(G.p1)};if(NET.pick&&NET.pick.c==='custom')NET.pick.cu=SET.custom;NET.left='';netPresence();netLobby()}
+function netGone(who){const was=NET.live||inGame();NET.live=false;NET.ex=null;$('netMsg').style.display='none';$('specBar').style.display='none';
+ const bk=NET.bk,g=NET.go;
+ if(NET.host&&bk&&g&&g.bk===bk.id&&bk.w[g.bj]===-1&&(who===g.A.id||who===g.B.id)){bk.w[g.bj]=who===g.A.id?g.B.id:g.A.id;bk.cur=-1}
+ NET.left=who==='host'?'The host left the room. Leave and host a new one to keep fighting.':who==='feed'?'You fell behind the bout. You will watch from the next one.':NET.me>=0?'Your rival left the field.':'A fighter left the field.';
+ NET.me=-1;if(!was&&who!=='feed')return;hud(false);SND.stopAmb();G.phase='menu';netPresence();netLobby()}
+async function netLeave(){NET.live=false;$('netMsg').style.display='none';$('specBar').style.display='none';const r=NET.room;NET.room=null;NET.ready=false;NET.bk=null;NET.go=null;if(r)try{await r.leave()}catch(e){}G.mode='vs';toTitle()}
+function netEnd(btn){const g=NET.go,w=G.wins[0]>=(G.need||2)?0:1,wid=w?g.B.id:g.A.id,wn=(w?G.f2:G.f1).ch.name;
+ NET.live=false;NET.ex=null;$('netMsg').style.display='none';$('specBar').style.display='none';
+ const bk=NET.bk&&g.bk===NET.bk.id?NET.bk:null;if(NET.host&&bk&&bk.w[g.bj]===-1){bk.w[g.bj]=wid;bk.cur=-1;bkNext(bk)}
+ const H=NET.host?NET:hostPeer()&&hostPeer().presence.iw,inBk=!!(H&&H.bk&&H.bk.id===g.bk&&g.bk);
+ if(NET.me>=0){const mine=w===NET.me;$('endT').textContent=mine?'VICTORY':'DEFEAT';$('endS').textContent=wn+(inBk?' wins the bracket bout. ':' wins the online duel. ')+(G.rkUp?`You are now ${/^[AEIOU]/.test(G.rkUp)?'an':'a'} ${G.rkUp}! `:'')+rankOf(SET.rank.pts)+' · '+SET.rank.pts+' renown.'}
+ else{$('endT').textContent=wn.toUpperCase();$('endS').textContent=wn+' wins'+(inBk?' the bracket bout.':' the duel.')}
+ netPresence();
+ if(inBk){if(NET.host)btn(NET.bk&&NET.bk.champ?'Bracket results':'Next bout',()=>{if(NET.bk&&NET.bk.champ)netLobby();else netNext()},1);btn('Bracket',netLobby,!NET.host);if(NET.me>=0)btn('Change champion',()=>{G.mode='online';if(NET.pick)G.p1=NET.pick.c;openSelect(0)})}
+ else if(NET.me>=0){btn('Rematch',()=>netReady(true,1),1);btn('Change champion',()=>{G.mode='online';if(NET.pick)G.p1=NET.pick.c;NET.ready=false;netPresence();openSelect(0)});btn('Room',netLobby)}
+ else{btn('Keep watching',netLobby,1);btn('Join the fight',()=>{G.mode='online';openSelect(0)})}
+ btn('Leave',netLeave)}
+/* ---- spectator cheers and rotten vegetables (cosmetic only) ---- */
+function cheers(os){for(const p of os){const c=p.presence.iw.cv;if(!Array.isArray(c))continue;const s=NET.seen[p.peer];NET.seen[p.peer]=c[0];if(s===undefined||s===c[0])continue;if(NET.live)cheerFx(c[1]|0,c[2]|0)}}
+function cheerFx(k,side){const f=side?G.f2:G.f1;if(!f)return;if(k===0){sfx.crowd(.35);G.exc=Math.max(G.exc,.6);pop(['Huzzah!','Well struck!','Again!','Bravo!'][Math.random()*4|0],f.x+rnd(-20,20),GROUND-150*f.s,'')}
+ else{const from=Math.random()<.5?-20:W+20;(G.veg||(G.veg=[])).push({x:from,y:GROUND-120,tx:f,t:0,T:46,k:Math.random()<.5?0:1})}}
+function spec(k,side){const now=performance.now();if(now-(NET.cvT||0)<700)return;NET.cvT=now;NET.cvN++;NET.cvS=[NET.cvN,k,side];netPresence();cheerFx(k,side)}
+function drawVeg(g){if(!G.veg||!G.veg.length)return;for(let i=G.veg.length-1;i>=0;i--){const v=G.veg[i];v.t++;const q=v.t/v.T,tx=v.tx.x,ty=GROUND-110*v.tx.s,x=v.x+(tx-v.x)*q,y=v.y+(ty-v.y)*q-Math.sin(q*Math.PI)*120;
+  if(q>=1){pop('Splat!',tx,ty-30,'');for(let j=0;j<8;j++)parts.push({k:'d',x:tx,y:ty,vx:rnd(-2,2),vy:rnd(-2,1),r:rnd(1,2.4),g:.02,l:0,m:30,c:v.k?'#8a3a1e':'#6a7a2a'});G.veg.splice(i,1);continue}
+  g.save();g.translate(x,y);g.rotate(v.t*.3);g.fillStyle=v.k?'#a8402a':'#7a8a3a';g.strokeStyle='#1a120c';g.lineWidth=1;g.beginPath();g.ellipse(0,0,5,4.2,0,0,7);g.fill();g.stroke();g.fillStyle='#3a4a1a';g.fillRect(-1,-6,2,3);g.restore()}}
+$('onHost').onclick=()=>{sfx.ui();const A='ABCDEFGHJKLMNPQRSTUVWXYZ';let c='';for(let i=0;i<4;i++)c+=A[Math.random()*A.length|0];netJoin(true,c)};
+$('onJoin').onclick=()=>{sfx.ui();const c=$('onCode').value.toUpperCase().replace(/[^A-Z]/g,'');if(c.length!==4){onStat('Enter the four-letter code your host gave you.');return}netJoin(false,c)};
 $('onCode').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')$('onJoin').click()});
 $('onPick').onclick=()=>{sfx.ui();G.mode='online';if(NET.pick)G.p1=NET.pick.c;openSelect(0)};
+$('onWatch').onclick=()=>{sfx.ui();NET.ready=false;NET.watching=true;netPresence();netLobby()};
+$('onFmt').onclick=()=>{sfx.ui();if(!NET.host)return;NET.fmt=NET.fmt==='br'?'duel':'br';if(NET.fmt==='duel')NET.bk=null;netPresence();netLobby()};
+$('onBkGo').onclick=()=>{sfx.ui();bkStart()};$('onNext').onclick=()=>{sfx.ui();netNext()};
 $('onBack').onclick=()=>{sfx.ui();netLeave()};
+document.querySelectorAll('#specBar [data-sv]').forEach(b=>b.onclick=()=>{const [k,s]=b.dataset.sv.split('');spec(+k,+s)});
 function randFoe(){let k;do{k=ORDER[Math.random()*ORDER.length|0]}while(k===G.oppKey||k===G.p1&&Math.random()<.7);return k}
 function nextFoe(){
  const f=G.f1;G.surv++;earn(15);SET.wins[G.p1]=(SET.wins[G.p1]||0)+1;saveSet();
@@ -1564,14 +1648,13 @@ function matchEnd(){
  const eb=$('endBtns');eb.innerHTML='';
  const btn=(t,fn,main)=>{const b=document.createElement('button');b.className='btn'+(main?' main':'');b.textContent=t;b.onclick=()=>{sfx.ui();fn()};eb.appendChild(b)};
  statsGrid();G.phase='menu';
- if(G.mode==='tour'&&won)earn(30+12*G.bout+(G.bout+1>=G.ladder.length?100:0));if(G.mode==='story'&&won)earn(STORY[G.chap].boss?120:50);if(G.mode==='online')earn(G.wins[NET.me]>=2?40:10);if(G.mode==='daily'){const sd=dailySave();if(won&&!sd.paid){sd.paid=1;earn(150)}}
+ if(G.mode==='tour'&&won)earn(30+12*G.bout+(G.bout+1>=G.ladder.length?100:0));if(G.mode==='story'&&won)earn(STORY[G.chap].boss?120:50);G.rkUp=null;if(G.mode==='online'&&NET.me>=0){const mw=G.wins[NET.me]>=2;earn(mw?40:10);G.rkUp=rankAdd(mw)}if(G.mode==='daily'){const sd=dailySave();if(won&&!sd.paid){sd.paid=1;earn(150)}}
  if(G.lastRec&&G.mode!=='online'&&G.mode!=='train'&&!G.rp)setTimeout(()=>{if(G.lastRec)btn('Watch replay',startReplay)},0);
  const wk=won?G.p1:G.oppKey;if(G.mode!=='surv'&&G.mode!=='online'&&(G.mode==='vs'||won)){SET.wins[wk]=(SET.wins[wk]||0)+1}
  if(G.mode==='story'&&won)SET.story=Math.max(SET.story,G.chap+1);saveSet();
  const fresh=unlockSnap().filter(x=>!G.snap.includes(x)).map(x=>{const [k,i]=x.split(':');return `${OUTFITS[k][i][0]} (${CHARS[k].name})`});
  $('endUnl').textContent=(fresh.length?'New outfit unlocked: '+fresh.join(', ')+'. ':'')+(G.earned?`+${G.earned} crowns (purse: ${SET.coins})`:'');
- if(G.mode==='online'){NET.live=false;$('netMsg').style.display='none';const mine=G.wins[NET.me]>=2;$('endT').textContent=mine?'VICTORY':'DEFEAT';$('endS').textContent=(G.wins[0]>=2?G.f1:G.f2).ch.name+' wins the online duel';
-  btn('Rematch',()=>netReady(true,1),1);btn('Change champion',()=>{G.mode='online';if(NET.pick)G.p1=NET.pick.c;NET.ready=false;netPresence();openSelect(0)});btn('Leave',netLeave)}
+ if(G.mode==='online')netEnd(btn);
  else if(G.mode==='surv'){const rec=G.surv>SET.best;if(rec){SET.best=G.surv;SET.bestK=G.p1;saveSet()}
   $('endT').textContent='FALLEN';$('endS').textContent=`${G.f1.ch.name} fell to ${G.f2.ch.name} after defeating ${G.surv} foe${G.surv===1?'':'s'}. `+(rec?'A new record!':`Record: ${SET.best} by ${CHARS[SET.bestK]?CHARS[SET.bestK].name:'nobody yet'}.`);
   btn('Try again',startBout,1);btn('Change champion',()=>openSelect(0));btn('Menu',toTitle)}
@@ -1680,7 +1763,7 @@ $('ofPrev').onclick=()=>{sfx.ui();const n=OUTFITS[PV.k].length;PV.of=(PV.of+n-1)
 $('ofNext').onclick=()=>{sfx.ui();PV.of=(PV.of+1)%OUTFITS[PV.k].length;setOutfit()};
 function syncArena(){$('arenaBtn').textContent=G.vsArena<0?'Random':ARENAS[G.vsArena].name}
 $('arenaBtn').onclick=()=>{sfx.ui();G.vsArena=G.vsArena+1>=ARENAS.length?-1:G.vsArena+1;syncArena()};syncArena();
-function openSelect(n){selFor=n;$('selTitle').textContent=G.mode==='online'?'Choose your champion for the online duel':G.mode==='vs'?`Player ${n+1}, choose your champion`:G.mode==='train'?(n?'Choose a sparring partner':'Choose who to train'):G.mode==='surv'?`Survival · record ${SET.best}`:G.mode==='joust'?'The jousting yard · choose your rider':'Choose your champion';$('diffRow').style.display=G.mode==='tour'||G.mode==='surv'||G.mode==='joust'?'flex':'none';$('arenaRow').style.display=G.mode==='vs'||G.mode==='train'?'flex':'none';pick(n===0?G.p1:G.p2);show('sSelect')}
+function openSelect(n){selFor=n;$('selTitle').textContent=G.mode==='online'?'Choose your champion for online play':G.mode==='vs'?`Player ${n+1}, choose your champion`:G.mode==='train'?(n?'Choose a sparring partner':'Choose who to train'):G.mode==='surv'?`Survival · record ${SET.best}`:G.mode==='joust'?'The jousting yard · choose your rider':'Choose your champion';$('diffRow').style.display=G.mode==='tour'||G.mode==='surv'||G.mode==='joust'?'flex':'none';$('arenaRow').style.display=G.mode==='vs'||G.mode==='train'?'flex':'none';pick(n===0?G.p1:G.p2);show('sSelect')}
 buildSelect();
 function syncSet(){$('optGore').textContent=SET.gore?'On':'Off';$('optTouch').textContent={auto:'Auto',on:'Always',off:'Never'}[SET.touch];$('optHz').textContent=SET.hz?'On':'Off';$('optBrk').textContent=SET.brk?'On':'Off';syncMute()}
 $('optBrk').onclick=()=>{SET.brk=!SET.brk;saveSet();syncSet();sfx.ui()};
@@ -1864,6 +1947,7 @@ function render(){
  if(A.lanterns)for(const l of A.lanterns){ctx.save();ctx.globalCompositeOperation='lighter';const gr=ctx.createRadialGradient(l.x,l.y,1,l.x,l.y,30);gr.addColorStop(0,`rgba(255,190,110,${.45+Math.sin(t*.1+l.x)*.05})`);gr.addColorStop(1,'rgba(255,160,80,0)');ctx.fillStyle=gr;ctx.fillRect(l.x-30,l.y-30,60,60);ctx.restore();ctx.fillStyle='#2a1a10';ctx.fillRect(l.x-4,l.y-6,8,11);ctx.fillStyle='#ffd88a';ctx.fillRect(l.x-2.5,l.y-4,5,7);ctx.fillRect(l.x-.5,l.y-14,1,8)}
  if(G.f1){const fs=[G.f1,G.f2].sort((a,b)=>(a.state.startsWith('atk')?1:0)-(b.state.startsWith('atk')?1:0));
   for(const f of fs)f.draw(ctx);
+  if(G.mode==='online')drawVeg(ctx);
   if(G.mode==='train'&&G.tr.box)for(const f of fs){const b=f.box();ctx.strokeStyle='rgba(90,200,255,.85)';ctx.lineWidth=1;ctx.strokeRect(b.x0,b.y0,b.x1-b.x0,b.y1-b.y0);const act=!!atkInfo(f);ctx.fillStyle=act?'#ff4a3a':'rgba(255,230,120,.7)';for(const p of f.wpts())ctx.fillRect(p.x-1.5,p.y-1.5,3,3);ctx.strokeStyle='rgba(255,230,120,.35)';ctx.beginPath();ctx.moveTo(f.x,GROUND+5);ctx.lineTo(f.x+f.facing*f.reach,GROUND+5);ctx.stroke()}
   for(const h of G.heads){ctx.save();ctx.translate(h.x,h.y);ctx.scale(h.f,1);head(ctx,{hc:{x:0,y:0},ha:h.rot,hr:h.hr},h.s,h.C,h.type);ctx.restore()}
   for(const f of fs){const tr=f.trail;for(let i=1;i<tr.length;i++){const a=tr[i-1],b=tr[i];ctx.fillStyle=f.state==='special'?`rgba(255,180,80,${.15+i/tr.length*.4})`:`rgba(245,232,200,${.08+i/tr.length*.25})`;ctx.beginPath();ctx.moveTo(a[0].x,a[0].y);ctx.lineTo(a[1].x,a[1].y);ctx.lineTo(b[1].x,b[1].y);ctx.lineTo(b[0].x,b[0].y);ctx.fill()}}}
@@ -1897,7 +1981,7 @@ function updHud(){
   $('sb'+n).classList.toggle('ex',f.st<25||f.exhaust>0);$('hb'+n).classList.toggle('low',f.hp<f.maxHp*.25)});
  $('timer').textContent=G.mode==='train'?'∞':Math.ceil(Math.max(0,G.timer)/60);
  if(G.mode==='train'&&G.t%6===0)trainInfo();
- const fh=G.phase==='finish'&&human(G.finA);{const me=G.mode==='online'&&NET.me?G.f2:G.f1;spBtn.classList.toggle('ready',me.fury>=100||(fh&&G.finA===me))}$('finHint').style.display=fh?'block':'none';
+ const fh=G.phase==='finish'&&human(G.finA);{const me=G.mode==='online'&&NET.me===1?G.f2:G.f1;spBtn.classList.toggle('ready',me.fury>=100||(fh&&G.finA===me))}$('finHint').style.display=fh?'block':'none';
 }
 
 let last=performance.now(),acc=0;
