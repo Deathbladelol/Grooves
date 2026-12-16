@@ -1,0 +1,55 @@
+// Dustline Rally - fully procedural audio (engine, turbo, gravel, wind, crowd, impacts, UI).
+#pragma once
+
+#include <atomic>
+
+namespace rally {
+
+struct AudioParams {
+    float rpm = 900, throttle = 0, load = 0, speed = 0, skid = 0, surface = 1, boost = 0;
+    float crowd = 0, scrape = 0;
+    bool limiter = false, airborne = false;
+};
+
+class AudioEngine {
+public:
+    bool Init();
+    void Shutdown();
+    void Update(const AudioParams& p);
+    void SetMaster(float v) { master.store(v); }
+    void SetPaused(bool p) { paused.store(p); }
+    void Backfire(int pops = 2) { pendingPops.fetch_add(pops); }
+    void Impact(float strength);
+    void Beep(float freq, float dur, float vol = 0.35f);
+    bool Ready() const { return ready; }
+
+private:
+    static void Callback(void* buffer, unsigned int frames);
+    void Render(float* out, unsigned int frames);
+
+    bool ready = false;
+    std::atomic<float> aRpm{900}, aThrottle{0}, aSpeed{0}, aSkid{0}, aSurface{1}, aBoost{0}, aCrowd{0}, aScrape{0};
+    std::atomic<bool> aLimiter{false}, aAir{false};
+    std::atomic<float> master{0.8f};
+    std::atomic<bool> paused{false};
+    std::atomic<int> pendingPops{0};
+    std::atomic<float> pendingImpact{0};
+    std::atomic<float> beepFreq{0}, beepDur{0}, beepVol{0};
+    std::atomic<int> beepSerial{0};
+
+    // audio thread state
+    float sRpm = 900, sThr = 0, sSpeed = 0, sSkid = 0, sSurf = 1, sBoost = 0, sCrowd = 0, sScrape = 0;
+    double phase = 0, turboPhase = 0, beepPhase = 0;
+    float lp1 = 0, lp2 = 0, noiseLp = 0, rumbleLp = 0, windLp = 0, skidLp = 0, skidHp = 0, crowdLp = 0, crowdLp2 = 0;
+    float impactT = 0, popEnv = 0, popTimer = 0, impactEnv = 0, impactAmp = 0, impactPhase = 0;
+    float beepEnv = 0, beepLeft = 0, beepF = 0, beepA = 0;
+    int beepSeen = 0;
+    float limiterCut = 0, limiterTimer = 0;
+    unsigned int rng = 0x1234567u;
+    float Noise() {
+        rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
+        return (rng & 0xFFFFFF) / 8388608.0f - 1.0f;
+    }
+};
+
+}  // namespace rally

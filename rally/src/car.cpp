@@ -1,0 +1,402 @@
+// Dustline Rally - vehicle dynamics.
+#include "car.hpp"
+#include "world.hpp"
+
+namespace rally {
+
+static const float kRatios[6] = {3.30f, 2.25f, 1.68f, 1.32f, 1.07f, 0.88f};
+static const float kReverseRatio = 3.3f;
+
+Car::Car() {
+    const float tf = 0.80f, tr = 0.80f, zf = 1.30f, zr = -1.25f, y = -0.06f;
+    wh[0].local = {tf, y, zf};  wh[0].front = true;  wh[0].left = true;
+    wh[1].local = {-tf, y, zf}; wh[1].front = true;  wh[1].left = false;
+    wh[2].local = {tr, y, zr};  wh[2].front = false; wh[2].left = true;
+    wh[3].local = {-tr, y, zr}; wh[3].front = false; wh[3].left = false;
+}
+
+float Car::GearRatio(int g) const {
+    if (g < 0) return -kReverseRatio;
+    if (g == 0) return 0;
+    return kRatios[std::min(g, 6) - 1];
+}
+
+float Car::TorqueAt(float r) const {
+    static const float rpmPts[] = {0, 1000, 2500, 4000, 5500, 6500, 7500, 8200};
+    static const float nm[] = {120, 190, 330, 425, 410, 375, 320, 240};
+    if (r <= rpmPts[0]) return nm[0];
+    for (int i = 1; i < 8; ++i)
+        if (r < rpmPts[i]) {
+            float t = (r - rpmPts[i - 1]) / (rpmPts[i] - rpmPts[i - 1]);
+            return nm[i - 1] + (nm[i] - nm[i - 1]) * t;
+        }
+    return nm[7];
+}
+
+Vector3 Car::WheelCenterLocal(int i) const {
+    const WheelState& w = wh[i];
+    float susp = restLength - w.compression;
+    return {w.local.x, w.local.y - susp, w.local.z};
+}
+
+void Car::Reset(Vector3 position, Vector3 forward) {
+    forward = FlatNorm(forward);
+    pos = position;
+    rot = QuaternionFromAxisAngle({0, 1, 0}, std::atan2(forward.x, forward.z));
+    vel = {0, 0, 0};
+    angVel = {0, 0, 0};
+    steerInput = steerAngle = 0;
+    rpm = idleRpm;
+    gear = 1;
+    shiftTimer = 0;
+    airTime = 0;
+    upsideTimer = 0;
+    reverseHold = 0;
+    for (auto& w : wh) {
+        w.compression = w.prevCompression = 0.1f;
+        w.contact = false;
+        w.skid = 0;
+        w.spinVel = 0;
+    }
+}
+
+Vector3 Car::InvInertiaWorld(Vector3 v) const {
+    Quaternion inv = QuaternionInvert(rot);
+    Vector3 l = Vector3RotateByQuaternion(v, inv);
+    l = {l.x / inertia.x, l.y / inertia.y, l.z / inertia.z};
+    return Vector3RotateByQuaternion(l, rot);
+}
+
+void Car::ApplyImpulse(Vector3 j, Vector3 at) {
+    vel = Vector3Add(vel, Vector3Scale(j, 1.0f / mass));
+    angVel = Vector3Add(angVel, InvInertiaWorld(Vector3CrossProduct(Vector3Subtract(at, pos), j)));
+}
+
+void Car::Step(const CarInput& in, const World& world, float dt, bool assists, bool autoShift) {
+    Vector3 fwd = Fwd(), right = Right(), up = Up();
+    float vFwd = Vector3DotProduct(vel, fwd);
+    float speed = Vector3Length(vel);
+
+    // ------------------------------------------------------------------ steering
+    {
+        float target = Clampf(in.steer, -1, 1);
+        bool toward = std::fabs(target) > std::fabs(steerInput) && Sign(target) == Sign(steerInput);
+        float rate = toward ? 3.2f : 6.5f;
+        steerInput = Approach(steerInput, target, rate * dt);
+        float maxA = 0.58f + (0.16f - 0.58f) * Sat(std::fabs(vFwd) / 40.0f);
+        steerAngle = steerInput * maxA + damage * 0.035f;
+        if (assists && vFwd > 6.0f) {
+            // gentle countersteer help: steer towards the direction of travel
+            float beta = std::atan2(Vector3DotProduct(vel, right), std::fabs(vFwd));
+            steerAngle += Clampf(beta * 0.45f, -0.25f, 0.25f) * (1.0f - std::fabs(steerInput) * 0.5f);
+        }
+        steerAngle = Clampf(steerAngle, -0.62f, 0.62f);
+    }
+
+    // ------------------------------------------------------------------ gearbox / engine
+    float thr = Sat(in.throttle), brk = Sat(in.brake);
+    handbrake = Sat(in.handbrake);
+    // reverse handling: hold brake while (nearly) stopped to engage reverse
+    if (gear > 0 && std::fabs(vFwd) < 1.2f && brk > 0.5f && thr < 0.1f) {
+        reverseHold += dt;
+        if (reverseHold > 0.35f) { gear = -1; ++shifts; reverseHold = 0; }
+    } else if (gear < 0 && std::fabs(vFwd) < 1.2f && thr > 0.5f && brk < 0.1f) {
+        reverseHold += dt;
+        if (reverseHold > 0.2f) { gear = 1; ++shifts; reverseHold = 0; }
+    } else {
+        reverseHold = 0;
+    }
+    if (gear < 0) std::swap(thr, brk);  // in reverse the pedals swap roles
+
+    if (!autoShift && shiftTimer <= 0) {
+        if (in.shiftUp) {
+            if (gear < 0) gear = 1;
+            else if (gear < MaxGear()) ++gear;
+            shiftTimer = 0.12f; ++shifts;
+            if (rpm > 5000) ++backfires;
+        }
+        if (in.shiftDown) {
+            if (gear > 1) { --gear; shiftTimer = 0.1f; ++shifts; }
+            else if (gear == 1 && std::fabs(vFwd) < 2.0f) { gear = -1; shiftTimer = 0.1f; ++shifts; }
+        }
+    }
+
+    float ratio = GearRatio(gear);
+    float wheelRpm = std::fabs(vFwd) / wheelRadius * std::fabs(ratio) * finalDrive * 60.0f / kTwoPi;
+    int contacts = 0;
+    for (auto& w : wh) contacts += w.contact ? 1 : 0;
+    grounded = contacts > 0;
+    float targetRpm;
+    if (grounded) {
+        float launch = idleRpm + thr * 3800.0f * Sat(1.0f - std::fabs(vFwd) / 9.0f);
+        targetRpm = std::max(wheelRpm, launch);
+    } else {
+        targetRpm = idleRpm + thr * (redline - idleRpm);
+    }
+    targetRpm = std::max(targetRpm, idleRpm);
+    rpm = Damp(rpm, std::min(targetRpm, redline + 150.0f), grounded ? 18.0f : 5.0f, dt);
+
+    if (autoShift && gear > 0 && shiftTimer <= 0 && grounded) {
+        if (rpm > 7350.0f && gear < MaxGear()) {
+            ++gear; shiftTimer = 0.13f; ++shifts;
+            if (thr > 0.6f) ++backfires;
+        } else if (gear > 1 && rpm < 3700.0f) {
+            float after = rpm * GearRatio(gear - 1) / GearRatio(gear);
+            if (after < 6900.0f) { --gear; shiftTimer = 0.09f; ++shifts; }
+        }
+    }
+    if (shiftTimer > 0) shiftTimer -= dt;
+
+    limiter = rpm >= redline;
+    float engThr = (shiftTimer > 0 || limiter) ? 0.0f : thr;
+    // turbo lag
+    boost = Damp(boost, engThr * Sat((rpm - 2200.0f) / 2500.0f), engThr > boost ? 3.0f : 6.0f, dt);
+    float torque = TorqueAt(rpm) * engThr * (0.72f + 0.28f * boost);
+    float driveForce = torque * ratio * finalDrive * 0.88f / wheelRadius * (1.0f - 0.35f * damage);
+    if (thr < 0.05f && gear != 0) {
+        float eb = 60.0f * std::fabs(ratio) * finalDrive / wheelRadius * Sat(rpm / 3000.0f);
+        driveForce -= Sign(vFwd) * eb;
+    }
+    if (prevThrottle > 0.7f && thr < 0.15f && rpm > 4800.0f) ++backfires;
+    prevThrottle = thr;
+    throttle = engThr;
+    brake = brk;
+
+    // ------------------------------------------------------------------ forces
+    Vector3 force{0, -kGravity * mass, 0};
+    Vector3 torqueSum{0, 0, 0};
+    auto addForce = [&](Vector3 f, Vector3 at) {
+        force = Vector3Add(force, f);
+        torqueSum = Vector3Add(torqueSum, Vector3CrossProduct(Vector3Subtract(at, pos), f));
+    };
+
+    // suspension ray casts
+    Vector3 mounts[4];
+    for (int i = 0; i < 4; ++i) {
+        WheelState& w = wh[i];
+        mounts[i] = LocalToWorld(w.local);
+        w.prevCompression = w.compression;
+        w.contact = false;
+        float gh = world.Height(mounts[i].x, mounts[i].z);
+        Vector3 n = world.Normal(mounts[i].x, mounts[i].z);
+        float denom = Vector3DotProduct(n, up);
+        if (denom > 0.25f) {
+            Vector3 g{mounts[i].x, gh, mounts[i].z};
+            float t = Vector3DotProduct(n, Vector3Subtract(mounts[i], g)) / denom;
+            float comp = restLength - (t - wheelRadius);
+            if (comp > 0) {
+                w.contact = true;
+                w.compression = std::min(comp, restLength + 0.05f);
+                w.contactPoint = Vector3Subtract(mounts[i], Vector3Scale(up, t));
+                w.contactNormal = n;
+                w.road = world.RoadAmount(w.contactPoint.x, w.contactPoint.z);
+            } else {
+                w.compression = Damp(w.compression, 0.0f, 20.0f, dt);
+            }
+        } else {
+            w.compression = Damp(w.compression, 0.0f, 20.0f, dt);
+        }
+    }
+
+    float arbF = (wh[0].compression - wh[1].compression) * arbFront;
+    float arbR = (wh[2].compression - wh[3].compression) * arbRear;
+    const float driveSplit[4] = {0.21f, 0.21f, 0.29f, 0.29f};
+    const float brakeSplit[4] = {0.31f, 0.31f, 0.19f, 0.19f};
+    const float brakeMax = mass * kGravity * 1.25f;
+    const float quarterMass = mass * 0.25f;
+
+    for (int i = 0; i < 4; ++i) {
+        WheelState& w = wh[i];
+        if (!w.contact) {
+            w.load = 0;
+            w.skid = Damp(w.skid, 0, 10, dt);
+            // free spinning wheel
+            float target = (!w.front && handbrake > 0.5f) ? 0.0f : w.spinVel + thr * 60.0f * dt;
+            w.spinVel = Damp(w.spinVel, target, 1.0f, dt);
+            w.spin += w.spinVel * dt;
+            continue;
+        }
+        float cv = (w.compression - w.prevCompression) / dt;
+        float fs = springK * w.compression + (cv > 0 ? bumpDamp : reboundDamp) * cv;
+        if (w.compression > 0.30f) fs += (w.compression - 0.30f) * 260000.0f;
+        fs += (i == 0 ? arbF : i == 1 ? -arbF : i == 2 ? arbR : -arbR);
+        fs = std::max(0.0f, fs);
+        w.load = fs;
+        addForce(Vector3Scale(up, fs), mounts[i]);
+
+        // --- tyre
+        Vector3 n = w.contactNormal;
+        Vector3 hdg = fwd;
+        if (w.front) {
+            hdg = Vector3Add(Vector3Scale(fwd, std::cos(steerAngle)), Vector3Scale(right, std::sin(steerAngle)));
+        }
+        Vector3 wf = Vector3Normalize(Vector3Subtract(hdg, Vector3Scale(n, Vector3DotProduct(hdg, n))));
+        Vector3 ws = Vector3CrossProduct(wf, n);
+        Vector3 pv = PointVelocity(w.contactPoint);
+        float vx = Vector3DotProduct(pv, wf);
+        float vy = Vector3DotProduct(pv, ws);
+        float fz = std::min(fs, 9500.0f);
+        float mu = world.theme->offGrip + (world.theme->roadGrip - world.theme->offGrip) * w.road;
+        mu *= 1.05f - 0.1f * Sat(fz / 9500.0f);  // load sensitivity
+        float fmax = mu * fz * 1.08f;
+
+        // lateral
+        float alpha = std::atan2(vy, std::max(std::fabs(vx), 2.5f));
+        w.slipAngle = alpha;
+        float latShape = std::sin(1.55f * std::atan(7.5f * alpha));
+        float latGrip = 1.0f;
+        if (!w.front) latGrip = 1.0f - 0.55f * handbrake;
+        float fy = -latShape * fmax * latGrip;
+        float planar = std::sqrt(vx * vx + vy * vy);
+        if (planar < 3.0f) {
+            float stat = Clampf(-vy * quarterMass / dt * 0.5f, -fmax, fmax);
+            fy = fy + (stat - fy) * Sat(1.0f - planar / 3.0f);
+        }
+
+        // longitudinal
+        float fx = driveForce * driveSplit[i];
+        if (!w.front) fx *= (1.0f - handbrake);
+        float bmax = brk * brakeMax * brakeSplit[i];
+        if (gear < 0) bmax = brk * brakeMax * brakeSplit[i];
+        fx += Clampf(-vx * quarterMass / dt, -bmax, bmax);
+        if (!w.front && handbrake > 0) {
+            float hb = handbrake * fz * mu * 1.1f;
+            fx += Clampf(-vx * quarterMass / dt, -hb, hb);
+        }
+        fx += -vx * (12.0f + 26.0f * (1.0f - w.road));
+
+        float over = 0;
+        float ux = fx / fmax, uy = fy / fmax;
+        float m2 = ux * ux + uy * uy;
+        if (m2 > 1.0f) {
+            float m = std::sqrt(m2);
+            over = m - 1.0f;
+            fx /= m;
+            fy /= m;
+        }
+        float slideAmt = Sat((std::fabs(alpha) - 0.12f) / 0.35f) * Sat((planar - 2.0f) / 6.0f);
+        float spinAmt = Sat(over * 1.4f) * Sat((std::fabs(driveForce * driveSplit[i]) - 200.0f) / 1500.0f);
+        float lockAmt = (!w.front && handbrake > 0.5f) ? Sat(std::fabs(vx) / 4.0f) : 0.0f;
+        w.skid = std::max(std::max(slideAmt, spinAmt), lockAmt);
+
+        // wheel rotation for visuals
+        float rolling = vx / wheelRadius;
+        if (lockAmt > 0) rolling = 0;
+        else if (brk > 0.8f && over > 0.2f) rolling *= 0.3f;
+        rolling += spinAmt * Sign(driveForce) * 40.0f;
+        w.spinVel = rolling;
+        w.spin += w.spinVel * dt;
+
+        Vector3 at = Vector3Add(w.contactPoint, Vector3Scale(up, 0.28f));
+        addForce(Vector3Add(Vector3Scale(wf, fx), Vector3Scale(ws, fy)), at);
+    }
+
+    // aero
+    force = Vector3Add(force, Vector3Scale(vel, -0.42f * speed));
+    if (grounded) force = Vector3Add(force, Vector3Scale(up, -0.28f * speed * speed));
+
+    // body vs ground (roll-overs, bottoming out)
+    static const Vector3 bodyPts[] = {{0.86f, -0.3f, 2.0f},  {-0.86f, -0.3f, 2.0f},  {0.86f, -0.3f, -2.0f},
+                                      {-0.86f, -0.3f, -2.0f}, {0.9f, -0.1f, 0.0f},    {-0.9f, -0.1f, 0.0f},
+                                      {0.66f, 0.86f, -1.0f},  {-0.66f, 0.86f, -1.0f}, {0.66f, 0.86f, 0.1f},
+                                      {-0.66f, 0.86f, 0.1f},  {0.85f, 0.25f, 2.0f},   {-0.85f, 0.25f, 2.0f},
+                                      {0.85f, 0.3f, -2.0f},   {-0.85f, 0.3f, -2.0f}};
+    scrape = 0;
+    for (const Vector3& lp : bodyPts) {
+        Vector3 p = LocalToWorld(lp);
+        float gh = world.Height(p.x, p.z);
+        if (p.y >= gh) continue;
+        Vector3 n = world.Normal(p.x, p.z);
+        float depth = (gh - p.y) * n.y;
+        Vector3 pv = PointVelocity(p);
+        float vn = Vector3DotProduct(pv, n);
+        float fn = std::max(0.0f, 150000.0f * depth - 9000.0f * vn);
+        Vector3 vt = Vector3Subtract(pv, Vector3Scale(n, vn));
+        float vtl = Vector3Length(vt);
+        Vector3 f = Vector3Scale(n, fn);
+        if (vtl > 0.01f) f = Vector3Add(f, Vector3Scale(vt, -std::min(0.55f * fn, vtl * mass * 0.5f / dt * 0.1f) / vtl));
+        addForce(f, p);
+        scrape = std::max(scrape, Sat(vtl / 10.0f) * Sat(depth * 10.0f));
+        if (vn < -5.0f) {
+            impact = std::max(impact, -vn);
+            damage = Sat(damage + (-vn - 5.0f) * 0.004f);
+        }
+    }
+
+    // stability assist: damp yaw rate beyond what the steering asks for
+    if (assists && grounded) {
+        float yawRate = Vector3DotProduct(angVel, up);
+        float desired = vFwd * std::tan(-steerAngle) / 2.55f;
+        float excess = yawRate - desired;
+        if (std::fabs(excess) > 0.6f) {
+            float tq = -(excess - Sign(excess) * 0.6f) * 2200.0f;
+            torqueSum = Vector3Add(torqueSum, Vector3Scale(up, tq));
+        }
+    }
+
+    // ------------------------------------------------------------------ integrate
+    vel = Vector3Add(vel, Vector3Scale(force, dt / mass));
+    angVel = Vector3Add(angVel, Vector3Scale(InvInertiaWorld(torqueSum), dt));
+    angVel = Vector3Scale(angVel, 1.0f - 0.3f * dt);
+    pos = Vector3Add(pos, Vector3Scale(vel, dt));
+    Quaternion wq{angVel.x, angVel.y, angVel.z, 0};
+    Quaternion dq = QuaternionMultiply(wq, rot);
+    rot = QuaternionNormalize(Quaternion{rot.x + 0.5f * dt * dq.x, rot.y + 0.5f * dt * dq.y, rot.z + 0.5f * dt * dq.z,
+                                         rot.w + 0.5f * dt * dq.w});
+
+    Collide(world, dt);
+
+    airTime = grounded ? 0.0f : airTime + dt;
+    if (Up().y < 0.25f && speed < 4.0f) upsideTimer += dt;
+    else upsideTimer = 0;
+}
+
+void Car::Collide(const World& world, float dt) {
+    (void)dt;
+    static const float circleZ[3] = {-1.35f, 0.0f, 1.35f};
+    const float carR = 0.95f;
+    for (float cz : circleZ) {
+        Vector3 c = LocalToWorld({0, 0, cz});
+        float ground = world.Height(c.x, c.z);
+        world.ForEachObstacleNear(c.x, c.z, carR + 4.0f, [&](const Obstacle& o) {
+            if (c.y - 0.5f > ground + o.h) return;  // flying over it
+            float dx = c.x - o.x, dz = c.z - o.z;
+            float d2 = dx * dx + dz * dz;
+            float minD = carR + o.r;
+            if (d2 >= minD * minD || d2 < 1e-6f) return;
+            float d = std::sqrt(d2);
+            Vector3 n{dx / d, 0, dz / d};
+            float pen = minD - d;
+            pos = Vector3Add(pos, Vector3Scale(n, pen));
+            c = Vector3Add(c, Vector3Scale(n, pen));
+            Vector3 cp{o.x + n.x * o.r, c.y, o.z + n.z * o.r};
+            Vector3 v = PointVelocity(cp);
+            float vn = Vector3DotProduct(v, n);
+            if (vn >= 0) return;
+            Vector3 r = Vector3Subtract(cp, pos);
+            Vector3 rn = Vector3CrossProduct(r, n);
+            float k = 1.0f / mass + Vector3DotProduct(n, Vector3CrossProduct(InvInertiaWorld(rn), r));
+            float jn = -(1.0f + 0.25f) * vn / k;
+            ApplyImpulse(Vector3Scale(n, jn), cp);
+            // friction
+            Vector3 v2 = PointVelocity(cp);
+            Vector3 vt = Vector3Subtract(v2, Vector3Scale(n, Vector3DotProduct(v2, n)));
+            float vtl = Vector3Length(vt);
+            if (vtl > 0.01f) {
+                Vector3 t = Vector3Scale(vt, 1.0f / vtl);
+                Vector3 rt = Vector3CrossProduct(r, t);
+                float kt = 1.0f / mass + Vector3DotProduct(t, Vector3CrossProduct(InvInertiaWorld(rt), r));
+                float jt = std::min(vtl / kt, jn * 0.35f);
+                ApplyImpulse(Vector3Scale(t, -jt), cp);
+            }
+            impact = std::max(impact, -vn);
+            if (-vn > 3.0f) damage = Sat(damage + (-vn - 3.0f) * 0.012f);
+        });
+    }
+    // invisible world boundary
+    float lim = world.WorldHalf() - 25.0f;
+    if (std::fabs(pos.x) > lim) { pos.x = Sign(pos.x) * lim; vel.x *= -0.3f; }
+    if (std::fabs(pos.z) > lim) { pos.z = Sign(pos.z) * lim; vel.z *= -0.3f; }
+}
+
+}  // namespace rally

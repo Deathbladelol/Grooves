@@ -1,0 +1,91 @@
+// Dustline Rally - rigid body rally car with raycast suspension and a slip based tyre model.
+#pragma once
+
+#include "common.hpp"
+
+namespace rally {
+
+class World;
+
+struct CarInput {
+    float steer = 0;      // -1 left .. +1 right
+    float throttle = 0;   // 0..1
+    float brake = 0;      // 0..1
+    float handbrake = 0;  // 0..1
+    bool shiftUp = false, shiftDown = false;
+};
+
+struct WheelState {
+    Vector3 local{};  // suspension mount in car space (+X left, +Y up, +Z forward)
+    bool front = false, left = false;
+    float compression = 0, prevCompression = 0;
+    bool contact = false;
+    Vector3 contactPoint{}, contactNormal{0, 1, 0};
+    float load = 0;
+    float slipAngle = 0;
+    float skid = 0;      // 0..1 visual/audio slip intensity
+    float spin = 0;      // rotation angle (rad)
+    float spinVel = 0;   // rad/s
+    float road = 1;      // 1 on the road, 0 off road
+};
+
+class Car {
+public:
+    Car();
+
+    void Reset(Vector3 position, Vector3 forward);
+    void Step(const CarInput& in, const World& world, float dt, bool assists, bool autoShift);
+
+    Vector3 Fwd() const { return Vector3RotateByQuaternion({0, 0, 1}, rot); }
+    Vector3 Up() const { return Vector3RotateByQuaternion({0, 1, 0}, rot); }
+    Vector3 Right() const { return Vector3RotateByQuaternion({-1, 0, 0}, rot); }
+    Vector3 LocalToWorld(Vector3 l) const { return Vector3Add(pos, Vector3RotateByQuaternion(l, rot)); }
+    Vector3 PointVelocity(Vector3 wp) const { return Vector3Add(vel, Vector3CrossProduct(angVel, Vector3Subtract(wp, pos))); }
+    Matrix Transform() const { return MatrixMultiply(QuaternionToMatrix(rot), MatrixTranslate(pos.x, pos.y, pos.z)); }
+    float SpeedKmh() const { return Vector3Length(vel) * 3.6f; }
+    float ForwardSpeed() const { return Vector3DotProduct(vel, Fwd()); }
+    float GearRatio(int g) const;
+    int MaxGear() const { return 6; }
+    Vector3 WheelCenterLocal(int i) const;
+
+    // --- tunables
+    float mass = 1230.0f;
+    Vector3 inertia{1900.0f, 2100.0f, 680.0f};  // pitch, yaw, roll
+    float wheelRadius = 0.34f;
+    float restLength = 0.40f;
+    float springK = 38000.0f;
+    float bumpDamp = 3300.0f, reboundDamp = 4700.0f;
+    float arbFront = 9000.0f, arbRear = 6500.0f;
+    float finalDrive = 4.9f;
+    float idleRpm = 950.0f, redline = 7800.0f;
+
+    // --- state
+    Vector3 pos{}, vel{}, angVel{};
+    Quaternion rot{0, 0, 0, 1};
+    WheelState wh[4];
+    float steerInput = 0, steerAngle = 0;
+    float throttle = 0, brake = 0, handbrake = 0;  // effective (after gearbox logic)
+    float rpm = 950;
+    int gear = 1;  // -1 reverse, 1..6
+    float shiftTimer = 0;
+    bool limiter = false;
+    float damage = 0;            // 0..1
+    float impact = 0;            // most recent collision strength (decays outside)
+    float scrape = 0;            // body scraping intensity
+    int backfires = 0;           // monotonically increasing counter of backfire events
+    int shifts = 0;              // monotonically increasing counter of gear changes
+    float airTime = 0;
+    float upsideTimer = 0;
+    float boost = 0;             // turbo spool 0..1
+    bool grounded = true;
+
+private:
+    float TorqueAt(float rpm) const;
+    void Collide(const World& world, float dt);
+    void ApplyImpulse(Vector3 j, Vector3 at);
+    Vector3 InvInertiaWorld(Vector3 v) const;
+    float prevThrottle = 0;
+    float reverseHold = 0;
+};
+
+}  // namespace rally
