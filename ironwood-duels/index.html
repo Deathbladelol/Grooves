@@ -308,7 +308,7 @@ h2{font-size:3.6cqw;letter-spacing:.05em;text-shadow:0 .4cqw 0 #000;margin-botto
       <b>Online</b>: host a room and share the four-letter code (everyone must be signed in to Claude). Duel one friend, or switch the room to <b>Bracket</b> for 3 to 8 fighters. Anyone not fighting watches and can cheer or throw rotten veg. Online wins earn renown, from Squire up to Champion.</div>
       <div class="keys"><b>Keys:</b> A D or ← → move · J slash · K heavy · L block · Space dodge · U special · Esc pause<br>
       <b>Versus:</b> P1 A D · F slash · G heavy · H block · S dodge · R special — P2 ← → · , slash · . heavy · / block · ↓ dodge · ' special<br>
-      <b>Touch:</b> left stick moves (pull down to dodge) · right stick: tap or flick toward your foe to slash, flick up for heavy, hold down to block, flick away to dodge<br>
+      <b>Touch:</b> left stick moves (pull down to dodge). The right stick <i>is</i> your weapon hand: raise it, lower it, jab toward your foe or hold it behind your back. Swing fast to cut (faster hits harder); hold the blade still in front of you to guard, and raise it just as a blow lands to parry. A gamepad’s right stick works the same way.<br>
       <b>Gamepad:</b> stick move · X slash · Y heavy · B or bumpers block · A dodge · LT special · Start pause</div>
     </div>
     <button class="btn" data-go="title">Back</button>
@@ -383,7 +383,7 @@ h2{font-size:3.6cqw;letter-spacing:.05em;text-shadow:0 .4cqw 0 #000;margin-botto
 
 <div id="touch">
   <div class="tz" id="tzL"><div class="stk" id="tbL"><i class="kn" id="tkL"></i><em class="h hl">◀</em><em class="h hr">▶</em><em class="h hd">DODGE</em><span class="cap">MOVE</span></div></div>
-  <div class="tz" id="tzR"><div class="stk" id="tbR"><i class="kn" id="tkR"></i><em class="h hu">HEAVY</em><em class="h hd">BLOCK</em><em class="h hf">SLASH</em><em class="h hb">DODGE</em><span class="cap">TAP: SLASH</span></div></div>
+  <div class="tz" id="tzR"><div class="stk" id="tbR"><i class="kn" id="tkR"></i><em class="h hu">RAISE</em><em class="h hd">LOWER</em><em class="h hf">JAB</em><em class="h hb">BEHIND</em><span class="cap">WEAPON HAND</span></div></div>
   <div class="tb" data-k="special" id="tFury"><svg viewBox="0 0 24 24"><path d="M12 2c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 0-5 0-8z"/></svg><span>FURY</span></div>
 </div>
 <div id="rotate"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>Turn your device sideways to duel</div>
@@ -557,12 +557,14 @@ const POSES={
  ko:{lean:-.15,head:-.6,fs:.3,fe:.2,w:1.2,bs:-.2,be:.3,lfh:.15,lfk:0,lbh:-.1,lbk:0}
 };
 const PKEYS=Object.keys(POSES.guard);
-const STATEPOSE={idle:'guard',walk:'guard',windL:'windL',atkL:'atkL',recL:'recL',windH:'windH',atkH:'atkH',recH:'recH',block:'block',hit:'hit',stun:'stun',dodge:'dodge',dazed:'hit',ko:'ko',victory:'victory'};
+const STATEPOSE={idle:'guard',walk:'guard',hand:'guard',windL:'windL',atkL:'atkL',recL:'recL',windH:'windH',atkH:'atkH',recH:'recH',block:'block',hit:'hit',stun:'stun',dodge:'dodge',dazed:'hit',ko:'ko',victory:'victory'};
 const RATE={atkL:.5,atkH:.5,windL:.28,windH:.16,hit:.45,stun:.3,ko:.15,victory:.12};
 
 const pt=(o,a,l)=>({x:o.x+Math.sin(a)*l,y:o.y+Math.cos(a)*l});
 function ik(s,t,l1,l2){const dx=t.x-s.x,dy=t.y-s.y;let d=Math.hypot(dx,dy);d=clamp(d,Math.abs(l1-l2)+.01,l1+l2-.01);const a=Math.atan2(dy,dx);const b=Math.acos(clamp((l1*l1+d*d-l2*l2)/(2*l1*d),-1,1));return{x:s.x+Math.cos(a+b)*l1,y:s.y+Math.sin(a+b)*l1}}
-const newCtrl=()=>({left:0,right:0,light:0,heavy:0,block:0,dodge:0,special:0,lightP:0,heavyP:0,dodgeP:0,specialP:0});
+const newCtrl=()=>({left:0,right:0,light:0,heavy:0,block:0,dodge:0,special:0,lightP:0,heavyP:0,dodgeP:0,specialP:0,aim:0,ax:0,ay:0});
+/* The free weapon hand travels as one small number: 0 = not aiming, else 1 + (ax+7) + (ay+7)*16, ax/ay in -7..7 (screen right / down). */
+const aimCode=c=>c.aim?1+((c.ax+7)|((c.ay+7)<<4)):0,aimSet=(c,k)=>{if(k>0){k--;c.aim=1;c.ax=(k&15)-7;c.ay=((k>>4)&15)-7}return c};
 /* special arts: segments of pose, duration, velocity, hit */
 const SPECIALS={
  knight:{name:'Oathkeeper\u2019s Charge',segs:[{p:'windL',d:12,armor:1},{p:'atkL',d:14,vx:7.5,hit:{dmg:24,ub:1}},{p:'recL',d:18}]},
@@ -593,7 +595,7 @@ class Fighter{
  setWp(wp){this.wp=wp;const P=WPROF[wp],B=WPROF[this.ch.weapon],r=P.d/B.d,dw=P.w-B.w,c=this.ch;this.gb=P.gb;this.L={...c.light,dmg:Math.round(c.light.dmg*r*10)/10,wind:Math.max(5,c.light.wind+Math.round(dw*.5))};this.H={...c.heavy,dmg:Math.round(c.heavy.dmg*r*10)/10,wind:Math.max(10,c.heavy.wind+dw),st:Math.round(c.heavy.st*(1+dw*.04))};this.reach=(13*S+14*this.s+38*this.s+WEAP[wp].len*this.s)*.86}
  tp(n){const m=this.ch.mods&&this.ch.mods[n],b=m?{...POSES[n],...m}:POSES[n];return this.mounted?{...b,lfh:1.3,lfk:-1.45,lbh:1.15,lbk:-1.35}:b}
  go(s){this.state=s;this.t=0;if(s!=='special')this.aimX=false}
- get free(){return this.state==='idle'||this.state==='walk'||this.state==='block'}
+ get free(){return this.state==='idle'||this.state==='walk'||this.state==='block'||this.state==='hand'}
  act(a){
   if(a==='special'){if(this.fury<100)return false;this.fury=0;this.sp=SPECIALS[this.spKey||this.key];if(G.mode==='train'&&this===G.f1){const sg=this.sp.segs,hi=sg.findIndex(x=>x.hit);G.tr.last={n:this.sp.name,w:sg.slice(0,hi).reduce((a,x)=>a+x.d,0),a:sg.filter(x=>x.hit).reduce((a,x)=>a+x.d,0),r:sg.slice(sg.length-1).reduce((a,x)=>a+x.d,0),d:sg.reduce((a,x)=>a+(x.hit?x.hit.dmg:0),0),res:'whiffed'}}this.seg=0;this.atkId++;this.go('special');if(this.live)superFlash(this);return true}
   if(a==='dodge'){if(this.st<10)return false;this.st-=20;this.go('dodge');this.vx=-this.facing*5.4*(this.live&&G.arena&&G.arena.rain?.8:1);this.regen=30;sfx.step();return true}
@@ -610,8 +612,16 @@ class Fighter{
   if(this.exhaust)this.exhaust--;
   if(this.free&&opp&&opp.state!=='ko')this.facing=opp.x>this.x?1:-1;
   switch(this.state){
+   case 'hand':{
+    /* Free hand: the weapon hand follows the stick (c.ax forward/back, c.ay up/down). */
+    if(!c.aim){this.go('idle');break}
+    if(this.buf&&(this.buf.a==='dodge'||this.buf.a==='special')){const a=this.buf.a;this.buf=null;if(this.act(a))break}
+    const dir=(c.right?1:0)-(c.left?1:0);
+    if(dir){const back=dir!==this.facing;this.vx=dir*(this.spd||this.ch.speed)*(back?.8:1)*.85}else this.vx*=this.live&&G.arena&&G.arena.snow?.88:.6;
+    break}
    case 'idle':case 'walk':case 'block':{
     if(this.state!=='block')this.combo=0;
+    if(c.aim&&!this.mounted){this.go('hand');this.swinging=false;this.hitDone=true;this.guardT=99;break}
     if(this.buf){const a=this.buf.a;this.combo=0;if(this.act(a)){this.buf=null;break}}
     if(c.block){if(this.state!=='block'){this.go('block');this.blockT=0}this.vx*=.5;break}
     if(this.state==='block')this.go('idle');
@@ -652,18 +662,36 @@ class Fighter{
   if(this.regen>0)this.regen--;
   else if(this.state==='idle'||this.state==='walk')this.st=Math.min(100,this.st+.42);
   else if(this.state==='block')this.st=Math.min(100,this.st+.12);
+  else if(this.state==='hand'&&!this.swinging)this.st=Math.min(100,this.st+.3);
   this.x+=this.vx;this.x=clamp(this.x,40,W-40);
-  if(this.state==='walk')this.ph+=Math.abs(this.vx)*.075;
+  if(this.state==='walk'||this.state==='hand')this.ph+=Math.abs(this.vx)*.075;
   const sg=this.state==='special'?this.sp.segs[this.seg]:null;
   const tgt=this.tp(sg?sg.p:this.couch&&this.mounted?'atkL':STATEPOSE[this.state]),r=sg?(sg.hit?.5:.3):RATE[this.state]||.2;
-  for(const k of PKEYS)this.pose[k]+=(tgt[k]-this.pose[k])*r;
+  if(this.state==='hand')this.handPose(tgt);else for(const k of PKEYS)this.pose[k]+=(tgt[k]-this.pose[k])*r;
   this.skel();
+  if(this.state==='hand')this.handSwing();else{this.tipP=null;this.swinging=false}
   if(this.state==='atkL'||this.state==='atkH'||(sg&&sg.hit)){const p=this.wpts();this.trail.push([p[2],p[6]]);if(this.trail.length>6)this.trail.shift()}
   else if(this.trail.length)this.trail.shift();
  }
+ handPose(g){
+  const c=this.ctrl,f=(c.ax||0)*this.facing/7,u=-(c.ay||0)/7,m=Math.min(1,Math.hypot(f,u));
+  let a=m<.12?1.75:Math.atan2(f,-u);if(a<-.75*Math.PI)a+=2*Math.PI;
+  const fe=.15+(1-m)*1.15,T={fs:a-fe*.55,fe,w:a+.35*(1-m)+(m<.12?.8:0),lean:.1+.28*Math.max(0,Math.min(1,f))-.12*Math.max(0,-f)};
+  const cap=Math.max(.13,.3-.035*(WPROF[this.wp].w||0))*(this.exhaust?.5:1);
+  for(const k of PKEYS){if(k in T){const d=T[k]-this.pose[k];this.pose[k]+=Math.max(-cap,Math.min(cap,d*.55))}else this.pose[k]+=(g[k]-this.pose[k])*.2}}
+ handSwing(){
+  const p=this.wpts(),tip=p[6],q=this.tipP;this.tipP={x:tip.x,y:tip.y};if(!q){this.tipV=0;return}
+  const v=Math.hypot(tip.x-q.x,tip.y-q.y);this.tipV=v;
+  if(this.hitLock&&v<3)this.hitLock=false;
+  if(!this.swinging&&!this.hitLock&&v>6.5){this.swinging=true;this.swingT=0;const cost=this.L.st*.7;
+   if(this.st>=cost*.5){this.st=Math.max(0,this.st-cost);this.hitDone=false;this.atkId++;this.regen=30;if(this.live)sfx.whoosh(v>14)}else{this.hitDone=true;this.exhaust=20}}
+  else if(this.swinging){this.swingT++;if(v<3||this.swingT>24){this.swinging=false;this.hitDone=true}}
+  this.swingV=Math.max(this.swinging?(this.swingV||0):0,v);
+  const fw=(this.ctrl.ax||0)*this.facing/7,up=-(this.ctrl.ay||0)/7,still=v<3,front=fw>.15&&up>-.55&&up<.95;
+  if(still&&front){if(!this.guard){this.guard=true;this.guardT=0}else this.guardT++}else{this.guard=false;this.guardT=99}}
  skel(){
   const P={...this.pose},s=this.s,k={};
-  if(this.state==='walk'){const sw=Math.sin(this.ph);P.lfh+=sw*.32;P.lbh-=sw*.32;P.lfk-=Math.max(0,sw)*.35;P.lbk-=Math.max(0,-sw)*.35}
+  if(this.state==='walk'||(this.state==='hand'&&Math.abs(this.vx)>.3)){const sw=Math.sin(this.ph);P.lfh+=sw*.32;P.lbh-=sw*.32;P.lfk-=Math.max(0,sw)*.35;P.lbk-=Math.max(0,-sw)*.35}
   if(this.state==='idle'||this.state==='block'){const b=Math.sin((this.bob||0)/25.2+this.x0)*.025;P.lean+=b;P.fs+=b}
   if(this.state==='dazed'){P.lean+=Math.sin(this.t*.09)*.18;P.head+=Math.sin(this.t*.07)*.25;P.fs+=Math.sin(this.t*.05)*.3}
   const th=26*s,sh=25*s,to=36*s,ua=20*s,fa=18*s,hr=9.5*s,o={x:0,y:0};
@@ -1115,7 +1143,7 @@ class AI{
   if(G.phase==='fight'&&f.broken&&f.free&&G.drops&&!(d<o.reach+25&&/^wind/.test(o.state))){const dp=G.drops.find(x=>x.owner===f);if(dp){c[dp.x<f.x?'left':'right']=1;c.block=0;return}}
   if(G.phase==='fight'&&f.free&&hazardAt(f.x)){const L=hazardAt(f.x);c[f.x<L.x?'left':'right']=1;c.block=0;return}
   if(G.phase==='finish'){c.block=0;if(G.finA===f){if(d>f.reach)c[tw]=1;else if(Math.random()<.05)c.specialP=1}return}
-  if(o.state==='windL'||o.state==='windH'){
+  if(o.state==='windL'||o.state==='windH'||(o.state==='hand'&&o.swinging&&Math.abs(o.x-f.x)<o.reach+30)){
    if(this.rid!==o.atkId){this.rid=o.atkId;this.choice=null}
    if(this.choice===null&&o.t>=p.react){
     const threat=d<o.reach+22,r=Math.random();
@@ -1127,9 +1155,9 @@ class AI{
     if(this.choice==='counter')c.lightP=1;
    }
    if(this.choice==='block'){c.block=this.parry?(o.windDur-o.t<=5?1:c.block):1;return}
-  }else if((o.state==='atkL'||o.state==='atkH')&&this.choice==='block'){c.block=1;return}
+  }else if((o.state==='atkL'||o.state==='atkH'||(o.state==='hand'&&o.swinging))&&this.choice==='block'){c.block=1;return}
   else if(this.choice==='block'&&o.state!=='recL'&&o.state!=='recH')this.choice=null;
-  if(c.block&&(o.state==='recL'||o.state==='recH'||o.state==='idle'||o.state==='walk'||o.state==='stun')){c.block=0;this.choice=null}
+  if(c.block&&(o.state==='recL'||o.state==='recH'||o.state==='idle'||o.state==='walk'||o.state==='stun'||(o.state==='hand'&&!o.swinging))){c.block=0;this.choice=null}
   if(c.block)return;
   if(!f.free)return;
   if(f.fury>=100&&d<f.reach*(f.key==='friar'?3:f.key==='poacher'?6:f.mounted?3:1.05)&&Math.random()<.06){c.specialP=1;return}
@@ -1163,41 +1191,44 @@ addEventListener('keydown',e=>{if(['Space','ArrowLeft','ArrowRight','ArrowDown',
 addEventListener('keyup',e=>{keys[e.code]=0});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=0});
 const touch={},touchEl=$('touch'),spBtn=$('tFury'),STK={};
-/* Twin joysticks. Left: move, pull down to dodge. Right: tap to slash, flick toward the foe to slash,
-   flick up for a heavy, hold down to block, flick away to dodge. */
+/* Twin joysticks. Left: move, pull down to dodge. Right: the weapon hand itself. Where the knob is, the hand goes:
+   raise it, drop it, jab it toward the foe or hold it behind your back. Fast moves cut; holding it still in front guards. */
 function pulse(k){touch[k]=1;clearTimeout(pulse['t'+k]);pulse['t'+k]=setTimeout(()=>{touch[k]=0},90)}
 const meF=()=>G.mode==='online'&&NET.me===1?G.f2:G.f1;
 function stickPos(side){const S=STK[side],b=$('tb'+side),k=$('tk'+side);if(!S){b.style.left=b.style.top=b.style.right=b.style.bottom='';b.classList.remove('act');k.style.transform='';return}
  let dx=S.dx,dy=S.dy;const l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l}k.style.transform=`translate(${dx*S.R*.62}px,${dy*S.R*.62}px)`}
 function stickUpd(side){const S=STK[side],dx=S.dx,dy=S.dy,l=Math.hypot(dx,dy);S.max=Math.max(S.max,l);
  if(side==='L'){touch.left=dx<-.3?1:0;touch.right=dx>.3?1:0;if(dy>.6&&dy>Math.abs(dx)){if(S.fired!=='d'){pulse('dodge');S.fired='d'}}else if(dy<.3)S.fired=''}
- else{if(l<.38){touch.block=0;S.fired='';return}
-  const v=Math.abs(dy)>Math.abs(dx);let d;if(v)d=dy<0?'up':'down';else{const f=G.f1?meF().facing:1;d=Math.sign(dx)===f?'fwd':'back'}
-  touch.block=d==='down'?1:0;if(l<.55||d==='down'||d===S.fired)return;S.fired=d;pulse(d==='up'?'heavy':d==='fwd'?'light':'dodge')}
+ else{const k=l>1?1/l:1;HAND.aim=1;HAND.ax=Math.round(dx*k*7);HAND.ay=Math.round(dy*k*7)}
+
  stickPos(side)}
 ['L','R'].forEach(side=>{const z=$('tz'+side);
  z.addEventListener('pointerdown',e=>{e.preventDefault();SND.init();if(STK[side])return;try{z.setPointerCapture(e.pointerId)}catch(_){}
   const r=z.getBoundingClientRect(),b=$('tb'+side),R=b.offsetWidth/2;b.style.right=b.style.bottom='auto';b.style.left=(e.clientX-r.left-R)+'px';b.style.top=(e.clientY-r.top-R)+'px';b.classList.add('act');
   STK[side]={id:e.pointerId,x0:e.clientX,y0:e.clientY,R,dx:0,dy:0,t0:performance.now(),max:0,fired:''};stickUpd(side)});
  z.addEventListener('pointermove',e=>{const S=STK[side];if(!S||S.id!==e.pointerId)return;S.dx=(e.clientX-S.x0)/S.R;S.dy=(e.clientY-S.y0)/S.R;stickUpd(side)});
- const end=e=>{const S=STK[side];if(!S||S.id!==e.pointerId)return;if(side==='R'&&S.max<.38&&performance.now()-S.t0<260)pulse('light');
-  if(side==='L'){touch.left=touch.right=0}else touch.block=0;delete STK[side];stickPos(side)};
+ const end=e=>{const S=STK[side];if(!S||S.id!==e.pointerId)return;
+  if(side==='L'){touch.left=touch.right=0}else{HAND.aim=0;HAND.ax=HAND.ay=0}delete STK[side];stickPos(side)};
  z.addEventListener('pointerup',end);z.addEventListener('pointercancel',end)});
 spBtn.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();SND.init();touch.special=1;spBtn.classList.add('down')});
 ['pointerup','pointercancel','pointerleave'].forEach(ev=>spBtn.addEventListener(ev,()=>{touch.special=0;spBtn.classList.remove('down')}));
 const isTouch=('ontouchstart' in window)||matchMedia('(pointer:coarse)').matches;
 let prev=[{},{}];let padStart=0;
+const HAND={aim:0,ax:0,ay:0};
+function padHand(i){const ps=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean):[];const p=ps[i];if(!p)return null;const x=p.axes[2]||0,y=p.axes[3]||0;return Math.hypot(x,y)>.25?{ax:Math.round(clamp(x,-1,1)*7),ay:Math.round(clamp(y,-1,1)*7)}:null}
+function handIn(pi){if(pi===0&&HAND.aim)return HAND;return padHand(G.mode==='vs'?pi:pi===0?0:-1)}
 function readPad(i){const ps=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean):[];const p=ps[i];if(!p)return null;const b=n=>p.buttons[n]&&p.buttons[n].pressed;const ax=p.axes[0]||0;
  if(b(9)&&!padStart){padStart=1;if(inGame())togglePause()}else if(!b(9))padStart=0;
  return{left:ax<-.4||b(14),right:ax>.4||b(15),light:b(2),heavy:b(3)||b(7),block:b(1)||b(4)||b(5),dodge:b(0),special:b(6)}}
 function input(pi){
- if(G.mode==='online'){const b=NET.cur[pi]|0,c=newCtrl(),pv=prev[pi];BITS.forEach((k,j)=>c[k]=(b>>j)&1);c.specialP=c.special&&!pv.special;c.lightP=c.light&&!pv.light;c.heavyP=c.heavy&&!pv.heavy;c.dodgeP=c.dodge&&!pv.dodge;prev[pi]={...c};return c}
+ if(G.mode==='online'){const b=NET.cur[pi]|0,c=newCtrl(),pv=prev[pi];BITS.forEach((k,j)=>c[k]=(b>>j)&1);aimSet(c,b>>7);c.specialP=c.special&&!pv.special;c.lightP=c.light&&!pv.light;c.heavyP=c.heavy&&!pv.heavy;c.dodgeP=c.dodge&&!pv.dodge;prev[pi]={...c};return c}
  const map=G.mode==='vs'?(pi===0?KM.p1:KM.p2):KM.solo,r={};
  for(const k in map)r[k]=map[k].some(c=>keys[c]);
  if(pi===0)for(const k in touch)if(touch[k])r[k]=1;
  if(pi===0||G.mode==='vs'){const pad=readPad(G.mode==='vs'?pi:0);if(pad)for(const k in pad)if(pad[k])r[k]=1}
  const c=newCtrl(),pv=prev[pi];
  for(const k of ['left','right','light','heavy','block','dodge','special'])c[k]=r[k]?1:0;
+ if(pi===0||G.mode==='vs'){const h=handIn(pi);if(h){c.aim=1;c.ax=h.ax;c.ay=h.ay}}
  c.specialP=c.special&&!pv.special;c.lightP=c.light&&!pv.light;c.heavyP=c.heavy&&!pv.heavy;c.dodgeP=c.dodge&&!pv.dodge;
  prev[pi]={...c};return c;
 }
@@ -1416,7 +1447,7 @@ syncPurse();
 
 /* ================= REPLAY ================= */
 const CB=['left','right','light','heavy','block','dodge','special','lightP','heavyP','dodgeP','specialP'];
-const enc=c=>CB.reduce((b,k,j)=>c[k]?b|1<<j:b,0),dec=b=>{const c=newCtrl();CB.forEach((k,j)=>c[k]=(b>>j)&1);return c};
+const enc=c=>CB.reduce((b,k,j)=>c[k]?b|1<<j:b,0)|aimCode(c)<<11,dec=b=>{const c=newCtrl();CB.forEach((k,j)=>c[k]=(b>>j)&1);return aimSet(c,b>>11)};
 function recC(f1,f2){if(G.rp){const r=G.rp.f[G.rf];f1.ctrl=r?dec(r[0]):newCtrl();f2.ctrl=r?dec(r[1]):newCtrl()}else if(G.rec)G.rec.f[G.rf]=[enc(f1.ctrl),enc(f2.ctrl)]}
 let RPS=null;
 function startReplay(){const R0=G.lastRec;if(!R0)return;
@@ -1492,7 +1523,7 @@ function drawHazards(g,t){const Z=G.hz;if(!Z.on)return;
 /* ================= ONLINE ================= */
 const BITS=['left','right','light','heavy','block','dodge','special'];
 const NET={room:null,id:'',host:false,code:'',me:-1,live:false,started:0,go:null,pick:null,ready:false,N:0,loc:[],rem:[[],[]],cur:[0,0],DELAY:5,stall:0,tick:0,snaps:{},fixF:0,fmt:'duel',bk:null,ex:null,cvN:0,cvS:null,seen:{},left:'',missed:0,lastB:'',paid:''};
-const WIN=180,packI=a=>a.map(b=>String.fromCharCode(256+(b&127))).join(''),unpackI=s=>[...s].map(c=>(c.charCodeAt(0)-256)&127);
+const WIN=180,packI=a=>a.map(b=>String.fromCharCode(0x1000+(b&32767))).join(''),unpackI=s=>[...s].map(c=>(c.charCodeAt(0)-0x1000)&32767);
 const RANKS=[[0,'Squire'],[100,'Man-at-arms'],[250,'Sergeant'],[450,'Knight'],[700,'Knight Banneret'],[1000,'Champion']];
 const netTag=k=>NET.me===k?'You':NET.me<0?rankOf(NET.go&&NET.go[k?'B':'A'].rk):'Rival';
 function rankOf(p){p=+p||0;let r=RANKS[0][1];for(const [m,n] of RANKS)if(p>=m)r=n;return r}
@@ -1503,7 +1534,7 @@ function getRoom(){if(!roomP)roomP=new Promise(res=>{let done=false;const fin=v=
  try{if(!window.claude||!window.claude.use)return fin(null);window.claude.use('room').then(fin,()=>fin(null))}catch(e){fin(null)}});return roomP}
 function onStat(t){$('onStat').textContent=t}
 function netOpen(){show('sOnline');$('onRank').innerHTML=rankLine();if(NET.room){netLobby();return}$('onStart').style.display='';$('onLobby').style.display='none';onStat('Fight friends over the internet. One of you hosts and shares the room code; up to eight can join for a bracket, and anyone else can watch.')}
-function localBits(){const r={};for(const k in KM.solo)r[k]=KM.solo[k].some(c=>keys[c]);for(const k in touch)if(touch[k])r[k]=1;const pad=readPad(0);if(pad)for(const k in pad)if(pad[k])r[k]=1;let b=0;BITS.forEach((k,j)=>{if(r[k])b|=1<<j});return b}
+function localBits(){const r={};for(const k in KM.solo)r[k]=KM.solo[k].some(c=>keys[c]);for(const k in touch)if(touch[k])r[k]=1;const pad=readPad(0);if(pad)for(const k in pad)if(pad[k])r[k]=1;let b=0;BITS.forEach((k,j)=>{if(r[k])b|=1<<j});const h=handIn(0);if(h)b|=aimCode({aim:1,ax:h.ax,ay:h.ay})<<7;return b}
 async function netJoin(host,code){
  onStat('Connecting…');$('onHost').disabled=$('onJoin').disabled=true;
  const lobby=await getRoom();$('onHost').disabled=$('onJoin').disabled=false;
@@ -1802,6 +1833,7 @@ $('selGo').onclick=()=>{sfx.ui();if(G.mode==='online'){netReady(true);return}if(
 /* ================= COMBAT ================= */
 function atkInfo(a){
  if(a.hitDone)return null;
+ if(a.state==='hand'){if(!a.swinging)return null;const r=clamp(((a.swingV||0)-6.5)/11,0,1);return{dmg:(a.L.dmg*.75+(a.H.dmg-a.L.dmg*.75)*r)*(a.broken?.55:1),heavy:r>.7}}
  if(a.state==='atkL'||a.state==='atkH')return{dmg:a.atk.dmg*(a.broken?.55:1),heavy:a.heavy};
  if(a.state==='special'){const g=a.sp.segs[a.seg];if(g&&g.hit)return{...g.hit,heavy:g.hit.dmg>=14,sp:1}}
  return null}
@@ -1814,10 +1846,11 @@ function checkHit(a,b){
  if(I.sp)pts.push({x:a.x+a.facing*18*a.s,y:GROUND-50*a.s},{x:a.x+a.facing*18*a.s,y:GROUND-85*a.s});
  let hp=null;for(const p of pts)if(p.x>box.x0&&p.x<box.x1&&p.y>box.y0&&p.y<box.y1){hp=p;break}
  if(!hp)return;
- a.hitDone=true;const heavy=I.heavy,dmg0=I.dmg,ai=a===G.f1?0:1,sa=G.stats[ai],sb=G.stats[1-ai],shieldB=!!b.ch.shield;
- if(b.state==='block'&&!I.ub){
+ a.hitDone=true;if(a.state==='hand'){a.swinging=false;a.hitLock=true}const heavy=I.heavy,dmg0=I.dmg,ai=a===G.f1?0:1,sa=G.stats[ai],sb=G.stats[1-ai],shieldB=!!b.ch.shield;
+ const handG=b.state==='hand'&&b.guard;
+ if((b.state==='block'||handG)&&!I.ub){
   const trl=G.mode==='train'&&a===G.f1&&G.tr.last;
-  if(b.blockT<=PARRY+(shieldB?4:0)){if(trl)G.tr.last.res='parried';wear(a,heavy?14:7);if(a.state==='special')a.sp=null;a.go('stun');a.dur=heavy?55:46;a.vx=-a.facing*2.5;b.st=Math.min(100,b.st+18);b.fury=Math.min(100,b.fury+15);sparks(hp.x,hp.y,28);G.hitstop=12;G.shake=6;sfx.parry();pop('PARRY!',hp.x,hp.y-30,'big');sb.parries++;G.exc=Math.min(1,G.exc+.7);sfx.crowd(.6)}
+  if((handG?b.guardT:b.blockT)<=PARRY+(shieldB?4:0)){if(trl)G.tr.last.res='parried';wear(a,heavy?14:7);if(a.state==='special')a.sp=null;a.go('stun');a.dur=heavy?55:46;a.vx=-a.facing*2.5;b.st=Math.min(100,b.st+18);b.fury=Math.min(100,b.fury+15);sparks(hp.x,hp.y,28);G.hitstop=12;G.shake=6;sfx.parry();pop('PARRY!',hp.x,hp.y-30,'big');sb.parries++;G.exc=Math.min(1,G.exc+.7);sfx.crowd(.6)}
   else{if(trl)G.tr.last.res='blocked';wear(a,heavy?9:3);if(!shieldB)wear(b,heavy?8:2.5);b.st-=(heavy?36:dmg0*1.8)*(shieldB?.6:1)*(a.gb||1)*(G.arena.rain?1.2:1);b.vx=a.facing*(heavy?4:2.4);b.regen=30;b.fury=Math.min(100,b.fury+4);if(heavy)b.hp-=dmg0*.2;if(a.wp==='flail'){b.hp-=dmg0*.25;pop('CHIP',hp.x,hp.y-20)}sparks(hp.x,hp.y,heavy?16:9);sfx.clang(heavy);G.hitstop=heavy?7:4;G.shake=heavy?4:2;
    if(b.st<=0){b.st=0;b.go('stun');b.dur=60;sa.breaks++;pop('GUARD BROKEN',b.x,GROUND-150,'big');sfx.brk();G.exc=Math.min(1,G.exc+.6);sfx.crowd(.5)}
    if(b.hp<=0){b.hp=0;ko(b,a)}}
@@ -1828,7 +1861,7 @@ function hurt(a,b,I,hp){
  const heavy=I.heavy,ai=a===G.f1?0:1,sa=G.stats[ai],sb=G.stats[1-ai];
  const bs=b.state==='special'&&b.sp?b.sp.segs[b.seg]:null,armored=bs&&bs.armor;
  let dmg=I.dmg*(G.mode==='daily'&&G.daily.m===0?2:1);
- const counter=['windL','windH','atkL','atkH'].includes(b.state)||(bs&&!armored);
+ const counter=['windL','windH','atkL','atkH'].includes(b.state)||(b.state==='hand'&&b.swinging)||(bs&&!armored);
  if(counter){dmg*=1.3;pop('COUNTER',hp.x,hp.y-34)}
  if(b.state==='stun')dmg*=1.15;
  if(armored)dmg*=.6;
