@@ -12,6 +12,7 @@ body{font-family:'Palatino Linotype','Book Antiqua',Palatino,Georgia,serif;color
 #stage{position:absolute;left:50%;top:50%;width:min(100vw,177.78vh);height:min(56.25vw,100vh);transform:translate(-50%,-50%);container-type:size;overflow:hidden;background:#000}
 @supports(height:100dvh){#stage{width:min(100vw,177.78dvh);height:min(56.25vw,100dvh)}}
 #cv{width:100%;height:100%;display:block;image-rendering:pixelated}
+#fps{display:none;position:absolute;right:.6cqw;bottom:.6cqh;z-index:9;font:600 1.6cqh/1 monospace;color:#e8d8a8;background:rgba(10,7,5,.6);padding:.3cqh .5cqw;border-radius:3px;pointer-events:none}
 button{font-family:inherit;color:inherit}
 /* HUD */
 #hud{position:absolute;inset:0;pointer-events:none;display:none}
@@ -232,6 +233,7 @@ h2{font-size:3.6cqw;letter-spacing:.05em;text-shadow:0 .4cqw 0 #000;margin-botto
 <body>
 <div id="stage">
   <canvas id="cv" width="640" height="360"></canvas>
+  <div id="fps"></div>
   <div id="specBar"><span class="sv">Watching</span><b id="svA"></b><button class="btn small" data-sv="00">Cheer</button><button class="btn small" data-sv="10">Rotten veg</button><span class="sv">·</span><b id="svB"></b><button class="btn small" data-sv="01">Cheer</button><button class="btn small" data-sv="11">Rotten veg</button></div>
   <div id="jUI"><div class="jsc" id="jSc"></div><div class="jmsg" id="jMsg"></div>
     <div class="jrow" id="jPick"><span>Aim <small>(A)</small></span><button class="btn small" data-ja="0">Helm</button><button class="btn small" data-ja="1">Body</button><span>Guard <small>(D)</small></span><button class="btn small" data-jg="0">High</button><button class="btn small" data-jg="1">Low</button><button class="btn small main" id="jGo">Charge!</button></div>
@@ -322,6 +324,7 @@ h2{font-size:3.6cqw;letter-spacing:.05em;text-shadow:0 .4cqw 0 #000;margin-botto
       <span>Touch buttons</span><button class="btn small" id="optTouch"></button>
       <span>Arena hazards</span><button class="btn small" id="optHz"></button>
       <span>Weapons can break</span><button class="btn small" id="optBrk"></button>
+      <span>Show frame rate</span><button class="btn small" id="optFps"></button>
       <span class="app" id="appL">App version <b id="appVer"></b></span><button class="btn small app" id="appUpd">Check for updates</button>
     </div>
     <button class="btn" data-go="title">Back</button>
@@ -717,7 +720,7 @@ class Fighter{
 
  draw(g,gy=GROUND,shadow=true){
   const k=this.sk,C=this.C,s=this.s;if(this.sinkY)gy+=this.sinkY;
-  g.save();g.translate(Math.round(this.x),gy);
+  g.save();g.translate(this.x,gy);
   if(shadow){g.fillStyle='rgba(0,0,0,.33)';g.beginPath();g.ellipse(this.rot>.5?-this.facing*30*s*this.rot/1.5:0,1,(this.mounted?44:24+this.rot*22)*s,4*s,0,0,7);g.fill()}
   g.scale(this.facing,1);
   if(this.rot){g.translate(-20*s,0);g.rotate(-this.rot);g.translate(20*s,0)}
@@ -1073,17 +1076,17 @@ function buildArena(i){
  return arenaCache[i]=A;
 }
 function mkVig(col){const v=document.createElement('canvas');v.width=W;v.height=H;const vg=v.getContext('2d');const r=vg.createRadialGradient(W/2,H*.55,H*.3,W/2,H/2,W*.62);r.addColorStop(0,'rgba(0,0,0,0)');r.addColorStop(1,col);vg.fillStyle=r;vg.fillRect(0,0,W,H);return v}
-const VIG=mkVig('rgba(10,6,3,.6)'),RVIG=mkVig('rgba(150,10,5,.85)');
+let GRAIN=null;const CRW={A:null,t:-1,c:null,g:null};const VIG=mkVig('rgba(10,6,3,.6)'),RVIG=mkVig('rgba(150,10,5,.85)');
 const grain=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');const d=g.createImageData(128,128);for(let i=0;i<d.data.length;i+=4){const v=Math.random()*255;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255}g.putImageData(d,0,0);return c})();
 const decal=document.createElement('canvas');decal.width=W;decal.height=H;const dctx=decal.getContext('2d');
 
-function drawPerson(g,p,t,exc){
+function drawPerson(g,p,t,exc,still){
  const s=p.sc,base=GROUND-12-(p.row===0?16:0);
  const jump=exc>.35?Math.max(0,Math.sin(t*.22+p.ph))*exc*5:0;
- const bob=Math.sin(t*.06*p.spd+p.ph)*(.6+exc*1.5)-jump;
+ const bob=still?0:Math.sin(t*.06*p.spd+p.ph)*(.6+exc*1.5)-jump;
  const top=base-88*s+bob,body=p.row===0?shade(p.body,.7):p.body,skin=p.row===0?shade(p.skin,.7):p.skin,x=p.x;
  g.lineWidth=1.2;g.strokeStyle=O;
- if(p.arms&&exc>.45){g.lineWidth=5*s;g.lineCap='round';const wv=Math.sin(t*.3+p.ph)*4*s;g.beginPath();g.moveTo(x+6*s,top+26*s);g.lineTo(x+10*s+wv,top-2*s);g.stroke();g.strokeStyle=body;g.lineWidth=3.2*s;g.stroke()}
+ if(p.arms&&exc>.45&&!still){g.lineWidth=5*s;g.lineCap='round';const wv=Math.sin(t*.3+p.ph)*4*s;g.beginPath();g.moveTo(x+6*s,top+26*s);g.lineTo(x+10*s+wv,top-2*s);g.stroke();g.strokeStyle=body;g.lineWidth=3.2*s;g.stroke()}
  g.fillStyle=body;g.beginPath();g.moveTo(x-11*s,base);g.lineTo(x-10*s,top+26*s);g.quadraticCurveTo(x-10*s,top+19*s,x-3*s,top+18*s);g.lineTo(x+3*s,top+18*s);g.quadraticCurveTo(x+10*s,top+19*s,x+10*s,top+26*s);g.lineTo(x+11*s,base);g.closePath();g.fill();g.strokeStyle=O;g.lineWidth=1.2;g.stroke();
  g.fillStyle=skin;g.beginPath();g.arc(x,top+10*s,7.5*s,0,7);g.fill();g.stroke();
  if(p.head===1){g.fillStyle=body;g.beginPath();g.arc(x,top+9*s,9.5*s,Math.PI*1.02,Math.PI*1.98);g.lineTo(x+9*s,top+22*s);g.lineTo(x+5*s,top+20*s);g.lineTo(x+6*s,top+8*s);g.lineTo(x-6*s,top+8*s);g.lineTo(x-5*s,top+20*s);g.lineTo(x-9*s,top+22*s);g.closePath();g.fill();g.stroke()}
@@ -1096,6 +1099,17 @@ function drawPerson(g,p,t,exc){
   else p.flame={x:hx+2*s,y:top-8*s}}
  g.fillStyle=skin;g.beginPath();g.arc(x+9*s,top+44*s,2.6*s,0,7);g.fill();
 }
+/* crowd members are baked once into small sprites (2x res) and only moved per frame: far cheaper than re-tracing every path */
+const CSPR=2;
+function crowdSprite(p){const s=p.sc,base=GROUND-12-(p.row===0?16:0),x0=p.x-26*s,y0=base-112*s,w=Math.ceil(54*s*CSPR),h=Math.ceil(116*s*CSPR);
+ const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.scale(CSPR,CSPR);g.translate(-x0,-y0);
+ const fl=p.flame;drawPerson(g,p,0,0,true);p.fx=p.flame?p.flame.x:0;p.fy=p.flame?p.flame.y-base:0;p.flame=fl;
+ p.spr={c,x0,y0,w:w/CSPR,h:h/CSPR,base}}
+function drawCrowd(g,p,t,exc){if(!p.spr)crowdSprite(p);const S_=p.spr,s=p.sc,x=p.x;
+ const jump=exc>.35?Math.max(0,Math.sin(t*.22+p.ph))*exc*5:0,bob=Math.sin(t*.06*p.spd+p.ph)*(.6+exc*1.5)-jump;
+ if(p.arms&&exc>.45){const top=S_.base-88*s+bob,body=p.row===0?shade(p.body,.7):p.body;g.lineCap='round';g.strokeStyle=O;g.lineWidth=5*s;const wv=Math.sin(t*.3+p.ph)*4*s;g.beginPath();g.moveTo(x+6*s,top+26*s);g.lineTo(x+10*s+wv,top-2*s);g.stroke();g.strokeStyle=body;g.lineWidth=3.2*s;g.stroke()}
+ g.drawImage(S_.c,S_.x0,S_.y0+bob,S_.w,S_.h);
+ p.flame=p.prop==='torch'?{x:p.fx,y:S_.base+p.fy+bob}:null}
 function flame(g,x,y,t,sc=1){
  const f=Math.sin(t*.4+x)*.15+Math.sin(t*.93+y)*.1;
  g.save();g.globalCompositeOperation='lighter';const gr=g.createRadialGradient(x,y,2,x,y,34*sc);gr.addColorStop(0,'rgba(255,170,80,.35)');gr.addColorStop(1,'rgba(255,140,60,0)');g.fillStyle=gr;g.fillRect(x-34*sc,y-34*sc,68*sc,68*sc);g.restore();
@@ -1656,7 +1670,7 @@ function cheers(os){for(const p of os){const c=p.presence.iw.cv;if(!Array.isArra
 function cheerFx(k,side){const f=side?G.f2:G.f1;if(!f)return;if(k===0){sfx.crowd(.35);G.exc=Math.max(G.exc,.6);pop(['Huzzah!','Well struck!','Again!','Bravo!'][Math.random()*4|0],f.x+rnd(-20,20),GROUND-150*f.s,'')}
  else{const from=Math.random()<.5?-20:W+20;(G.veg||(G.veg=[])).push({x:from,y:GROUND-120,tx:f,t:0,T:46,k:Math.random()<.5?0:1})}}
 function spec(k,side){const now=performance.now();if(now-(NET.cvT||0)<700)return;NET.cvT=now;NET.cvN++;NET.cvS=[NET.cvN,k,side];netPresence();cheerFx(k,side)}
-function drawVeg(g){if(!G.veg||!G.veg.length)return;for(let i=G.veg.length-1;i>=0;i--){const v=G.veg[i];v.t++;const q=v.t/v.T,tx=v.tx.x,ty=GROUND-110*v.tx.s,x=v.x+(tx-v.x)*q,y=v.y+(ty-v.y)*q-Math.sin(q*Math.PI)*120;
+function drawVeg(g){if(!G.veg||!G.veg.length)return;for(let i=G.veg.length-1;i>=0;i--){const v=G.veg[i];v.t+=RK;const q=v.t/v.T,tx=v.tx.x,ty=GROUND-110*v.tx.s,x=v.x+(tx-v.x)*q,y=v.y+(ty-v.y)*q-Math.sin(q*Math.PI)*120;
   if(q>=1){pop('Splat!',tx,ty-30,'');for(let j=0;j<8;j++)parts.push({k:'d',x:tx,y:ty,vx:rnd(-2,2),vy:rnd(-2,1),r:rnd(1,2.4),g:.02,l:0,m:30,c:v.k?'#8a3a1e':'#6a7a2a'});G.veg.splice(i,1);continue}
   g.save();g.translate(x,y);g.rotate(v.t*.3);g.fillStyle=v.k?'#a8402a':'#7a8a3a';g.strokeStyle='#1a120c';g.lineWidth=1;g.beginPath();g.ellipse(0,0,5,4.2,0,0,7);g.fill();g.stroke();g.fillStyle='#3a4a1a';g.fillRect(-1,-6,2,3);g.restore()}}
 $('onHost').onclick=()=>{sfx.ui();const A='ABCDEFGHJKLMNPQRSTUVWXYZ';let c='';for(let i=0;i<4;i++)c+=A[Math.random()*A.length|0];netJoin(true,c)};
@@ -1813,8 +1827,9 @@ function syncArena(){$('arenaBtn').textContent=G.vsArena<0?'Random':ARENAS[G.vsA
 $('arenaBtn').onclick=()=>{sfx.ui();G.vsArena=G.vsArena+1>=ARENAS.length?-1:G.vsArena+1;syncArena()};syncArena();
 function openSelect(n){selFor=n;$('selTitle').textContent=G.mode==='online'?'Choose your champion for online play':G.mode==='vs'?`Player ${n+1}, choose your champion`:G.mode==='train'?(n?'Choose a sparring partner':'Choose who to train'):G.mode==='surv'?`Survival · record ${SET.best}`:G.mode==='joust'?'The jousting yard · choose your rider':'Choose your champion';$('diffRow').style.display=G.mode==='tour'||G.mode==='surv'||G.mode==='joust'?'flex':'none';$('arenaRow').style.display=G.mode==='vs'||G.mode==='train'?'flex':'none';pick(n===0?G.p1:G.p2);show('sSelect')}
 buildSelect();
-function syncSet(){$('optGore').textContent=SET.gore?'On':'Off';$('optTouch').textContent={auto:'Auto',on:'Always',off:'Never'}[SET.touch];$('optHz').textContent=SET.hz?'On':'Off';$('optBrk').textContent=SET.brk?'On':'Off';syncMute()}
+function syncSet(){$('optGore').textContent=SET.gore?'On':'Off';$('optTouch').textContent={auto:'Auto',on:'Always',off:'Never'}[SET.touch];$('optHz').textContent=SET.hz?'On':'Off';$('optBrk').textContent=SET.brk?'On':'Off';$('optFps').textContent=SET.fps?'On':'Off';$('fps').style.display=SET.fps?'block':'none';syncMute()}
 $('optBrk').onclick=()=>{SET.brk=!SET.brk;saveSet();syncSet();sfx.ui()};
+$('optFps').onclick=()=>{SET.fps=!SET.fps;saveSet();syncSet();sfx.ui()};
 /* ---- Android app bridge (only present inside the Ironwood Duels app) ---- */
 const APP=window.IronwoodApp||null;
 if(APP){document.querySelectorAll('.app').forEach(e=>e.style.display='block');try{$('appVer').textContent=APP.version()}catch(e){}$('appUpd').onclick=()=>{sfx.ui();try{APP.checkUpdate()}catch(e){}}}
@@ -1910,7 +1925,7 @@ function ko(b,a){
 }
 
 function step(){
- G.t++;
+ snapPrev();G.t++;
  if(G.exc>0)G.exc*=.993;
  if(G.red>0)G.red*=.93;
  for(const r of rain){r.y+=r.v;r.x-=1.2;if(r.y>H){r.y=-10;r.x=Math.random()*(W+40)}}
@@ -1979,71 +1994,93 @@ function updPips(){[0,1].forEach(i=>$('pp'+(i+1)).querySelectorAll('span').forEa
 
 /* ================= RENDER ================= */
 function render(){
- const A=G.arena,t=G.t;
+ const A=G.arena,t=G.t+RA;
  ctx.save();
- if(G.shake>0){ctx.translate(rnd(-G.shake,G.shake),rnd(-G.shake,G.shake)*.6);G.shake*=.85;if(G.shake<.3)G.shake=0}
- G.zoom+=(G.zoomT-G.zoom)*.06;const z=G.zoom;
+ if(G.shake>0){ctx.translate(rnd(-G.shake,G.shake),rnd(-G.shake,G.shake)*.6);G.shake*=Math.pow(.85,RK);if(G.shake<.3)G.shake=0}
+ G.zoom+=(G.zoomT-G.zoom)*(1-Math.pow(.94,RK));const z=G.zoom;
  if(z>1.002&&G.f1){const hw=W/(2*z);let cx=clamp((G.f1.x+G.f2.x)/2,hw,W-hw),cy=clamp(GROUND-80,.55*H/z,H-.45*H/z);ctx.translate(W/2,H*.55);ctx.scale(z,z);ctx.translate(-cx,-cy)}
  ctx.drawImage(A.bg,0,0);
  if(A.fires)for(const f of A.fires){for(let j=0;j<6;j++){const q=((t*.5+j*36)%216)/216;ctx.fillStyle=`rgba(28,20,16,${.55*(1-q)})`;ctx.beginPath();ctx.ellipse(f.x+Math.sin(q*3+j)*10+q*40,f.y-14-q*170,10+q*28,8+q*18,0,0,7);ctx.fill()}flame(ctx,f.x,f.y,t,f.sc);flame(ctx,f.x+14,f.y+6,t+40,f.sc*.6)}
  if(A.fog){ctx.fillStyle='rgba(150,165,160,.07)';for(let i=0;i<5;i++){ctx.beginPath();ctx.ellipse((i*170+t*.3)%(W+300)-150,255+Math.sin(i)*8,140,16,0,0,7);ctx.fill()}}
  const flames=[];
- for(const p of A.crowdList){p.flame=null;drawPerson(ctx,p,t,G.exc);if(p.flame)flames.push(p.flame)}
+ /* the crowd layer is redrawn once per game step and re-used for the in-between frames */
+ if(CRW.A!==A||CRW.t!==G.t){CRW.A=A;CRW.t=G.t;const g=CRW.g||(CRW.c=document.createElement('canvas'),CRW.c.width=W,CRW.c.height=H,CRW.g=CRW.c.getContext('2d'));g.clearRect(0,0,W,H);for(const p of A.crowdList)drawCrowd(g,p,G.t,G.exc)}
+ ctx.drawImage(CRW.c,0,0);for(const p of A.crowdList)if(p.flame)flames.push(p.flame);
  ctx.drawImage(A.fg,0,0);
  ctx.drawImage(decal,0,0);
  for(const p of G.pools){if(p.r<=0)continue;const f=p.f,x=f.x-f.facing*50*f.s;ctx.fillStyle='rgba(70,6,5,.9)';ctx.beginPath();ctx.ellipse(x,GROUND+3,p.r,p.r*.2,0,0,7);ctx.fill();ctx.fillStyle='rgba(160,40,30,.35)';ctx.beginPath();ctx.ellipse(x-p.r*.25,GROUND+2,p.r*.4,p.r*.05,0,0,7);ctx.fill()}
  if(G.hz&&G.f1)drawHazards(ctx,t);
  if(G.f1)drawDrops(ctx);
- if(G.horse){const h=G.horse;h.t++;h.x+=h.dir*5.5;ctx.save();ctx.translate(h.x,GROUND);ctx.scale(h.dir,1);horse(ctx,h.s,h.C,h.t*.32,true);ctx.restore();if(h.x<-120||h.x>W+120)G.horse=null}
+ if(G.horse){const h=G.horse;h.t+=RK;h.x+=h.dir*5.5*RK;ctx.save();ctx.translate(h.x,GROUND);ctx.scale(h.dir,1);horse(ctx,h.s,h.C,h.t*.32,true);ctx.restore();if(h.x<-120||h.x>W+120)G.horse=null}
  if(G.bolts)for(const b of G.bolts){ctx.strokeStyle='#3a2a1c';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(b.x-Math.sign(b.vx)*16,b.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.fillStyle='#d8d0c0';ctx.fillRect(b.x-Math.sign(b.vx)*16-1,b.y-2,4,4);ctx.fillStyle='#bdbab2';ctx.fillRect(b.x-1,b.y-1,3,2)}
  for(const tc of A.torches){ctx.fillStyle='#2a1c14';ctx.fillRect(tc.x-2,tc.y,4,22);flames.push({x:tc.x,y:tc.y,sc:1.3})}
  for(const fl of flames)flame(ctx,fl.x,fl.y,t,fl.sc||1);
  if(A.lanterns)for(const l of A.lanterns){ctx.save();ctx.globalCompositeOperation='lighter';const gr=ctx.createRadialGradient(l.x,l.y,1,l.x,l.y,30);gr.addColorStop(0,`rgba(255,190,110,${.45+Math.sin(t*.1+l.x)*.05})`);gr.addColorStop(1,'rgba(255,160,80,0)');ctx.fillStyle=gr;ctx.fillRect(l.x-30,l.y-30,60,60);ctx.restore();ctx.fillStyle='#2a1a10';ctx.fillRect(l.x-4,l.y-6,8,11);ctx.fillStyle='#ffd88a';ctx.fillRect(l.x-2.5,l.y-4,5,7);ctx.fillRect(l.x-.5,l.y-14,1,8)}
  if(G.f1){const fs=[G.f1,G.f2].sort((a,b)=>(a.state.startsWith('atk')?1:0)-(b.state.startsWith('atk')?1:0));
-  for(const f of fs)f.draw(ctx);
+  for(const f of fs)drawI(f);
   if(G.mode==='online')drawVeg(ctx);
   if(G.mode==='train'&&G.tr.box)for(const f of fs){const b=f.box();ctx.strokeStyle='rgba(90,200,255,.85)';ctx.lineWidth=1;ctx.strokeRect(b.x0,b.y0,b.x1-b.x0,b.y1-b.y0);const act=!!atkInfo(f);ctx.fillStyle=act?'#ff4a3a':'rgba(255,230,120,.7)';for(const p of f.wpts())ctx.fillRect(p.x-1.5,p.y-1.5,3,3);ctx.strokeStyle='rgba(255,230,120,.35)';ctx.beginPath();ctx.moveTo(f.x,GROUND+5);ctx.lineTo(f.x+f.facing*f.reach,GROUND+5);ctx.stroke()}
   for(const h of G.heads){ctx.save();ctx.translate(h.x,h.y);ctx.scale(h.f,1);head(ctx,{hc:{x:0,y:0},ha:h.rot,hr:h.hr},h.s,h.C,h.type);ctx.restore()}
   for(const f of fs){const tr=f.trail;for(let i=1;i<tr.length;i++){const a=tr[i-1],b=tr[i];ctx.fillStyle=f.state==='special'?`rgba(255,180,80,${.15+i/tr.length*.4})`:`rgba(245,232,200,${.08+i/tr.length*.25})`;ctx.beginPath();ctx.moveTo(a[0].x,a[0].y);ctx.lineTo(a[1].x,a[1].y);ctx.lineTo(b[1].x,b[1].y);ctx.lineTo(b[0].x,b[0].y);ctx.fill()}}}
- for(const p of parts){const a=1-p.l/p.m;
-  if(p.k==='b'){ctx.globalAlpha=1;ctx.fillStyle=p.c;ctx.fillRect(p.x-p.r/2,p.y-p.r/2,p.r,p.r*(1+Math.min(1.5,Math.abs(p.vy)*.25)))}
-  else if(p.k==='d'){ctx.globalAlpha=a*.85;ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill();ctx.fillStyle='rgba(60,45,30,.25)';ctx.beginPath();ctx.arc(p.x+p.r*.3,p.y+p.r*.3,p.r*.6,0,7);ctx.fill()}
-  else{ctx.globalAlpha=a;ctx.strokeStyle='#ffe9a8';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-p.vx*1.6,p.y-p.vy*1.6);ctx.stroke()}}
+ for(const p of parts){const a=1-p.l/p.m,x=p.px==null?p.x:p.px+(p.x-p.px)*RA,y=p.py==null?p.y:p.py+(p.y-p.py)*RA;
+  if(p.k==='b'){ctx.globalAlpha=1;ctx.fillStyle=p.c;ctx.fillRect(x-p.r/2,y-p.r/2,p.r,p.r*(1+Math.min(1.5,Math.abs(p.vy)*.25)))}
+  else if(p.k==='d'){ctx.globalAlpha=a*.85;ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(x,y,p.r,0,7);ctx.fill();ctx.fillStyle='rgba(60,45,30,.25)';ctx.beginPath();ctx.arc(x+p.r*.3,y+p.r*.3,p.r*.6,0,7);ctx.fill()}
+  else{ctx.globalAlpha=a;ctx.strokeStyle='#ffe9a8';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-p.vx*1.6,y-p.vy*1.6);ctx.stroke()}}
  ctx.globalAlpha=1;
  for(const w of G.waves){ctx.fillStyle='rgba(255,190,110,.55)';ctx.beginPath();ctx.ellipse(w.x,GROUND-2,16,4,0,0,7);ctx.fill();ctx.strokeStyle='rgba(30,20,10,.7)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(w.x-w.dir*30,GROUND+2);ctx.lineTo(w.x-w.dir*15,GROUND-1);ctx.lineTo(w.x,GROUND+2);ctx.stroke()}
- if(G.flash&&G.flash.t>0&&G.f1){const k=G.flash.t/26,f=G.flash.f;G.flash.t--;ctx.fillStyle=`rgba(10,5,2,${.6*k})`;ctx.fillRect(-20,-20,W+40,H+40);
-  ctx.save();ctx.globalCompositeOperation='lighter';const gr=ctx.createRadialGradient(f.x,GROUND-70,5,f.x,GROUND-70,120);gr.addColorStop(0,`rgba(255,150,50,${.55*k})`);gr.addColorStop(1,'rgba(255,110,30,0)');ctx.fillStyle=gr;ctx.fillRect(f.x-130,GROUND-200,260,260);ctx.restore();f.draw(ctx)}
- if(A.snow){ctx.fillStyle='rgba(245,248,250,.85)';for(const f of snow)ctx.fillRect(f.x,f.y,1.6,1.6)}
- if(A.embers){for(const e of embers){ctx.fillStyle=`rgba(255,${140+(Math.sin(t*.2+e.ph)*60|0)},60,${.6+Math.sin(t*.3+e.ph)*.3})`;ctx.fillRect(e.x,e.y,1.6,1.6)}}
- if(A.rain){ctx.strokeStyle='rgba(205,200,185,.22)';ctx.lineWidth=1;ctx.beginPath();const n=A.rain<1?90:140;for(let i=0;i<n;i++){const r=rain[i];ctx.moveTo(r.x,r.y);ctx.lineTo(r.x-1.6,r.y+9)}ctx.stroke()}
+ if(G.flash&&G.flash.t>0&&G.f1){const k=G.flash.t/26,f=G.flash.f;G.flash.t-=RK;ctx.fillStyle=`rgba(10,5,2,${.6*k})`;ctx.fillRect(-20,-20,W+40,H+40);
+  ctx.save();ctx.globalCompositeOperation='lighter';const gr=ctx.createRadialGradient(f.x,GROUND-70,5,f.x,GROUND-70,120);gr.addColorStop(0,`rgba(255,150,50,${.55*k})`);gr.addColorStop(1,'rgba(255,110,30,0)');ctx.fillStyle=gr;ctx.fillRect(f.x-130,GROUND-200,260,260);ctx.restore();drawI(f)}
+ if(A.snow){ctx.fillStyle='rgba(245,248,250,.85)';for(const f of snow)ctx.fillRect(f.x,f.y+f.v*RA,1.6,1.6)}
+ if(A.embers){for(const e of embers){ctx.fillStyle=`rgba(255,${140+(Math.sin(t*.2+e.ph)*60|0)},60,${.6+Math.sin(t*.3+e.ph)*.3})`;ctx.fillRect(e.x,e.y-e.v*RA,1.6,1.6)}}
+ if(A.rain){ctx.strokeStyle='rgba(205,200,185,.22)';ctx.lineWidth=1;ctx.beginPath();const n=A.rain<1?90:140;for(let i=0;i<n;i++){const r=rain[i],ry=r.y+r.v*RA,rx=r.x-1.2*RA;ctx.moveTo(rx,ry);ctx.lineTo(rx-1.6,ry+9)}ctx.stroke()}
  ctx.restore();
  if(G.zoom>1.01){const bh=Math.min(1,(G.zoom-1)/.6)*34;ctx.fillStyle='#000';ctx.fillRect(0,0,W,bh);ctx.fillRect(0,H-bh,W,bh)}
- ctx.fillStyle=A.tint;ctx.fillRect(0,0,W,H);
- ctx.drawImage(VIG,0,0);
+ if(!A.ov){const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');g.fillStyle=A.tint;g.fillRect(0,0,W,H);g.drawImage(VIG,0,0);A.ov=c}
+ ctx.drawImage(A.ov,0,0);
  let red=G.red;if(G.f1&&G.phase!=='demo'&&G.mode!=='vs'&&G.f1.state!=='ko'&&G.f1.hp<G.f1.maxHp*.25)red=Math.max(red,.18+Math.sin(t*.12)*.08);
  if(red>.01){ctx.globalAlpha=Math.min(1,red);ctx.drawImage(RVIG,0,0);ctx.globalAlpha=1}
- ctx.globalAlpha=.05;ctx.drawImage(grain,-(t*37%128),-(t*53%128),W+256,H+256);ctx.globalAlpha=1;
+ if(!GRAIN){GRAIN=document.createElement('canvas');GRAIN.width=W+256;GRAIN.height=H+256;GRAIN.getContext('2d').drawImage(grain,0,0,W+256,H+256)}
+ ctx.globalAlpha=.05;ctx.drawImage(GRAIN,-(Math.round(t*37)%128),-(Math.round(t*53)%128));ctx.globalAlpha=1;
  if(G.phase==='joust')drawJoust();
  if(inGame())updHud();
  if($('sSelect').classList.contains('on'))drawPreview();
  if($('sForge').classList.contains('on'))drawForge();
 }
+/* only touch the DOM when a bar actually changed (style writes every frame force layout work) */
+const SWC={};function sw(id,v){v=Math.round(v*10)/10;if(SWC[id]===v)return;SWC[id]=v;$(id).style.width=v+'%'}
 function updHud(){
- [G.f1,G.f2].forEach((f,i)=>{const n=i+1;f.hpLag=f.hpLag>f.hp?f.hpLag-.25:f.hp;
-  $('hp'+n).style.width=(f.hp/f.maxHp*100)+'%';$('hl'+n).style.width=(f.hpLag/f.maxHp*100)+'%';$('st'+n).style.width=f.st+'%';
-  $('fu'+n).style.width=f.fury+'%';$('fb'+n).classList.toggle('full',f.fury>=100);
+ [G.f1,G.f2].forEach((f,i)=>{const n=i+1;f.hpLag=f.hpLag>f.hp?f.hpLag-.25*RK:f.hp;
+  f.hpLag=Math.max(f.hp,f.hpLag);sw('hp'+n,f.hp/f.maxHp*100);sw('hl'+n,f.hpLag/f.maxHp*100);sw('st'+n,f.st);sw('fu'+n,f.fury);$('fb'+n).classList.toggle('full',f.fury>=100);
   $('sb'+n).classList.toggle('ex',f.st<25||f.exhaust>0);$('hb'+n).classList.toggle('low',f.hp<f.maxHp*.25)});
- $('timer').textContent=G.mode==='train'?'∞':Math.ceil(Math.max(0,G.timer)/60);
+ {const tv=G.mode==='train'?'∞':''+Math.ceil(Math.max(0,G.timer)/60),te=$('timer');if(te.textContent!==tv)te.textContent=tv}
  if(G.mode==='train'&&G.t%6===0)trainInfo();
  const fh=G.phase==='finish'&&human(G.finA);{const me=G.mode==='online'&&NET.me===1?G.f2:G.f1;$('tbR').classList.toggle('fl',me.facing<0);spBtn.classList.toggle('ready',me.fury>=100||(fh&&G.finA===me))}$('finHint').style.display=fh?'block':'none';
 }
 
-let last=performance.now(),acc=0;
+/* The game simulates at a fixed 60 steps a second (keeps online play and replays in lockstep).
+   Rendering runs at the display rate (120 Hz+) and draws in-between positions: RA is how far
+   we are between the last two steps, RK is this frame's length in 60 Hz steps. */
+let last=performance.now(),acc=0,RA=0,RK=1;
+function snapPrev(){for(const f of [G.f1,G.f2])if(f){f.px=f.x;f.psk=f.sk;f.prot=f.rot||0}for(const p of parts){p.px=p.x;p.py=p.y}}
+function lerpSk(a,b,u){const o={};for(const k in b){const v=b[k],w=a[k];
+  if(typeof v==='number')o[k]=typeof w==='number'?w+(v-w)*u:v;
+  else if(v&&w&&k==='P'){const q={};for(const j in v)q[j]=typeof v[j]==='number'&&typeof w[j]==='number'?w[j]+(v[j]-w[j])*u:v[j];o[k]=q}
+  else if(v&&w&&typeof v.x==='number')o[k]={x:w.x+(v.x-w.x)*u,y:w.y+(v.y-w.y)*u};
+  else o[k]=v}
+ if(o.dir){const d=Math.hypot(o.dir.x,o.dir.y)||1;o.dir.x/=d;o.dir.y/=d}return o}
+function drawI(f){
+ if(RA>=1||!f.psk||f.psk===f.sk||Math.abs(f.x-f.px)>40){f.draw(ctx);return}
+ const sk=f.sk,x=f.x,rot=f.rot;f.sk=lerpSk(f.psk,sk,RA);f.x=f.px+(x-f.px)*RA;if(rot||f.prot)f.rot=f.prot+((rot||0)-f.prot)*RA;
+ try{f.draw(ctx)}finally{f.sk=sk;f.x=x;f.rot=rot}}
+const FPS={n:0,t:0,el:null};
 function frame(now){
- const dt=Math.min(60,now-last);last=now;
+ const dt=Math.min(60,now-last);last=now;RK=dt/16.667;
  if(G.mode==='online'&&NET.live)netTick(dt);
  else if(!G.paused){acc+=dt*G.ts;let n=0;while(acc>=16.667&&n++<5){acc-=16.667;step()}if(n>=5)acc=0}
- render();requestAnimationFrame(frame);
+ RA=G.paused?RA:Math.max(0,Math.min(1,acc/16.667));
+ render();
+ if(SET.fps){FPS.n++;if(now-FPS.t>=500){(FPS.el||(FPS.el=$('fps'))).textContent=Math.round(FPS.n*1000/(now-FPS.t))+' fps';FPS.n=0;FPS.t=now}}
+ requestAnimationFrame(frame);
 }
 startDemo();updPips();
 requestAnimationFrame(frame);
