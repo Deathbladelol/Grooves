@@ -38,6 +38,19 @@ struct HudData {
     const char* cameraName = "";
     float cameraNameAlpha = 0;
     bool touch = false;  // touch-screen layout (pedals occupy the bottom corners)
+    // race against rivals
+    bool race = false;
+    int position = 0, cars = 0, lap = 0, laps = 0;
+    struct Standing {
+        std::string name;
+        Color color{};
+        float gap = 0;  // seconds to the player (+ ahead)
+        bool player = false, finished = false;
+    };
+    Standing standings[8];
+    Vector3 rivalPos[8] = {};
+    Color rivalColor[8] = {};
+    int rivalCount = 0;
 };
 
 enum class Align { Left, Center, Right };
@@ -59,10 +72,12 @@ public:
     float Spacing(float px) const;
 
     static std::string FormatTime(float t, bool sign = false);
+    static std::string FormatGap(float g);
 
 private:
     void DrawSpeedo(const HudData& d, Vector2 c, float ks);
     void DrawNotes(const HudData& d);
+    void DrawStandings(const HudData& d, float x, float y);
     void DrawMinimap(const HudData& d, const World& w);
     void DrawNoteIcon(const PaceNote& n, Vector2 c, float r, Color col);
     const Font& F() const { return retro ? pixelFont : font; }

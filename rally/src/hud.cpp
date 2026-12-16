@@ -301,6 +301,33 @@ void Hud::DrawNotes(const HudData& d) {
     }
 }
 
+// --------------------------------------------------------------------------- race standings
+void Hud::DrawStandings(const HudData& d, float x, float y) {
+    float s = Scale();
+    for (int i = 0; i < d.cars && i < 8; ++i) {
+        const HudData::Standing& e = d.standings[i];
+        Color bg = e.player ? Color{255, 190, 60, 110} : Color{6, 8, 12, 140};
+        if (retro) DrawRectangle((int)x, (int)y, (int)(300 * s), (int)(28 * s), bg);
+        else DrawRectangleGradientH((int)x, (int)y, (int)(300 * s), (int)(28 * s), bg, Color{6, 8, 12, 0});
+        char b[16];
+        std::snprintf(b, sizeof(b), "%d", i + 1);
+        Text(b, x + 26 * s, y + 4 * s, 18, WHITE, Align::Left, false);
+        DrawRectangle((int)(x + 50 * s), (int)(y + 6 * s), (int)(6 * s), (int)(16 * s), e.color);
+        Text(e.name, x + 66 * s, y + 4 * s, 18, e.player ? Color{255, 230, 150, 255} : Color{230, 230, 230, 240}, Align::Left, false);
+        if (!e.player) {
+            std::string g = e.finished ? "FIN" : FormatGap(e.gap);
+            Text(g, x + 290 * s, y + 4 * s, 18, e.gap > 0 ? Color{255, 140, 110, 255} : Color{140, 230, 150, 255}, Align::Right, false);
+        }
+        y += 31 * s;
+    }
+}
+
+std::string Hud::FormatGap(float g) {
+    char b[24];
+    std::snprintf(b, sizeof(b), "%s%.1f", g >= 0 ? "+" : "-", std::fabs(g));
+    return b;
+}
+
 // --------------------------------------------------------------------------- minimap
 void Hud::DrawMinimap(const HudData& d, const World& w) {
     float s = Scale();
@@ -321,6 +348,7 @@ void Hud::DrawMinimap(const HudData& d, const World& w) {
     };
     Vector2 prev = map(w.Sample(0).pos);
     int doneIdx = (int)(std::fmod(std::max(d.progress, 0.0f), w.TrackLength()) / w.SampleSpacing());
+    if (d.race && d.progress >= d.length) doneIdx = n;
     for (int i = 4; i <= n; i += 4) {
         Vector2 cur = map(w.Sample(i).pos);
         bool done = d.progress > 0 && i <= doneIdx;
@@ -328,7 +356,7 @@ void Hud::DrawMinimap(const HudData& d, const World& w) {
         prev = cur;
     }
     // split markers and start
-    for (int k = 1; k <= 3; ++k) {
+    for (int k = 1; k <= 3 && !d.race; ++k) {
         Vector2 sp = map(w.PointAt(w.TrackLength() * k * 0.25f));
         DrawCircleV(sp, 4 * s, Color{80, 170, 255, 255});
     }
@@ -336,6 +364,11 @@ void Hud::DrawMinimap(const HudData& d, const World& w) {
     DrawRectangle((int)(st.x - 5 * s), (int)(st.y - 5 * s), (int)(10 * s), (int)(10 * s), Color{20, 20, 20, 255});
     DrawRectangleLines((int)(st.x - 5 * s), (int)(st.y - 5 * s), (int)(10 * s), (int)(10 * s), WHITE);
     if (d.hasGhost) DrawCircleV(map(d.ghostPos), 5 * s, Color{120, 200, 255, 220});
+    for (int i = 0; i < d.rivalCount; ++i) {
+        Vector2 rp = map(d.rivalPos[i]);
+        DrawCircleV(rp, 6 * s, Color{10, 10, 10, 220});
+        DrawCircleV(rp, 4.5f * s, d.rivalColor[i]);
+    }
     Vector2 cp = map(d.carPos);
     Vector2 f = Vector2Normalize({d.carFwd.x, d.carFwd.z});
     Vector2 side{-f.y, f.x};
@@ -363,6 +396,10 @@ void Hud::DrawRace(const HudData& d, const World& w) {
             Color dc = d.delta <= 0 ? Color{90, 230, 110, 255} : Color{255, 90, 70, 255};
             Text(FormatTime(d.delta, true), tp.x + 20 * s, yy, 28, dc);
             Text("VS BEST", tp.x + 170 * s, yy + 8 * s, 16, Color{180, 180, 180, 200}, Align::Left, false);
+        } else if (d.race) {
+            char rb[48];
+            std::snprintf(rb, sizeof(rb), "POS %d/%d   LAP %d/%d", d.position, d.cars, d.lap, d.laps);
+            Text(rb, tp.x + 20 * s, yy + 2 * s, 26, Color{255, 220, 120, 255});
         } else {
             Text("NO BEST TIME", tp.x + 20 * s, yy + 6 * s, 18, Color{160, 160, 160, 200}, Align::Left, false);
         }
@@ -394,11 +431,12 @@ void Hud::DrawRace(const HudData& d, const World& w) {
         Rectangle pf = pb;
         pf.width *= Sat(d.progress / d.length);
         DrawRectangleRounded(pf, 1.0f, 4, Color{255, 190, 60, 230});
-        for (int k = 1; k <= 3; ++k) DrawRectangle((int)(pb.x + pb.width * k * 0.25f - 1), (int)(pb.y - 4 * s), (int)(2 * s + 1), (int)(16 * s), Color{80, 170, 255, 230});
+        for (int k = 1; k <= 3 && !d.race; ++k) DrawRectangle((int)(pb.x + pb.width * k * 0.25f - 1), (int)(pb.y - 4 * s), (int)(2 * s + 1), (int)(16 * s), Color{80, 170, 255, 230});
         char kb[32];
         std::snprintf(kb, sizeof(kb), "%.2f / %.2f KM", std::max(0.0f, d.progress) / 1000.0f, d.length / 1000.0f);
         Text(kb, pb.x + pb.width * 0.5f, pb.y - 30 * s, 18, Color{230, 230, 230, 210}, Align::Center);
 
+        if (d.race) DrawStandings(d, tp.x, tp.y + tp.height + (d.touch ? 120 : 14) * s);
         // damage
         {
             Rectangle dr{30 * s, H - 80 * s, 230 * s, 50 * s};
@@ -429,6 +467,19 @@ void Hud::DrawRace(const HudData& d, const World& w) {
             Text(value, 300 * s, yy + 5 * s, 24, vc, Align::Right, false);
             yy += 38 * s;
         };
+        if (d.race) {
+            // big position readout
+            DrawRectangleGradientH(0, (int)yy, (int)(330 * s), (int)(64 * s), Color{6, 8, 12, 170}, Color{6, 8, 12, 0});
+            char pb[16], lb[24];
+            std::snprintf(pb, sizeof(pb), "%d", d.position);
+            std::snprintf(lb, sizeof(lb), "/%d", d.cars);
+            Text("POS", 26 * s, yy + 20 * s, 20, Color{200, 200, 200, 230}, Align::Left, false);
+            Text(pb, 80 * s, yy + 2 * s, 56, WHITE);
+            Text(lb, 80 * s + Measure(pb, 56) + 4 * s, yy + 24 * s, 26, Color{210, 210, 210, 235}, Align::Left, false);
+            std::snprintf(lb, sizeof(lb), "LAP %d/%d", d.lap, d.laps);
+            Text(lb, 300 * s, yy + 20 * s, 24, Color{255, 220, 120, 255}, Align::Right, false);
+            yy += 70 * s;
+        }
         if (d.hasDelta) row("BEST", FormatTime(d.delta, true), d.delta <= 0 ? Color{110, 235, 120, 255} : Color{255, 100, 80, 255});
         if (d.penalty > 0) {
             char pb[32];
@@ -446,6 +497,7 @@ void Hud::DrawRace(const HudData& d, const World& w) {
             std::snprintf(db, sizeof(db), "%d%%", (int)(d.damage * 100 + 0.5f));
             row("DAMAGE", db, ColorMix(Color{255, 220, 120, 255}, Color{255, 70, 50, 255}, d.damage * 1.6f));
         }
+        if (d.race && !d.touch) DrawStandings(d, 0, yy + 6 * s);
     }
 
     if (d.touch) DrawSpeedo(d, {W * 0.5f, H - 128 * s}, 0.72f);

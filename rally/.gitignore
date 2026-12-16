@@ -2,3 +2,5 @@ build/
 build-android/
 android/debug.keystore
 android/*.idsig
+build-web/
+web/dist/

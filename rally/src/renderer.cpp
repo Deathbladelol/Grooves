@@ -3,6 +3,9 @@
 #include "shaders.hpp"
 
 #include "rlgl.h"
+#if defined(__EMSCRIPTEN__)
+#include <GLES3/gl3.h>
+#endif
 
 #include <string>
 #include <vector>
@@ -120,7 +123,21 @@ static RenderTexture2D LoadShadowTarget(int size) {
     target.texture.height = size;
     if (target.id > 0) {
         rlEnableFramebuffer(target.id);
+#if defined(__EMSCRIPTEN__)
+        // WebGL 2 only takes sized depth formats up to 24 bit with UNSIGNED_INT (raylib may ask for 32)
+        GLuint dt = 0;
+        glGenTextures(1, &dt);
+        glBindTexture(GL_TEXTURE_2D, dt);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, size, size, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glBindTexture(GL_TEXTURE_2D, 0);
+        target.depth.id = dt;
+#else
         target.depth.id = rlLoadTextureDepth(size, size, false);
+#endif
         target.depth.width = size;
         target.depth.height = size;
         target.depth.format = 19;  // DEPTH_COMPONENT_24BIT
@@ -461,7 +478,7 @@ void Renderer::DrawWeather(float time) {
     if (rain <= 0.0f && snowfall <= 0.0f) return;
     const bool isRain = rain > 0.0f;
     const float box = isRain ? 26.0f : 34.0f, boxY = 18.0f;
-#if defined(__ANDROID__)
+#if defined(DUSTLINE_LIGHT)
     const int count = (int)((isRain ? 1400 : 2200) * std::max(rain, snowfall));
 #else
     const int count = (int)((isRain ? 2600 : 4200) * std::max(rain, snowfall));

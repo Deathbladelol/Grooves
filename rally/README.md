@@ -1,9 +1,12 @@
 # DUSTLINE RALLY
 
 A rally racing game written in C++17 on [raylib](https://www.raylib.com/) 5.5. Everything is generated
-in code: stages, meshes, textures, the car and the audio. No asset files are needed.
+in code: stages, meshes, textures and the car. The only asset files are the UI font and two engine
+loops cut from a real V8 recording (`assets/`).
 
 ![Title screen](docs/title.png)
+
+![Quick race against AI rivals](docs/race.png)
 
 ![Alpine stage](docs/snow.png)
 
@@ -14,6 +17,12 @@ in code: stages, meshes, textures, the car and the audio. No asset files are nee
 
 ## Features
 
+- **Quick Race against five AI rivals**: two laps from a six-car grid (you start fifth). Rivals
+  each have their own pace and livery, look for room to overtake, queue behind slower cars, and
+  recover themselves after a crash. Cars hit each other with real contact physics. The HUD shows
+  your position, the lap and a live order with time gaps; the finish screen shows the result table,
+  and the replay includes the whole field. **Time Trial** keeps the solo run against the clock and
+  your ghost.
 - **Eight procedural stages** in five environments: Nordic forest gravel, alpine snow with falling
   snow, high desert, a night forest stage driven on headlights, and a forest stage in a rainstorm
   with wet, reflective gravel. Each stage is a 2.7–3 km loop with hairpins, crests, jumps, cuttings
@@ -36,8 +45,11 @@ in code: stages, meshes, textures, the car and the audio. No asset files are nee
   blob shadows, a pixel font and lo-fi sound.
 - **Two handling models** (Options → Handling): *Classic*, which is livelier and easier to slide,
   and *Simulation*.
-- **Procedural audio**: a cross-plane V8 built from uneven firing pulses for a deep burble, with a
-  faint supercharger whine, a rev limiter and overrun pops, plus gravel rumble and stone pings, tyre slide, wind, crowd noise near spectators,
+- **Audio**: the engine plays two pitch-flattened loops from a supercharged V8 recording. The outside
+  exhaust covers the low revs and the onboard pull covers the rest; they are resampled to the engine
+  speed, crossfaded, and darkened and quietened off throttle. If the loops are missing, the engine
+  falls back to a synthesised cross-plane V8 made from uneven firing pulses. There is also a rev
+  limiter and overrun pops, plus gravel rumble and stone pings, tyre slide, wind, crowd noise near spectators,
   impact thuds and countdown beeps.
 - **Time trial features**: countdown lights, three splits with deltas, a live delta against your
   best run, a ghost car of your best run, replays with TV-style trackside cameras, and records and
@@ -95,6 +107,18 @@ The script cross-compiles raylib and the game for each ABI into `libmain.so` (a 
 app, rendering with GLES 3), packages it with `aapt2`, then aligns it and signs it with
 `android/debug.keystore`, which it creates on the first run.
 
+## Play in a browser
+
+```
+source /path/to/emsdk/emsdk_env.sh
+./web/build_web.sh          # writes web/dist/: index.html, dustline.js, dustline.wasm
+python3 -m http.server -d web/dist 8000
+```
+
+The web build is WebAssembly with WebGL 2 (raylib's web platform with the OpenGL ES 3 path). The
+assets are embedded in the `.wasm` file, and `web/shell.html` is the page: it waits for a click
+before starting so the browser allows sound. It also passes `--touch` on phones.
+
 ## Controls
 
 | Action | Keyboard | Gamepad |
@@ -115,11 +139,12 @@ livery and volume can all be changed under **Options**.
 ## Command line
 
 ```
---stage N        start on stage N (1-6)
+--stage N        start on stage N (1-8)
 --demo           the AI drives the stage
 --fullscreen     start in fullscreen
 --width W --height H
 --retro / --modern  force a visual style
+--race / --trial    default mode for the first event (quick race or time trial)
 --engine-wav FILE   render an engine sweep to a WAV file (for tuning the sound)
 --touch          show the on-screen touch controls (for testing)
 --selftest       headless check that the AI can finish every stage
@@ -134,7 +159,9 @@ livery and volume can all be changed under **Options**.
 | `src/carmodel.*` | procedural car mesh and liveries |
 | `src/renderer.*`, `src/shaders.hpp` | lighting, shadow map, sky, post-processing, procedural textures |
 | `src/effects.*` | particles and skid marks |
-| `src/audio.*` | real-time audio synthesis |
+| `src/audio.*` | real-time audio: sampled engine and synthesised effects |
 | `src/hud.*` | HUD: tachometer, pace notes, splits, minimap |
-| `src/ai.hpp` | line-following driver for the attract mode, demo and self-test |
+| `src/ai.hpp` | line-following driver with traffic avoidance: rivals, attract mode, demo, self-test |
+| `web/` | browser build script and HTML page |
+| `tools/make_engine_loops.py` | cuts the looping engine samples in `assets/` from the engine recording |
 | `src/main.cpp` | game states, menus, cameras, replays, saves |

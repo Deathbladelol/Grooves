@@ -50,7 +50,7 @@ done
 # 2) resources + manifest + assets
 STAGE="$OUT/apk"
 rm -rf "$STAGE"; mkdir -p "$STAGE/assets" "$STAGE/res"
-cp "$ROOT/assets/font.ttf" "$STAGE/assets/"
+cp "$ROOT/assets/font.ttf" "$ROOT"/assets/engine_*.wav "$STAGE/assets/"
 "$BT/aapt2" compile --dir "$HERE/res" -o "$STAGE/res.zip"
 "$BT/aapt2" link -o "$STAGE/unsigned.apk" -I "$PLATFORM_JAR" \
   --manifest "$HERE/AndroidManifest.xml" -A "$STAGE/assets" \

@@ -26,7 +26,8 @@ public:
     void Update(float dt, const World& w);
     void Draw(const Camera3D& cam, Texture2D smoke, Vector3 light);
 
-    // Skid marks: one trail per wheel.
+    // Skid marks: one trail per wheel (four per car, up to eight cars).
+    static constexpr int kSkidTrails = 32;
     void Skid(int wheel, Vector3 p, Vector3 side, float intensity, bool active, Color tone);
     void DrawSkids() const;
 
@@ -43,7 +44,7 @@ private:
     std::vector<Particle> parts;
     std::vector<SkidQuad> skids;
     size_t skidHead = 0;
-    Trail trails[4];
+    Trail trails[kSkidTrails];
     std::vector<int> order;
 };
 

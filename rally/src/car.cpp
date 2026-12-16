@@ -72,6 +72,45 @@ void Car::ApplyImpulse(Vector3 j, Vector3 at) {
     angVel = Vector3Add(angVel, InvInertiaWorld(Vector3CrossProduct(Vector3Subtract(at, pos), j)));
 }
 
+float Car::CollideCars(Car& a, Car& b) {
+    if (Vector3DistanceSqr(a.pos, b.pos) > 36.0f) return 0.0f;
+    static const float zs[3] = {-1.35f, 0.0f, 1.35f};
+    const float R = 0.92f;
+    float hardest = 0;
+    for (float za : zs)
+        for (float zb : zs) {
+            Vector3 pa = a.LocalToWorld({0, 0, za}), pb = b.LocalToWorld({0, 0, zb});
+            if (std::fabs(pa.y - pb.y) > 1.3f) continue;
+            Vector3 d{pb.x - pa.x, 0, pb.z - pa.z};
+            float dist = Vector3Length(d);
+            if (dist >= 2 * R || dist < 1e-4f) continue;
+            Vector3 n = Vector3Scale(d, 1.0f / dist);
+            float pen = 2 * R - dist;
+            a.pos = Vector3Subtract(a.pos, Vector3Scale(n, pen * 0.5f));
+            b.pos = Vector3Add(b.pos, Vector3Scale(n, pen * 0.5f));
+            Vector3 at = Vector3Scale(Vector3Add(pa, pb), 0.5f);
+            Vector3 rel = Vector3Subtract(b.PointVelocity(at), a.PointVelocity(at));
+            float vn = Vector3DotProduct(rel, n);
+            if (vn >= 0) continue;
+            float j = -(1.0f + 0.2f) * vn / (1.0f / a.mass + 1.0f / b.mass);
+            Vector3 J = Vector3Scale(n, j);
+            // a little tangential friction so cars rub rather than glance off like ice
+            Vector3 t = Vector3Subtract(rel, Vector3Scale(n, vn));
+            t.y = 0;
+            Vector3 F = Vector3Scale(t, 0.15f / (1.0f / a.mass + 1.0f / b.mass));
+            Vector3 Ja = Vector3Add(J, F);
+            a.vel = Vector3Subtract(a.vel, Vector3Scale(Ja, 1.0f / a.mass));
+            b.vel = Vector3Add(b.vel, Vector3Scale(Ja, 1.0f / b.mass));
+            // half-strength yaw response keeps shunts lively without spinning cars like tops
+            a.angVel = Vector3Subtract(a.angVel, Vector3Scale(a.InvInertiaWorld(Vector3CrossProduct(Vector3Subtract(at, a.pos), Ja)), 0.5f));
+            b.angVel = Vector3Add(b.angVel, Vector3Scale(b.InvInertiaWorld(Vector3CrossProduct(Vector3Subtract(at, b.pos), Ja)), 0.5f));
+            hardest = std::max(hardest, -vn);
+        }
+    a.impact = std::max(a.impact, hardest);
+    b.impact = std::max(b.impact, hardest);
+    return hardest;
+}
+
 void Car::Step(const CarInput& in, const World& world, float dt, bool assists, bool autoShift) {
     Vector3 fwd = Fwd(), right = Right(), up = Up();
     float vFwd = Vector3DotProduct(vel, fwd);

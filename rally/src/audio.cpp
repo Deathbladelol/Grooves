@@ -2,13 +2,45 @@
 #include "audio.hpp"
 #include "common.hpp"
 
+#include <string>
+
 namespace rally {
 
 static AudioEngine* gAudio = nullptr;
 static AudioStream gStream{};
 static const float kRate = 44100.0f;
 
+static bool LoadLoop(const char* name, std::vector<float>& out, float& rate) {
+    std::string paths[3] = {name, std::string("assets/") + name, std::string(GetApplicationDirectory()) + "assets/" + name};
+    for (const std::string& p : paths) {
+#if !defined(__ANDROID__)
+        if (!FileExists(p.c_str())) continue;
+#endif
+        Wave w = LoadWave(p.c_str());
+        if (w.frameCount == 0 || !w.data) continue;
+        WaveFormat(&w, (int)w.sampleRate, 32, 1);
+        float* d = LoadWaveSamples(w);
+        out.assign(d, d + w.frameCount);
+        rate = (float)w.sampleRate;
+        UnloadWaveSamples(d);
+        UnloadWave(w);
+        return out.size() > 1000;
+    }
+    return false;
+}
+
+bool AudioEngine::LoadEngineSamples() {
+    // Both loops were pitch-flattened from the engine recording: the outside exhaust at a steady 1610 rpm
+    // and the onboard sound under load at 5325 rpm (see tools/make_engine_loops.py).
+    loLoop.nativeRpm = 1612.0f;
+    hiLoop.nativeRpm = 5325.0f;
+    samples = LoadLoop("engine_low.wav", loLoop.data, loLoop.rate) && LoadLoop("engine_high.wav", hiLoop.data, hiLoop.rate);
+    if (!samples) TraceLog(LOG_INFO, "Dustline: engine recordings not found, using the synthesised engine");
+    return samples;
+}
+
 bool AudioEngine::Init() {
+    LoadEngineSamples();
     InitAudioDevice();
     if (!IsAudioDeviceReady()) {
         TraceLog(LOG_WARNING, "Dustline: no audio device, running silent");
@@ -129,6 +161,21 @@ void AudioEngine::Render(float* out, unsigned int frames) {
             lp1 += a * (s - lp1);
             lp2 += a * (lp1 - lp2);
             float engine = std::tanh(lp2 * 2.2f) * (0.45f + 0.55f * sThr) * 0.85f;
+            if (samples) {
+                // recorded engine: the game's 950-7800 rpm range is mapped onto what the recording covers, the
+                // outside exhaust loop carries the bottom end and hands over to the onboard pull from ~2300 rpm
+                float mapped = 1150.0f + (sRpm - 950.0f) * 0.73f;
+                float wHi = Sat((mapped - 2300.0f) / 1500.0f);
+                wHi = wHi * wHi * (3.0f - 2.0f * wHi);
+                float lo = loLoop.Next(mapped), hi = hiLoop.Next(mapped);
+                float e = lo * std::sqrt(1.0f - wHi) * 0.95f + hi * std::sqrt(wHi) * 1.0f;
+                // lifting off: quieter and darker
+                float fcs = 600.0f + 7000.0f * sThr * sThr + sRpm * 0.25f;
+                float as = 1.0f - std::exp(-kTwoPi * fcs / kRate);
+                smpLp1 += as * (e - smpLp1);
+                smpLp2 += as * (smpLp1 - smpLp2);
+                engine = smpLp2 * (0.42f + 0.58f * sThr) * 0.95f;
+            }
             if (lim) {
                 limiterTimer += dt;
                 if (limiterTimer > 0.045f) { limiterTimer = 0; limiterCut = limiterCut > 0.5f ? 0.0f : 1.0f; }
@@ -140,7 +187,7 @@ void AudioEngine::Render(float* out, unsigned int frames) {
             turboPhase += (sRpm * 0.42) * dt;
             if (turboPhase >= 1.0) turboPhase -= 1.0;
             float whine = std::sin(kTwoPi * (float)turboPhase) + 0.3f * std::sin(kTwoPi * 2.0f * (float)turboPhase);
-            mix += whine * (0.004f + 0.016f * sThr) * Sat(sRpm / 7800.0f);
+            if (!samples) mix += whine * (0.004f + 0.016f * sThr) * Sat(sRpm / 7800.0f);
 
             // ---- anti-lag pops
             popTimer -= dt;

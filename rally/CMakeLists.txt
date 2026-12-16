@@ -61,6 +61,39 @@ if(ANDROID)
   return()
 endif()
 
+if(EMSCRIPTEN)
+  # ---------------------------------------------------------------------------
+  # Web (WebAssembly + WebGL 2): raylib built from source for PLATFORM_WEB with
+  # the OpenGL ES 3 path, assets embedded in the .wasm (no separate data file).
+  # Build with web/build_web.sh, which also copies the HTML shell.
+  # ---------------------------------------------------------------------------
+  FetchContent_Declare(raylib
+    GIT_REPOSITORY https://github.com/raysan5/raylib.git
+    GIT_TAG 5.5
+    GIT_SHALLOW TRUE
+    SOURCE_SUBDIR do-not-add-subdirectory)
+  FetchContent_MakeAvailable(raylib)
+  set(RL ${raylib_SOURCE_DIR}/src)
+  add_library(raylib_web STATIC
+    ${RL}/rcore.c ${RL}/rshapes.c ${RL}/rtextures.c ${RL}/rtext.c ${RL}/rmodels.c ${RL}/raudio.c ${RL}/utils.c)
+  target_compile_definitions(raylib_web PUBLIC PLATFORM_WEB GRAPHICS_API_OPENGL_ES3)
+  target_compile_definitions(raylib_web PRIVATE glDrawBuffersEXT=glDrawBuffers)
+  target_include_directories(raylib_web PUBLIC ${RL})
+  set_target_properties(raylib_web PROPERTIES C_STANDARD 99)
+  target_compile_options(raylib_web PRIVATE -w -sUSE_GLFW=3)
+
+  add_executable(dustline ${DUSTLINE_SOURCES})
+  set_target_properties(dustline PROPERTIES SUFFIX ".js")
+  target_link_libraries(dustline PRIVATE raylib_web)
+  target_compile_options(dustline PRIVATE -Wall -Wno-missing-field-initializers)
+  target_link_options(dustline PRIVATE
+    -sUSE_GLFW=3 -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
+    -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=134217728 -sSTACK_SIZE=4194304
+    -sINVOKE_RUN=0 -sEXPORTED_RUNTIME_METHODS=callMain,HEAPF32 -sENVIRONMENT=web
+    --embed-file ${CMAKE_CURRENT_SOURCE_DIR}/assets@/assets)
+  return()
+endif()
+
 # -----------------------------------------------------------------------------
 # Desktop (Windows / macOS / Linux)
 # -----------------------------------------------------------------------------

@@ -551,7 +551,7 @@ void World::BuildScenery(Rng& rng, bool meshes) {
             mb.Cylinder({x, y - 0.3f, z}, {x, y + h * 0.92f, z}, 0.24f + h * 0.008f, 0.06f, 6, trunk, false, false);
             Color leaf = ColorMix(t.leafA, t.leafB, rng.F());
             leaf = ColorScale(leaf, rng.Range(0.8f, 1.05f));
-#if defined(__ANDROID__)
+#if defined(DUSTLINE_LIGHT)
             const int tiers = 5, spikes = 7;
 #else
             const int tiers = 7, spikes = 8;

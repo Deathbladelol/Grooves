@@ -49,6 +49,9 @@ public:
     Vector3 WheelCenterLocal(int i) const;
 
     // Classic handling: quicker steering, a lighter tail and slides that are easy to hold and catch.
+    // Car-to-car contact (three circles along each body). Returns the closing speed of the hardest hit.
+    static float CollideCars(Car& a, Car& b);
+
     void SetClassic(bool on) {
         classic = on;
         inertia.y = on ? 1700.0f : 2100.0f;

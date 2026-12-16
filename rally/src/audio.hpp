@@ -2,6 +2,7 @@
 #pragma once
 
 #include <atomic>
+#include <vector>
 
 namespace rally {
 
@@ -25,12 +26,32 @@ public:
     bool Ready() const { return ready; }
     // offline rendering for tests (no audio device needed)
     void RenderOffline(float* out, unsigned int frames) { Render(out, frames); }
+    // Recorded engine loops (assets/engine_low.wav, assets/engine_high.wav). Without them the V8 is synthesised.
+    bool LoadEngineSamples();
+    bool HasEngineSamples() const { return samples; }
 
 private:
     static void Callback(void* buffer, unsigned int frames);
     void Render(float* out, unsigned int frames);
 
     bool ready = false;
+    struct Loop {
+        std::vector<float> data;
+        float rate = 32000.0f;
+        float nativeRpm = 1000.0f;  // engine speed the loop was flattened to
+        double pos = 0;
+        float Next(float rpm) {
+            size_t n = data.size();
+            pos += rpm / nativeRpm * rate / 44100.0f;
+            while (pos >= (double)n) pos -= (double)n;
+            size_t i = (size_t)pos;
+            float f = (float)(pos - (double)i);
+            return data[i] + (data[(i + 1) % n] - data[i]) * f;
+        }
+    };
+    Loop loLoop, hiLoop;
+    bool samples = false;
+    float smpLp1 = 0, smpLp2 = 0;
     std::atomic<float> aRpm{900}, aThrottle{0}, aSpeed{0}, aSkid{0}, aSurface{1}, aBoost{0}, aCrowd{0}, aScrape{0};
     std::atomic<bool> aLimiter{false}, aAir{false};
     std::atomic<float> master{0.8f};

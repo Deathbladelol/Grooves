@@ -4,6 +4,11 @@
 #include "raylib.h"
 #include "raymath.h"
 
+// Phones and browsers get lighter scenery and weather.
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+#define DUSTLINE_LIGHT 1
+#endif
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>

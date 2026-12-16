@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Dustline Rally</title>
+<meta name="claude:search" content="Dustline Rally: a 3D rally racing game playable in the browser. Race five AI rivals over two laps or set time trials on eight gravel, snow, desert, night and rain stages. Keyboard, gamepad and touch controls.">
+<style>
+  html, body { margin: 0; height: 100%; background: #07090c; overflow: hidden; touch-action: none; overscroll-behavior: none; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #e8e8e8; -webkit-user-select: none; user-select: none; }
+  canvas#canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; outline: none; }
+  #start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+           background: radial-gradient(ellipse at 50% 40%, #1c2430 0%, #07090c 70%); z-index: 2; cursor: pointer; }
+  #start .box { max-width: 640px; padding: 24px; }
+  #start h1 { margin: 0; font-size: clamp(40px, 9vw, 84px); font-style: italic; font-weight: 900; letter-spacing: 2px; line-height: 0.95; }
+  #start h1 span { color: #ffbe3c; }
+  #start .sub { margin: 10px 0 28px; color: #b9c0c9; font-size: clamp(14px, 2.6vw, 18px); }
+  #play { display: inline-block; padding: 16px 44px; border-radius: 999px; background: #ffbe3c; color: #111; font-weight: 800;
+          font-size: 20px; letter-spacing: 1px; border: 0; cursor: pointer; }
+  #play[disabled] { background: #3a414b; color: #9aa3ad; cursor: progress; }
+  #status { margin-top: 14px; min-height: 1.4em; color: #9aa3ad; font-size: 14px; }
+  #bar { width: 260px; height: 4px; margin: 10px auto 0; background: #222a33; border-radius: 4px; overflow: hidden; }
+  #bar > div { width: 0; height: 100%; background: #ffbe3c; transition: width 0.2s; }
+  .keys { margin-top: 26px; color: #8e98a3; font-size: 13px; line-height: 1.7; }
+  .keys b { color: #d8dde3; font-weight: 600; }
+  #fs { position: fixed; right: 10px; bottom: 10px; z-index: 3; display: none; background: rgba(10,12,16,0.55); color: #ddd;
+        border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; padding: 6px 10px; font-size: 13px; cursor: pointer; }
+  #err { color: #ff8a70; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+<div id="start">
+  <div class="box">
+    <h1>DUSTLINE<br><span>RALLY</span></h1>
+    <div class="sub">Race five rivals or chase the clock on eight stages</div>
+    <button id="play" disabled>LOADING…</button>
+    <div id="bar"><div></div></div>
+    <div id="status">Downloading game data…</div>
+    <div class="keys" id="keys">
+      <b>W / ↑</b> throttle &nbsp; <b>S / ↓</b> brake &nbsp; <b>A D / ← →</b> steer &nbsp; <b>SPACE</b> handbrake<br>
+      <b>C</b> camera &nbsp; <b>R</b> recover &nbsp; <b>P</b> pause &nbsp; <b>ENTER</b> select &nbsp; gamepads work too
+    </div>
+  </div>
+</div>
+<button id="fs" title="Fullscreen">⛶ Fullscreen</button>
+<script>
+  var touch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+  if (touch && !window.matchMedia('(pointer: fine)').matches)
+    document.getElementById('keys').textContent = 'On-screen pedals and steering. Turn your phone sideways for the best view.';
+  var playBtn = document.getElementById('play'), statusEl = document.getElementById('status'), barEl = document.querySelector('#bar > div');
+  var started = false, ready = false, broken = false;
+  function fail(msg) {
+    broken = true;
+    statusEl.innerHTML = '<span id="err"></span>';
+    document.getElementById('err').textContent = msg;
+    playBtn.disabled = true; playBtn.textContent = 'UNAVAILABLE';
+    document.getElementById('start').style.display = 'flex';
+  }
+  (function () {
+    var c = document.createElement('canvas');
+    if (!c.getContext('webgl2')) fail('This browser has no WebGL 2, which the game needs. Try a recent Chrome, Edge, Firefox or Safari.');
+    if (typeof WebAssembly !== 'object') fail('This browser cannot run WebAssembly.');
+  })();
+  var Module = {
+    canvas: document.getElementById('canvas'),
+    noInitialRun: true,
+    print: function (t) { console.log(t); },
+    printErr: function (t) { console.warn(t); },
+    setStatus: function (t) {
+      if (ready) return;
+      var m = t && t.match(/\((\d+(\.\d+)?)\/(\d+)\)/);
+      if (m) { barEl.style.width = (100 * m[1] / m[3]).toFixed(1) + '%'; statusEl.textContent = 'Downloading game data…'; }
+    },
+    onRuntimeInitialized: function () {
+      ready = true;
+      barEl.style.width = '100%';
+      if (broken) return;
+      statusEl.textContent = touch ? 'Tap to start' : 'Click to start (sound on)';
+      playBtn.disabled = false; playBtn.textContent = 'PLAY';
+    },
+    onAbort: function (what) { fail('The game stopped: ' + what); }
+  };
+  window.addEventListener('error', function (e) { if (!started) fail('Could not load the game: ' + (e.message || 'unknown error')); });
+  function start() {
+    if (started || broken || playBtn.disabled) return;
+    started = true;
+    document.getElementById('start').style.display = 'none';
+    document.getElementById('fs').style.display = (document.fullscreenEnabled || document.webkitFullscreenEnabled) ? 'block' : 'none';
+    var canvas = document.getElementById('canvas');
+    canvas.focus();
+    var args = [];
+    if (touch && !window.matchMedia('(pointer: fine)').matches) args.push('--touch');
+    try { Module.callMain(args); } catch (e) { if (e !== 'unwind' && !(e && e.name === 'ExitStatus')) throw e; }
+  }
+  document.getElementById('start').addEventListener('click', start);
+  document.getElementById('fs').addEventListener('click', function () {
+    var el = document.documentElement;
+    var req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else if (req) { var p = req.call(el); if (p && p.catch) p.catch(function () {}); }
+    document.getElementById('canvas').focus();
+  });
+  // keep arrow keys and space from scrolling the host page
+  window.addEventListener('keydown', function (e) {
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Space'].indexOf(e.key) >= 0) e.preventDefault();
+  }, { passive: false });
+</script>
+<script src="dustline.js"></script>
+</body>
+</html>
