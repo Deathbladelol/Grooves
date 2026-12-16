@@ -84,6 +84,7 @@ struct Opponent {
     float finishTime = 0;
     float stuck = 0, offTimer = 0;
     float dust[4] = {};
+    int lastBackfires = 0, lastCrackles = 0;
     std::vector<Frame> rec;
 };
 
@@ -143,7 +144,8 @@ private:
         float time, progress;
     };
     std::vector<Standing> Standings() const;
-    void EmitCarFx(const Car& c, float dt, int slot = 0, float* acc = nullptr);
+    void EmitCarFx(const Car& c, float dt, int slot = 0, float* acc = nullptr, int* bf = nullptr, int* cr = nullptr, float popGain = 1.0f);
+    void ExhaustFlame(const Car& c, float size, int count);
     void EmitFrameFx(const Frame& f, float dt);
     void ChaseCamera(float dt);
     void TvCamera(Vector3 target, float targetProgress, float dt);
@@ -245,7 +247,7 @@ private:
     float wrongWayTimer = 0, offTimer = 0;
     bool newRecord = false;
     float finalTime = 0, prevBest = 0;
-    int lastBackfires = 0;
+    int lastBackfires = 0, lastCrackles = 0;
     float dustAcc[4] = {};
     const PaceNote* lastNote = nullptr;
     int lastCountdownBeep = 99;
@@ -467,7 +469,7 @@ void Game::StartRace() {
     msgTimer = 0;
     wrongWayTimer = offTimer = 0;
     newRecord = false;
-    lastBackfires = 0;
+    lastBackfires = lastCrackles = 0;
     lastNote = nullptr;
     countdown = 4.0f;
     lastCountdownBeep = 99;
@@ -749,7 +751,14 @@ void Game::PostStepOpponents(float dt, bool hold) {
     for (size_t i = 0; i < opps.size(); ++i) {
         Opponent& o = opps[i];
         TrackProgressOf(o.car, o.lastIdx, o.progress);
-        if (Vector3DistanceSqr(o.car.pos, cam.position) < 150.0f * 150.0f) EmitCarFx(o.car, dt, (int)i + 1, o.dust);
+        float camDist = Vector3Distance(o.car.pos, cam.position);
+        if (camDist < 150.0f) {
+            float near = Sat(1.0f - camDist / 110.0f);
+            EmitCarFx(o.car, dt, (int)i + 1, o.dust, &o.lastBackfires, &o.lastCrackles, near * near * 0.7f);
+        } else {
+            o.lastBackfires = o.car.backfires;
+            o.lastCrackles = o.car.crackles;
+        }
         o.car.impact = 0;
         if (hold) continue;
         if (!o.finished && o.progress >= RL) {
@@ -786,8 +795,19 @@ std::vector<Game::Standing> Game::Standings() const {
 }
 
 
-void Game::EmitCarFx(const Car& c, float dt, int slot, float* acc) {
+void Game::ExhaustFlame(const Car& c, float size, int count) {
+    Rng& r = FxRng();
+    Vector3 ex = c.LocalToWorld({0.5f, -0.34f, -2.12f});
+    for (int k = 0; k < count; ++k) {
+        Vector3 v = Vector3Add(Vector3Add(Vector3Scale(c.Fwd(), -r.Range(3, 7) * size), c.vel), {r.Range(-0.6f, 0.6f), r.Range(0, 0.6f), r.Range(-0.6f, 0.6f)});
+        fx.Emit(PType::Flame, ex, v, Color{255, (unsigned char)r.Int(110, 190), 40, 255}, 0.55f * size, 0.15f * size, 0.12f + 0.08f * size);
+    }
+}
+
+void Game::EmitCarFx(const Car& c, float dt, int slot, float* acc, int* bf, int* cr, float popGain) {
     if (!acc) acc = dustAcc;
+    if (!bf) bf = &lastBackfires;
+    if (!cr) cr = &lastCrackles;
     const Theme& th = *world.theme;
     Rng& r = FxRng();
     float speed = Vector3Length(c.vel);
@@ -821,15 +841,21 @@ void Game::EmitCarFx(const Car& c, float dt, int slot, float* acc) {
             fx.Emit(PType::Spark, p, v, Color{255, 200, 90, 255}, 0.18f, 0.05f, 0.5f);
         }
     }
-    if (slot == 0 && c.backfires != lastBackfires) {
-        int pops = std::min(3, c.backfires - lastBackfires);
-        lastBackfires = c.backfires;
-        audio.Backfire(pops + 1);
-        Vector3 ex = c.LocalToWorld({0.5f, -0.34f, -2.12f});
-        for (int k = 0; k < 6; ++k) {
-            Vector3 v = Vector3Add(Vector3Add(Vector3Scale(c.Fwd(), -r.Range(3, 7)), c.vel), {r.Range(-0.6f, 0.6f), r.Range(0, 0.6f), r.Range(-0.6f, 0.6f)});
-            fx.Emit(PType::Flame, ex, v, Color{255, (unsigned char)r.Int(110, 190), 40, 255}, 0.55f, 0.15f, 0.18f);
+    // exhaust bangs: big ones on shifts and lift-off, crackles on the overrun
+    int bangs = c.backfires - *bf, cracks = c.crackles - *cr;
+    *bf = c.backfires;
+    *cr = c.crackles;
+    if (bangs > 0) {
+        if (popGain > 0.02f) {
+            int after = std::min(3, bangs) + (FxRng().Chance(0.5f) ? 1 : 0);
+            audio.Pop(popGain);
+            for (int k = 0; k < after; ++k) audio.Pop((0.4f + 0.25f * FxRng().F()) * popGain);
         }
+        ExhaustFlame(c, 1.0f, 8);
+    }
+    if (cracks > 0) {
+        if (popGain > 0.02f) for (int k = 0; k < std::min(2, cracks); ++k) audio.Pop((0.35f + 0.3f * FxRng().F()) * popGain);
+        ExhaustFlame(c, 0.6f, 3);
     }
 }
 
@@ -1953,6 +1979,10 @@ int main(int argc, char** argv) {
             else if (t < 8) { p.rpm = 900 + (t - 2) / 6 * 6600; p.throttle = 1; }
             else if (t < 9.5f) { p.rpm = 7500 - (t - 8) / 1.5f * 5000; p.throttle = 0; }
             else { p.rpm = 1100; p.throttle = 0; }
+            // exhaust: a bang on the lift, then overrun crackle while the revs fall
+            float tb = (float)(i * block) / sr, tn = (float)((i + 1) * block) / sr;
+            if (tb < 8.0f && tn >= 8.0f) eng.Backfire(3);
+            if (t > 8.15f && t < 9.6f && ((i * 2654435761u) >> 16) % 100 < 7) eng.Pop(0.35f + 0.3f * (((i * 40503u) >> 8) % 100) / 100.0f);
             eng.Update(p);
             eng.RenderOffline(&buf[(size_t)i * block], block);
         }

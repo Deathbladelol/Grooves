@@ -82,7 +82,8 @@ public:
     float damage = 0;            // 0..1
     float impact = 0;            // most recent collision strength (decays outside)
     float scrape = 0;            // body scraping intensity
-    int backfires = 0;           // monotonically increasing counter of backfire events
+    int backfires = 0;           // monotonically increasing counter of big exhaust bangs (shifts, lift-off)
+    int crackles = 0;            // smaller overrun / limiter pops
     int shifts = 0;              // monotonically increasing counter of gear changes
     float airTime = 0;
     float upsideTimer = 0;
@@ -96,6 +97,12 @@ private:
     Vector3 InvInertiaWorld(Vector3 v) const;
     bool classic = false;
     float prevThrottle = 0;
+    float overrun = 0;           // seconds of overrun crackle left after a lift at high revs
+    unsigned popRng = 0x9e3779b9u;
+    float PopRand() {
+        popRng ^= popRng << 13; popRng ^= popRng >> 17; popRng ^= popRng << 5;
+        return (popRng & 0xFFFFFF) / 16777216.0f;
+    }
     float reverseHold = 0;
 };
 

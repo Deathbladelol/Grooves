@@ -78,6 +78,13 @@ void AudioEngine::Update(const AudioParams& p) {
     aAir.store(p.airborne);
 }
 
+void AudioEngine::Pop(float strength) {
+    unsigned h = popHead.load(std::memory_order_relaxed);
+    if (h - popTail.load(std::memory_order_acquire) >= (unsigned)kPopQueue) return;  // full: drop
+    popQueue[h % kPopQueue].store(Sat(strength), std::memory_order_relaxed);
+    popHead.store(h + 1, std::memory_order_release);
+}
+
 void AudioEngine::Impact(float strength) {
     float cur = pendingImpact.load();
     if (strength > cur) pendingImpact.store(strength);
@@ -125,7 +132,7 @@ void AudioEngine::Render(float* out, unsigned int frames) {
         sCrowd += (tCrowd - sCrowd) * 0.0005f;
         sScrape += (tScrape - sScrape) * 0.004f;
 
-        float mix = 0.0f;
+        float mix = 0.0f, bangBus = 0.0f;
         if (!isPaused) {
             // ---- engine: cross-plane V8. Eight firing pulses per 720 degree cycle with uneven strength and
             // timing (the two banks' exhausts don't alternate evenly), which gives the deep burble at 1/4 and
@@ -189,17 +196,46 @@ void AudioEngine::Render(float* out, unsigned int frames) {
             float whine = std::sin(kTwoPi * (float)turboPhase) + 0.3f * std::sin(kTwoPi * 2.0f * (float)turboPhase);
             if (!samples) mix += whine * (0.004f + 0.016f * sThr) * Sat(sRpm / 7800.0f);
 
-            // ---- anti-lag pops
+            // ---- exhaust bangs: a gunshot-like crack (sub-millisecond noise spike), a low punch with a falling
+            // pitch, a short metallic ring from the pipe, then a slap-back echo off the scenery
             popTimer -= dt;
-            if (popTimer <= 0 && pendingPops.load() > 0) {
-                pendingPops.fetch_sub(1);
-                popEnv = 1.0f;
-                popTimer = 0.05f + (Noise() * 0.5f + 0.5f) * 0.05f;
+            unsigned tail = popTail.load(std::memory_order_relaxed);
+            if (popTimer <= 0 && tail != popHead.load(std::memory_order_acquire)) {
+                float st = popQueue[tail % kPopQueue].load(std::memory_order_relaxed);
+                popTail.store(tail + 1, std::memory_order_release);
+                PopVoice& v = popVoice[popNext];
+                popNext = (popNext + 1) % kPopVoices;
+                float r = Noise() * 0.5f + 0.5f;
+                v.t = 0;
+                v.amp = st * (0.85f + 0.3f * r);
+                v.pitch = 52.0f + 30.0f * (Noise() * 0.5f + 0.5f);
+                v.ringF = 900.0f + 900.0f * r;
+                v.bpL = v.bpB = 0;
+                duck = std::max(duck, v.amp);
+                popTimer = 0.035f + (Noise() * 0.5f + 0.5f) * 0.07f;
             }
-            if (popEnv > 0.001f) {
-                mix += (Noise() * 0.7f + std::sin(kTwoPi * 70.0f * popEnv) * 0.6f) * popEnv * 0.55f;
-                popEnv *= std::exp(-dt * 38.0f);
+            float bang = 0;
+            for (PopVoice& v : popVoice) {
+                if (v.t > 0.6f) continue;
+                float t = v.t;
+                float n = Noise();
+                float crack = n * std::exp(-t * 1100.0f) * 1.6f;
+                float f = v.pitch * (1.0f + 1.6f * std::exp(-t * 70.0f));
+                float body = std::sin(kTwoPi * f * t) * std::exp(-t * 40.0f) * 1.1f;
+                float fc = 2.0f * std::sin(kPi * v.ringF / kRate);
+                v.bpL += fc * v.bpB;
+                v.bpB += fc * (n - v.bpL - 0.25f * v.bpB);
+                float ring = v.bpB * std::exp(-t * 22.0f) * 0.45f;
+                float hiss = n * std::exp(-t * 60.0f) * 0.35f;
+                bang += std::tanh((crack + body + ring + hiss) * 2.2f) * v.amp;
+                v.t += dt;
             }
+            size_t dly = (size_t)(0.072f * kRate);
+            float echoed = echo[(echoPos + echo.size() - dly) % echo.size()];
+            popHp += 0.08f * (echoed - popHp);  // the echo comes back darker
+            echo[echoPos] = bang + popHp * 0.3f;
+            echoPos = (echoPos + 1) % echo.size();
+            bangBus = bang + popHp * 0.4f;
 
             // ---- gravel rumble / pinging
             float sp = Sat(sSpeed / 35.0f);
@@ -249,7 +285,11 @@ void AudioEngine::Render(float* out, unsigned int frames) {
             beepLeft -= dt;
         }
 
-        float o = std::tanh(mix * vol * 1.1f) * 0.9f;
+        // bangs bypass the mix's soft clipper (which would flatten them) and briefly duck everything else
+        float o = std::tanh(mix * vol * 1.1f) * 0.9f * (1.0f - 0.6f * Sat(duck));
+        duck *= std::exp(-dt * 9.0f);
+        o += std::tanh(bangBus * vol * 1.4f) * 0.98f;
+        o = Clampf(o, -1.0f, 1.0f);
         if (lofiOn) {
             lofiLp += (o - lofiLp) * 0.55f;
             if ((lofiCount++ & 1) == 0) lofiHold = std::round(lofiLp * 512.0f) / 512.0f;

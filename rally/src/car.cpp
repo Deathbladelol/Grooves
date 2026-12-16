@@ -156,7 +156,10 @@ void Car::Step(const CarInput& in, const World& world, float dt, bool assists, b
             if (rpm > 5000) ++backfires;
         }
         if (in.shiftDown) {
-            if (gear > 1) { --gear; shiftTimer = 0.1f; ++shifts; }
+            if (gear > 1) {
+                --gear; shiftTimer = 0.1f; ++shifts;
+                if (rpm > 4200 && thr < 0.2f) ++backfires;  // throttle blip on the downshift
+            }
             else if (gear == 1 && std::fabs(vFwd) < 2.0f) { gear = -1; shiftTimer = 0.1f; ++shifts; }
         }
     }
@@ -182,7 +185,10 @@ void Car::Step(const CarInput& in, const World& world, float dt, bool assists, b
             if (thr > 0.6f) ++backfires;
         } else if (gear > 1 && rpm < 3700.0f) {
             float after = rpm * GearRatio(gear - 1) / GearRatio(gear);
-            if (after < 6900.0f) { --gear; shiftTimer = 0.09f; ++shifts; }
+            if (after < 6900.0f) {
+                --gear; shiftTimer = 0.09f; ++shifts;
+                if (thr < 0.2f && brk > 0.3f && after > 4200.0f) ++backfires;  // rev-matched downshift under braking
+            }
         }
     }
     if (shiftTimer > 0) shiftTimer -= dt;
@@ -197,7 +203,21 @@ void Car::Step(const CarInput& in, const World& world, float dt, bool assists, b
         float eb = 60.0f * std::fabs(ratio) * finalDrive / wheelRadius * Sat(rpm / 3000.0f);
         driveForce -= Sign(vFwd) * eb;
     }
-    if (prevThrottle > 0.7f && thr < 0.15f && rpm > 4800.0f) ++backfires;
+    // exhaust pops: a bang on a sharp lift from high revs, then a burst of crackles on the overrun that
+    // thins out as the revs fall; the odd crack while bouncing on the limiter
+    if (prevThrottle > 0.7f && thr < 0.15f && rpm > 4800.0f) {
+        ++backfires;
+        overrun = 1.0f + 0.8f * Sat((rpm - 4800.0f) / 2500.0f);
+    }
+    if (thr > 0.3f) overrun = 0;
+    if (overrun > 0) {
+        overrun -= dt;
+        if (rpm > 2800.0f && gear != 0) {
+            float rate = (3.0f + 9.0f * Sat((rpm - 2800.0f) / 4000.0f)) * Sat(overrun * 1.5f);
+            if (PopRand() < rate * dt) ++crackles;
+        }
+    }
+    if (limiter && PopRand() < 2.5f * dt) ++crackles;
     prevThrottle = thr;
     throttle = engThr;
     brake = brk;

@@ -20,7 +20,12 @@ public:
     void SetMaster(float v) { master.store(v); }
     void SetPaused(bool p) { paused.store(p); }
     void SetLofi(bool on) { lofi.store(on); }  // 22 kHz, 10-bit, slightly muffled: old console sound chip flavour
-    void Backfire(int pops = 2) { pendingPops.fetch_add(pops); }
+    // Exhaust bang, 0..1 strength (1 = a full gunshot crack). Queued and spaced out by the audio thread.
+    void Pop(float strength);
+    void Backfire(int pops = 2) {  // a big bang followed by smaller after-pops
+        Pop(1.0f);
+        for (int i = 1; i < pops; ++i) Pop(0.45f + 0.15f * (float)(i & 1));
+    }
     void Impact(float strength);
     void Beep(float freq, float dur, float vol = 0.35f);
     bool Ready() const { return ready; }
@@ -59,7 +64,20 @@ private:
     std::atomic<bool> lofi{false};
     float lofiHold = 0, lofiLp = 0;
     int lofiCount = 0;
-    std::atomic<int> pendingPops{0};
+    // single producer (game) / single consumer (audio) ring of pending pops
+    static constexpr int kPopQueue = 32;
+    std::atomic<float> popQueue[kPopQueue];
+    std::atomic<unsigned> popHead{0}, popTail{0};
+    struct PopVoice {
+        float t = 1.0f, amp = 0, pitch = 70, ringF = 1300, bpL = 0, bpB = 0;
+    };
+    static constexpr int kPopVoices = 4;
+    PopVoice popVoice[kPopVoices];
+    int popNext = 0;
+    std::vector<float> echo = std::vector<float>(4096, 0.0f);  // slap-back delay for the bangs
+    size_t echoPos = 0;
+    float popHp = 0;
+    float duck = 0;  // the rest of the mix dips under each bang so it cracks through
     std::atomic<float> pendingImpact{0};
     std::atomic<float> beepFreq{0}, beepDur{0}, beepVol{0};
     std::atomic<int> beepSerial{0};
@@ -69,7 +87,7 @@ private:
     double turboPhase = 0, beepPhase = 0, cyc = 0;
     float r1l = 0, r1b = 0, r2l = 0, r2b = 0;
     float lp1 = 0, lp2 = 0, noiseLp = 0, rumbleLp = 0, windLp = 0, skidLp = 0, skidHp = 0, crowdLp = 0, crowdLp2 = 0;
-    float impactT = 0, popEnv = 0, popTimer = 0, impactEnv = 0, impactAmp = 0, impactPhase = 0;
+    float impactT = 0, popTimer = 0, impactEnv = 0, impactAmp = 0, impactPhase = 0;
     float beepEnv = 0, beepLeft = 0, beepF = 0, beepA = 0;
     int beepSeen = 0;
     float limiterCut = 0, limiterTimer = 0;

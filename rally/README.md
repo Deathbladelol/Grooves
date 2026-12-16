@@ -48,8 +48,11 @@ loops cut from a real V8 recording (`assets/`).
 - **Audio**: the engine plays two pitch-flattened loops from a supercharged V8 recording. The outside
   exhaust covers the low revs and the onboard pull covers the rest; they are resampled to the engine
   speed, crossfaded, and darkened and quietened off throttle. If the loops are missing, the engine
-  falls back to a synthesised cross-plane V8 made from uneven firing pulses. There is also a rev
-  limiter and overrun pops, plus gravel rumble and stone pings, tyre slide, wind, crowd noise near spectators,
+  falls back to a synthesised cross-plane V8 made from uneven firing pulses. Exhaust bangs sound like gunshots
+  (a sharp crack, a low punch, ringing from the pipe and a slap-back echo, with the rest of the mix
+  ducked under each one). They fire on fast upshifts, on a sharp lift from high revs and on
+  rev-matched downshifts, and crackle on the overrun and the rev limiter, each with flames from the
+  exhaust. Rivals' bangs are audible when they are close. There is also a rev limiter, plus gravel rumble and stone pings, tyre slide, wind, crowd noise near spectators,
   impact thuds and countdown beeps.
 - **Time trial features**: countdown lights, three splits with deltas, a live delta against your
   best run, a ghost car of your best run, replays with TV-style trackside cameras, and records and
