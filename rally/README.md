@@ -14,6 +14,8 @@ loops cut from a real V8 recording (`assets/`).
 | --- | --- |
 | ![Rain stage](docs/rain.png) | ![Night stage](docs/night.png) |
 | ![Cockpit camera](docs/cockpit.png) | ![32-bit style](docs/retro.png) |
+| ![Garage](docs/garage.png) | ![Championship](docs/championship.png) |
+| ![Rain on the windscreen, with wiper](docs/rain_cockpit.png) | |
 
 ## Features
 
@@ -59,6 +61,37 @@ loops cut from a real V8 recording (`assets/`).
   ghosts that are saved between sessions.
 - Chase, far chase, bonnet and cockpit cameras (with a dashboard, roll cage and turning steering
   wheel). Gamepad support. Six liveries on a smooth lofted body.
+
+- **Championship**: six rounds on different stages with points for the top six (10-8-6-5-4-3), a
+  standings table between rounds, an engine or tyre upgrade after every round, and a podium with
+  fireworks at the end of the season.
+- **Garage**: three car classes on a turntable in a lit studio. The *4WD hatch* is the balanced
+  all-rounder, the *FWD kit car* is light and revs high, and the *V8 RWD coupe* has big power and
+  slides. Each class has its own drivetrain, weight, power and grip, and its own aero and details
+  on the model.
+- **Rivals with personalities**: steady, aggressive (tailgates and dives for gaps), blocker (moves
+  over to cover a car behind) and erratic (quick but runs wide now and then). Name tags with each
+  driver's style float over nearby cars.
+- **Shortcuts and big air**: most stages have one or two rough, narrow cut-throughs across the inside
+  of long bends, marked with striped posts and a chevron board. Each has a kicker, and the loose
+  surface costs grip. Long jumps show a "BIG AIR" time.
+- **Launch control**: keep the revs in the green band on the start-light meter for a "PERFECT LAUNCH"
+  boost. Too many revs means wheelspin.
+- **Living cars and stages**: mud, sand or snow builds up on the body (more if you go off), with mud
+  streaks on the glass. Visible dents front, rear and sides, a cracked windscreen, broken lamps and a
+  smoking engine bay. The paint has sky reflections and a Fresnel sheen. The road has packed wheel
+  ruts and lasting tyre tracks, and grass, ferns and stones line the verges and sway in the wind.
+  Spectators cheer as cars come, jump back from cars that come close and take flash photos at night.
+- **Atmosphere**: dust that hangs in the air and glows when you look toward the sun, light shafts
+  through the trees, valley mist, tyre spray on wet roads, raindrops on the lens, and a working
+  wiper in the cockpit view.
+- **Feel**: camera kicks on gear changes, bangs, landings and hits. Gamepad rumble, and phone
+  vibration on Android and in mobile browsers (Options → Rumble/Vibration). Snow crunches, sand
+  hisses and wet roads hiss under the tyres. Collisions sound different on wood, hay bales, metal
+  and other cars, with breaking glass on big crashes and a thump on hard landings.
+- **Presentation**: a helicopter flyover of the stage before the start (ENTER or the gas pedal skips
+  it), a replay director (trackside, helicopter and tracking shots that frame close battles, with
+  slow motion through jumps and crashes), procedural menu music and fades between screens.
 
 ## Building
 
@@ -151,6 +184,9 @@ livery and volume can all be changed under **Options**.
 --engine-wav FILE   render an engine sweep to a WAV file (for tuning the sound)
 --touch          show the on-screen touch controls (for testing)
 --selftest       headless check that the AI can finish every stage
+--class N        car class for testing (0 4WD hatch, 1 FWD kit car, 2 V8 coupe)
+--wreck          start with a damaged, muddy car (testing the look)
+--autotest S --shots PREFIX [--screen garage|champ|podium]   capture screenshots and quit
 ```
 
 ## Code layout
@@ -161,10 +197,12 @@ livery and volume can all be changed under **Options**.
 | `src/car.*` | vehicle dynamics |
 | `src/carmodel.*` | procedural car mesh and liveries |
 | `src/renderer.*`, `src/shaders.hpp` | lighting, shadow map, sky, post-processing, procedural textures |
-| `src/effects.*` | particles and skid marks |
-| `src/audio.*` | real-time audio: sampled engine and synthesised effects |
+| `src/effects.*` | particles (dust, spray, sparks, flames, flashes, fireworks) and skid marks |
+| `src/crowd.hpp` | animated spectators |
+| `src/haptics.hpp` | gamepad rumble and phone vibration |
+| `src/audio.*` | real-time audio: sampled engine, synthesised effects and menu music |
 | `src/hud.*` | HUD: tachometer, pace notes, splits, minimap |
-| `src/ai.hpp` | line-following driver with traffic avoidance: rivals, attract mode, demo, self-test |
+| `src/ai.hpp` | line-following driver with traffic avoidance and personalities: rivals, attract mode, demo, self-test |
 | `web/` | browser build script and HTML page |
 | `tools/make_engine_loops.py` | cuts the looping engine samples in `assets/` from the engine recording |
-| `src/main.cpp` | game states, menus, cameras, replays, saves |
+| `src/main.cpp` | game states, menus, championship, garage, cameras, replay director, saves |

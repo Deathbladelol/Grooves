@@ -54,8 +54,11 @@ struct PaceNote {
     std::string Label() const;
 };
 
+enum class ObsKind : unsigned char { Tree, Rock, Wood, Hay, Metal, Car };
+
 struct Obstacle {
     float x, z, r, h;
+    ObsKind kind = ObsKind::Tree;
 };
 
 enum class ChunkKind { Terrain, Road, Props, Foliage };
@@ -112,6 +115,26 @@ public:
     std::vector<PaceNote> notes;
     std::vector<DrawChunk> chunks;
     std::vector<Vector3> spectators;  // positions of spectator groups (for camera / audio flavour)
+    struct Person {
+        Vector3 pos;
+        float yaw, scale;
+        Color jacket, skin, flag;
+        bool hasFlag, camera;
+        Vector3 away;  // flat direction away from the road
+    };
+    std::vector<Person> people;      // animated spectators (drawn by Crowd)
+
+    // Shortcuts: rough, narrow cut-throughs across the inside of long bends, each with a kicker.
+    struct Shortcut {
+        int from = 0, to = 0;  // track sample indices where it leaves and rejoins the stage
+        Vector3 a{}, b{};      // end points on the centre line
+        float len = 0;
+    };
+    std::vector<Shortcut> shortcuts;
+    static constexpr float kShortcutHalfWidth = 2.8f;
+    // If p is on a shortcut, returns its index and the fraction travelled (0..1); otherwise -1.
+    int ShortcutAt(Vector3 p, float* frac = nullptr) const;
+    float ShortcutHeight(const Shortcut& sc, float t) const;
 
 private:
     float NaturalHeight(float x, float z) const;
@@ -123,7 +146,8 @@ private:
     void BuildScenery(Rng& rng, bool meshes);
     void BuildTerrainMeshes();
     void BuildRoadMesh();
-    void AddObstacle(float x, float z, float r, float h);
+    void FindShortcuts();
+    void AddObstacle(float x, float z, float r, float h, ObsKind kind = ObsKind::Tree);
 
     float size = 1600.0f, half = 800.0f, cell = 2.5f;
     int res = 0;

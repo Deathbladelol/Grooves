@@ -49,6 +49,7 @@ void Car::Reset(Vector3 position, Vector3 forward) {
     rpm = idleRpm;
     gear = 1;
     shiftTimer = 0;
+    launch = 0;
     airTime = 0;
     upsideTimer = 0;
     reverseHold = 0;
@@ -70,6 +71,15 @@ Vector3 Car::InvInertiaWorld(Vector3 v) const {
 void Car::ApplyImpulse(Vector3 j, Vector3 at) {
     vel = Vector3Add(vel, Vector3Scale(j, 1.0f / mass));
     angVel = Vector3Add(angVel, InvInertiaWorld(Vector3CrossProduct(Vector3Subtract(at, pos), j)));
+}
+
+void Car::AddZoneDamage(Vector3 wp, float amount) {
+    if (amount <= 0) return;
+    Vector3 l = Vector3RotateByQuaternion(Vector3Subtract(wp, pos), QuaternionInvert(rot));
+    int z;
+    if (std::fabs(l.z) > std::fabs(l.x) * 1.6f) z = l.z > 0 ? 0 : 1;
+    else z = l.x > 0 ? 2 : 3;
+    zoneDamage[z] = Sat(zoneDamage[z] + amount);
 }
 
 float Car::CollideCars(Car& a, Car& b) {
@@ -105,6 +115,11 @@ float Car::CollideCars(Car& a, Car& b) {
             a.angVel = Vector3Subtract(a.angVel, Vector3Scale(a.InvInertiaWorld(Vector3CrossProduct(Vector3Subtract(at, a.pos), Ja)), 0.5f));
             b.angVel = Vector3Add(b.angVel, Vector3Scale(b.InvInertiaWorld(Vector3CrossProduct(Vector3Subtract(at, b.pos), Ja)), 0.5f));
             hardest = std::max(hardest, -vn);
+            if (-vn > 2.5f) {
+                a.AddZoneDamage(at, (-vn - 2.5f) * 0.025f);
+                b.AddZoneDamage(at, (-vn - 2.5f) * 0.025f);
+                a.hitKind = b.hitKind = (int)ObsKind::Car;
+            }
         }
     a.impact = std::max(a.impact, hardest);
     b.impact = std::max(b.impact, hardest);
@@ -136,8 +151,15 @@ void Car::Step(const CarInput& in, const World& world, float dt, bool assists, b
     // ------------------------------------------------------------------ gearbox / engine
     float thr = Sat(in.throttle), brk = Sat(in.brake);
     handbrake = Sat(in.handbrake);
+    if (in.hold) {
+        brk = 1.0f;
+        handbrake = 1.0f;
+        if (gear != 1) gear = 1;
+        reverseHold = 0;
+    }
     // reverse handling: hold brake while (nearly) stopped to engage reverse
-    if (gear > 0 && std::fabs(vFwd) < 1.2f && brk > 0.5f && thr < 0.1f) {
+    if (in.hold) {
+    } else if (gear > 0 && std::fabs(vFwd) < 1.2f && brk > 0.5f && thr < 0.1f) {
         reverseHold += dt;
         if (reverseHold > 0.35f) { gear = -1; ++shifts; reverseHold = 0; }
     } else if (gear < 0 && std::fabs(vFwd) < 1.2f && thr > 0.5f && brk < 0.1f) {
@@ -171,8 +193,8 @@ void Car::Step(const CarInput& in, const World& world, float dt, bool assists, b
     grounded = contacts > 0;
     float targetRpm;
     if (grounded) {
-        float launch = idleRpm + thr * 3800.0f * Sat(1.0f - std::fabs(vFwd) / 9.0f);
-        targetRpm = std::max(wheelRpm, launch);
+        float slipRpm = idleRpm + thr * 3800.0f * Sat(1.0f - std::fabs(vFwd) / 9.0f);
+        targetRpm = std::max(wheelRpm, slipRpm);
     } else {
         targetRpm = idleRpm + thr * (redline - idleRpm);
     }
@@ -197,7 +219,8 @@ void Car::Step(const CarInput& in, const World& world, float dt, bool assists, b
     float engThr = (shiftTimer > 0 || limiter) ? 0.0f : thr;
     // turbo lag
     boost = Damp(boost, engThr * Sat((rpm - 2200.0f) / 2500.0f), engThr > boost ? 3.0f : 6.0f, dt);
-    float torque = TorqueAt(rpm) * engThr * (0.72f + 0.28f * boost);
+    float torque = TorqueAt(rpm) * engThr * (0.72f + 0.28f * boost) * powerMul * (1.0f + launch);
+    launch = Damp(launch, 0.0f, launch > 0 ? 0.6f : 1.5f, dt);
     float driveForce = torque * ratio * finalDrive * 0.88f / wheelRadius * (1.0f - 0.35f * damage);
     if (thr < 0.05f && gear != 0) {
         float eb = 60.0f * std::fabs(ratio) * finalDrive / wheelRadius * Sat(rpm / 3000.0f);
@@ -260,7 +283,8 @@ void Car::Step(const CarInput& in, const World& world, float dt, bool assists, b
 
     float arbF = (wh[0].compression - wh[1].compression) * arbFront;
     float arbR = (wh[2].compression - wh[3].compression) * arbRear;
-    const float driveSplit[4] = {0.21f, 0.21f, 0.29f, 0.29f};
+    const float fd = frontDrive * 0.5f, rd = (1.0f - frontDrive) * 0.5f;
+    const float driveSplit[4] = {fd, fd, rd, rd};
     const float brakeSplit[4] = {0.31f, 0.31f, 0.19f, 0.19f};
     const float brakeMax = mass * kGravity * 1.25f;
     const float quarterMass = mass * 0.25f;
@@ -297,7 +321,7 @@ void Car::Step(const CarInput& in, const World& world, float dt, bool assists, b
         float vy = Vector3DotProduct(pv, ws);
         float fz = std::min(fs, 9500.0f);
         float mu = world.theme->offGrip + (world.theme->roadGrip - world.theme->offGrip) * w.road;
-        mu *= 1.05f - 0.1f * Sat(fz / 9500.0f);  // load sensitivity
+        mu *= (1.05f - 0.1f * Sat(fz / 9500.0f)) * gripMul;  // load sensitivity
         float fmax = mu * fz * 1.08f;
 
         // lateral
@@ -407,6 +431,7 @@ void Car::Step(const CarInput& in, const World& world, float dt, bool assists, b
 
     Collide(world, dt);
 
+    if (grounded && airTime > 0.25f) landing = std::max(landing, 2.0f + airTime * 6.0f);
     airTime = grounded ? 0.0f : airTime + dt;
     if (Up().y < 0.25f && speed < 4.0f) upsideTimer += dt;
     else upsideTimer = 0;
@@ -450,8 +475,13 @@ void Car::Collide(const World& world, float dt) {
                 float jt = std::min(vtl / kt, jn * 0.35f);
                 ApplyImpulse(Vector3Scale(t, -jt), cp);
             }
+            if (-vn > impact) hitKind = (int)o.kind;
             impact = std::max(impact, -vn);
-            if (-vn > 3.0f) damage = Sat(damage + (-vn - 3.0f) * 0.012f);
+            if (-vn > 3.0f) {
+                float soft = o.kind == ObsKind::Hay ? 0.25f : 1.0f;  // hay bales cushion the blow
+                damage = Sat(damage + (-vn - 3.0f) * 0.012f * soft);
+                AddZoneDamage(cp, (-vn - 3.0f) * 0.035f * soft);
+            }
         });
     }
     // invisible world boundary

@@ -13,6 +13,7 @@ struct CarInput {
     float brake = 0;      // 0..1
     float handbrake = 0;  // 0..1
     bool shiftUp = false, shiftDown = false;
+    bool hold = false;    // on the start line: brakes on, first gear kept, throttle only revs the engine
 };
 
 struct WheelState {
@@ -68,6 +69,19 @@ public:
     float arbFront = 9000.0f, arbRear = 6500.0f;
     float finalDrive = 4.9f;
     float idleRpm = 950.0f, redline = 7800.0f;
+    float frontDrive = 0.42f;  // share of drive torque at the front axle: 1 = FWD, 0 = RWD
+    float powerMul = 1.0f;     // engine upgrades / car class
+    float gripMul = 1.0f;      // tyre upgrades / car class
+    float launch = 0;          // start boost (>0 perfect launch) or bog (<0 too many revs); decays
+    // car classes picked in the garage
+    enum Class { Hatch4wd = 0, KitFwd = 1, CoupeRwd = 2 };
+    void ApplyClass(int cls) {
+        switch (cls) {
+            case KitFwd: mass = 990.0f; frontDrive = 1.0f; powerMul = 0.86f; gripMul = 1.03f; redline = 8400.0f; break;
+            case CoupeRwd: mass = 1340.0f; frontDrive = 0.0f; powerMul = 1.38f; gripMul = 0.97f; redline = 7200.0f; break;
+            default: mass = 1230.0f; frontDrive = 0.42f; powerMul = 1.0f; gripMul = 1.0f; redline = 7800.0f; break;
+        }
+    }
 
     // --- state
     Vector3 pos{}, vel{}, angVel{};
@@ -80,6 +94,10 @@ public:
     float shiftTimer = 0;
     bool limiter = false;
     float damage = 0;            // 0..1
+    float zoneDamage[4] = {0, 0, 0, 0};  // visible damage: front, rear, left, right
+    int hitKind = 0;             // ObsKind of the most recent hard hit (for the impact sound)
+    float landing = 0;           // vertical speed of the last landing after air time (camera kick, rumble)
+    void AddZoneDamage(Vector3 worldPoint, float amount);
     float impact = 0;            // most recent collision strength (decays outside)
     float scrape = 0;            // body scraping intensity
     int backfires = 0;           // monotonically increasing counter of big exhaust bangs (shifts, lift-off)

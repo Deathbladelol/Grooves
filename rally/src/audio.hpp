@@ -9,8 +9,13 @@ namespace rally {
 struct AudioParams {
     float rpm = 900, throttle = 0, load = 0, speed = 0, skid = 0, surface = 1, boost = 0;
     float crowd = 0, scrape = 0;
+    int material = 0;   // ground under the tyres: 0 dirt/gravel, 1 snow, 2 sand
+    float rain = 0;     // rain falling on the car / splashing from the tyres
     bool limiter = false, airborne = false;
 };
+
+// what a collision hit: decides the sound
+enum class HitSound { Thud, Wood, Hay, Metal, Landing };
 
 class AudioEngine {
 public:
@@ -26,7 +31,9 @@ public:
         Pop(1.0f);
         for (int i = 1; i < pops; ++i) Pop(0.45f + 0.15f * (float)(i & 1));
     }
-    void Impact(float strength);
+    void Impact(float strength, HitSound kind = HitSound::Thud);
+    // procedural soundtrack: 0 = silent, 1 = full (menus, podium)
+    void SetMusic(float level) { musicTarget.store(level); }
     void Beep(float freq, float dur, float vol = 0.35f);
     bool Ready() const { return ready; }
     // offline rendering for tests (no audio device needed)
@@ -79,6 +86,20 @@ private:
     float popHp = 0;
     float duck = 0;  // the rest of the mix dips under each bang so it cracks through
     std::atomic<float> pendingImpact{0};
+    std::atomic<int> pendingKind{0};
+    std::atomic<int> aMaterial{0};
+    std::atomic<float> aRain{0}, musicTarget{0};
+    int impactKind = 0;
+    float glassT = 1.0f, glassAmp = 0, crunchEnv = 0, crunchLp = 0, sandHp = 0, rainLp = 0, splashLp = 0, sRain = 0;
+    float sMat[3] = {1, 0, 0};
+    float metalPh[4] = {0, 0, 0, 0};
+    float woodL = 0, woodB = 0;
+    // music: a small step sequencer (pad chords, bass, arpeggio, soft drums)
+    float musicLevel = 0;
+    double musicClock = 0;
+    int musicStep = -1;
+    float padPh[3] = {0, 0, 0}, bassPh = 0, arpPh = 0, arpEnv = 0, arpF = 440, bassEnv = 0, kickEnv = 0, kickPh = 0, hatEnv = 0;
+    float padLp = 0, musLp = 0;
     std::atomic<float> beepFreq{0}, beepDur{0}, beepVol{0};
     std::atomic<int> beepSerial{0};
 

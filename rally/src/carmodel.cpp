@@ -91,7 +91,7 @@ struct Loft {
 
 }  // namespace
 
-void CarModel::Build(const Livery& L) {
+void CarModel::Build(const Livery& L, int variant) {
     Unload();
     MeshBuilder b, d, g, lm, tl, w, in, sw;
 
@@ -211,17 +211,28 @@ void CarModel::Build(const Livery& L) {
     d.Box({0, noseY - 0.03f, kFrontZ + 0.005f}, {0.38f, 0.06f, 0.012f}, Rgb(10, 10, 12));
     d.Box({0, -0.30f, kRearZ + 0.02f}, {0.80f, 0.07f, 0.05f}, trim);
     d.Box({0, -0.42f, 0}, {0.80f, 0.012f, 1.90f}, Rgb(18, 18, 20));  // underbody / skid plate
-    // rear wing on pylons
-    {
-        float zr = -1.88f, y = BodyTop(zr) + 0.26f;
+    // rear wing on pylons (the kit car has a small lip spoiler, the V8 a tall wing)
+    if (variant == 1) {
+        float zr = -1.95f, y = BodyTop(zr) + 0.02f;
+        b.Box({0, y, zr}, {0.70f, 0.025f, 0.10f}, L.accent);
+    } else {
+        float zr = -1.88f, y = BodyTop(zr) + (variant == 2 ? 0.40f : 0.26f);
         Vector3 c[8] = {{-0.82f, y - 0.02f, zr - 0.20f}, {0.82f, y - 0.02f, zr - 0.20f}, {0.82f, y + 0.035f, zr + 0.14f},
                         {-0.82f, y + 0.035f, zr + 0.14f}, {-0.82f, y + 0.01f, zr - 0.20f}, {0.82f, y + 0.01f, zr - 0.20f},
                         {0.82f, y + 0.06f, zr + 0.14f}, {-0.82f, y + 0.06f, zr + 0.14f}};
         b.Hexa(c, L.accent);
         for (int s = -1; s <= 1; s += 2) {
-            d.Box({s * 0.50f, y - 0.12f, zr}, {0.025f, 0.13f, 0.08f}, trim);
+            float py = variant == 2 ? 0.2f : 0.13f;
+            d.Box({s * 0.50f, y - py + 0.01f, zr}, {0.025f, py, 0.08f}, trim);
             d.Box({s * 0.83f, y + 0.0f, zr - 0.03f}, {0.012f, 0.09f, 0.20f}, trim);  // end plates
         }
+    }
+    if (variant == 2) {
+        // power bulge on the bonnet, second tailpipe
+        float bz = 1.25f;
+        d.Box({0, BodyTop(bz) + 0.035f, bz}, {0.30f, 0.045f, 0.36f}, ColorScale(L.body, 0.9f));
+        d.Box({0, BodyTop(bz) + 0.06f, bz + 0.30f}, {0.22f, 0.03f, 0.012f}, Rgb(10, 10, 12));
+        d.Cylinder({-0.48f, -0.32f, kRearZ + 0.05f}, {-0.48f, -0.32f, kRearZ - 0.10f}, 0.05f, 0.055f, 10, Rgb(80, 80, 84), false, false);
     }
     // roof scoop and aerial
     d.Box({0, BodyTop(-0.3f) + CabinHeight(-0.3f) + 0.02f, -0.05f}, {0.12f, 0.035f, 0.14f}, trim);
@@ -348,15 +359,22 @@ void CarModel::Unload() {
     built = false;
 }
 
-void CarModel::Draw(Renderer& r, const CarPose& pose, Color tint, float dirt, bool cockpit) const {
+void CarModel::Draw(Renderer& r, const CarPose& pose, Color tint, const CarLook* look, bool cockpit) const {
     if (!built) return;
-    Color paintTint = ColorMix(tint, Rgb(150, 130, 110, tint.a), dirt * 0.45f);
-    r.Draw(body, MatKind::Paint, pose.xf, paintTint);
+    CarLook none;
+    const CarLook& lk = look ? *look : none;
+    bool shadow = r.InShadowPass();
+    if (!shadow) r.SetCarSurface(true, lk.dirt, lk.dirtColor, lk.damage);
+    r.Draw(body, MatKind::Paint, pose.xf, tint);
     r.Draw(dark, MatKind::Rubber, pose.xf, tint);
     if (!cockpit) r.Draw(glass, MatKind::Glass, pose.xf, tint);
-    r.Draw(lamps, MatKind::Glow, pose.xf, tint);
+    // smashed lamps go dark
+    float headOk = lk.damage[0] > 0.6f ? 0.12f : 1.0f - lk.damage[0] * 0.4f;
+    float tailOk = lk.damage[1] > 0.6f ? 0.15f : 1.0f;
+    r.Draw(lamps, MatKind::Glow, pose.xf, ColorScale(tint, headOk));
     Color tailTint = ColorMix(Rgb(120, 120, 120, tint.a), Rgb(255, 255, 255, tint.a), pose.brake);
-    r.Draw(tail, MatKind::Glow, pose.xf, tailTint);
+    r.Draw(tail, MatKind::Glow, pose.xf, ColorScale(tailTint, tailOk));
+    if (!shadow) r.SetCarSurface(false);
     if (cockpit && !r.InShadowPass()) {
         r.Draw(interior, MatKind::Prop, pose.xf, tint);
         // column tilted towards the driver, wheel turns several times the road wheel angle

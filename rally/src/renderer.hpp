@@ -24,6 +24,12 @@ public:
     void Draw(const Mesh& m, MatKind kind, Matrix xf, Color tint = WHITE);
     void DrawWorld(const World& w, Vector3 focus);
     void SetHeadlights(Vector3 pos, Vector3 dir, float on);
+    // car body state for the next draws (dents, mud); call with on=false afterwards
+    void SetCarSurface(bool on, float dirt = 0.0f, Color dirtCol = BLANK, const float* damage4 = nullptr);
+    void SetSway(float t);  // foliage wind animation, 0 = off
+    void SetMist(float amount, float floorY);
+    // lens: raindrops on the lens/windscreen (0..1), wiper blade (cockpit)
+    void SetLens(float rainDrops, bool wiper) { lensRain = rainDrops; wiperOn = wiper; }
     // rain streaks / falling snow in a box that travels with the camera (call inside the scene pass)
     void DrawWeather(float time);
     bool Headlights() const { return headlights; }
@@ -77,7 +83,13 @@ private:
     float glare = 1.0f;
     float rain = 0.0f, snowfall = 0.0f, wetLevel = 0.0f;
     bool headlights = false;
+    float swayClock = 0.0f;
+    float lensRain = 0.0f, raysAmt = 0.0f;
+    bool wiperOn = false;
+    int locMist = -1, locPostLens = -1, locPostWiper = -1, locPostRays = -1;
     int locHeadPos = -1, locHeadDir = -1, locHeadOn = -1, locWet = -1;
+    int locCarMode = -1, locCarDamage = -1, locCarDirt = -1, locDirtColor = -1, locSkyZen = -1, locSkyHor = -1, locSway = -1,
+        locRutOn = -1;
 };
 
 }  // namespace rally

@@ -185,6 +185,17 @@ bool Renderer::Init() {
     locHeadDir = GetShaderLocation(lit, "headDir");
     locHeadOn = GetShaderLocation(lit, "headOn");
     locWet = GetShaderLocation(lit, "wet");
+    locCarMode = GetShaderLocation(lit, "carMode");
+    locCarDamage = GetShaderLocation(lit, "carDamage");
+    locCarDirt = GetShaderLocation(lit, "carDirt");
+    locDirtColor = GetShaderLocation(lit, "dirtColor");
+    locSkyZen = GetShaderLocation(lit, "skyZen");
+    locSkyHor = GetShaderLocation(lit, "skyHor");
+    locSway = GetShaderLocation(lit, "swayTime");
+    locRutOn = GetShaderLocation(lit, "rutOn");
+    locMist = GetShaderLocation(lit, "mist");
+    SetCarSurface(false);
+    SetSway(0.0f);
     locSnapRes = GetShaderLocation(lit, "snapRes");
 
     locSkyZenith = GetShaderLocation(sky, "zenith");
@@ -204,6 +215,9 @@ bool Renderer::Init() {
     locPostSun = GetShaderLocation(post, "sunUV");
     locPostSunTint = GetShaderLocation(post, "sunTint");
     locPostGlare = GetShaderLocation(post, "glare");
+    locPostLens = GetShaderLocation(post, "lensRain");
+    locPostWiper = GetShaderLocation(post, "wiperOn");
+    locPostRays = GetShaderLocation(post, "rays");
 
     Image detailImg = GenDetailImage();
     Image roadImg = GenRoadImage();
@@ -261,6 +275,8 @@ void Renderer::ApplyTheme(const Theme& t) {
     fog = t.fog;
     fogDensity = t.fogDensity;
     glare = t.glare;
+    raysAmt = t.night ? 0.0f : t.glare * (t.desert ? 0.5f : 1.0f);
+    SetMist(0.0f, 0.0f);
     rain = t.rain;
     snowfall = t.snowfall;
     headlights = t.night;
@@ -274,6 +290,11 @@ void Renderer::ApplyTheme(const Theme& t) {
     SetShaderValue(lit, locGroundAmb, &grA, SHADER_UNIFORM_VEC3);
     SetShaderValue(lit, locFogColor, &fc, SHADER_UNIFORM_VEC3);
     SetShaderValue(lit, locFogDensity, &fogDensity, SHADER_UNIFORM_FLOAT);
+    {
+        Vector3 zen = ColorVec(t.skyZenith), hor = ColorVec(t.skyHorizon);
+        SetShaderValue(lit, locSkyZen, &zen, SHADER_UNIFORM_VEC3);
+        SetShaderValue(lit, locSkyHor, &hor, SHADER_UNIFORM_VEC3);
+    }
 
     Vector3 z = ColorVec(t.skyZenith), h = ColorVec(t.skyHorizon);
     SetShaderValue(sky, locSkyZenith, &z, SHADER_UNIFORM_VEC3);
@@ -342,6 +363,7 @@ void Renderer::EndShadowPass() {
 
 void Renderer::BeginScenePass(const Camera3D& c, float time) {
     cam = c;
+    swayClock = time;
     BeginTextureMode(scene);
     ClearBackground(fog);
     rlSetClipPlanes(0.08, 2400.0);
@@ -395,6 +417,10 @@ void Renderer::Present(float speedBlur, float flash, float desaturate, float tim
     Vector3 tint = Vector3Scale(sunLight, 0.8f);
     SetShaderValue(post, locPostSunTint, &tint, SHADER_UNIFORM_VEC3);
     SetShaderValue(post, locPostGlare, &glare, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(post, locPostLens, &lensRain, SHADER_UNIFORM_FLOAT);
+    float wo = wiperOn ? 1.0f : 0.0f;
+    SetShaderValue(post, locPostWiper, &wo, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(post, locPostRays, &raysAmt, SHADER_UNIFORM_FLOAT);
     BeginShaderMode(post);
     DrawTexturePro(scene.texture, Rectangle{0, 0, res.x, -res.y},
                    Rectangle{0, 0, (float)GetScreenWidth(), (float)GetScreenHeight()}, Vector2{0, 0}, 0.0f, WHITE);
@@ -402,6 +428,25 @@ void Renderer::Present(float speedBlur, float flash, float desaturate, float tim
 }
 
 // --------------------------------------------------------------------------- drawing
+void Renderer::SetCarSurface(bool on, float dirt, Color dirtCol, const float* damage4) {
+    float mode = on && !retro ? 1.0f : 0.0f;
+    if (on && retro) mode = 1.0f;  // dents also show in the 32-bit style
+    float d4[4] = {0, 0, 0, 0};
+    if (damage4) for (int i = 0; i < 4; ++i) d4[i] = damage4[i];
+    Vector3 dc = ColorVec(dirtCol);
+    SetShaderValue(lit, locCarMode, &mode, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(lit, locCarDamage, d4, SHADER_UNIFORM_VEC4);
+    SetShaderValue(lit, locCarDirt, &dirt, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(lit, locDirtColor, &dc, SHADER_UNIFORM_VEC3);
+}
+
+void Renderer::SetSway(float t) { SetShaderValue(lit, locSway, &t, SHADER_UNIFORM_FLOAT); }
+
+void Renderer::SetMist(float amount, float floorY) {
+    Vector2 m{retro ? amount * 0.6f : amount, floorY};
+    SetShaderValue(lit, locMist, &m, SHADER_UNIFORM_VEC2);
+}
+
 void Renderer::SetKindUniforms(MatKind k) {
     if (kindValid && k == lastKind) return;
     float uvMode = k == MatKind::Terrain ? 1.0f : 0.0f;
@@ -418,6 +463,8 @@ void Renderer::SetKindUniforms(MatKind k) {
     SetShaderValue(lit, locUvMode, &uvMode, SHADER_UNIFORM_FLOAT);
     SetShaderValue(lit, locSpecular, &spec, SHADER_UNIFORM_FLOAT);
     SetShaderValue(lit, locEmissive, &emis, SHADER_UNIFORM_FLOAT);
+    float rut = k == MatKind::Road ? 1.0f : 0.0f;
+    SetShaderValue(lit, locRutOn, &rut, SHADER_UNIFORM_FLOAT);
     float wet = (k == MatKind::Terrain || k == MatKind::Road) ? wetLevel : 0.0f;  // only the ground glistens
     SetShaderValue(lit, locWet, &wet, SHADER_UNIFORM_FLOAT);
     lastKind = k;
@@ -463,7 +510,11 @@ void Renderer::DrawWorld(const World& w, Vector3 focus) {
     for (const DrawChunk& c : w.chunks)
         if (c.kind == ChunkKind::Terrain && visible(c)) Draw(c.mesh, MatKind::Terrain, id);
     for (const DrawChunk& c : w.chunks)
-        if ((c.kind == ChunkKind::Props || c.kind == ChunkKind::Foliage) && visible(c)) Draw(c.mesh, MatKind::Prop, id);
+        if (c.kind == ChunkKind::Props && visible(c)) Draw(c.mesh, MatKind::Prop, id);
+    SetSway(std::max(swayClock, 0.001f));
+    for (const DrawChunk& c : w.chunks)
+        if (c.kind == ChunkKind::Foliage && visible(c)) Draw(c.mesh, MatKind::Prop, id);
+    SetSway(0.0f);
     for (const DrawChunk& c : w.chunks)
         if (c.kind == ChunkKind::Road && visible(c)) Draw(c.mesh, MatKind::Road, id);
 }

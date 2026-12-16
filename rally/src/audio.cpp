@@ -76,6 +76,8 @@ void AudioEngine::Update(const AudioParams& p) {
     aScrape.store(p.scrape);
     aLimiter.store(p.limiter);
     aAir.store(p.airborne);
+    aMaterial.store(p.material);
+    aRain.store(p.rain);
 }
 
 void AudioEngine::Pop(float strength) {
@@ -85,9 +87,12 @@ void AudioEngine::Pop(float strength) {
     popHead.store(h + 1, std::memory_order_release);
 }
 
-void AudioEngine::Impact(float strength) {
+void AudioEngine::Impact(float strength, HitSound kind) {
     float cur = pendingImpact.load();
-    if (strength > cur) pendingImpact.store(strength);
+    if (strength > cur) {
+        pendingImpact.store(strength);
+        pendingKind.store((int)kind);
+    }
 }
 
 void AudioEngine::Beep(float freq, float dur, float vol) {
@@ -111,7 +116,16 @@ void AudioEngine::Render(float* out, unsigned int frames) {
     bool lofiOn = lofi.load();
     float vol = master.load();
     float imp = pendingImpact.exchange(0.0f);
-    if (imp > 0.5f) { impactEnv = 1.0f; impactAmp = Sat(imp / 15.0f); impactT = 0; }
+    if (imp > 0.5f) {
+        impactEnv = 1.0f;
+        impactAmp = Sat(imp / 15.0f);
+        impactT = 0;
+        impactKind = pendingKind.load();
+        // big crashes break glass
+        if (imp > 12.0f && impactKind != (int)HitSound::Hay && impactKind != (int)HitSound::Landing) { glassT = 0; glassAmp = Sat(imp / 22.0f); }
+    }
+    int mat = aMaterial.load();
+    float tRain = aRain.load(), tMusic = musicTarget.load();
     int serial = beepSerial.load();
     if (serial != beepSeen) {
         beepSeen = serial;
@@ -131,6 +145,9 @@ void AudioEngine::Render(float* out, unsigned int frames) {
         sBoost += (tBoost - sBoost) * 0.002f;
         sCrowd += (tCrowd - sCrowd) * 0.0005f;
         sScrape += (tScrape - sScrape) * 0.004f;
+        sRain += (tRain - sRain) * 0.0005f;
+        for (int m = 0; m < 3; ++m) sMat[m] += ((m == mat ? 1.0f : 0.0f) - sMat[m]) * 0.002f;
+        musicLevel += (tMusic - musicLevel) * 0.00005f;
 
         float mix = 0.0f, bangBus = 0.0f;
         if (!isPaused) {
@@ -255,6 +272,26 @@ void AudioEngine::Render(float* out, unsigned int frames) {
             skidHp += 0.02f * (skidLp - skidHp);
             mix += (skidLp - skidHp) * sSkid * 0.5f * gravel;
 
+            // ---- surface character: snow crunches (granular), sand hisses, wet roads splash
+            if (sMat[1] > 0.01f && gravel > 0) {
+                if ((Noise() * 0.5f + 0.5f) < sp * 0.004f) crunchEnv = 0.6f + 0.4f * (Noise() * 0.5f + 0.5f);
+                crunchLp += 0.25f * (Noise() - crunchLp);
+                mix += crunchLp * crunchEnv * sMat[1] * (0.25f + sSkid * 0.4f);
+                crunchEnv *= std::exp(-dt * 160.0f);
+            }
+            if (sMat[2] > 0.01f && gravel > 0) {
+                float n = Noise();
+                sandHp += 0.3f * (n - sandHp);
+                mix += (n - sandHp) * sMat[2] * sp * (0.06f + sSkid * 0.12f);
+            }
+            if (sRain > 0.01f) {
+                rainLp += 0.5f * (Noise() - rainLp);
+                mix += (Noise() - rainLp) * sRain * 0.035f;  // rain drumming on the roof
+                if ((Noise() * 0.5f + 0.5f) < sRain * 0.002f) impactPhase = std::max(impactPhase, 0.25f);  // heavy drops
+                splashLp += 0.12f * (Noise() - splashLp);
+                mix += splashLp * sRain * sp * 0.35f * gravel;  // water hiss from the tyres
+            }
+
             // ---- wind
             windLp += 0.006f * (Noise() - windLp);
             mix += windLp * (sSpeed / 50.0f) * (sSpeed / 50.0f) * 1.4f;
@@ -270,10 +307,98 @@ void AudioEngine::Render(float* out, unsigned int frames) {
             // ---- impacts
             if (impactEnv > 0.001f) {
                 float thud = std::sin(kTwoPi * (48.0f + 30.0f * impactEnv) * impactT);
+                float n = Noise();
+                float v = 0.0f, decay = 11.0f;
+                switch ((HitSound)impactKind) {
+                    case HitSound::Wood: {  // sharp crack and a hollow knock
+                        float fc = 2.0f * std::sin(kPi * 1900.0f / kRate);
+                        woodL += fc * woodB;
+                        woodB += fc * (n - woodL - 0.3f * woodB);
+                        v = woodB * 1.6f * std::exp(-impactT * 30.0f) + std::sin(kTwoPi * 160.0f * impactT) * 0.6f + thud * 0.3f;
+                        decay = 14.0f;
+                        break;
+                    }
+                    case HitSound::Hay:  // soft, muffled, a rustle of straw
+                        v = thud * 0.6f + n * 0.25f * std::exp(-impactT * 6.0f);
+                        decay = 7.0f;
+                        break;
+                    case HitSound::Metal: {  // panel clang: inharmonic partials plus scrape
+                        static const float kF[4] = {310.0f, 517.0f, 829.0f, 1263.0f};
+                        static const float kA[4] = {0.5f, 0.4f, 0.3f, 0.22f};
+                        for (int m = 0; m < 4; ++m) {
+                            metalPh[m] += kF[m] * dt;
+                            if (metalPh[m] > 1.0f) metalPh[m] -= 1.0f;
+                            v += std::sin(kTwoPi * metalPh[m]) * kA[m] * std::exp(-impactT * (5.0f + m * 3.0f));
+                        }
+                        v += thud * 0.5f + n * 0.3f * std::exp(-impactT * 20.0f);
+                        decay = 5.0f;
+                        break;
+                    }
+                    case HitSound::Landing:  // suspension bottoming out, underbody slap
+                        v = std::sin(kTwoPi * (38.0f + 50.0f * impactEnv) * impactT) * 1.1f + n * 0.35f * std::exp(-impactT * 35.0f);
+                        decay = 9.0f;
+                        break;
+                    default:
+                        v = thud * 0.7f + n * 0.6f;
+                        break;
+                }
                 impactT += dt;
-                mix += (thud * 0.7f + Noise() * 0.6f) * impactEnv * impactAmp;
-                impactEnv *= std::exp(-dt * 11.0f);
+                mix += v * impactEnv * impactAmp;
+                impactEnv *= std::exp(-dt * decay);
             }
+            if (glassT < 0.6f) {  // shattering glass: a shower of tiny high pings
+                glassT += dt;
+                if ((Noise() * 0.5f + 0.5f) < 0.012f * std::exp(-glassT * 6.0f)) impactPhase = 1.0f;
+                mix += Noise() * glassAmp * 0.25f * std::exp(-glassT * 14.0f);
+            }
+        }
+
+        // ---- music: 96 bpm, A minor / F / C / G, eighth-note arpeggio over warm pad chords
+        if (musicLevel > 0.002f) {
+            static const float kRoots[4] = {220.0f, 174.61f, 261.63f, 196.0f};
+            static const float kThird[4] = {1.18921f, 1.25992f, 1.25992f, 1.25992f};
+            const double stepLen = 60.0 / 96.0 / 2.0;
+            musicClock += dt;
+            int step = (int)(musicClock / stepLen);
+            int bar = (step / 8) % 4;
+            float root = kRoots[bar];
+            if (step != musicStep) {
+                musicStep = step;
+                int s8 = step % 8;
+                static const int kArp[8] = {0, 1, 2, 3, 2, 1, 2, 3};
+                float notes[4] = {root * 2.0f, root * 2.0f * kThird[bar], root * 3.0f, root * 4.0f};
+                arpF = notes[kArp[s8]];
+                arpEnv = 1.0f;
+                if (s8 == 0 || s8 == 3 || s8 == 6) bassEnv = 1.0f;
+                if (s8 == 0 || s8 == 4) { kickEnv = 1.0f; kickPh = 0; }
+                if (s8 % 2 == 1) hatEnv = 1.0f;
+            }
+            float m = 0.0f;
+            float chord[3] = {root, root * kThird[bar], root * 1.49831f};
+            float pad = 0.0f;
+            for (int c = 0; c < 3; ++c) {
+                padPh[c] += chord[c] * dt;
+                if (padPh[c] > 1.0f) padPh[c] -= 1.0f;
+                pad += (padPh[c] * 2.0f - 1.0f);  // saw
+            }
+            padLp += 0.02f * (pad - padLp);
+            m += padLp * 0.11f;
+            bassPh += root * 0.5f * dt;
+            if (bassPh > 1.0f) bassPh -= 1.0f;
+            m += std::sin(kTwoPi * bassPh) * bassEnv * 0.32f;
+            bassEnv *= std::exp(-dt * 3.0f);
+            arpPh += arpF * dt;
+            if (arpPh > 1.0f) arpPh -= 1.0f;
+            float sq = arpPh < 0.5f ? 1.0f : -1.0f;
+            musLp += 0.18f * (sq - musLp);
+            m += musLp * arpEnv * 0.07f;
+            arpEnv *= std::exp(-dt * 7.0f);
+            kickPh += (50.0f + 90.0f * kickEnv * kickEnv) * dt;
+            m += std::sin(kTwoPi * kickPh) * kickEnv * 0.45f;
+            kickEnv *= std::exp(-dt * 9.0f);
+            m += Noise() * hatEnv * 0.04f;
+            hatEnv *= std::exp(-dt * 40.0f);
+            mix += m * musicLevel * 1.7f;
         }
 
         // ---- UI beeps (also while paused)

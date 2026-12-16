@@ -24,6 +24,10 @@ uniform float emissive;
 uniform vec3 headPos;
 uniform vec3 headDir;
 uniform float headOn;
+uniform float carMode;    // 1 while drawing a car body: dents from carDamage, local position for dirt
+uniform vec4 carDamage;   // front, rear, left (+x), right (-x), 0..1
+uniform float swayTime;   // > 0 while drawing foliage that moves in the wind (vertex alpha < 1 marks swaying tips)
+out vec3 fragLocal;
 out vec3 fragPosition;
 out vec2 fragTexCoord;
 out vec4 fragColor;
@@ -33,11 +37,33 @@ out float fragW;
 out vec3 vertLight;
 out float vertFog;
 void main() {
-    fragPosition = vec3(matModel * vec4(vertexPosition, 1.0));
-    fragTexCoord = vertexTexCoord;
+    vec3 p = vertexPosition;
     fragColor = vertexColor;
+    if (carMode > 0.5) {
+        // crumple: the struck end is pushed in along a rippled pattern
+        float crump = 0.6 * (sin(p.x * 7.1 + p.z * 3.3) * 0.5 + 0.5) + 0.4 * (sin(p.z * 9.7 - p.y * 5.3) * 0.5 + 0.5);
+        float fr = carDamage.x * smoothstep(1.0, 2.2, p.z);
+        float rr = carDamage.y * (1.0 - smoothstep(-2.2, -1.1, p.z));
+        float lf = carDamage.z * smoothstep(0.45, 0.9, p.x);
+        float rt = carDamage.w * smoothstep(0.45, 0.9, -p.x);
+        p.z += (rr - fr) * (0.08 + 0.16 * crump);
+        p.y -= (fr + rr) * 0.06 * crump * step(0.0, p.y);
+        p.x += (rt - lf) * (0.04 + 0.11 * crump);
+    }
+    if (swayTime > 0.0 && vertexColor.a < 0.99) {
+        // grass and fern tips bend with gusts; the amount is stored in the vertex alpha
+        float w = (1.0 - vertexColor.a) * 4.0;
+        vec3 wp = vec3(matModel * vec4(p, 1.0));
+        float g = sin(swayTime * 1.7 + wp.x * 0.21 + wp.z * 0.13) * 0.6 + sin(swayTime * 3.1 + wp.z * 0.5) * 0.25;
+        p.x += g * 0.12 * w;
+        p.z += g * 0.06 * w;
+        fragColor.a = 1.0;
+    }
+    fragLocal = p;
+    fragPosition = vec3(matModel * vec4(p, 1.0));
+    fragTexCoord = vertexTexCoord;
     fragNormal = normalize(vec3(matNormal * vec4(vertexNormal, 0.0)));
-    vec4 clip = mvp * vec4(vertexPosition, 1.0);
+    vec4 clip = mvp * vec4(p, 1.0);
     vertLight = vec3(1.0);
     vertFog = 0.0;
     if (retro > 0.5) {
@@ -69,7 +95,8 @@ void main() {
 }
 )";
 
-inline const char* kLitFS = R"(in vec3 fragPosition;
+inline const char* kLitFS = R"(in vec3 fragLocal;
+in vec3 fragPosition;
 in vec2 fragTexCoord;
 in vec4 fragColor;
 in vec3 fragNormal;
@@ -98,7 +125,35 @@ uniform vec3 headPos;
 uniform vec3 headDir;
 uniform float headOn;
 uniform float wet;
+uniform float carMode;
+uniform vec4 carDamage;
+uniform float carDirt;     // 0..1 how much mud has built up
+uniform vec3 dirtColor;    // mud, sand or snow
+uniform vec3 skyZen;
+uniform vec3 skyHor;
+uniform float rutOn;       // road: darker packed wheel tracks
+uniform vec2 mist;         // x = valley mist amount, y = height of the valley floor
 out vec4 finalColor;
+
+float Hash3(vec3 q) { return fract(sin(dot(q, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+float Noise3(vec3 q) {
+    vec3 i = floor(q), f = fract(q);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(Hash3(i), Hash3(i + vec3(1, 0, 0)), f.x), mix(Hash3(i + vec3(0, 1, 0)), Hash3(i + vec3(1, 1, 0)), f.x), f.y),
+               mix(mix(Hash3(i + vec3(0, 0, 1)), Hash3(i + vec3(1, 0, 1)), f.x), mix(Hash3(i + vec3(0, 1, 1)), Hash3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+
+// where mud collects on a rally car: sills, wheel arches, the rear, thinning towards the roof; patchy splatter
+float DirtMask() {
+    vec3 q = fragLocal;
+    float low = 1.0 - smoothstep(-0.4, 0.45, q.y);
+    float rear = 1.0 - smoothstep(-2.2, -1.2, q.z);
+    float archF = 1.0 - smoothstep(0.25, 0.7, length(vec2(q.z - 1.30, (q.y + 0.25) * 1.3)));
+    float archR = 1.0 - smoothstep(0.25, 0.7, length(vec2(q.z + 1.25, (q.y + 0.25) * 1.3)));
+    float n = Noise3(q * 9.0) * 0.6 + Noise3(q * 23.0) * 0.4;
+    float m = (low * 1.0 + rear * 0.55 + max(archF, archR) * 0.9) * carDirt * 1.7 + carDirt * 0.25;
+    return clamp(m - (1.0 - n) * 0.75, 0.0, 1.0);
+}
 
 // twin headlight beams: a bright core and a wide dim spill, falling off with distance
 vec3 Headlights(vec3 n) {
@@ -147,6 +202,27 @@ float ShadowFactor(vec3 n, float ndl) {
 void main() {
     vec3 base = fragColor.rgb * colDiffuse.rgb;
     float alpha = fragColor.a * colDiffuse.a;
+    float dirtAmt = 0.0, crack = 0.0;
+    if (carMode > 0.5) {
+        if (specular > 0.95) {
+            // glass: mud spray outside the wiper sweep, cracks from a big front hit
+            vec3 q = fragLocal;
+            float wiped = 1.0 - smoothstep(0.5, 0.62, length(vec2(abs(q.x) - 0.32, (q.y - 0.42) * 1.5)));
+            float streak = Noise3(vec3(q.x * 30.0, q.y * 3.0, q.z * 3.0));
+            dirtAmt = clamp(carDirt * (0.35 + streak * 0.7) * (1.0 - wiped * step(0.3, q.z)), 0.0, 0.8);
+            if (carDamage.x > 0.35 && q.z > 0.3) {
+                vec2 c = vec2(q.x - 0.18, q.y - 0.55);
+                float a = atan(c.y, c.x);
+                float rad = abs(sin(a * 9.0 + Noise3(q * 6.0) * 3.0));
+                float ring = abs(sin(length(c) * 38.0));
+                crack = (smoothstep(0.985, 1.0, rad) + smoothstep(0.97, 1.0, ring) * step(length(c), 0.25)) *
+                        smoothstep(0.35, 0.8, carDamage.x) * smoothstep(0.55, 0.05, length(c));
+            }
+        } else {
+            dirtAmt = DirtMask();
+        }
+        base = mix(base, dirtColor * (0.75 + 0.35 * Noise3(fragLocal * 40.0)), dirtAmt);
+    }
     bool ps = retro > 0.5;
     vec4 aff = fragAffine / fragW;
     vec2 uv = ps ? aff.xy : fragTexCoord;
@@ -172,6 +248,24 @@ void main() {
     vec3 n = normalize(fragNormal);
     if (!gl_FrontFacing) n = -n;
     vec3 v = normalize(viewPos - fragPosition);
+    if (rutOn > 0.5) {
+        // two packed wheel ruts wandering along the stage and a loose gravel ridge between them; the rut walls
+        // tilt the normal across the road so they catch the light
+        float wob = sin(uv.y * 0.9) * 0.02 + sin(uv.y * 2.3 + 1.7) * 0.01;
+        float a = (uv.x - 0.3 - wob) / 0.07, b = (uv.x - 0.7 - wob) / 0.07;
+        float ga = exp(-a * a), gb = exp(-b * b);
+        float rut = ga + gb;
+        float berm = exp(-pow((uv.x - 0.5 - wob) / 0.06, 2.0));
+        base *= (1.0 - 0.2 * rut) * (1.0 + 0.07 * berm);
+        vec3 dp1 = dFdx(fragPosition), dp2 = dFdy(fragPosition);
+        vec2 du1 = dFdx(uv), du2 = dFdy(uv);
+        vec3 T = dp1 * du2.y - dp2 * du1.y;
+        if (dot(T, T) > 1e-10) {
+            T = normalize(T - n * dot(n, T));
+            float slope = (-2.0 * a * ga - 2.0 * b * gb) * 0.18;
+            n = normalize(n - T * slope);
+        }
+    }
     float ndl = max(dot(n, sunDir), 0.0);
     float sh = ShadowFactor(n, ndl);
     vec3 amb = mix(groundAmbient, skyAmbient, n.y * 0.5 + 0.5);
@@ -179,10 +273,23 @@ void main() {
     if (headOn > 0.0) col += base * Headlights(n);
     if (specular > 0.0) {
         vec3 h = normalize(sunDir + v);
-        float sp = pow(max(dot(n, h), 0.0), 8.0 + specular * 90.0);
-        col += sunColor * sp * specular * sh;
-        float fres = pow(1.0 - max(dot(n, v), 0.0), 4.0);
-        col += mix(groundAmbient, skyAmbient * 1.4, clamp(reflect(-v, n).y * 0.5 + 0.5, 0.0, 1.0)) * fres * specular * 0.6;
+        float ndh = max(dot(n, h), 0.0);
+        float gloss = specular * (1.0 - dirtAmt * 0.9);
+        if (specular > 0.5) {
+            // clear-coated paint and glass: sky and horizon reflected with Fresnel, a broad sheen and a sharp sun glint
+            vec3 R = reflect(-v, n);
+            vec3 env = R.y > 0.0 ? mix(skyHor, skyZen, smoothstep(0.0, 0.65, R.y)) : mix(skyHor * 0.5, groundAmbient * 0.6, smoothstep(0.0, -0.3, R.y));
+            float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+            bool isGlass = specular > 0.95;
+            float k = clamp(fres * (isGlass ? 0.95 : 0.7) + (isGlass ? 0.22 : 0.05), 0.0, 1.0) * gloss;
+            col = mix(col, env, k);
+            col += sunColor * (pow(ndh, 60.0) * 0.25 + pow(ndh, 900.0) * 5.0) * gloss * sh;
+            col = mix(col, vec3(0.92), crack * 0.85);
+        } else {
+            col += sunColor * pow(ndh, 8.0 + specular * 90.0) * gloss * sh;
+            float fres = pow(1.0 - max(dot(n, v), 0.0), 4.0);
+            col += mix(groundAmbient, skyAmbient * 1.4, clamp(reflect(-v, n).y * 0.5 + 0.5, 0.0, 1.0)) * fres * gloss * 0.6;
+        }
     }
     if (wet > 0.0 && n.y > 0.7) {
         float fres = pow(1.0 - max(dot(n, v), 0.0), 5.0);
@@ -199,6 +306,12 @@ void main() {
     float heightFade = exp(-max(fragPosition.y - viewPos.y + 30.0, 0.0) * 0.004);
     f *= mix(0.65, 1.0, heightFade);
     col = mix(col, fogColor, clamp(f, 0.0, 1.0));
+    if (mist.x > 0.0) {
+        // low-lying mist pooled in the valleys: thick near the floor, thinning with height, builds up with distance
+        float mh = exp(-max(fragPosition.y - mist.y, 0.0) / 7.0);
+        float mf = mist.x * mh * (1.0 - exp(-dist * 0.016));
+        col = mix(col, fogColor * 1.06 + sunColor * 0.05, clamp(mf, 0.0, 0.88));
+    }
     finalColor = vec4(col, alpha);
 }
 )";
@@ -281,7 +394,67 @@ uniform float retro;
 uniform vec3 sunUV;      // xy = sun position in uv space, z = 1 when the sun is in front of the camera
 uniform vec3 sunTint;
 uniform float glare;     // per-theme glare strength
+uniform float lensRain;  // raindrops sitting on the lens / windscreen, 0..1
+uniform float wiperOn;   // cockpit: a wiper blade clears the drops
+uniform float rays;      // light shafts strength
 out vec4 finalColor;
+
+float H21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+// angle of the wiper blade (radians from vertical) at time t, and when it last swept angle a
+const float kWipeP = 1.8;
+float WiperAngle(float t) {
+    float c = mod(t, kWipeP);
+    float s = c < 0.55 ? c / 0.55 : (c < 1.1 ? 1.0 - (c - 0.55) / 0.55 : 0.0);
+    s = s * s * (3.0 - 2.0 * s);
+    return -1.25 + 2.5 * s;
+}
+float LastWipe(float t, float a) {
+    float k = clamp((a + 1.25) / 2.5, 0.0, 1.0);
+    // invert the smoothstep roughly with a few Newton steps
+    float s = k;
+    for (int i = 0; i < 4; ++i) s -= (s * s * (3.0 - 2.0 * s) - k) / max(6.0 * s * (1.0 - s), 0.05);
+    float c0 = floor(t / kWipeP) * kWipeP;
+    float up = c0 + s * 0.55, down = c0 + 1.1 - s * 0.55;
+    if (down <= t) return down;
+    if (up <= t) return up;
+    return c0 - kWipeP + 1.1 - s * 0.55;
+}
+
+// raindrops on glass: returns uv offset (refraction) in xy and a highlight in z, coverage in w
+vec4 Drops(vec2 uv) {
+    vec2 asp = vec2(resolution.x / resolution.y, 1.0);
+    vec4 res = vec4(0.0);
+    vec2 piv = vec2(0.32, -0.2);
+    float pa = atan((uv.x - piv.x) * asp.x, uv.y - piv.y);
+    float lastWipe = wiperOn > 0.5 ? LastWipe(time, pa) : -1e9;
+    for (int layer = 0; layer < 2; ++layer) {
+        float cells = layer == 0 ? 9.0 : 17.0;
+        vec2 g = uv * asp * cells;
+        vec2 id = floor(g) + float(layer) * 31.0;
+        vec2 f = fract(g);
+        float h = H21(id);
+        if (h > lensRain * 0.9) continue;
+        float period = 2.5 + 4.0 * H21(id + 7.0);
+        float ph = H21(id + 3.0) * period;
+        float born = floor((time + ph) / period) * period - ph;
+        if (born < lastWipe) continue;
+        float age = time - born;
+        vec2 c = vec2(0.25, 0.25) + 0.5 * vec2(H21(id + 1.0), H21(id + 2.0));
+        c.y -= min(age * 0.02, 0.15) * step(0.7, H21(id + 5.0));   // some slide down slowly
+        float r = (layer == 0 ? 0.22 : 0.3) * (0.5 + 0.5 * H21(id + 4.0)) * smoothstep(0.0, 0.25, age);
+        vec2 d = f - c;
+        float dl = length(d * vec2(1.0, 0.85));
+        if (dl < r) {
+            float k = dl / r;
+            float lens = sqrt(1.0 - k * k);
+            res.xy += -d / cells / asp * 2.2 * lens;
+            res.z += smoothstep(0.5, 0.0, length(d / r - vec2(-0.3, 0.35))) * 0.35;
+            res.w = max(res.w, smoothstep(1.0, 0.75, k));
+        }
+    }
+    return res;
+}
 
 const float kBayer[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
 
@@ -323,6 +496,8 @@ void main() {
     vec2 uv = fragTexCoord;
     if (retro > 0.5) { finalColor = vec4(Retro(uv), 1.0); return; }
     vec2 px = 1.0 / resolution;
+    vec4 drop = vec4(0.0);
+    if (lensRain > 0.0) { drop = Drops(uv); uv += drop.xy; }
     vec3 col = Fxaa(uv, px);
     // speed blur: radial streaks that grow towards the screen edges
     vec2 dc = uv - vec2(0.5, 0.42);
@@ -373,6 +548,33 @@ void main() {
         }
         col += g * vis;
         col = mix(col, col * 0.85 + sunTint * 0.18, vis * 0.35);   // veiling haze when looking into the sun
+    }
+    // light shafts: march toward the sun and gather the bright sky showing between trees and ridges
+    if (sunUV.z > 0.5 && rays > 0.0) {
+        vec2 dir = (sunUV.xy - uv);
+        float dl = length(dir);
+        float acc = 0.0, w = 1.0;
+        float jit = fract(sin(dot(uv * resolution, vec2(12.9898, 78.233))) * 43758.5453);
+        for (int i = 0; i < 12; ++i) {
+            vec2 q = uv + dir * ((float(i) + jit) / 12.0);
+            if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) break;
+            acc += smoothstep(0.72, 0.95, dot(texture(texture0, q).rgb, vec3(0.333))) * w;
+            w *= 0.89;
+        }
+        float edge = smoothstep(-0.3, 0.1, min(min(sunUV.x, 1.0 - sunUV.x), min(sunUV.y, 1.0 - sunUV.y)));
+        col += sunTint * acc / 12.0 * exp(-dl * 1.6) * rays * edge * 0.9;
+    }
+    if (drop.w > 0.0) col = col * (1.0 - 0.08 * drop.w) + vec3(drop.z * 0.7);
+    if (wiperOn > 0.5) {
+        // the blade itself, a dark arm sweeping across the bottom of the screen
+        vec2 asp = vec2(resolution.x / resolution.y, 1.0);
+        vec2 piv = vec2(0.32, -0.2);
+        vec2 d = (uv - piv) * asp;
+        float a = WiperAngle(time);
+        vec2 ax = vec2(sin(a), cos(a));
+        float along = dot(d, ax), across = abs(d.x * ax.y - d.y * ax.x);
+        float blade = step(0.15, along) * step(along, 0.95) * smoothstep(0.011, 0.006, across);
+        col = mix(col, vec3(0.02), blade);
     }
     // grading: filmic curve, warm highlights and slightly cool shadows
     col = col * 1.08;
