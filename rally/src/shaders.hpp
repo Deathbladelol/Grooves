@@ -1,10 +1,11 @@
 // Dustline Rally - GLSL 330 shaders.
 #pragma once
 
+#include <string>
+
 namespace rally::shaders {
 
-inline const char* kLitVS = R"(#version 330
-in vec3 vertexPosition;
+inline const char* kLitVS = R"(in vec3 vertexPosition;
 in vec2 vertexTexCoord;
 in vec3 vertexNormal;
 in vec4 vertexColor;
@@ -24,8 +25,7 @@ void main() {
 }
 )";
 
-inline const char* kLitFS = R"(#version 330
-in vec3 fragPosition;
+inline const char* kLitFS = R"(in vec3 fragPosition;
 in vec2 fragTexCoord;
 in vec4 fragColor;
 in vec3 fragNormal;
@@ -115,19 +115,16 @@ void main() {
 }
 )";
 
-inline const char* kDepthVS = R"(#version 330
-in vec3 vertexPosition;
+inline const char* kDepthVS = R"(in vec3 vertexPosition;
 uniform mat4 mvp;
 void main() { gl_Position = mvp * vec4(vertexPosition, 1.0); }
 )";
 
-inline const char* kDepthFS = R"(#version 330
-out vec4 finalColor;
+inline const char* kDepthFS = R"(out vec4 finalColor;
 void main() { finalColor = vec4(1.0); }
 )";
 
-inline const char* kSkyVS = R"(#version 330
-in vec3 vertexPosition;
+inline const char* kSkyVS = R"(in vec3 vertexPosition;
 uniform mat4 mvp;
 out vec3 dir;
 void main() {
@@ -136,8 +133,7 @@ void main() {
 }
 )";
 
-inline const char* kSkyFS = R"(#version 330
-in vec3 dir;
+inline const char* kSkyFS = R"(in vec3 dir;
 uniform vec3 zenith;
 uniform vec3 horizon;
 uniform vec3 fogColor;
@@ -177,8 +173,7 @@ void main() {
 }
 )";
 
-inline const char* kPostFS = R"(#version 330
-in vec2 fragTexCoord;
+inline const char* kPostFS = R"(in vec2 fragTexCoord;
 in vec4 fragColor;
 uniform sampler2D texture0;
 uniform vec2 resolution;
@@ -237,5 +232,12 @@ void main() {
     finalColor = vec4(col, 1.0);
 }
 )";
+
+// Prepends the right #version line: GLSL 330 on desktop GL, GLSL ES 300 on OpenGL ES 3 (Android).
+inline std::string Build(const char* body, bool gles, bool fragment) {
+    std::string h = gles ? "#version 300 es\nprecision highp float;\n" : "#version 330\n";
+    if (gles && fragment) h += "precision highp sampler2D;\n";
+    return h + body;
+}
 
 }  // namespace rally::shaders

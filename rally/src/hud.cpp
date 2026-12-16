@@ -6,8 +6,7 @@
 
 namespace rally {
 
-static const char* kFontCandidates[] = {
-    "assets/font.ttf",
+[[maybe_unused]] static const char* kFontCandidates[] = {
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
@@ -20,19 +19,32 @@ static const char* kFontCandidates[] = {
     "/Library/Fonts/Arial Bold.ttf",
 };
 
+static bool TryFont(const char* path, Font& out) {
+    Font f = LoadFontEx(path, 96, nullptr, 0);
+    if (f.texture.id == 0 || f.glyphCount == 0 || f.texture.id == GetFontDefault().texture.id) return false;
+    out = f;
+    return true;
+}
+
 void Hud::Init() {
+#if defined(__ANDROID__)
+    // bundled in the APK assets; raylib reads assets transparently
+    customFont = TryFont("font.ttf", font);
+#else
+    std::string bundled = std::string(GetApplicationDirectory()) + "assets/font.ttf";
+    if (FileExists(bundled.c_str())) customFont = TryFont(bundled.c_str(), font);
+    if (!customFont && FileExists("assets/font.ttf")) customFont = TryFont("assets/font.ttf", font);
     for (const char* path : kFontCandidates) {
-        if (FileExists(path)) {
-            font = LoadFontEx(path, 96, nullptr, 0);
-            if (font.texture.id != 0 && font.glyphCount > 0) {
-                GenTextureMipmaps(&font.texture);
-                SetTextureFilter(font.texture, TEXTURE_FILTER_TRILINEAR);
-                customFont = true;
-                break;
-            }
-        }
+        if (customFont) break;
+        if (FileExists(path)) customFont = TryFont(path, font);
     }
-    if (!customFont) font = GetFontDefault();
+#endif
+    if (customFont) {
+        GenTextureMipmaps(&font.texture);
+        SetTextureFilter(font.texture, TEXTURE_FILTER_TRILINEAR);
+    } else {
+        font = GetFontDefault();
+    }
 }
 
 void Hud::Unload() {
@@ -71,10 +83,9 @@ void Hud::Panel(Rectangle r, Color c, float round) const {
 }
 
 // --------------------------------------------------------------------------- speedometer
-void Hud::DrawSpeedo(const HudData& d) {
-    float s = Scale();
+void Hud::DrawSpeedo(const HudData& d, Vector2 c, float ks) {
+    float s = Scale() * ks;
     float R = 150 * s;
-    Vector2 c{GetScreenWidth() - 200 * s, GetScreenHeight() - 190 * s};
     DrawCircleV(c, R + 14 * s, Color{8, 10, 14, 170});
     DrawRing(c, R + 10 * s, R + 14 * s, 0, 360, 72, Color{255, 255, 255, 40});
     const float a0 = 135.0f, sweep = 270.0f, maxRpm = 8000.0f;
@@ -94,7 +105,7 @@ void Hud::DrawSpeedo(const HudData& d) {
         char buf[12];
         std::snprintf(buf, sizeof(buf), "%d", k);
         Vector2 lp = Vector2Add(c, Vector2Scale(dir, R - 48 * s));
-        Text(buf, lp.x, lp.y - 11 * s, 22, Color{220, 220, 220, 220}, Align::Center, false);
+        Text(buf, lp.x, lp.y - 11 * s, 22 * ks, Color{220, 220, 220, 220}, Align::Center, false);
     }
     for (int k = 0; k < 16; ++k) {
         float ang = (a0 + sweep * (k + 0.5f) / 16.0f) * DEG2RAD;
@@ -109,15 +120,15 @@ void Hud::DrawSpeedo(const HudData& d) {
     // speed and gear
     char buf[16];
     std::snprintf(buf, sizeof(buf), "%d", (int)(d.speedKmh + 0.5f));
-    Text(buf, c.x, c.y - 52 * s, 76, WHITE, Align::Center);
-    Text("KM/H", c.x, c.y + 22 * s, 20, Color{200, 200, 200, 200}, Align::Center, false);
+    Text(buf, c.x, c.y - 52 * s, 76 * ks, WHITE, Align::Center);
+    Text("KM/H", c.x, c.y + 22 * s, 20 * ks, Color{200, 200, 200, 200}, Align::Center, false);
     const char* g = d.gear < 0 ? "R" : (d.gear == 0 ? "N" : nullptr);
     char gb[12];
     if (!g) { std::snprintf(gb, sizeof(gb), "%d", d.gear); g = gb; }
     Rectangle gr{c.x - 28 * s, c.y + 50 * s, 56 * s, 56 * s};
     Panel(gr, Color{255, 255, 255, 30}, 0.25f);
-    Text(g, c.x, c.y + 52 * s, 50, d.rpm > 7300 ? Color{255, 80, 60, 255} : Color{255, 200, 60, 255}, Align::Center, false);
-    Text(d.manual ? "MAN" : "AUTO", c.x + 44 * s, c.y + 82 * s, 16, Color{200, 200, 200, 160}, Align::Left, false);
+    Text(g, c.x, c.y + 52 * s, 50 * ks, d.rpm > 7300 ? Color{255, 80, 60, 255} : Color{255, 200, 60, 255}, Align::Center, false);
+    Text(d.manual ? "MAN" : "AUTO", c.x + 44 * s, c.y + 82 * s, 16 * ks, Color{200, 200, 200, 160}, Align::Left, false);
     // boost bar
     Rectangle bb{c.x - 60 * s, c.y + 118 * s, 120 * s, 6 * s};
     DrawRectangleRec(bb, Color{255, 255, 255, 40});
@@ -320,8 +331,9 @@ void Hud::DrawRace(const HudData& d, const World& w) {
     }
 
     // progress bar
-    float bw = 520 * s;
+    float bw = d.touch ? tp.width : 520 * s;
     Rectangle pb{W * 0.5f - bw * 0.5f, H - 46 * s, bw, 8 * s};
+    if (d.touch) pb = {tp.x, tp.y + tp.height + 44 * s, bw, 8 * s};
     DrawRectangleRounded(pb, 1.0f, 4, Color{0, 0, 0, 120});
     Rectangle pf = pb;
     pf.width *= Sat(d.progress / d.length);
@@ -329,11 +341,12 @@ void Hud::DrawRace(const HudData& d, const World& w) {
     for (int k = 1; k <= 3; ++k) DrawRectangle((int)(pb.x + pb.width * k * 0.25f - 1), (int)(pb.y - 4 * s), (int)(2 * s + 1), (int)(16 * s), Color{80, 170, 255, 230});
     char kb[32];
     std::snprintf(kb, sizeof(kb), "%.2f / %.2f KM", std::max(0.0f, d.progress) / 1000.0f, d.length / 1000.0f);
-    Text(kb, W * 0.5f, H - 80 * s, 18, Color{230, 230, 230, 210}, Align::Center);
+    Text(kb, pb.x + pb.width * 0.5f, pb.y - 30 * s, 18, Color{230, 230, 230, 210}, Align::Center);
 
     // damage
     {
         Rectangle dr{30 * s, H - 80 * s, 230 * s, 50 * s};
+        if (d.touch) dr = {pb.x, pb.y + 24 * s, 230 * s, 50 * s};
         Panel(dr, Color{8, 10, 14, 150}, 0.2f);
         Text("DAMAGE", dr.x + 16 * s, dr.y + 8 * s, 16, Color{190, 190, 190, 220}, Align::Left, false);
         Rectangle bar{dr.x + 16 * s, dr.y + 32 * s, 198 * s, 8 * s};
@@ -346,7 +359,8 @@ void Hud::DrawRace(const HudData& d, const World& w) {
         Text(db, dr.x + dr.width - 16 * s, dr.y + 8 * s, 16, WHITE, Align::Right, false);
     }
 
-    DrawSpeedo(d);
+    if (d.touch) DrawSpeedo(d, {W * 0.5f, H - 128 * s}, 0.72f);
+    else DrawSpeedo(d, {W - 200 * s, H - 190 * s}, 1.0f);
     DrawNotes(d);
     DrawMinimap(d, w);
 

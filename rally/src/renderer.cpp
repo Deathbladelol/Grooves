@@ -4,6 +4,7 @@
 
 #include "rlgl.h"
 
+#include <string>
 #include <vector>
 
 namespace rally {
@@ -121,10 +122,17 @@ static RenderTexture2D LoadShadowTarget(int size) {
 
 // --------------------------------------------------------------------------- setup
 bool Renderer::Init() {
-    lit = LoadShaderFromMemory(shaders::kLitVS, shaders::kLitFS);
-    depth = LoadShaderFromMemory(shaders::kDepthVS, shaders::kDepthFS);
-    sky = LoadShaderFromMemory(shaders::kSkyVS, shaders::kSkyFS);
-    post = LoadShaderFromMemory(nullptr, shaders::kPostFS);
+    int ver = rlGetVersion();
+    bool es = ver == RL_OPENGL_ES_20 || ver == RL_OPENGL_ES_30;
+    auto load = [es](const char* vs, const char* fs) {
+        std::string v = vs ? shaders::Build(vs, es, false) : std::string();
+        std::string f = shaders::Build(fs, es, true);
+        return LoadShaderFromMemory(vs ? v.c_str() : nullptr, f.c_str());
+    };
+    lit = load(shaders::kLitVS, shaders::kLitFS);
+    depth = load(shaders::kDepthVS, shaders::kDepthFS);
+    sky = load(shaders::kSkyVS, shaders::kSkyFS);
+    post = load(nullptr, shaders::kPostFS);
     if (!IsShaderValid(lit) || !IsShaderValid(sky) || !IsShaderValid(post)) return false;
 
     lit.locs[SHADER_LOC_MATRIX_MODEL] = GetShaderLocation(lit, "matModel");
@@ -225,6 +233,8 @@ void Renderer::ApplyTheme(const Theme& t) {
 }
 
 void Renderer::EnsureTarget(int w, int h) {
+    w = std::max(64, (int)(w * renderScale));
+    h = std::max(64, (int)(h * renderScale));
     if (scene.id && scene.texture.width == w && scene.texture.height == h) return;
     if (scene.id) UnloadRenderTexture(scene);
     scene = LoadRenderTexture(w, h);
@@ -309,7 +319,8 @@ void Renderer::Present(float speedBlur, float flash, float desaturate, float tim
     SetShaderValue(post, locPostTime, &time, SHADER_UNIFORM_FLOAT);
     SetShaderValue(post, locPostDesat, &desaturate, SHADER_UNIFORM_FLOAT);
     BeginShaderMode(post);
-    DrawTextureRec(scene.texture, Rectangle{0, 0, res.x, -res.y}, Vector2{0, 0}, WHITE);
+    DrawTexturePro(scene.texture, Rectangle{0, 0, res.x, -res.y},
+                   Rectangle{0, 0, (float)GetScreenWidth(), (float)GetScreenHeight()}, Vector2{0, 0}, 0.0f, WHITE);
     EndShaderMode();
 }
 

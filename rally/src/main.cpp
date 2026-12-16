@@ -15,6 +15,13 @@
 
 #include <cstdio>
 #include <cstdlib>
+#if defined(__ANDROID__)
+#include <android/native_activity.h>
+#include <android/window.h>
+#include <unistd.h>
+#include <android_native_app_glue.h>
+extern "C" struct android_app* GetAndroidApp(void);  // provided by raylib's Android backend
+#endif
 #include <cstring>
 #include <string>
 #include <vector>
@@ -38,6 +45,16 @@ struct Settings {
     int livery = 0;
     int camMode = 0;
     float volume = 0.8f;
+#if defined(__ANDROID__)
+    float renderScale = 0.75f;
+#else
+    float renderScale = 1.0f;
+#endif
+};
+
+// On-screen controls for touch devices (positions scale with screen height).
+struct TouchLayout {
+    Rectangle steer, gas, brake, hand, shiftUp, shiftDown, pause, camera, reset;
 };
 
 struct Frame {
@@ -57,6 +74,7 @@ struct LaunchOptions {
     int stage = 0;
     int width = 1600, height = 900;
     bool fullscreen = false;
+    bool touch = false;
 };
 
 class Game {
@@ -111,7 +129,22 @@ private:
     bool Left() const { return IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A) || (PadOk() && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_LEFT)); }
     bool Right() const { return IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D) || (PadOk() && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_RIGHT)); }
     bool Confirm() const { return IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || (PadOk() && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_DOWN)); }
-    bool Back() const { return IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACKSPACE) || (PadOk() && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)); }
+    bool Back() const { return IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACKSPACE) || IsKeyPressed(KEY_BACK) || (PadOk() && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)); }
+    // touch / mouse
+    bool Tapped(Rectangle r) const { return IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(GetMousePosition(), r); }
+    int TapIndex(int count, float x, float y, float w) const {
+        float s = hud.Scale();
+        for (int i = 0; i < count; ++i)
+            if (Tapped(Rectangle{x, y + i * 58 * s, w, 48 * s})) return i;
+        return -1;
+    }
+    Rectangle BackButton() const {
+        float s = hud.Scale();
+        return Rectangle{80 * s, GetScreenHeight() - 120 * s, 220 * s, 64 * s};
+    }
+    TouchLayout Layout() const;
+    CarInput ReadTouchInput(CarInput in);
+    void DrawTouchControls();
     void MenuBeep() { audio.Beep(740, 0.04f, 0.15f); }
     void ConfirmBeep() { audio.Beep(1040, 0.07f, 0.2f); }
 
@@ -175,6 +208,13 @@ private:
     float titleProgress = 0;
     bool quit = false;
 
+    // touch
+    bool touchMode = false;
+    bool touchHeld[9] = {};
+    bool touchPrev[9] = {};
+    float touchSteer = 0;
+    bool touchSteering = false;
+
     // autotest
     float autotestClock = 0;
     int autotestFrames = 0;
@@ -187,11 +227,30 @@ private:
 bool Game::Init(const LaunchOptions& o) {
     opts = o;
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT);
+#if defined(__ANDROID__)
+    InitWindow(0, 0, "DUSTLINE RALLY");  // 0x0 = native display resolution, no letterboxing
+#else
     InitWindow(o.width, o.height, "DUSTLINE RALLY");
+#endif
     if (!IsWindowReady()) return false;
     if (o.fullscreen) ToggleFullscreen();
     SetExitKey(KEY_NULL);
+#if defined(__ANDROID__)
+    touchMode = true;
+    if (struct android_app* app = GetAndroidApp()) {
+        if (app->activity) {
+            // saves go to the app's private storage; keep the display awake while racing
+            if (app->activity->internalDataPath && chdir(app->activity->internalDataPath) != 0)
+                TraceLog(LOG_WARNING, "Dustline: cannot enter internal data path");
+            ANativeActivity_setWindowFlags(app->activity, AWINDOW_FLAG_KEEP_SCREEN_ON | AWINDOW_FLAG_FULLSCREEN, 0);
+        }
+    }
+    rend.shadowRes = 1536;
+    SetTargetFPS(60);
+#else
+    touchMode = o.touch;
     SetTargetFPS(o.autotest > 0 ? 0 : 144);
+#endif
     if (!rend.Init()) {
         TraceLog(LOG_ERROR, "Dustline: shader compilation failed");
         return false;
@@ -200,6 +259,7 @@ bool Game::Init(const LaunchOptions& o) {
     audio.Init();
     best.resize(Stages().size(), 0.0f);
     LoadSave();
+    rend.renderScale = set.renderScale;
     set.livery %= (int)Liveries().size();
     audio.SetMaster(set.volume);
     model.Build(Liveries()[set.livery]);
@@ -245,6 +305,7 @@ void Game::LoadSave() {
         else if (!std::strcmp(key, "livery")) { int v; if (std::fscanf(f, "%d", &v) == 1) set.livery = std::max(0, v); }
         else if (!std::strcmp(key, "camera")) { int v; if (std::fscanf(f, "%d", &v) == 1) set.camMode = ((v % 4) + 4) % 4; }
         else if (!std::strcmp(key, "volume")) { float v; if (std::fscanf(f, "%f", &v) == 1) set.volume = Clampf(v, 0, 1); }
+        else if (!std::strcmp(key, "scale")) { float v; if (std::fscanf(f, "%f", &v) == 1) set.renderScale = Clampf(v, 0.5f, 1.0f); }
     }
     std::fclose(f);
     rend.shadowsEnabled = set.shadows;
@@ -256,8 +317,8 @@ void Game::SaveSave() {
     if (!f) return;
     for (size_t i = 0; i < best.size(); ++i)
         if (best[i] > 0) std::fprintf(f, "best %d %.4f\n", (int)i, best[i]);
-    std::fprintf(f, "manual %d\nassists %d\nnotes %d\nshadows %d\nghost %d\nlivery %d\ncamera %d\nvolume %.2f\n", set.manual,
-                 set.assists, set.notes, set.shadows, set.ghost, set.livery, set.camMode, set.volume);
+    std::fprintf(f, "manual %d\nassists %d\nnotes %d\nshadows %d\nghost %d\nlivery %d\ncamera %d\nvolume %.2f\nscale %.2f\n", set.manual,
+                 set.assists, set.notes, set.shadows, set.ghost, set.livery, set.camMode, set.volume, set.renderScale);
     std::fclose(f);
 }
 
@@ -402,6 +463,100 @@ CarInput Game::ReadDriveInput() {
         if (IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_TRIGGER_1)) in.shiftDown = true;
     }
     return in;
+}
+
+// =============================================================================
+// Touch controls
+// =============================================================================
+TouchLayout Game::Layout() const {
+    float s = hud.Scale();
+    float W = (float)GetScreenWidth(), H = (float)GetScreenHeight();
+    TouchLayout L;
+    L.steer = {40 * s, H - 260 * s, 560 * s, 200 * s};
+    L.gas = {W - 250 * s, H - 440 * s, 210 * s, 400 * s};
+    L.brake = {W - 490 * s, H - 290 * s, 220 * s, 250 * s};
+    L.hand = {W - 490 * s, H - 560 * s, 220 * s, 240 * s};
+    L.shiftUp = {40 * s, H - 430 * s, 170 * s, 140 * s};
+    L.shiftDown = {230 * s, H - 430 * s, 170 * s, 140 * s};
+    L.pause = {W - 280 * s, 300 * s, 78 * s, 78 * s};
+    L.camera = {W - 194 * s, 300 * s, 78 * s, 78 * s};
+    L.reset = {W - 108 * s, 300 * s, 78 * s, 78 * s};
+    return L;
+}
+
+static Rectangle Grow(Rectangle r, float p) { return Rectangle{r.x - p, r.y - p, r.width + 2 * p, r.height + 2 * p}; }
+
+CarInput Game::ReadTouchInput(CarInput in) {
+    TouchLayout L = Layout();
+    float s = hud.Scale();
+    float W = (float)GetScreenWidth(), H = (float)GetScreenHeight();
+    for (int i = 0; i < 9; ++i) { touchPrev[i] = touchHeld[i]; touchHeld[i] = false; }
+    std::vector<Vector2> pts;
+    int n = GetTouchPointCount();
+    for (int i = 0; i < n; ++i) pts.push_back(GetTouchPosition(i));
+    if (pts.empty() && IsMouseButtonDown(MOUSE_BUTTON_LEFT)) pts.push_back(GetMousePosition());  // desktop testing
+    const Rectangle btn[9] = {L.steer, Grow(L.gas, 20 * s), Grow(L.brake, 14 * s), Grow(L.hand, 14 * s), L.shiftUp, L.shiftDown,
+                              Grow(L.pause, 10 * s), Grow(L.camera, 10 * s), Grow(L.reset, 10 * s)};
+    touchSteering = false;
+    for (Vector2 p : pts) {
+        bool used = false;
+        for (int b = 1; b < 9; ++b) {
+            if ((b == 4 || b == 5) && !set.manual) continue;
+            if (CheckCollisionPointRec(p, btn[b])) { touchHeld[b] = true; used = true; break; }
+        }
+        // steering: anywhere in the lower-left area, horizontal position relative to the bar centre
+        if (!used && !touchSteering && p.x < W * 0.45f && p.y > H * 0.42f) {
+            float cx = L.steer.x + L.steer.width * 0.5f;
+            float v = Clampf((p.x - cx) / (L.steer.width * 0.42f), -1.0f, 1.0f);
+            if (std::fabs(v) < 0.06f) v = 0;
+            touchSteer = v;
+            touchSteering = true;
+            touchHeld[0] = true;
+        }
+    }
+    if (!touchSteering) touchSteer = 0;
+    if (touchSteering) in.steer = touchSteer;
+    if (touchHeld[1]) in.throttle = 1.0f;
+    if (touchHeld[2]) in.brake = 1.0f;
+    if (touchHeld[3]) in.handbrake = 1.0f;
+    if (touchHeld[4] && !touchPrev[4]) in.shiftUp = true;
+    if (touchHeld[5] && !touchPrev[5]) in.shiftDown = true;
+    return in;
+}
+
+void Game::DrawTouchControls() {
+    if (!touchMode) return;
+    TouchLayout L = Layout();
+    float s = hud.Scale();
+    auto pad = [&](Rectangle r, const char* label, bool on, Color accent, float size) {
+        hud.Panel(r, on ? WithAlpha(accent, 0.55f) : Color{10, 12, 16, 110}, 0.22f);
+        DrawRectangleRoundedLinesEx(r, 0.22f, 8, 3 * s, on ? accent : Color{255, 255, 255, 90});
+        hud.Text(label, r.x + r.width * 0.5f, r.y + r.height * 0.5f - size * s * 0.55f, size, Color{255, 255, 255, (unsigned char)(on ? 255 : 190)},
+                 Align::Center, false);
+    };
+    pad(L.gas, "GAS", touchHeld[1], Color{80, 220, 110, 255}, 34);
+    pad(L.brake, "BRAKE", touchHeld[2], Color{240, 70, 60, 255}, 30);
+    pad(L.hand, "HAND", touchHeld[3], Color{255, 180, 40, 255}, 30);
+    if (set.manual) {
+        pad(L.shiftUp, "+", touchHeld[4], Color{120, 180, 255, 255}, 48);
+        pad(L.shiftDown, "-", touchHeld[5], Color{120, 180, 255, 255}, 48);
+    }
+    pad(L.pause, "II", touchHeld[6], WHITE, 28);
+    pad(L.camera, "CAM", touchHeld[7], WHITE, 20);
+    pad(L.reset, "RST", touchHeld[8], WHITE, 20);
+    // steering bar
+    Rectangle r = L.steer;
+    float cy = r.y + r.height * 0.5f;
+    Rectangle bar{r.x, cy - 10 * s, r.width, 20 * s};
+    DrawRectangleRounded(bar, 1.0f, 8, Color{10, 12, 16, 130});
+    float cx = r.x + r.width * 0.5f;
+    float kx = cx + touchSteer * r.width * 0.42f;
+    DrawRectangleRounded(Rectangle{std::min(cx, kx), cy - 10 * s, std::fabs(kx - cx), 20 * s}, 1.0f, 8, Color{255, 180, 40, 160});
+    hud.Text("<", r.x + 20 * s, cy - 40 * s, 56, Color{255, 255, 255, 150}, Align::Left, false);
+    hud.Text(">", r.x + r.width - 20 * s, cy - 40 * s, 56, Color{255, 255, 255, 150}, Align::Right, false);
+    DrawCircleV({kx, cy}, 46 * s, touchSteering ? Color{255, 180, 40, 200} : Color{255, 255, 255, 70});
+    DrawCircleLinesV({kx, cy}, 46 * s, Color{255, 255, 255, 160});
+    if (!touchSteering) hud.Text("STEER", cx, cy + 50 * s, 18, Color{255, 255, 255, 140}, Align::Center, false);
 }
 
 // =============================================================================
@@ -681,11 +836,14 @@ void Game::UpdateTitle(float dt) {
     TvCamera(car.pos, progress, dt);
     if (car.impact > 0) car.impact = 0;
 
+    float s = hud.Scale();
     if (screen == Screen::Title) {
         const int items = 4;
         if (Up()) { menuSel = (menuSel + items - 1) % items; MenuBeep(); }
         if (Down()) { menuSel = (menuSel + 1) % items; MenuBeep(); }
-        if (Confirm()) {
+        int tap = TapIndex(items, 80 * s, 330 * s, 420 * s);
+        if (tap >= 0) menuSel = tap;
+        if (Confirm() || tap >= 0) {
             ConfirmBeep();
             if (menuSel == 0) StartRace();
             else if (menuSel == 1) { screen = Screen::StageSelect; stageSel = stageIdx; }
@@ -697,18 +855,24 @@ void Game::UpdateTitle(float dt) {
         int n = (int)Stages().size();
         if (Up()) { stageSel = (stageSel + n - 1) % n; MenuBeep(); }
         if (Down()) { stageSel = (stageSel + 1) % n; MenuBeep(); }
-        if (Confirm()) {
+        int tap = TapIndex(n, 80 * s, 160 * s, 440 * s);
+        bool start = Confirm() || (tap >= 0 && tap == stageSel) || Tapped(Rectangle{580 * s, 160 * s, 560 * s, 400 * s});
+        if (tap >= 0 && tap != stageSel) { stageSel = tap; MenuBeep(); }
+        if (start) {
             ConfirmBeep();
             stageIdx = stageSel;
             StartRace();
         }
-        if (Back()) { screen = Screen::Title; MenuBeep(); }
+        if (Back() || Tapped(BackButton())) { screen = Screen::Title; MenuBeep(); }
     } else if (screen == Screen::Options) {
-        const int items = 8;
+        const int items = 9;
         if (Up()) { optSel = (optSel + items - 1) % items; MenuBeep(); }
         if (Down()) { optSel = (optSel + 1) % items; MenuBeep(); }
         int dir = Left() ? -1 : (Right() ? 1 : 0);
-        if (Confirm() && optSel != items - 1) dir = 1;
+        int tap = TapIndex(items, 80 * s, 160 * s, 620 * s);
+        bool tapBack = tap == items - 1;
+        if (tap >= 0) optSel = tap;
+        if ((Confirm() || tap >= 0) && optSel != items - 1) dir = 1;
         if (dir != 0) {
             MenuBeep();
             switch (optSel) {
@@ -723,11 +887,23 @@ void Game::UpdateTitle(float dt) {
                     model.Build(Liveries()[set.livery]);
                     break;
                 }
-                case 6: set.volume = Clampf(set.volume + dir * 0.1f, 0.0f, 1.0f); break;
+                case 6: {
+                    float v = set.volume + dir * 0.1f;
+                    if (tap >= 0 && v > 1.05f) v = 0.0f;  // taps cycle round
+                    set.volume = Clampf(v, 0.0f, 1.0f);
+                    break;
+                }
+                case 7: {
+                    float v = set.renderScale + dir * 0.125f;
+                    if (v > 1.01f) v = tap >= 0 || Confirm() ? 0.5f : 1.0f;
+                    set.renderScale = Clampf(v, 0.5f, 1.0f);
+                    rend.renderScale = set.renderScale;
+                    break;
+                }
                 default: break;
             }
         }
-        if ((Confirm() && optSel == items - 1) || Back()) {
+        if ((Confirm() && optSel == items - 1) || tapBack || Back()) {
             SaveSave();
             screen = optionsReturn;
             MenuBeep();
@@ -738,12 +914,15 @@ void Game::UpdateTitle(float dt) {
 void Game::UpdateRace(float dt, bool countdownPhase) {
     bool aiDrive = opts.demo || opts.autotest > 0;
     CarInput in = aiDrive ? ai.Drive(car, world) : ReadDriveInput();
+    if (touchMode && !aiDrive) in = ReadTouchInput(in);
+    auto touchPressed = [&](int b) { return touchMode && touchHeld[b] && !touchPrev[b]; };
 
-    if (IsKeyPressed(KEY_C) || (PadOk() && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_UP))) {
+    if (IsKeyPressed(KEY_C) || touchPressed(7) || (PadOk() && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_UP))) {
         set.camMode = (set.camMode + 1) % 4;
         camNameTimer = 1.6f;
     }
-    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_P) || (PadOk() && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_MIDDLE_RIGHT))) {
+    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_P) || IsKeyPressed(KEY_BACK) || touchPressed(6) || (!IsWindowFocused() && opts.autotest <= 0) ||
+        (PadOk() && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_MIDDLE_RIGHT))) {
         screen = Screen::Pause;
         pauseSel = 0;
         MenuBeep();
@@ -814,7 +993,7 @@ void Game::UpdateRace(float dt, bool countdownPhase) {
         offTimer = lateral > 30.0f ? offTimer + dt : 0.0f;
         bool backwards = Vector3DotProduct(car.vel, s.tan) < -3.0f && Vector3DotProduct(car.Fwd(), s.tan) < -0.2f;
         wrongWayTimer = backwards ? wrongWayTimer + dt : 0.0f;
-        bool resetPressed = IsKeyPressed(KEY_R) || (PadOk() && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_MIDDLE_LEFT));
+        bool resetPressed = IsKeyPressed(KEY_R) || touchPressed(8) || (PadOk() && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_MIDDLE_LEFT));
         if (resetPressed || car.upsideTimer > 2.0f || offTimer > 8.0f || (aiDrive && Vector3Length(car.vel) < 1.0f && raceTime > 5 && ai.idx >= 0 && car.upsideTimer > 0.5f))
             RecoverCar(true);
     }
@@ -845,7 +1024,10 @@ void Game::UpdateFinish(float dt) {
     const int items = 4;
     if (Up()) { finishSel = (finishSel + items - 1) % items; MenuBeep(); }
     if (Down()) { finishSel = (finishSel + 1) % items; MenuBeep(); }
-    if (Confirm()) {
+    float s = hud.Scale();
+    int tap = TapIndex(items, 80 * s, GetScreenHeight() - 300 * s, 420 * s);
+    if (tap >= 0) finishSel = tap;
+    if (Confirm() || tap >= 0) {
         ConfirmBeep();
         if (finishSel == 0) StartRace();
         else if (finishSel == 1) {
@@ -871,7 +1053,11 @@ void Game::UpdateReplay(float dt) {
     if (!SampleFrames(rec, replayTime, f)) { screen = Screen::Finish; return; }
     replaySpin += f.speed / car.wheelRadius * dt;
     EmitFrameFx(f, dt);
-    if (IsKeyPressed(KEY_C) || IsKeyPressed(KEY_SPACE) || (PadOk() && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_UP)))
+    float rs = hud.Scale();
+    Rectangle exitBtn{GetScreenWidth() - 250 * rs, 30 * rs, 220 * rs, 64 * rs};
+    bool exitTap = Tapped(exitBtn);
+    if (IsKeyPressed(KEY_C) || IsKeyPressed(KEY_SPACE) || (!exitTap && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) ||
+        (PadOk() && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_UP)))
         replayTv = !replayTv;
     if (replayTv) {
         TvCamera(f.pos, f.progress, dt);
@@ -895,7 +1081,7 @@ void Game::UpdateReplay(float dt) {
     ap.throttle = 0.7f;
     ap.speed = f.speed;
     audio.Update(ap);
-    if (Back() || Confirm() || replayTime > rec.back().t + 1.0f) {
+    if (Back() || Confirm() || exitTap || replayTime > rec.back().t + 1.0f) {
         screen = Screen::Finish;
         tvAnchor = -1e9f;
         fx.Clear();
@@ -959,8 +1145,8 @@ void Game::Render() {
         case Screen::Title: DrawTitle(); break;
         case Screen::StageSelect: DrawStageSelect(); break;
         case Screen::Options: DrawOptions(); break;
-        case Screen::Countdown: DrawHud(); DrawCountdown(); break;
-        case Screen::Race: DrawHud(); break;
+        case Screen::Countdown: DrawHud(); DrawCountdown(); DrawTouchControls(); break;
+        case Screen::Race: DrawHud(); DrawTouchControls(); break;
         case Screen::Pause: DrawHud(); DrawPause(); break;
         case Screen::Finish: DrawFinish(); break;
         case Screen::Replay: {
@@ -975,8 +1161,11 @@ void Game::Render() {
                 std::snprintf(b, sizeof(b), "%d KM/H", (int)(f.speed * 3.6f));
                 hud.Text(b, GetScreenWidth() - 40 * s, GetScreenHeight() - 70 * s, 34, WHITE, Align::Right);
             }
-            hud.Text("C / SPACE  switch camera     ENTER / ESC  exit", GetScreenWidth() * 0.5f, GetScreenHeight() - 50 * s, 18,
-                     Color{220, 220, 220, 200}, Align::Center);
+            hud.Text(touchMode ? "TAP  switch camera" : "C / SPACE  switch camera     ENTER / ESC  exit", GetScreenWidth() * 0.5f,
+                     GetScreenHeight() - 50 * s, 18, Color{220, 220, 220, 200}, Align::Center);
+            Rectangle exitBtn{GetScreenWidth() - 250 * s, 30 * s, 220 * s, 64 * s};
+            hud.Panel(exitBtn, Color{10, 12, 16, 190}, 0.25f);
+            hud.Text("EXIT REPLAY", exitBtn.x + exitBtn.width * 0.5f, exitBtn.y + 18 * s, 26, WHITE, Align::Center, false);
             break;
         }
     }
@@ -1055,6 +1244,7 @@ void Game::DrawHud() {
     d.ghostPos = d.hasGhost ? gf.pos : Vector3{};
     d.cameraName = kCameraNames[set.camMode];
     d.cameraNameAlpha = camNameTimer;
+    d.touch = touchMode;
     hud.DrawRace(d, world);
 }
 
@@ -1113,7 +1303,7 @@ void Game::DrawTitle() {
     DrawMenuList({"START STAGE", "STAGE SELECT", "OPTIONS", "QUIT"}, menuSel, 80 * s, 330 * s, 420 * s);
     const StageDef& def = Stages()[stageIdx];
     hud.Text(std::string("NEXT STAGE:  ") + def.name + "  (" + def.region + ")", 80 * s, 580 * s, 22, Color{230, 230, 230, 230});
-    hud.Text("W/S or arrows to navigate  -  ENTER to select  -  gamepad supported", 80 * s, H - 60 * s, 18,
+    hud.Text(touchMode ? "TAP TO SELECT" : "W/S or arrows to navigate  -  ENTER to select  -  gamepad supported", 80 * s, H - 60 * s, 18,
              Color{200, 200, 200, 180});
 }
 
@@ -1139,7 +1329,11 @@ void Game::DrawStageSelect() {
              info.x + 40 * s, info.y + 186 * s, 24, Color{220, 220, 220, 255});
     hud.Text(best[stageSel] > 0 ? "BEST TIME   " + Hud::FormatTime(best[stageSel]) : std::string("BEST TIME   --:--.---"),
              info.x + 40 * s, info.y + 250 * s, 30, Color{200, 220, 255, 255});
-    hud.Text("ENTER  start stage        ESC  back", info.x + 40 * s, info.y + info.height - 60 * s, 20, Color{200, 200, 200, 200});
+    hud.Text(touchMode ? "TAP AGAIN TO START" : "ENTER  start stage        ESC  back", info.x + 40 * s, info.y + info.height - 60 * s, 20,
+             Color{200, 200, 200, 200});
+    Rectangle bb = BackButton();
+    hud.Panel(bb, Color{10, 12, 16, 200}, 0.25f);
+    hud.Text("BACK", bb.x + bb.width * 0.5f, bb.y + 16 * s, 30, WHITE, Align::Center, false);
 }
 
 void Game::DrawOptions() {
@@ -1157,19 +1351,24 @@ void Game::DrawOptions() {
         std::string("SHADOWS           ") + (set.shadows ? "ON" : "OFF"),
         std::string("LIVERY            ") + Liveries()[set.livery % Liveries().size()].name,
         std::string("MASTER VOLUME     ") + vol,
+        std::string("RENDER SCALE      ") + std::to_string((int)(set.renderScale * 100 + 0.5f)) + "%",
         "BACK"};
     DrawMenuList(items, optSel, 80 * s, 160 * s, 620 * s);
     float y = 160 * s + items.size() * 58 * s + 30 * s;
-    hud.Text("LEFT / RIGHT to change", 80 * s, y, 20, Color{200, 200, 200, 200});
+    hud.Text(touchMode ? "TAP AN OPTION TO CHANGE IT" : "LEFT / RIGHT to change", 80 * s, y, 20, Color{200, 200, 200, 200});
     // controls card
     Rectangle c{760 * s, 160 * s, 520 * s, 450 * s};
     hud.Panel(c, Color{10, 12, 16, 200}, 0.06f);
     hud.Text("CONTROLS", c.x + 30 * s, c.y + 24 * s, 30, Color{255, 190, 60, 255});
+    const char* touchLines[] = {"GAS / BRAKE     right-hand pedals", "HAND            handbrake",
+                                "Steering        slide on the left bar", "Hold BRAKE when stopped: reverse",
+                                "CAM             change camera", "RESET           recover (+5s)", "II              pause",
+                                "Manual: + / -   shift up / down", "Back button     pause / back", "Gamepads also work"};
     const char* lines[] = {"W / UP          throttle", "S / DOWN        brake / reverse", "A D / LEFT RIGHT  steer",
                            "SPACE           handbrake", "E / Q           shift up / down", "C               camera",
                            "R               recover (+5s)", "ESC / P         pause", "F11             fullscreen",
                            "Gamepad: RT/LT pedals, A handbrake, RB/LB shift"};
-    for (int i = 0; i < 10; ++i) hud.Text(lines[i], c.x + 30 * s, c.y + (76 + i * 36) * s, 20, Color{225, 225, 225, 255}, Align::Left, false);
+    for (int i = 0; i < 10; ++i) hud.Text(touchMode ? touchLines[i] : lines[i], c.x + 30 * s, c.y + (76 + i * 36) * s, 20, Color{225, 225, 225, 255}, Align::Left, false);
 }
 
 void Game::DrawPause() {
@@ -1184,8 +1383,11 @@ void Game::UpdatePause() {
     const int items = 3;
     if (Up()) { pauseSel = (pauseSel + items - 1) % items; MenuBeep(); }
     if (Down()) { pauseSel = (pauseSel + 1) % items; MenuBeep(); }
-    bool resume = IsKeyPressed(KEY_P) || IsKeyPressed(KEY_ESCAPE) || (PadOk() && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_MIDDLE_RIGHT));
-    if (Confirm()) {
+    bool resume = IsKeyPressed(KEY_P) || IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACK) || (PadOk() && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_MIDDLE_RIGHT));
+    float s = hud.Scale();
+    int tap = TapIndex(items, GetScreenWidth() * 0.5f - 220 * s, GetScreenHeight() * 0.42f, 440 * s);
+    if (tap >= 0) pauseSel = tap;
+    if (Confirm() || tap >= 0) {
         ConfirmBeep();
         if (pauseSel == 0) resume = true;
         else if (pauseSel == 1) { StartRace(); return; }
@@ -1303,6 +1505,7 @@ int main(int argc, char** argv) {
         else if (a == "--width") o.width = std::max(640, std::atoi(next("1600")));
         else if (a == "--height") o.height = std::max(360, std::atoi(next("900")));
         else if (a == "--fullscreen") o.fullscreen = true;
+        else if (a == "--touch") o.touch = true;
         else if (a == "--help" || a == "-h") {
             std::printf("Dustline Rally\n  --stage N       start on stage N (1-%d)\n  --demo          AI drives\n"
                         "  --fullscreen    start fullscreen\n  --width W --height H\n  --selftest      headless physics test\n",

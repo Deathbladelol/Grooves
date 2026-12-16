@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.18)
 project(Dustline LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -7,22 +7,9 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
 endif()
 
-option(DUSTLINE_SYSTEM_RAYLIB "Use an installed raylib instead of downloading it" OFF)
+option(DUSTLINE_SYSTEM_RAYLIB "Use an installed raylib instead of downloading it (desktop only)" OFF)
 
-if(DUSTLINE_SYSTEM_RAYLIB)
-  find_package(raylib 5.5 REQUIRED)
-else()
-  include(FetchContent)
-  set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-  set(BUILD_GAMES OFF CACHE BOOL "" FORCE)
-  FetchContent_Declare(raylib
-    GIT_REPOSITORY https://github.com/raysan5/raylib.git
-    GIT_TAG 5.5
-    GIT_SHALLOW TRUE)
-  FetchContent_MakeAvailable(raylib)
-endif()
-
-add_executable(dustline
+set(DUSTLINE_SOURCES
   src/main.cpp
   src/world.cpp
   src/car.cpp
@@ -32,6 +19,64 @@ add_executable(dustline
   src/renderer.cpp
   src/hud.cpp)
 
+include(FetchContent)
+
+if(ANDROID)
+  # ---------------------------------------------------------------------------
+  # Android: raylib's own CMake forces OpenGL ES 2.0 on Android, so build its
+  # sources directly with OpenGL ES 3.0 (needed for depth-texture shadows).
+  # Produces libmain.so for a NativeActivity; android/build_apk.sh packages it.
+  # ---------------------------------------------------------------------------
+  FetchContent_Declare(raylib
+    GIT_REPOSITORY https://github.com/raysan5/raylib.git
+    GIT_TAG 5.5
+    GIT_SHALLOW TRUE
+    SOURCE_SUBDIR do-not-add-subdirectory)
+  FetchContent_MakeAvailable(raylib)
+  set(RL ${raylib_SOURCE_DIR}/src)
+
+  # Request an ES 3 context from EGL (raylib 5.5 always asks for version 2).
+  set(RCORE_ANDROID ${RL}/platforms/rcore_android.c)
+  file(READ ${RCORE_ANDROID} RCORE_TEXT)
+  string(REPLACE "EGL_CONTEXT_CLIENT_VERSION, 2," "EGL_CONTEXT_CLIENT_VERSION, 3," RCORE_TEXT_PATCHED "${RCORE_TEXT}")
+  if(NOT RCORE_TEXT STREQUAL RCORE_TEXT_PATCHED)
+    file(WRITE ${RCORE_ANDROID} "${RCORE_TEXT_PATCHED}")
+  endif()
+
+  set(GLUE ${ANDROID_NDK}/sources/android/native_app_glue)
+  add_library(raylib_android STATIC
+    ${RL}/rcore.c ${RL}/rshapes.c ${RL}/rtextures.c ${RL}/rtext.c ${RL}/rmodels.c ${RL}/raudio.c ${RL}/utils.c
+    ${GLUE}/android_native_app_glue.c)
+  target_compile_definitions(raylib_android PUBLIC PLATFORM_ANDROID GRAPHICS_API_OPENGL_ES3)
+  # raylib 5.5 calls the ES2 extension name; GLES3 has it in core
+  target_compile_definitions(raylib_android PRIVATE glDrawBuffersEXT=glDrawBuffers)
+  target_include_directories(raylib_android PUBLIC ${RL} ${GLUE})
+  set_target_properties(raylib_android PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+  target_compile_options(raylib_android PRIVATE -w)
+
+  add_library(main SHARED ${DUSTLINE_SOURCES})
+  target_link_libraries(main PRIVATE raylib_android android log EGL GLESv3 OpenSLES m dl atomic)
+  target_link_options(main PRIVATE -u ANativeActivity_onCreate -Wl,-z,max-page-size=16384)
+  target_compile_options(main PRIVATE -Wall -Wno-missing-field-initializers)
+  return()
+endif()
+
+# -----------------------------------------------------------------------------
+# Desktop (Windows / macOS / Linux)
+# -----------------------------------------------------------------------------
+if(DUSTLINE_SYSTEM_RAYLIB)
+  find_package(raylib 5.5 REQUIRED)
+else()
+  set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+  set(BUILD_GAMES OFF CACHE BOOL "" FORCE)
+  FetchContent_Declare(raylib
+    GIT_REPOSITORY https://github.com/raysan5/raylib.git
+    GIT_TAG 5.5
+    GIT_SHALLOW TRUE)
+  FetchContent_MakeAvailable(raylib)
+endif()
+
+add_executable(dustline ${DUSTLINE_SOURCES})
 target_link_libraries(dustline PRIVATE raylib)
 if(MSVC)
   target_compile_options(dustline PRIVATE /W3)
@@ -41,3 +86,6 @@ endif()
 if(APPLE)
   target_link_libraries(dustline PRIVATE "-framework IOKit" "-framework Cocoa" "-framework OpenGL")
 endif()
+# ship the bundled font next to the executable
+add_custom_command(TARGET dustline POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/assets $<TARGET_FILE_DIR:dustline>/assets)

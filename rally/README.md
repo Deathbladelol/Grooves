@@ -33,7 +33,7 @@ in code: stages, meshes, textures, the car and the audio. No asset files are nee
 
 ## Building
 
-You need CMake 3.16+ and a C++17 compiler. raylib is downloaded automatically.
+You need CMake 3.18+ and a C++17 compiler. raylib is downloaded automatically.
 
 ```sh
 cd rally
@@ -45,6 +45,41 @@ cmake --build build -j
 On Linux, install the X11/GL development packages first. For example, on Debian/Ubuntu:
 `sudo apt install libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev libasound2-dev`.
 To use an installed raylib instead of downloading it, pass `-DDUSTLINE_SYSTEM_RAYLIB=ON`.
+
+## Android
+
+A ready-built APK is at [`android/dustline-rally.apk`](android/dustline-rally.apk). It contains
+arm64-v8a, armeabi-v7a and x86_64 builds, and needs Android 7.0+ with OpenGL ES 3.0.
+
+**Install:** copy the APK to your phone and open it. Android will ask you to allow installs
+from that source (the APK is debug-signed, not from the Play Store). With USB debugging you can
+also run `adb install -r android/dustline-rally.apk` instead.
+
+**Touch controls** (landscape):
+
+| Action | Touch |
+| --- | --- |
+| Steer | drag left/right anywhere in the lower-left area |
+| Gas / brake / handbrake | the GAS, BRAKE and HAND pads on the right |
+| Shift (manual gearbox) | + / - pads |
+| Pause / camera / recover | II, CAM, RST buttons at the top |
+| Menus | tap items; tap a highlighted stage to start; system Back goes back or pauses |
+
+Bluetooth gamepads also work. If the game runs slowly, lower **Options → Render scale**
+(default 75% on Android) or turn shadows off.
+
+**Build the APK yourself** (no Gradle needed). You need the Android SDK with `build-tools`, a
+platform (API 24 or newer) and the NDK, plus CMake 3.18+, Java (for `keytool`) and `zip`:
+
+```sh
+cd rally
+ANDROID_HOME=~/Android/Sdk android/build_apk.sh            # all ABIs
+ANDROID_HOME=~/Android/Sdk android/build_apk.sh arm64-v8a  # faster: modern phones only
+```
+
+The script cross-compiles raylib and the game for each ABI into `libmain.so` (a `NativeActivity`
+app, rendering with GLES 3), packages it with `aapt2`, then aligns it and signs it with
+`android/debug.keystore`, which it creates on the first run.
 
 ## Controls
 
@@ -70,6 +105,7 @@ livery and volume can all be changed under **Options**.
 --demo           the AI drives the stage
 --fullscreen     start in fullscreen
 --width W --height H
+--touch          show the on-screen touch controls (for testing)
 --selftest       headless check that the AI can finish every stage
 ```
 

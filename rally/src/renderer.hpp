@@ -32,6 +32,8 @@ public:
     Vector3 Ambient() const { return ambient; }
 
     bool shadowsEnabled = true;
+    float renderScale = 1.0f;  // fraction of the window resolution used for the 3D scene
+    int shadowRes = 2048;      // set before Init()
 
 private:
     void SetKindUniforms(MatKind k);
@@ -42,7 +44,6 @@ private:
     Texture2D detailTex{}, roadTex{}, whiteTex{}, smokeTex{};
     RenderTexture2D scene{};
     RenderTexture2D shadow{};
-    int shadowRes = 2048;
     float shadowExtent = 170.0f;
     Matrix lightVP = MatrixIdentity();
     Camera3D cam{};

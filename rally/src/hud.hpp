@@ -37,6 +37,7 @@ struct HudData {
     Vector3 ghostPos{};
     const char* cameraName = "";
     float cameraNameAlpha = 0;
+    bool touch = false;  // touch-screen layout (pedals occupy the bottom corners)
 };
 
 enum class Align { Left, Center, Right };
@@ -57,7 +58,7 @@ public:
     static std::string FormatTime(float t, bool sign = false);
 
 private:
-    void DrawSpeedo(const HudData& d);
+    void DrawSpeedo(const HudData& d, Vector2 c, float ks);
     void DrawNotes(const HudData& d);
     void DrawMinimap(const HudData& d, const World& w);
     void DrawNoteIcon(const PaceNote& n, Vector2 c, float r, Color col);
