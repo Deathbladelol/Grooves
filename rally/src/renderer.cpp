@@ -22,7 +22,19 @@ static Texture2D MakeTexture(Image img) {
     return t;
 }
 
-static Texture2D GenDetailTexture() {
+// Low resolution, point sampled copy for the retro style (chunky texels, no smoothing).
+static Texture2D MakeRetroTexture(const Image& src, int w, int h) {
+    Image img = ImageCopy(src);
+    ImageResizeNN(&img, w, h);
+    Texture2D t = LoadTextureFromImage(img);
+    UnloadImage(img);
+    GenTextureMipmaps(&t);
+    SetTextureFilter(t, TEXTURE_FILTER_POINT);
+    SetTextureWrap(t, TEXTURE_WRAP_REPEAT);
+    return t;
+}
+
+static Image GenDetailImage() {
     const int S = 256;
     Image img = GenImageColor(S, S, WHITE);
     Color* px = (Color*)img.data;
@@ -34,10 +46,10 @@ static Texture2D GenDetailTexture() {
             unsigned char c = (unsigned char)Clampf(v * 255.0f, 0, 255);
             px[y * S + x] = Color{c, c, c, 255};
         }
-    return MakeTexture(img);
+    return img;
 }
 
-static Texture2D GenRoadTexture() {
+static Image GenRoadImage() {
     const int W = 512, H = 512;
     std::vector<float> lum(W * H);
     for (int y = 0; y < H; ++y)
@@ -80,7 +92,7 @@ static Texture2D GenRoadTexture() {
             unsigned char c = (unsigned char)Clampf(lum[y * W + x] * 255.0f, 0, 255);
             px[y * W + x] = Color{c, c, c, (unsigned char)(a * 255)};
         }
-    return MakeTexture(img);
+    return img;
 }
 
 static Texture2D GenSmokeTexture() {
@@ -151,6 +163,12 @@ bool Renderer::Init() {
     locShadowMap = GetShaderLocation(lit, "shadowMap");
     locShadowTexel = GetShaderLocation(lit, "shadowTexel");
     locShadowOn = GetShaderLocation(lit, "shadowOn");
+    locRetro = GetShaderLocation(lit, "retro");
+    locHeadPos = GetShaderLocation(lit, "headPos");
+    locHeadDir = GetShaderLocation(lit, "headDir");
+    locHeadOn = GetShaderLocation(lit, "headOn");
+    locWet = GetShaderLocation(lit, "wet");
+    locSnapRes = GetShaderLocation(lit, "snapRes");
 
     locSkyZenith = GetShaderLocation(sky, "zenith");
     locSkyHorizon = GetShaderLocation(sky, "horizon");
@@ -165,9 +183,17 @@ bool Renderer::Init() {
     locPostFlash = GetShaderLocation(post, "flash");
     locPostTime = GetShaderLocation(post, "time");
     locPostDesat = GetShaderLocation(post, "desaturate");
+    locPostRetro = GetShaderLocation(post, "retro");
+    locPostSun = GetShaderLocation(post, "sunUV");
+    locPostSunTint = GetShaderLocation(post, "sunTint");
+    locPostGlare = GetShaderLocation(post, "glare");
 
-    detailTex = GenDetailTexture();
-    roadTex = GenRoadTexture();
+    Image detailImg = GenDetailImage();
+    Image roadImg = GenRoadImage();
+    detailRetro = MakeRetroTexture(detailImg, 32, 32);
+    roadRetro = MakeRetroTexture(roadImg, 32, 64);
+    detailTex = MakeTexture(detailImg);
+    roadTex = MakeTexture(roadImg);
     smokeTex = GenSmokeTexture();
     whiteTex = Texture2D{rlGetTextureIdDefault(), 1, 1, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
 
@@ -198,6 +224,8 @@ void Renderer::Unload() {
     UnloadMesh(skyMesh);
     UnloadTexture(detailTex);
     UnloadTexture(roadTex);
+    UnloadTexture(detailRetro);
+    UnloadTexture(roadRetro);
     UnloadTexture(smokeTex);
     if (scene.id) UnloadRenderTexture(scene);
     if (shadow.id) {
@@ -215,6 +243,13 @@ void Renderer::ApplyTheme(const Theme& t) {
     ambient = Vector3Scale(Vector3Add(skyA, grA), 0.5f);
     fog = t.fog;
     fogDensity = t.fogDensity;
+    glare = t.glare;
+    rain = t.rain;
+    snowfall = t.snowfall;
+    headlights = t.night;
+    wetLevel = t.rain;
+    kindValid = false;
+    SetHeadlights({0, -1000, 0}, {0, 0, 1}, 0.0f);
     Vector3 fc = ColorVec(t.fog);
     SetShaderValue(lit, locSunDir, &sunDir, SHADER_UNIFORM_VEC3);
     SetShaderValue(lit, locSunColor, &sunLight, SHADER_UNIFORM_VEC3);
@@ -233,12 +268,20 @@ void Renderer::ApplyTheme(const Theme& t) {
 }
 
 void Renderer::EnsureTarget(int w, int h) {
-    w = std::max(64, (int)(w * renderScale));
-    h = std::max(64, (int)(h * renderScale));
-    if (scene.id && scene.texture.width == w && scene.texture.height == h) return;
+    if (retro) {
+        // fixed 240 visible lines like a 90s console; width follows the screen's aspect ratio
+        float aspect = h > 0 ? (float)w / (float)h : 16.0f / 9.0f;
+        h = kRetroLines;
+        w = std::max(64, ((int)std::lround(h * aspect) + 1) & ~1);
+    } else {
+        w = std::max(64, (int)(w * renderScale));
+        h = std::max(64, (int)(h * renderScale));
+    }
+    if (scene.id && scene.texture.width == w && scene.texture.height == h && targetRetro == retro) return;
     if (scene.id) UnloadRenderTexture(scene);
     scene = LoadRenderTexture(w, h);
-    SetTextureFilter(scene.texture, TEXTURE_FILTER_BILINEAR);
+    targetRetro = retro;
+    SetTextureFilter(scene.texture, retro ? TEXTURE_FILTER_POINT : TEXTURE_FILTER_BILINEAR);
     SetTextureWrap(scene.texture, TEXTURE_WRAP_CLAMP);
 }
 
@@ -284,12 +327,18 @@ void Renderer::BeginScenePass(const Camera3D& c, float time) {
     cam = c;
     BeginTextureMode(scene);
     ClearBackground(fog);
-    rlSetClipPlanes(0.15, 2400.0);
+    rlSetClipPlanes(0.08, 2400.0);
     BeginMode3D(cam);
 
     SetShaderValueMatrix(lit, locLightVP, lightVP);
-    float on = shadowsEnabled ? 1.0f : 0.0f;
+    float on = UseShadowMap() ? 1.0f : 0.0f;
     SetShaderValue(lit, locShadowOn, &on, SHADER_UNIFORM_FLOAT);
+    float rf = retro ? 1.0f : 0.0f;
+    SetShaderValue(lit, locRetro, &rf, SHADER_UNIFORM_FLOAT);
+    Vector2 snap{(float)scene.texture.width, (float)scene.texture.height};
+    SetShaderValue(lit, locSnapRes, &snap, SHADER_UNIFORM_VEC2);
+    float fd = FogDensity();
+    SetShaderValue(lit, locFogDensity, &fd, SHADER_UNIFORM_FLOAT);
     SetShaderValue(lit, locViewPos, &cam.position, SHADER_UNIFORM_VEC3);
     rlActiveTextureSlot(kShadowSlot);
     rlEnableTexture(shadow.depth.id);
@@ -318,6 +367,17 @@ void Renderer::Present(float speedBlur, float flash, float desaturate, float tim
     SetShaderValue(post, locPostFlash, &flash, SHADER_UNIFORM_FLOAT);
     SetShaderValue(post, locPostTime, &time, SHADER_UNIFORM_FLOAT);
     SetShaderValue(post, locPostDesat, &desaturate, SHADER_UNIFORM_FLOAT);
+    float rf = retro ? 1.0f : 0.0f;
+    SetShaderValue(post, locPostRetro, &rf, SHADER_UNIFORM_FLOAT);
+    // sun position on screen for the glare
+    Vector3 fwd = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
+    Vector3 sunW = Vector3Add(cam.position, Vector3Scale(sunDir, 1000.0f));
+    Vector2 sp = GetWorldToScreenEx(sunW, cam, scene.texture.width, scene.texture.height);
+    Vector3 su{sp.x / scene.texture.width, 1.0f - sp.y / scene.texture.height, Vector3DotProduct(fwd, sunDir) > 0.05f ? 1.0f : 0.0f};
+    SetShaderValue(post, locPostSun, &su, SHADER_UNIFORM_VEC3);
+    Vector3 tint = Vector3Scale(sunLight, 0.8f);
+    SetShaderValue(post, locPostSunTint, &tint, SHADER_UNIFORM_VEC3);
+    SetShaderValue(post, locPostGlare, &glare, SHADER_UNIFORM_FLOAT);
     BeginShaderMode(post);
     DrawTexturePro(scene.texture, Rectangle{0, 0, res.x, -res.y},
                    Rectangle{0, 0, (float)GetScreenWidth(), (float)GetScreenHeight()}, Vector2{0, 0}, 0.0f, WHITE);
@@ -341,6 +401,8 @@ void Renderer::SetKindUniforms(MatKind k) {
     SetShaderValue(lit, locUvMode, &uvMode, SHADER_UNIFORM_FLOAT);
     SetShaderValue(lit, locSpecular, &spec, SHADER_UNIFORM_FLOAT);
     SetShaderValue(lit, locEmissive, &emis, SHADER_UNIFORM_FLOAT);
+    float wet = (k == MatKind::Terrain || k == MatKind::Road) ? wetLevel : 0.0f;  // only the ground glistens
+    SetShaderValue(lit, locWet, &wet, SHADER_UNIFORM_FLOAT);
     lastKind = k;
     kindValid = true;
 }
@@ -353,7 +415,9 @@ void Renderer::Draw(const Mesh& m, MatKind kind, Matrix xf, Color tint) {
         return;
     }
     SetKindUniforms(kind);
-    litMat.maps[MATERIAL_MAP_DIFFUSE].texture = kind == MatKind::Terrain ? detailTex : (kind == MatKind::Road ? roadTex : whiteTex);
+    if (kind == MatKind::Terrain) litMat.maps[MATERIAL_MAP_DIFFUSE].texture = retro ? detailRetro : detailTex;
+    else if (kind == MatKind::Road) litMat.maps[MATERIAL_MAP_DIFFUSE].texture = retro ? roadRetro : roadTex;
+    else litMat.maps[MATERIAL_MAP_DIFFUSE].texture = whiteTex;
     litMat.maps[MATERIAL_MAP_DIFFUSE].color = tint;
     DrawMesh(m, litMat, xf);
 }
@@ -371,7 +435,7 @@ void Renderer::DrawWorld(const World& w, Vector3 focus) {
         return;
     }
     Vector3 camFwd = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
-    float farDist = 2.3f / fogDensity;
+    float farDist = 2.3f / FogDensity();
     auto visible = [&](const DrawChunk& c) {
         Vector3 to = Vector3Subtract(c.center, cam.position);
         float d = Vector3Length(to);
@@ -385,6 +449,119 @@ void Renderer::DrawWorld(const World& w, Vector3 focus) {
         if ((c.kind == ChunkKind::Props || c.kind == ChunkKind::Foliage) && visible(c)) Draw(c.mesh, MatKind::Prop, id);
     for (const DrawChunk& c : w.chunks)
         if (c.kind == ChunkKind::Road && visible(c)) Draw(c.mesh, MatKind::Road, id);
+}
+
+void Renderer::SetHeadlights(Vector3 pos, Vector3 dir, float on) {
+    SetShaderValue(lit, locHeadPos, &pos, SHADER_UNIFORM_VEC3);
+    SetShaderValue(lit, locHeadDir, &dir, SHADER_UNIFORM_VEC3);
+    SetShaderValue(lit, locHeadOn, &on, SHADER_UNIFORM_FLOAT);
+}
+
+void Renderer::DrawWeather(float time) {
+    if (rain <= 0.0f && snowfall <= 0.0f) return;
+    const bool isRain = rain > 0.0f;
+    const float box = isRain ? 26.0f : 34.0f, boxY = 18.0f;
+#if defined(__ANDROID__)
+    const int count = (int)((isRain ? 1400 : 2200) * std::max(rain, snowfall));
+#else
+    const int count = (int)((isRain ? 2600 : 4200) * std::max(rain, snowfall));
+#endif
+    Vector3 c = cam.position;
+    Vector3 fwd = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
+    Vector3 right = Vector3Normalize(Vector3CrossProduct(fwd, {0, 1, 0}));
+    Vector3 up = Vector3CrossProduct(right, fwd);
+    auto wrap = [](float v, float lo, float size) {
+        float t = std::fmod(v - lo, size);
+        if (t < 0) t += size;
+        return lo + t;
+    };
+    rlDisableDepthMask();
+    rlDisableBackfaceCulling();
+    rlSetTexture(rlGetTextureIdDefault());
+    Vector3 lc = Vector3Add(ambient, Vector3Scale(sunLight, 0.5f));
+    unsigned char lr = (unsigned char)Clampf(lc.x * 255 + 50, 0, 255), lg = (unsigned char)Clampf(lc.y * 255 + 50, 0, 255),
+                  lb = (unsigned char)Clampf(lc.z * 255 + 60, 0, 255);
+    rlBegin(isRain ? RL_LINES : RL_QUADS);
+    for (int i = 0; i < count; ++i) {
+        float hx = HashF(i, 1, 91u), hy = HashF(i, 2, 91u), hz = HashF(i, 3, 91u), hs = HashF(i, 4, 91u);
+        Vector3 p;
+        if (isRain) {
+            float fall = 16.0f + hs * 6.0f;
+            p = {hx * box + time * 2.0f, hy * boxY - time * fall, hz * box + time * 1.2f};
+        } else {
+            float fall = 1.1f + hs * 0.8f;
+            p = {hx * box + std::sin(time * 0.7f + hs * 6.0f) * 0.8f + time * 0.6f, hy * boxY - time * fall,
+                 hz * box + std::cos(time * 0.5f + hs * 5.0f) * 0.8f};
+        }
+        p.x = wrap(p.x, c.x - box * 0.5f, box);
+        p.y = wrap(p.y, c.y - boxY * 0.45f, boxY);
+        p.z = wrap(p.z, c.z - box * 0.5f, box);
+        float dist = Vector3Distance(p, c);
+        float fade = Sat(1.0f - dist / (box * 0.55f));
+        if (fade <= 0.02f) continue;
+        if (i % 400 == 399) {  // stay inside the GLES batch limit
+            rlEnd();
+            rlDrawRenderBatchActive();
+            rlBegin(isRain ? RL_LINES : RL_QUADS);
+        }
+        if (isRain) {
+            rlColor4ub(lr, lg, lb, (unsigned char)(110 * fade));
+            rlVertex3f(p.x, p.y, p.z);
+            rlColor4ub(lr, lg, lb, 0);
+            rlVertex3f(p.x - 0.07f, p.y + 0.75f, p.z - 0.045f);
+        } else {
+            float sz = 0.035f + hs * 0.045f;
+            Vector3 r = Vector3Scale(right, sz), u = Vector3Scale(up, sz);
+            rlColor4ub(250, 252, 255, (unsigned char)(230 * fade));
+            Vector3 a = Vector3Subtract(Vector3Subtract(p, r), u), b = Vector3Subtract(Vector3Add(p, r), u),
+                    cc = Vector3Add(Vector3Add(p, r), u), d = Vector3Add(Vector3Subtract(p, r), u);
+            rlVertex3f(a.x, a.y, a.z);
+            rlVertex3f(b.x, b.y, b.z);
+            rlVertex3f(cc.x, cc.y, cc.z);
+            rlVertex3f(d.x, d.y, d.z);
+        }
+    }
+    rlEnd();
+    rlSetTexture(0);
+    rlDrawRenderBatchActive();
+    rlEnableBackfaceCulling();
+    rlEnableDepthMask();
+}
+
+void Renderer::DrawBlobShadow(const World& w, Matrix xf, float alpha) {
+    Vector3 c{xf.m12, xf.m13, xf.m14};
+    Vector3 fwd = FlatNorm(Vector3{xf.m8, xf.m9, xf.m10});
+    Vector3 side{fwd.z, 0, -fwd.x};
+    float ground = w.Height(c.x, c.z);
+    float a = alpha * Sat(1.0f - (c.y - ground - 0.6f) / 5.0f);
+    if (a <= 0.01f) return;
+    const int N = 14;
+    const float rx = 1.15f, rz = 2.45f;
+    unsigned char ca = (unsigned char)(175 * a);
+    auto at = [&](float u, float v) {
+        Vector3 p = Vector3Add(c, Vector3Add(Vector3Scale(side, u), Vector3Scale(fwd, v)));
+        p.y = w.Height(p.x, p.z) + 0.07f;
+        return p;
+    };
+    Vector3 mid = at(0, 0);
+    rlDisableBackfaceCulling();
+    rlDisableDepthMask();
+    rlSetTexture(rlGetTextureIdDefault());
+    rlBegin(RL_TRIANGLES);
+    for (int i = 0; i < N; ++i) {
+        float a0 = kTwoPi * i / N, a1 = kTwoPi * (i + 1) / N;
+        Vector3 p0 = at(std::cos(a0) * rx, std::sin(a0) * rz), p1 = at(std::cos(a1) * rx, std::sin(a1) * rz);
+        rlColor4ub(0, 0, 0, ca);
+        rlVertex3f(mid.x, mid.y, mid.z);
+        rlColor4ub(0, 0, 0, (unsigned char)(ca / 4));
+        rlVertex3f(p1.x, p1.y, p1.z);
+        rlVertex3f(p0.x, p0.y, p0.z);
+    }
+    rlEnd();
+    rlSetTexture(0);
+    rlDrawRenderBatchActive();
+    rlEnableDepthMask();
+    rlEnableBackfaceCulling();
 }
 
 }  // namespace rally

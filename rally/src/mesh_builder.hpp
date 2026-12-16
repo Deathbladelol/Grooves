@@ -114,6 +114,36 @@ public:
         }
     }
 
+    // One drooping, star shaped branch tier of a conifer: a jagged skirt of `spikes` branch tips
+    // around a raised centre, with a darker underside. Normals lean outwards for soft foliage lighting.
+    void PineTier(Vector3 c, float th, float r, int spikes, float droop, float rot, Color inner, Color tip, Color under, Rng& rng) {
+        Vector3 apex{c.x, c.y + th, c.z};
+        Vector3 low{c.x, c.y + th * 0.05f, c.z};
+        std::vector<Vector3> tips(spikes), notch(spikes), tipN(spikes), notchN(spikes);
+        std::vector<Color> tipC(spikes);
+        for (int k = 0; k < spikes; ++k) {
+            float a = rot + kTwoPi * k / spikes + rng.Range(-0.18f, 0.18f);
+            float an = rot + kTwoPi * (k + 0.5f) / spikes;
+            float rr = r * rng.Range(0.82f, 1.12f);
+            Vector3 d{std::cos(a), 0, std::sin(a)}, dn{std::cos(an), 0, std::sin(an)};
+            tips[k] = {c.x + d.x * rr, c.y - droop * rng.Range(0.7f, 1.2f), c.z + d.z * rr};
+            notch[k] = {c.x + dn.x * r * 0.52f, c.y + th * 0.22f, c.z + dn.z * r * 0.52f};
+            tipN[k] = Vector3Normalize({d.x, 0.75f, d.z});
+            notchN[k] = Vector3Normalize({dn.x * 0.6f, 1.0f, dn.z * 0.6f});
+            tipC[k] = ColorScale(tip, rng.Range(0.85f, 1.12f));
+        }
+        Vector3 up{0, 1, 0};
+        for (int k = 0; k < spikes; ++k) {
+            int k1 = (k + 1) % spikes;
+            int km = (k + spikes - 1) % spikes;
+            TriN(apex, notch[km], tips[k], up, notchN[km], tipN[k], inner, inner, tipC[k]);
+            TriN(apex, tips[k], notch[k], up, tipN[k], notchN[k], inner, tipC[k], inner);
+            Vector3 dn{0, -1, 0};
+            TriN(low, tips[k1], tips[k], dn, Vector3Normalize({tipN[k1].x, -0.6f, tipN[k1].z}),
+                 Vector3Normalize({tipN[k].x, -0.6f, tipN[k].z}), under, under, ColorScale(under, 1.2f));
+        }
+    }
+
     // Low poly jittered rock / blob (subdivided octahedron, flat shaded).
     void Blob(Vector3 c, Vector3 scale, float jitter, Rng& rng, Color color) {
         static const Vector3 oct[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};

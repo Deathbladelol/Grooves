@@ -25,10 +25,11 @@ class CarModel {
 public:
     void Build(const Livery& l);
     void Unload();
-    void Draw(Renderer& r, const CarPose& pose, Color tint = WHITE, float dirt = 0.0f) const;
+    // cockpit: draw the interior and leave out the glass (camera sits inside the car)
+    void Draw(Renderer& r, const CarPose& pose, Color tint = WHITE, float dirt = 0.0f, bool cockpit = false) const;
 
 private:
-    Mesh body{}, dark{}, glass{}, lamps{}, tail{}, wheel{};
+    Mesh body{}, dark{}, glass{}, lamps{}, tail{}, wheel{}, interior{}, steeringWheel{};
     bool built = false;
 };
 

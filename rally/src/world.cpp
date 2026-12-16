@@ -29,7 +29,7 @@ const Theme& GetTheme(ThemeId id) {
         Rgb(220, 224, 234), Rgb(70, 52, 40), Rgb(28, 50, 40), Rgb(40, 64, 50),
         Rgb(86, 128, 186), Rgb(206, 216, 230), Rgb(200, 210, 224), Rgb(255, 246, 236),
         Rgb(146, 162, 190), Rgb(120, 122, 134), Rgb(236, 240, 250),
-        Vector3Normalize({-0.5f, 0.45f, 0.3f}), 0.0025f, 0.66f, 0.48f, 0.9f, 0.7f, 1.25f, true, false};
+        Vector3Normalize({-0.5f, 0.45f, 0.3f}), 0.0025f, 0.66f, 0.48f, 0.9f, 0.7f, 1.25f, true, false, 0.0f, 0.8f};
     static const Theme desert = {
         "High Desert",
         Rgb(196, 140, 90), Rgb(180, 120, 76), Rgb(206, 162, 112), Rgb(152, 88, 60), Rgb(176, 104, 72),
@@ -37,7 +37,23 @@ const Theme& GetTheme(ThemeId id) {
         Rgb(56, 104, 178), Rgb(244, 202, 160), Rgb(232, 196, 162), Rgb(255, 222, 176),
         Rgb(150, 138, 150), Rgb(124, 82, 60), Rgb(214, 162, 112),
         Vector3Normalize({0.62f, 0.33f, -0.42f}), 0.0016f, 0.88f, 0.66f, 0.35f, 0.15f, 0.9f, false, true};
+    static const Theme night = {
+        "Nordic Night",
+        Rgb(56, 76, 38), Rgb(72, 88, 42), Rgb(104, 88, 68), Rgb(96, 94, 90), Rgb(190, 194, 200),
+        Rgb(170, 152, 126), Rgb(66, 48, 34), Rgb(26, 50, 32), Rgb(38, 64, 38),
+        Rgb(4, 7, 20), Rgb(26, 36, 66), Rgb(10, 14, 26), Rgb(48, 62, 100),
+        Rgb(20, 27, 48), Rgb(8, 8, 12), Rgb(110, 104, 96),
+        Vector3Normalize({-0.35f, 0.42f, 0.6f}), 0.0032f, 0.98f, 0.66f, 1.0f, 0.25f, 1.0f, false, false, 0.0f, 0.0f, true, 0.0f};
+    static const Theme rain = {
+        "Forest Storm",
+        Rgb(58, 92, 40), Rgb(76, 104, 46), Rgb(92, 76, 58), Rgb(92, 92, 90), Rgb(210, 214, 220),
+        Rgb(128, 116, 100), Rgb(58, 44, 34), Rgb(28, 56, 34), Rgb(42, 70, 40),
+        Rgb(84, 92, 102), Rgb(142, 148, 154), Rgb(128, 134, 140), Rgb(96, 98, 102),
+        Rgb(160, 170, 186), Rgb(74, 76, 72), Rgb(150, 150, 150),
+        Vector3Normalize({0.3f, 0.7f, 0.4f}), 0.0037f, 0.80f, 0.56f, 1.1f, 1.0f, 1.05f, false, false, 1.0f, 0.0f, true, 0.0f};
     switch (id) {
+        case ThemeId::Night: return night;
+        case ThemeId::Rain: return rain;
         case ThemeId::Snow: return snow;
         case ThemeId::Desert: return desert;
         default: return forest;
@@ -52,6 +68,8 @@ const std::vector<StageDef>& Stages() {
         {"Pine Hollow", "Nordic Forest", ThemeId::Forest, 2718u, 370.0f, 26, 0.32f},
         {"Frostbite Pass", "Alpine Winter", ThemeId::Snow, 777u, 400.0f, 24, 0.31f},
         {"Dust Devil", "High Desert", ThemeId::Desert, 31415u, 390.0f, 20, 0.26f},
+        {"Midnight Pines", "Nordic Night", ThemeId::Night, 5150u, 390.0f, 24, 0.30f},
+        {"Storm Valley", "Forest Storm", ThemeId::Rain, 8086u, 400.0f, 22, 0.29f},
     };
     return stages;
 }
@@ -425,6 +443,40 @@ void World::AddObstacle(float x, float z, float r, float h) {
     obsGrid[gz * obsN + gx].push_back((int)obstacles.size() - 1);
 }
 
+// Metal crowd-control barrier section (about 2.2 m long), local +Z along the section.
+static void CrowdBarrier(MeshBuilder& mb, const Matrix& xf) {
+    Color metal = Rgb(176, 180, 186), dark = Rgb(120, 124, 130);
+    const float L = 1.1f;
+    mb.Box({0, 1.05f, 0}, {0.022f, 0.022f, L}, metal, &xf);
+    mb.Box({0, 0.22f, 0}, {0.022f, 0.022f, L}, metal, &xf);
+    for (int e = -1; e <= 1; e += 2) {
+        mb.Box({0, 0.63f, e * L}, {0.024f, 0.44f, 0.024f}, metal, &xf);
+        mb.Box({0, 0.02f, e * (L - 0.15f)}, {0.32f, 0.02f, 0.03f}, dark, &xf);  // feet
+    }
+    for (int k = 1; k < 11; ++k) mb.Box({0, 0.63f, -L + 2 * L * k / 11.0f}, {0.009f, 0.40f, 0.009f}, metal, &xf);
+}
+
+// Feather (teardrop) flag on a bent pole, two sided, coloured in bands.
+static void FeatherFlag(MeshBuilder& mb, Vector3 base, float yaw, const Color bands[3]) {
+    Matrix xf = MatrixMultiply(MatrixRotateY(yaw), MatrixTranslate(base.x, base.y, base.z));
+    mb.Box({0, 1.75f, 0}, {0.025f, 1.75f, 0.025f}, Rgb(60, 60, 64), &xf);
+    const int N = 10;
+    for (int i = 0; i < N; ++i) {
+        float t0 = (float)i / N, t1 = (float)(i + 1) / N;
+        auto edge = [](float t) {
+            float w = 0.62f * std::pow(std::sin(kPi * std::min(t * 1.08f, 1.0f)), 0.75f) * (1.0f - 0.25f * t);
+            return Vector2{w, 0.5f + t * 2.9f};
+        };
+        Vector2 a = edge(t0), b = edge(t1);
+        Color c = bands[std::min(2, (int)(t0 * 3.0f))];
+        Vector3 p0 = Vector3Transform({0, a.y, 0.03f}, xf), p1 = Vector3Transform({0, b.y, 0.03f}, xf);
+        Vector3 q0 = Vector3Transform({0, a.y - 0.08f * t0, 0.03f + a.x}, xf), q1 = Vector3Transform({0, b.y - 0.08f * t1, 0.03f + b.x}, xf);
+        Vector3 side = Vector3Transform({1, a.y, 0.3f}, xf), other = Vector3Transform({-1, a.y, 0.3f}, xf);
+        mb.QuadOut(p0, q0, q1, p1, side, c);
+        mb.QuadOut(p0, q0, q1, p1, other, c);
+    }
+}
+
 void World::BuildScenery(Rng& rng, bool meshes) {
     const Theme& t = *theme;
     obsN = (int)(size / obsCell) + 1;
@@ -480,24 +532,45 @@ void World::BuildScenery(Rng& rng, bool meshes) {
             }
             continue;
         }
-        bool birch = !t.snowyTrees && rng.Chance(0.12f);
+        bool birch = !t.snowyTrees && rng.Chance(0.07f);
         float h = rng.Range(7.0f, 15.0f);
         if (birch) {
             h *= 0.8f;
             mb.Cylinder({x, y - 0.3f, z}, {x, y + h * 0.75f, z}, 0.2f, 0.14f, 6, Rgb(214, 210, 198), false, false);
-            Color c = ColorMix(Rgb(86, 120, 48), Rgb(120, 140, 56), rng.F());
-            mb.Blob({x, y + h * 0.72f, z}, {h * 0.26f, h * 0.36f, h * 0.26f}, 0.25f, rng, c);
+            // birch crown: a few overlapping darker clumps rather than one bright blob
+            for (int k = 0; k < 4; ++k) {
+                Color c = ColorScale(ColorMix(Rgb(62, 92, 40), Rgb(90, 112, 46), rng.F()), rng.Range(0.75f, 1.0f));
+                Vector3 o{rng.Range(-0.18f, 0.18f) * h, rng.Range(0.55f, 0.85f) * h, rng.Range(-0.18f, 0.18f) * h};
+                float r = h * rng.Range(0.13f, 0.2f);
+                mb.Blob({x + o.x, y + o.y, z + o.z}, {r, r * 1.2f, r}, 0.35f, rng, c);
+            }
         } else {
-            Color trunk = ColorScale(t.trunk, rng.Range(0.8f, 1.15f));
-            mb.Cylinder({x, y - 0.3f, z}, {x, y + h * 0.35f, z}, 0.3f, 0.2f, 5, trunk, false, false);
+            // conifer: tall trunk with stacked drooping branch tiers, denser and darker towards the core
+            h *= rng.Range(1.0f, 1.35f);
+            Color trunk = ColorScale(t.trunk, rng.Range(0.75f, 1.1f));
+            mb.Cylinder({x, y - 0.3f, z}, {x, y + h * 0.92f, z}, 0.24f + h * 0.008f, 0.06f, 6, trunk, false, false);
             Color leaf = ColorMix(t.leafA, t.leafB, rng.F());
-            Color tip = t.snowyTrees ? Rgb(236, 240, 246) : ColorScale(leaf, 1.25f);
-            int tiers = 3;
+            leaf = ColorScale(leaf, rng.Range(0.8f, 1.05f));
+#if defined(__ANDROID__)
+            const int tiers = 5, spikes = 7;
+#else
+            const int tiers = 7, spikes = 8;
+#endif
+            float start = h * rng.Range(0.22f, 0.34f);
+            float rot = rng.Range(0.0f, kTwoPi);
             for (int k = 0; k < tiers; ++k) {
-                float b = h * (0.2f + 0.22f * k);
-                float top = b + h * (0.46f - 0.07f * k);
-                float r = h * (0.27f - 0.06f * k) * rng.Range(0.9f, 1.1f);
-                mb.Cone({x, y + b, z}, {x, y + top, z}, r, 7, ColorScale(leaf, 0.85f + 0.1f * k), tip, true);
+                float f = (float)k / (tiers - 1);  // 0 bottom .. 1 top
+                float by = y + start + (h - start) * f * 0.93f;
+                float r = (h * 0.23f) * (1.0f - f * 0.85f) * rng.Range(0.9f, 1.1f) + 0.25f;
+                float th = (h - start) / tiers * 1.35f;
+                Color inner = ColorScale(leaf, 0.45f + 0.2f * f);
+                Color tip = ColorScale(leaf, 1.0f + 0.15f * f);
+                if (t.snowyTrees) {
+                    tip = ColorMix(tip, Rgb(236, 240, 248), rng.Range(0.45f, 0.8f));
+                    inner = ColorMix(inner, Rgb(200, 208, 220), 0.35f);
+                }
+                Color under = ColorScale(leaf, 0.35f);
+                mb.PineTier({x, by, z}, th, r, spikes, r * 0.28f, rot + k * 0.7f, inner, tip, under, rng);
             }
         }
         AddObstacle(x, z, 0.42f, h);
@@ -575,6 +648,18 @@ void World::BuildScenery(Rng& rng, bool meshes) {
         float side = pn.crest ? (rng.Chance(0.5f) ? 1.0f : -1.0f) : (pn.dir < 0 ? -1.0f : 1.0f);
         Vector3 c = PointAt(apexDist, side * (rhw + rng.Range(8.0f, 12.0f)));
         spectators.push_back(c);
+        {
+            // barrier line between the crowd and the road
+            float lat = side * (rhw + 6.0f);
+            for (int k = -2; k <= 2; ++k) {
+                float dd = apexDist + k * 2.25f;
+                Vector3 q = PointAt(dd, lat);
+                q.y = Height(q.x, q.z);
+                Vector3 tq = TangentAt(dd);
+                Matrix bx = MatrixMultiply(MatrixRotateY(std::atan2(tq.x, tq.z)), MatrixTranslate(q.x, q.y, q.z));
+                CrowdBarrier(props[region(q.x, q.z)], bx);
+            }
+        }
         int people = rng.Int(6, 16);
         for (int k = 0; k < people; ++k) {
             float px = c.x + rng.Range(-5.0f, 5.0f), pz = c.z + rng.Range(-5.0f, 5.0f);
@@ -623,6 +708,32 @@ void World::BuildScenery(Rng& rng, bool meshes) {
         Vector3 pl = Vector3Add(p, Vector3Scale(s.right, w)), pr = Vector3Subtract(p, Vector3Scale(s.right, w));
         AddObstacle(pl.x, pl.z, 0.45f, 7.0f);
         AddObstacle(pr.x, pr.z, 0.45f, 7.0f);
+        // feather flags and crowd barriers lining the start straight
+        static const Color flagSets[4][3] = {{Rgb(20, 20, 20), Rgb(220, 30, 30), Rgb(250, 200, 20)},
+                                             {Rgb(240, 240, 240), Rgb(30, 70, 190), Rgb(240, 240, 240)},
+                                             {Rgb(250, 120, 20), Rgb(250, 250, 250), Rgb(30, 150, 70)},
+                                             {Rgb(30, 60, 160), Rgb(250, 220, 30), Rgb(30, 60, 160)}};
+        int set = rng.Int(0, 3);
+        for (int k = -3; k <= 12; ++k) {
+            for (int sd = -1; sd <= 1; sd += 2) {
+                float dd = k * 9.0f + 4.5f;
+                Vector3 q = PointAt(dd, sd * (rhw + 5.2f));
+                q.y = Height(q.x, q.z);
+                Vector3 tq = TangentAt(dd);
+                FeatherFlag(props[region(q.x, q.z)], q, std::atan2(tq.x, tq.z) + kPi, flagSets[(set + (k & 1)) % 4]);
+                AddObstacle(q.x, q.z, 0.2f, 3.5f);
+            }
+        }
+        for (int k = -18; k <= 30; ++k) {
+            for (int sd = -1; sd <= 1; sd += 2) {
+                float dd = k * 2.25f;
+                Vector3 q = PointAt(dd, sd * (rhw + 6.6f));
+                q.y = Height(q.x, q.z);
+                Vector3 tq = TangentAt(dd);
+                Matrix bx = MatrixMultiply(MatrixRotateY(std::atan2(tq.x, tq.z)), MatrixTranslate(q.x, q.y, q.z));
+                CrowdBarrier(props[region(q.x, q.z)], bx);
+            }
+        }
         // advertising boards along the start straight
         Color boards[] = {Rgb(220, 30, 40), Rgb(250, 250, 250), Rgb(20, 70, 170), Rgb(250, 190, 20)};
         for (int k = -10; k <= 14; ++k) {

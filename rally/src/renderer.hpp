@@ -23,6 +23,12 @@ public:
 
     void Draw(const Mesh& m, MatKind kind, Matrix xf, Color tint = WHITE);
     void DrawWorld(const World& w, Vector3 focus);
+    void SetHeadlights(Vector3 pos, Vector3 dir, float on);
+    // rain streaks / falling snow in a box that travels with the camera (call inside the scene pass)
+    void DrawWeather(float time);
+    bool Headlights() const { return headlights; }
+    // soft dark ellipse under a car (used instead of shadow maps in the retro style)
+    void DrawBlobShadow(const World& w, Matrix carXf, float alpha = 1.0f);
 
     bool InShadowPass() const { return shadowPass; }
     const Camera3D& Cam() const { return cam; }
@@ -34,6 +40,9 @@ public:
     bool shadowsEnabled = true;
     float renderScale = 1.0f;  // fraction of the window resolution used for the 3D scene
     int shadowRes = 2048;      // set before Init()
+    bool retro = false;        // 32-bit console look: 240 lines, snapped vertices, affine textures, 15-bit dither
+    static constexpr int kRetroLines = 240;
+    bool UseShadowMap() const { return shadowsEnabled && !retro; }
 
 private:
     void SetKindUniforms(MatKind k);
@@ -42,6 +51,9 @@ private:
     Material litMat{}, depthMat{}, skyMat{};
     Mesh skyMesh{};
     Texture2D detailTex{}, roadTex{}, whiteTex{}, smokeTex{};
+    Texture2D detailRetro{}, roadRetro{};
+    bool targetRetro = false;
+    float FogDensity() const { return retro ? fogDensity * 1.4f : fogDensity; }
     RenderTexture2D scene{};
     RenderTexture2D shadow{};
     float shadowExtent = 170.0f;
@@ -57,10 +69,15 @@ private:
 
     int locSunDir = -1, locSunColor = -1, locSkyAmb = -1, locGroundAmb = -1, locFogColor = -1, locFogDensity = -1,
         locViewPos = -1, locUvMode = -1, locSpecular = -1, locEmissive = -1, locLightVP = -1, locShadowMap = -1,
-        locShadowTexel = -1, locShadowOn = -1;
+        locShadowTexel = -1, locShadowOn = -1, locRetro = -1, locSnapRes = -1;
     int locSkyZenith = -1, locSkyHorizon = -1, locSkyFog = -1, locSkySun = -1, locSkySunColor = -1, locSkyCloud = -1,
         locSkyTime = -1;
-    int locPostRes = -1, locPostBlur = -1, locPostFlash = -1, locPostTime = -1, locPostDesat = -1;
+    int locPostRes = -1, locPostBlur = -1, locPostFlash = -1, locPostTime = -1, locPostDesat = -1, locPostRetro = -1, locPostSun = -1,
+        locPostSunTint = -1, locPostGlare = -1;
+    float glare = 1.0f;
+    float rain = 0.0f, snowfall = 0.0f, wetLevel = 0.0f;
+    bool headlights = false;
+    int locHeadPos = -1, locHeadDir = -1, locHeadOn = -1, locWet = -1;
 };
 
 }  // namespace rally

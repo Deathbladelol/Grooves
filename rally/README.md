@@ -7,11 +7,18 @@ in code: stages, meshes, textures, the car and the audio. No asset files are nee
 
 ![Alpine stage](docs/snow.png)
 
+| | |
+| --- | --- |
+| ![Rain stage](docs/rain.png) | ![Night stage](docs/night.png) |
+| ![Cockpit camera](docs/cockpit.png) | ![32-bit style](docs/retro.png) |
+
 ## Features
 
-- **Six procedural stages** in three environments: Nordic forest gravel, alpine snow and high desert.
-  Each stage is a 2.7–3 km loop with hairpins, crests, jumps, cuttings and valleys, plus spectators,
-  hay bales, chevron boards, marker poles and a start/finish gantry.
+- **Eight procedural stages** in five environments: Nordic forest gravel, alpine snow with falling
+  snow, high desert, a night forest stage driven on headlights, and a forest stage in a rainstorm
+  with wet, reflective gravel. Each stage is a 2.7–3 km loop with hairpins, crests, jumps, cuttings
+  and valleys, plus layered conifer forests, spectators behind crowd barriers, feather flags along
+  the start straight, hay bales, chevron boards, marker poles and a start/finish gantry.
 - **Vehicle physics**: a 120 Hz rigid body with raycast suspension, anti-roll bars, load-sensitive
   slip-angle tyres with a friction circle, an AWD drivetrain, a turbo engine model, a 6-speed gearbox
   (automatic or manual), a handbrake, aero drag and downforce. The body collides with the ground, so
@@ -20,16 +27,23 @@ in code: stages, meshes, textures, the car and the audio. No asset files are nee
 - **A co-driver**: pace notes (`L4`, `HAIRPIN R`, `LONG R3 TIGHTENS`, `CREST`, `JUMP`, linked with
   `INTO` and `AND`) are worked out from the curvature and elevation of the road and shown ahead of
   you.
-- **Rendering**: sun shadows with filtered soft edges, sky with moving clouds, height fog, lit
-  dust clouds, gravel spray, sparks, backfire flames and skid marks. Post-processing adds FXAA,
-  tonemapping, a vignette, speed blur and an impact flash.
-- **Procedural audio**: a 4-cylinder engine with firing pulses, a rev limiter, turbo whistle and
-  anti-lag pops, plus gravel rumble and stone pings, tyre slide, wind, crowd noise near spectators,
+- **Rendering**: sun shadows with filtered soft edges, sky with moving clouds and stars at night,
+  height fog, headlights, rain and snow, lit dust clouds, gravel spray, sparks, backfire flames and
+  skid marks. Post-processing adds FXAA, bloom, sun glare with lens ghosts, tonemapping and warm/cool
+  grading, a vignette, radial speed blur and an impact flash.
+- **Two visual styles** (Options → Visual style): *Modern*, and *32-bit*, a late-90s console look
+  with 240 lines, wobbling vertices, warped textures, Gouraud lighting, dithered 15-bit colour,
+  blob shadows, a pixel font and lo-fi sound.
+- **Two handling models** (Options → Handling): *Classic*, which is livelier and easier to slide,
+  and *Simulation*.
+- **Procedural audio**: a cross-plane V8 built from uneven firing pulses for a deep burble, with a
+  faint supercharger whine, a rev limiter and overrun pops, plus gravel rumble and stone pings, tyre slide, wind, crowd noise near spectators,
   impact thuds and countdown beeps.
 - **Time trial features**: countdown lights, three splits with deltas, a live delta against your
   best run, a ghost car of your best run, replays with TV-style trackside cameras, and records and
   ghosts that are saved between sessions.
-- Chase, far chase, bumper and bonnet cameras. Gamepad support. Five liveries.
+- Chase, far chase, bonnet and cockpit cameras (with a dashboard, roll cage and turning steering
+  wheel). Gamepad support. Six liveries on a smooth lofted body.
 
 ## Building
 
@@ -105,6 +119,8 @@ livery and volume can all be changed under **Options**.
 --demo           the AI drives the stage
 --fullscreen     start in fullscreen
 --width W --height H
+--retro / --modern  force a visual style
+--engine-wav FILE   render an engine sweep to a WAV file (for tuning the sound)
 --touch          show the on-screen touch controls (for testing)
 --selftest       headless check that the AI can finish every stage
 ```

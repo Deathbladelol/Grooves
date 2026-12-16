@@ -7,7 +7,7 @@
 
 namespace rally {
 
-enum class ThemeId { Forest, Snow, Desert };
+enum class ThemeId { Forest, Snow, Desert, Night, Rain };
 
 struct Theme {
     const char* name;
@@ -20,6 +20,10 @@ struct Theme {
     float cloudCover;
     float terrainAmp;
     bool snowyTrees, desert;
+    float rain = 0.0f;       // rain streak density 0..1
+    float snowfall = 0.0f;   // falling snow density 0..1
+    bool night = false;      // headlights on, dark sky
+    float glare = 1.0f;      // sun glare strength in post processing
 };
 const Theme& GetTheme(ThemeId id);
 

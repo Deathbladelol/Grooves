@@ -48,6 +48,13 @@ public:
     int MaxGear() const { return 6; }
     Vector3 WheelCenterLocal(int i) const;
 
+    // Classic handling: quicker steering, a lighter tail and slides that are easy to hold and catch.
+    void SetClassic(bool on) {
+        classic = on;
+        inertia.y = on ? 1700.0f : 2100.0f;
+    }
+    bool Classic() const { return classic; }
+
     // --- tunables
     float mass = 1230.0f;
     Vector3 inertia{1900.0f, 2100.0f, 680.0f};  // pitch, yaw, roll
@@ -84,6 +91,7 @@ private:
     void Collide(const World& world, float dt);
     void ApplyImpulse(Vector3 j, Vector3 at);
     Vector3 InvInertiaWorld(Vector3 v) const;
+    bool classic = false;
     float prevThrottle = 0;
     float reverseHold = 0;
 };

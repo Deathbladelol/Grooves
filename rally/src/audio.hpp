@@ -18,10 +18,13 @@ public:
     void Update(const AudioParams& p);
     void SetMaster(float v) { master.store(v); }
     void SetPaused(bool p) { paused.store(p); }
+    void SetLofi(bool on) { lofi.store(on); }  // 22 kHz, 10-bit, slightly muffled: old console sound chip flavour
     void Backfire(int pops = 2) { pendingPops.fetch_add(pops); }
     void Impact(float strength);
     void Beep(float freq, float dur, float vol = 0.35f);
     bool Ready() const { return ready; }
+    // offline rendering for tests (no audio device needed)
+    void RenderOffline(float* out, unsigned int frames) { Render(out, frames); }
 
 private:
     static void Callback(void* buffer, unsigned int frames);
@@ -32,6 +35,9 @@ private:
     std::atomic<bool> aLimiter{false}, aAir{false};
     std::atomic<float> master{0.8f};
     std::atomic<bool> paused{false};
+    std::atomic<bool> lofi{false};
+    float lofiHold = 0, lofiLp = 0;
+    int lofiCount = 0;
     std::atomic<int> pendingPops{0};
     std::atomic<float> pendingImpact{0};
     std::atomic<float> beepFreq{0}, beepDur{0}, beepVol{0};
@@ -39,7 +45,8 @@ private:
 
     // audio thread state
     float sRpm = 900, sThr = 0, sSpeed = 0, sSkid = 0, sSurf = 1, sBoost = 0, sCrowd = 0, sScrape = 0;
-    double phase = 0, turboPhase = 0, beepPhase = 0;
+    double turboPhase = 0, beepPhase = 0, cyc = 0;
+    float r1l = 0, r1b = 0, r2l = 0, r2b = 0;
     float lp1 = 0, lp2 = 0, noiseLp = 0, rumbleLp = 0, windLp = 0, skidLp = 0, skidHp = 0, crowdLp = 0, crowdLp2 = 0;
     float impactT = 0, popEnv = 0, popTimer = 0, impactEnv = 0, impactAmp = 0, impactPhase = 0;
     float beepEnv = 0, beepLeft = 0, beepF = 0, beepA = 0;

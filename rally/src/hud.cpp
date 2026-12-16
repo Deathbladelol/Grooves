@@ -19,11 +19,37 @@ namespace rally {
     "/Library/Fonts/Arial Bold.ttf",
 };
 
+static std::string gFontPath;
+
 static bool TryFont(const char* path, Font& out) {
     Font f = LoadFontEx(path, 96, nullptr, 0);
     if (f.texture.id == 0 || f.glyphCount == 0 || f.texture.id == GetFontDefault().texture.id) return false;
     out = f;
+    gFontPath = path;
     return true;
+}
+
+// Rasterise the face at a tiny size, then threshold the coverage so every texel is either on or off.
+// Drawn large with point sampling this gives chunky, crisp 90s console style lettering.
+static Font MakePixelFont(const char* path, int size) {
+    Font f{};
+    int bytes = 0;
+    unsigned char* data = LoadFileData(path, &bytes);
+    if (!data) return f;
+    f.baseSize = size;
+    f.glyphCount = 95;
+    f.glyphPadding = 2;
+    f.glyphs = LoadFontData(data, bytes, size, nullptr, 95, FONT_DEFAULT);
+    UnloadFileData(data);
+    if (!f.glyphs) return Font{};
+    Image atlas = GenImageFontAtlas(f.glyphs, &f.recs, f.glyphCount, size, f.glyphPadding, 0);
+    ImageFormat(&atlas, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+    Color* px = (Color*)atlas.data;
+    for (int i = 0; i < atlas.width * atlas.height; ++i) px[i] = px[i].a >= 100 ? WHITE : BLANK;
+    f.texture = LoadTextureFromImage(atlas);
+    UnloadImage(atlas);
+    SetTextureFilter(f.texture, TEXTURE_FILTER_POINT);
+    return f;
 }
 
 void Hud::Init() {
@@ -42,6 +68,7 @@ void Hud::Init() {
     if (customFont) {
         GenTextureMipmaps(&font.texture);
         SetTextureFilter(font.texture, TEXTURE_FILTER_TRILINEAR);
+        pixelFont = MakePixelFont(gFontPath.c_str(), 16);
     } else {
         font = GetFontDefault();
     }
@@ -49,6 +76,7 @@ void Hud::Init() {
 
 void Hud::Unload() {
     if (customFont) UnloadFont(font);
+    if (pixelFont.texture.id) UnloadFont(pixelFont);
 }
 
 std::string Hud::FormatTime(float t, bool sign) {
@@ -65,21 +93,48 @@ std::string Hud::FormatTime(float t, bool sign) {
 
 float Hud::Measure(const std::string& s, float size) const {
     float px = size * Scale();
-    return MeasureTextEx(font, s.c_str(), px, px * 0.04f).x;
+    return MeasureTextEx(F(), s.c_str(), px, Spacing(px)).x;
 }
 
 void Hud::Text(const std::string& s, float x, float y, float size, Color c, Align a, bool shadow) const {
     float px = size * Scale();
-    float spacing = customFont ? px * 0.04f : px * 0.1f;
-    Vector2 m = MeasureTextEx(font, s.c_str(), px, spacing);
+    float spacing = Spacing(px);
+    const Font& f = F();
+    Vector2 m = MeasureTextEx(f, s.c_str(), px, spacing);
     if (a == Align::Center) x -= m.x * 0.5f;
     else if (a == Align::Right) x -= m.x;
-    if (shadow) DrawTextEx(font, s.c_str(), {x + 2 * Scale(), y + 2 * Scale()}, px, spacing, Color{0, 0, 0, (unsigned char)(c.a * 0.55f)});
-    DrawTextEx(font, s.c_str(), {x, y}, px, spacing, c);
+    if (retro) {
+        // hard drop shadow, snapped to the font's texel grid
+        float u = std::max(1.0f, std::round(px / 16.0f));
+        x = std::round(x);
+        y = std::round(y);
+        DrawTextEx(f, s.c_str(), {x + u, y + u}, px, spacing, Color{0, 0, 0, (unsigned char)(c.a * 0.85f)});
+    } else if (shadow) {
+        DrawTextEx(f, s.c_str(), {x + 2 * Scale(), y + 2 * Scale()}, px, spacing, Color{0, 0, 0, (unsigned char)(c.a * 0.55f)});
+    }
+    DrawTextEx(f, s.c_str(), {x, y}, px, spacing, c);
+}
+
+float Hud::Spacing(float px) const {
+    if (retro) return px / 16.0f;
+    return customFont ? px * 0.04f : px * 0.1f;
 }
 
 void Hud::Panel(Rectangle r, Color c, float round) const {
-    DrawRectangleRounded(r, round, 8, c);
+    if (!retro) {
+        DrawRectangleRounded(r, round, 8, c);
+        return;
+    }
+    // square, bevelled 90s menu panel: vertical gradient, light top/left edge, dark bottom/right edge
+    float b = std::max(2.0f, std::round(3 * Scale()));
+    Color top = ColorScale(c, 1.25f), bot = ColorScale(c, 0.7f);
+    top.a = bot.a = c.a;
+    DrawRectangleGradientV((int)r.x, (int)r.y, (int)r.width, (int)r.height, top, bot);
+    unsigned char ea = (unsigned char)std::min(255, c.a + 40);
+    DrawRectangleRec({r.x, r.y, r.width, b}, Color{255, 255, 255, (unsigned char)(ea * 0.45f)});
+    DrawRectangleRec({r.x, r.y, b, r.height}, Color{255, 255, 255, (unsigned char)(ea * 0.3f)});
+    DrawRectangleRec({r.x, r.y + r.height - b, r.width, b}, Color{0, 0, 0, (unsigned char)(ea * 0.6f)});
+    DrawRectangleRec({r.x + r.width - b, r.y, b, r.height}, Color{0, 0, 0, (unsigned char)(ea * 0.5f)});
 }
 
 // --------------------------------------------------------------------------- speedometer
@@ -297,69 +352,104 @@ void Hud::DrawRace(const HudData& d, const World& w) {
     float s = Scale();
     int W = GetScreenWidth(), H = GetScreenHeight();
 
-    // time panel
-    Rectangle tp{30 * s, 30 * s, 330 * s, 150 * s + 34 * s * d.splitsPassed};
-    Panel(tp, Color{8, 10, 14, 160}, 0.08f);
-    Text("STAGE TIME", tp.x + 20 * s, tp.y + 14 * s, 18, Color{190, 190, 190, 220}, Align::Left, false);
-    Text(FormatTime(d.time + d.penalty), tp.x + 20 * s, tp.y + 36 * s, 54, WHITE);
-    float yy = tp.y + 98 * s;
-    if (d.hasDelta) {
-        Color dc = d.delta <= 0 ? Color{90, 230, 110, 255} : Color{255, 90, 70, 255};
-        Text(FormatTime(d.delta, true), tp.x + 20 * s, yy, 28, dc);
-        Text("VS BEST", tp.x + 170 * s, yy + 8 * s, 16, Color{180, 180, 180, 200}, Align::Left, false);
-    } else {
-        Text("NO BEST TIME", tp.x + 20 * s, yy + 6 * s, 18, Color{160, 160, 160, 200}, Align::Left, false);
-    }
-    if (d.penalty > 0) {
-        char pb[32];
-        std::snprintf(pb, sizeof(pb), "+%.0fs PEN", d.penalty);
-        Text(pb, tp.x + tp.width - 20 * s, tp.y + 14 * s, 18, Color{255, 120, 80, 255}, Align::Right, false);
-    }
-    yy += 40 * s;
-    for (int i = 0; i < d.splitsPassed; ++i) {
-        char lb[8];
-        std::snprintf(lb, sizeof(lb), "S%d", i + 1);
-        Color base = Color{230, 230, 230, 230};
-        if (i == d.splitsPassed - 1 && d.splitFlash > 0) base = ColorMix(base, Color{255, 220, 80, 255}, Sat(d.splitFlash));
-        Text(lb, tp.x + 20 * s, yy, 22, Color{120, 180, 255, 255}, Align::Left, false);
-        Text(FormatTime(d.splitTimes[i]), tp.x + 64 * s, yy, 22, base, Align::Left, false);
-        if (d.splitHasDelta[i]) {
-            Color dc = d.splitDeltas[i] <= 0 ? Color{90, 230, 110, 255} : Color{255, 90, 70, 255};
-            Text(FormatTime(d.splitDeltas[i], true), tp.x + tp.width - 20 * s, yy, 22, dc, Align::Right, false);
+    if (retro) {
+        // time panel
+        Rectangle tp{30 * s, 30 * s, 330 * s, 150 * s + 34 * s * d.splitsPassed};
+        Panel(tp, Color{8, 10, 14, 160}, 0.08f);
+        Text("STAGE TIME", tp.x + 20 * s, tp.y + 14 * s, 18, Color{190, 190, 190, 220}, Align::Left, false);
+        Text(FormatTime(d.time + d.penalty), tp.x + 20 * s, tp.y + 36 * s, 54, WHITE);
+        float yy = tp.y + 98 * s;
+        if (d.hasDelta) {
+            Color dc = d.delta <= 0 ? Color{90, 230, 110, 255} : Color{255, 90, 70, 255};
+            Text(FormatTime(d.delta, true), tp.x + 20 * s, yy, 28, dc);
+            Text("VS BEST", tp.x + 170 * s, yy + 8 * s, 16, Color{180, 180, 180, 200}, Align::Left, false);
+        } else {
+            Text("NO BEST TIME", tp.x + 20 * s, yy + 6 * s, 18, Color{160, 160, 160, 200}, Align::Left, false);
         }
-        yy += 34 * s;
-    }
+        if (d.penalty > 0) {
+            char pb[32];
+            std::snprintf(pb, sizeof(pb), "+%.0fs PEN", d.penalty);
+            Text(pb, tp.x + tp.width - 20 * s, tp.y + 14 * s, 18, Color{255, 120, 80, 255}, Align::Right, false);
+        }
+        yy += 40 * s;
+        for (int i = 0; i < d.splitsPassed; ++i) {
+            char lb[8];
+            std::snprintf(lb, sizeof(lb), "S%d", i + 1);
+            Color base = Color{230, 230, 230, 230};
+            if (i == d.splitsPassed - 1 && d.splitFlash > 0) base = ColorMix(base, Color{255, 220, 80, 255}, Sat(d.splitFlash));
+            Text(lb, tp.x + 20 * s, yy, 22, Color{120, 180, 255, 255}, Align::Left, false);
+            Text(FormatTime(d.splitTimes[i]), tp.x + 64 * s, yy, 22, base, Align::Left, false);
+            if (d.splitHasDelta[i]) {
+                Color dc = d.splitDeltas[i] <= 0 ? Color{90, 230, 110, 255} : Color{255, 90, 70, 255};
+                Text(FormatTime(d.splitDeltas[i], true), tp.x + tp.width - 20 * s, yy, 22, dc, Align::Right, false);
+            }
+            yy += 34 * s;
+        }
 
-    // progress bar
-    float bw = d.touch ? tp.width : 520 * s;
-    Rectangle pb{W * 0.5f - bw * 0.5f, H - 46 * s, bw, 8 * s};
-    if (d.touch) pb = {tp.x, tp.y + tp.height + 44 * s, bw, 8 * s};
-    DrawRectangleRounded(pb, 1.0f, 4, Color{0, 0, 0, 120});
-    Rectangle pf = pb;
-    pf.width *= Sat(d.progress / d.length);
-    DrawRectangleRounded(pf, 1.0f, 4, Color{255, 190, 60, 230});
-    for (int k = 1; k <= 3; ++k) DrawRectangle((int)(pb.x + pb.width * k * 0.25f - 1), (int)(pb.y - 4 * s), (int)(2 * s + 1), (int)(16 * s), Color{80, 170, 255, 230});
-    char kb[32];
-    std::snprintf(kb, sizeof(kb), "%.2f / %.2f KM", std::max(0.0f, d.progress) / 1000.0f, d.length / 1000.0f);
-    Text(kb, pb.x + pb.width * 0.5f, pb.y - 30 * s, 18, Color{230, 230, 230, 210}, Align::Center);
+        // progress bar
+        float bw = d.touch ? tp.width : 520 * s;
+        Rectangle pb{W * 0.5f - bw * 0.5f, H - 46 * s, bw, 8 * s};
+        if (d.touch) pb = {tp.x, tp.y + tp.height + 44 * s, bw, 8 * s};
+        DrawRectangleRounded(pb, 1.0f, 4, Color{0, 0, 0, 120});
+        Rectangle pf = pb;
+        pf.width *= Sat(d.progress / d.length);
+        DrawRectangleRounded(pf, 1.0f, 4, Color{255, 190, 60, 230});
+        for (int k = 1; k <= 3; ++k) DrawRectangle((int)(pb.x + pb.width * k * 0.25f - 1), (int)(pb.y - 4 * s), (int)(2 * s + 1), (int)(16 * s), Color{80, 170, 255, 230});
+        char kb[32];
+        std::snprintf(kb, sizeof(kb), "%.2f / %.2f KM", std::max(0.0f, d.progress) / 1000.0f, d.length / 1000.0f);
+        Text(kb, pb.x + pb.width * 0.5f, pb.y - 30 * s, 18, Color{230, 230, 230, 210}, Align::Center);
 
-    // damage
-    {
-        Rectangle dr{30 * s, H - 80 * s, 230 * s, 50 * s};
-        if (d.touch) dr = {pb.x, pb.y + 24 * s, 230 * s, 50 * s};
-        Panel(dr, Color{8, 10, 14, 150}, 0.2f);
-        Text("DAMAGE", dr.x + 16 * s, dr.y + 8 * s, 16, Color{190, 190, 190, 220}, Align::Left, false);
-        Rectangle bar{dr.x + 16 * s, dr.y + 32 * s, 198 * s, 8 * s};
-        DrawRectangleRec(bar, Color{255, 255, 255, 40});
-        Color dc = ColorMix(Color{90, 220, 100, 255}, Color{255, 60, 40, 255}, d.damage * 1.6f);
-        bar.width *= Sat(d.damage);
-        DrawRectangleRec(bar, dc);
-        char db[16];
-        std::snprintf(db, sizeof(db), "%d%%", (int)(d.damage * 100 + 0.5f));
-        Text(db, dr.x + dr.width - 16 * s, dr.y + 8 * s, 16, WHITE, Align::Right, false);
+        // damage
+        {
+            Rectangle dr{30 * s, H - 80 * s, 230 * s, 50 * s};
+            if (d.touch) dr = {pb.x, pb.y + 24 * s, 230 * s, 50 * s};
+            Panel(dr, Color{8, 10, 14, 150}, 0.2f);
+            Text("DAMAGE", dr.x + 16 * s, dr.y + 8 * s, 16, Color{190, 190, 190, 220}, Align::Left, false);
+            Rectangle bar{dr.x + 16 * s, dr.y + 32 * s, 198 * s, 8 * s};
+            DrawRectangleRec(bar, Color{255, 255, 255, 40});
+            Color dc = ColorMix(Color{90, 220, 100, 255}, Color{255, 60, 40, 255}, d.damage * 1.6f);
+            bar.width *= Sat(d.damage);
+            DrawRectangleRec(bar, dc);
+            char db[16];
+            std::snprintf(db, sizeof(db), "%d%%", (int)(d.damage * 100 + 0.5f));
+            Text(db, dr.x + dr.width - 16 * s, dr.y + 8 * s, 16, WHITE, Align::Right, false);
+        }
+    } else {
+        // slim broadcast style strip: label and time on a fading bar, stage progress as the underline
+        Rectangle tb{0, 28 * s, 400 * s, 54 * s};
+        DrawRectangleGradientH((int)tb.x, (int)tb.y, (int)tb.width, (int)tb.height, Color{6, 8, 12, 190}, Color{6, 8, 12, 0});
+        Text("TIME", 26 * s, tb.y + 14 * s, 24, Color{215, 215, 215, 235}, Align::Left, false);
+        Text(FormatTime(d.time + d.penalty), 300 * s, tb.y + 6 * s, 40, WHITE, Align::Right);
+        DrawRectangle(0, (int)(tb.y + tb.height), (int)(330 * s), (int)(3 * s), Color{255, 255, 255, 50});
+        DrawRectangle(0, (int)(tb.y + tb.height), (int)(330 * s * Sat(d.progress / d.length)), (int)(3 * s), Color{255, 255, 255, 230});
+        float yy = tb.y + tb.height + 12 * s;
+        auto row = [&](const char* label, const std::string& value, Color vc) {
+            DrawRectangleGradientH(0, (int)yy, (int)(330 * s), (int)(34 * s), Color{6, 8, 12, 150}, Color{6, 8, 12, 0});
+            Text(label, 26 * s, yy + 7 * s, 20, Color{200, 200, 200, 230}, Align::Left, false);
+            Text(value, 300 * s, yy + 5 * s, 24, vc, Align::Right, false);
+            yy += 38 * s;
+        };
+        if (d.hasDelta) row("BEST", FormatTime(d.delta, true), d.delta <= 0 ? Color{110, 235, 120, 255} : Color{255, 100, 80, 255});
+        if (d.penalty > 0) {
+            char pb[32];
+            std::snprintf(pb, sizeof(pb), "+%.0fs", d.penalty);
+            row("PENALTY", pb, Color{255, 140, 90, 255});
+        }
+        for (int i = 0; i < d.splitsPassed; ++i) {
+            char lb[16];
+            std::snprintf(lb, sizeof(lb), "SPLIT %d", i + 1);
+            Color c = d.splitHasDelta[i] ? (d.splitDeltas[i] <= 0 ? Color{110, 235, 120, 255} : Color{255, 100, 80, 255}) : WHITE;
+            row(lb, d.splitHasDelta[i] ? FormatTime(d.splitDeltas[i], true) : FormatTime(d.splitTimes[i]), c);
+        }
+        if (d.damage > 0.02f) {
+            char db[24];
+            std::snprintf(db, sizeof(db), "%d%%", (int)(d.damage * 100 + 0.5f));
+            row("DAMAGE", db, ColorMix(Color{255, 220, 120, 255}, Color{255, 70, 50, 255}, d.damage * 1.6f));
+        }
     }
 
     if (d.touch) DrawSpeedo(d, {W * 0.5f, H - 128 * s}, 0.72f);
+    else if (!retro) DrawSpeedo(d, {W - 150 * s, H - 145 * s}, 0.74f);
     else DrawSpeedo(d, {W - 200 * s, H - 190 * s}, 1.0f);
     DrawNotes(d);
     DrawMinimap(d, w);

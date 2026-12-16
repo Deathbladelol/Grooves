@@ -69,6 +69,7 @@ void AudioEngine::Render(float* out, unsigned int frames) {
     float tSurf = aSurface.load(), tBoost = aBoost.load(), tCrowd = aCrowd.load(), tScrape = aScrape.load();
     bool lim = aLimiter.load(), air = aAir.load();
     bool isPaused = paused.load();
+    bool lofiOn = lofi.load();
     float vol = master.load();
     float imp = pendingImpact.exchange(0.0f);
     if (imp > 0.5f) { impactEnv = 1.0f; impactAmp = Sat(imp / 15.0f); impactT = 0; }
@@ -94,21 +95,40 @@ void AudioEngine::Render(float* out, unsigned int frames) {
 
         float mix = 0.0f;
         if (!isPaused) {
-            // ---- engine: 4 cylinder firing pulses + crank harmonics
-            float fire = sRpm / 60.0f * 2.0f;
-            phase += fire * dt;
-            if (phase >= 1.0) phase -= 1.0;
-            float ph = (float)phase;
-            double crank = std::fmod(phase * 0.5 + 0.0, 1.0);
-            float pulse = std::exp(-ph * 7.0f);
-            float grit = Noise() * (0.25f + 0.6f * sThr);
-            float s = 0.5f * pulse * (1.0f + grit) + 0.22f * std::sin(kTwoPi * (float)crank) + 0.2f * std::sin(kTwoPi * ph) +
-                      0.1f * std::sin(kTwoPi * ph * 3.0f) + 0.1f * (2.0f * ph - 1.0f);
-            float fc = 500.0f + sThr * 2600.0f + sRpm * 0.25f;
+            // ---- engine: cross-plane V8. Eight firing pulses per 720 degree cycle with uneven strength and
+            // timing (the two banks' exhausts don't alternate evenly), which gives the deep burble at 1/4 and
+            // 1/2 of the firing frequency; the pulse train rings two resonators (exhaust boom, body) and is
+            // kept dark with a throttle dependent low pass.
+            static const float kAmp[8] = {1.00f, 0.58f, 0.74f, 0.50f, 0.96f, 0.62f, 0.70f, 0.54f};
+            static const float kOff[8] = {0.000f, 0.045f, -0.010f, 0.060f, 0.004f, 0.040f, -0.014f, 0.056f};
+            float cycleHz = sRpm / 60.0f * 0.5f;  // one cycle = two crank revolutions
+            cyc += cycleHz * dt;
+            if (cyc >= 1.0) cyc -= 1.0;
+            float slotPos = (float)cyc * 8.0f;
+            int k = (int)slotPos;
+            float lp = slotPos - k - kOff[k] * 3.0f;
+            if (lp < 0) { k = (k + 7) & 7; lp += 1.0f; }
+            float pulseW = 4.0f + sThr * 3.0f;
+            float pulse = kAmp[k] * std::exp(-lp * pulseW) * (1.0f - std::exp(-lp * 70.0f));
+            pulse *= 0.75f + 0.25f * (Noise() * 0.5f + 0.5f) * (0.4f + sThr);  // cycle to cycle combustion variation
+            float drive = pulse - 0.18f;
+            // resonators (state variable filters)
+            auto svf = [&](float in, float f, float q, float& low, float& band) {
+                float fc = 2.0f * std::sin(kPi * std::min(f, 3000.0f) / kRate);
+                low += fc * band;
+                float high = in - low - q * band;
+                band += fc * high;
+                return band;
+            };
+            float fire = sRpm / 60.0f * 4.0f;
+            float boom = svf(drive, 75.0f + fire * 0.35f, 0.55f, r1l, r1b);
+            float body = svf(drive, 260.0f + fire * 0.6f, 0.9f, r2l, r2b);
+            float s = drive * 0.45f + boom * 1.0f + body * 0.3f + Noise() * 0.025f * (0.3f + sThr) * pulse;
+            float fc = 240.0f + sThr * 650.0f + sRpm * 0.03f;
             float a = 1.0f - std::exp(-kTwoPi * fc / kRate);
             lp1 += a * (s - lp1);
             lp2 += a * (lp1 - lp2);
-            float engine = lp2 * (0.38f + 0.62f * sThr) * 0.9f;
+            float engine = std::tanh(lp2 * 2.2f) * (0.45f + 0.55f * sThr) * 0.85f;
             if (lim) {
                 limiterTimer += dt;
                 if (limiterTimer > 0.045f) { limiterTimer = 0; limiterCut = limiterCut > 0.5f ? 0.0f : 1.0f; }
@@ -116,10 +136,11 @@ void AudioEngine::Render(float* out, unsigned int frames) {
             }
             mix += engine;
 
-            // ---- turbo whistle
-            turboPhase += (2200.0 + sBoost * 5200.0) * dt;
+            // ---- supercharger whine, locked to engine speed (faint, rises with throttle and revs)
+            turboPhase += (sRpm * 0.42) * dt;
             if (turboPhase >= 1.0) turboPhase -= 1.0;
-            mix += std::sin(kTwoPi * (float)turboPhase) * sBoost * sBoost * 0.035f;
+            float whine = std::sin(kTwoPi * (float)turboPhase) + 0.3f * std::sin(kTwoPi * 2.0f * (float)turboPhase);
+            mix += whine * (0.004f + 0.016f * sThr) * Sat(sRpm / 7800.0f);
 
             // ---- anti-lag pops
             popTimer -= dt;
@@ -181,7 +202,13 @@ void AudioEngine::Render(float* out, unsigned int frames) {
             beepLeft -= dt;
         }
 
-        out[i] = std::tanh(mix * vol * 1.1f) * 0.9f;
+        float o = std::tanh(mix * vol * 1.1f) * 0.9f;
+        if (lofiOn) {
+            lofiLp += (o - lofiLp) * 0.55f;
+            if ((lofiCount++ & 1) == 0) lofiHold = std::round(lofiLp * 512.0f) / 512.0f;
+            o = lofiHold;
+        }
+        out[i] = o;
     }
 }
 

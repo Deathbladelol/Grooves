@@ -81,14 +81,15 @@ void Car::Step(const CarInput& in, const World& world, float dt, bool assists, b
     {
         float target = Clampf(in.steer, -1, 1);
         bool toward = std::fabs(target) > std::fabs(steerInput) && Sign(target) == Sign(steerInput);
-        float rate = toward ? 3.2f : 6.5f;
+        float rate = classic ? (toward ? 4.6f : 9.0f) : (toward ? 3.2f : 6.5f);
         steerInput = Approach(steerInput, target, rate * dt);
-        float maxA = 0.58f + (0.16f - 0.58f) * Sat(std::fabs(vFwd) / 40.0f);
+        float maxA = 0.58f + ((classic ? 0.21f : 0.16f) - 0.58f) * Sat(std::fabs(vFwd) / 40.0f);
         steerAngle = steerInput * maxA + damage * 0.035f;
         if (assists && vFwd > 6.0f) {
             // gentle countersteer help: steer towards the direction of travel
             float beta = std::atan2(Vector3DotProduct(vel, right), std::fabs(vFwd));
-            steerAngle += Clampf(beta * 0.45f, -0.25f, 0.25f) * (1.0f - std::fabs(steerInput) * 0.5f);
+            float help = classic ? 0.6f : 0.45f;
+            steerAngle += Clampf(beta * help, -0.3f, 0.3f) * (1.0f - std::fabs(steerInput) * 0.5f);
         }
         steerAngle = Clampf(steerAngle, -0.62f, 0.62f);
     }
@@ -244,8 +245,8 @@ void Car::Step(const CarInput& in, const World& world, float dt, bool assists, b
         float alpha = std::atan2(vy, std::max(std::fabs(vx), 2.5f));
         w.slipAngle = alpha;
         float latShape = std::sin(1.55f * std::atan(7.5f * alpha));
-        float latGrip = 1.0f;
-        if (!w.front) latGrip = 1.0f - 0.55f * handbrake;
+        float latGrip = (classic && w.front) ? 1.08f : 1.0f;
+        if (!w.front) latGrip = 1.0f - (classic ? 0.7f : 0.55f) * handbrake;
         float fy = -latShape * fmax * latGrip;
         float planar = std::sqrt(vx * vx + vy * vy);
         if (planar < 3.0f) {
@@ -328,8 +329,9 @@ void Car::Step(const CarInput& in, const World& world, float dt, bool assists, b
         float yawRate = Vector3DotProduct(angVel, up);
         float desired = vFwd * std::tan(-steerAngle) / 2.55f;
         float excess = yawRate - desired;
-        if (std::fabs(excess) > 0.6f) {
-            float tq = -(excess - Sign(excess) * 0.6f) * 2200.0f;
+        float allow = classic ? 0.85f : 0.6f;
+        if (std::fabs(excess) > allow) {
+            float tq = -(excess - Sign(excess) * allow) * 2200.0f;
             torqueSum = Vector3Add(torqueSum, Vector3Scale(up, tq));
         }
     }

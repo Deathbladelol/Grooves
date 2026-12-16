@@ -46,6 +46,8 @@ class Hud {
 public:
     void Init();
     void Unload();
+    void SetRetro(bool on) { retro = on && pixelFont.texture.id != 0; }
+    bool Retro() const { return retro; }
 
     void DrawRace(const HudData& d, const World& w);
 
@@ -54,6 +56,7 @@ public:
     void Text(const std::string& s, float x, float y, float size, Color c, Align a = Align::Left, bool shadow = true) const;
     float Measure(const std::string& s, float size) const;
     void Panel(Rectangle r, Color c, float round = 0.15f) const;
+    float Spacing(float px) const;
 
     static std::string FormatTime(float t, bool sign = false);
 
@@ -62,8 +65,11 @@ private:
     void DrawNotes(const HudData& d);
     void DrawMinimap(const HudData& d, const World& w);
     void DrawNoteIcon(const PaceNote& n, Vector2 c, float r, Color col);
+    const Font& F() const { return retro ? pixelFont : font; }
     Font font{};
+    Font pixelFont{};  // hard-edged low resolution rasterisation of the same face, scaled up with point sampling
     bool customFont = false;
+    bool retro = false;
 };
 
 }  // namespace rally

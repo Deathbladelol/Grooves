@@ -34,9 +34,11 @@ const float kPhysDt = 1.0f / 120.0f;
 const float kRecDt = 1.0f / 30.0f;
 const float kRecoveryPenalty = 5.0f;
 const char* kSaveFile = "dustline_save.txt";
-const char* kCameraNames[] = {"CHASE CAM", "FAR CHASE CAM", "BUMPER CAM", "BONNET CAM"};
+const char* kCameraNames[] = {"CHASE CAM", "FAR CHASE CAM", "BONNET CAM", "COCKPIT CAM"};
 
 struct Settings {
+    bool retro = false;   // 32-bit console look (240 lines, wobbly polygons, dithered 15-bit colour)
+    bool classic = true;  // classic arcade-leaning handling
     bool manual = false;
     bool assists = true;
     bool notes = true;
@@ -75,6 +77,9 @@ struct LaunchOptions {
     int width = 1600, height = 900;
     bool fullscreen = false;
     bool touch = false;
+    int style = -1;  // -1 saved setting, 0 modern, 1 retro
+    std::string engineWav;
+    int cam = -1;  // force a camera (testing)
 };
 
 class Game {
@@ -150,6 +155,7 @@ private:
 
     // persistence
     void LoadSave();
+    void ApplyStyle();
     void SaveSave();
     void LoadGhost(int idx);
     void SaveGhost(int idx);
@@ -260,6 +266,8 @@ bool Game::Init(const LaunchOptions& o) {
     best.resize(Stages().size(), 0.0f);
     LoadSave();
     rend.renderScale = set.renderScale;
+    if (o.style >= 0) set.retro = o.style == 1;
+    ApplyStyle();
     set.livery %= (int)Liveries().size();
     audio.SetMaster(set.volume);
     model.Build(Liveries()[set.livery]);
@@ -305,10 +313,19 @@ void Game::LoadSave() {
         else if (!std::strcmp(key, "livery")) { int v; if (std::fscanf(f, "%d", &v) == 1) set.livery = std::max(0, v); }
         else if (!std::strcmp(key, "camera")) { int v; if (std::fscanf(f, "%d", &v) == 1) set.camMode = ((v % 4) + 4) % 4; }
         else if (!std::strcmp(key, "volume")) { float v; if (std::fscanf(f, "%f", &v) == 1) set.volume = Clampf(v, 0, 1); }
+        else if (!std::strcmp(key, "retro")) { int v; if (std::fscanf(f, "%d", &v) == 1) set.retro = v; }
+        else if (!std::strcmp(key, "classic")) { int v; if (std::fscanf(f, "%d", &v) == 1) set.classic = v; }
         else if (!std::strcmp(key, "scale")) { float v; if (std::fscanf(f, "%f", &v) == 1) set.renderScale = Clampf(v, 0.5f, 1.0f); }
     }
     std::fclose(f);
     rend.shadowsEnabled = set.shadows;
+}
+
+void Game::ApplyStyle() {
+    rend.retro = set.retro;
+    hud.SetRetro(set.retro);
+    audio.SetLofi(set.retro);
+    car.SetClassic(set.classic);
 }
 
 void Game::SaveSave() {
@@ -317,6 +334,7 @@ void Game::SaveSave() {
     if (!f) return;
     for (size_t i = 0; i < best.size(); ++i)
         if (best[i] > 0) std::fprintf(f, "best %d %.4f\n", (int)i, best[i]);
+    std::fprintf(f, "retro %d\nclassic %d\n", set.retro, set.classic);
     std::fprintf(f, "manual %d\nassists %d\nnotes %d\nshadows %d\nghost %d\nlivery %d\ncamera %d\nvolume %.2f\nscale %.2f\n", set.manual,
                  set.assists, set.notes, set.shadows, set.ghost, set.livery, set.camMode, set.volume, set.renderScale);
     std::fclose(f);
@@ -717,14 +735,15 @@ void Game::ChaseCamera(float dt) {
     if (speed > 4.0f && car.ForwardSpeed() > 0) dir = FlatNorm(Vector3Lerp(ff, FlatNorm(car.vel), 0.35f));
     float targetYaw = std::atan2(dir.x, dir.z);
     int mode = set.camMode;
-    float fov = 62.0f + std::min(speed * 3.6f, 180.0f) * 0.075f;
+    float fov = (set.retro ? 56.0f : 62.0f) + std::min(speed * 3.6f, 180.0f) * 0.075f;
     Rng& r = FxRng();
     float roadShake = speed * 0.0012f * (1.2f - car.wh[0].road * 0.6f) + shake;
     Vector3 jitter{r.Range(-1, 1) * roadShake, r.Range(-1, 1) * roadShake, r.Range(-1, 1) * roadShake};
     if (mode <= 1) {
-        float dist = mode == 0 ? 6.3f : 9.5f;
-        float height = mode == 0 ? 2.0f : 3.3f;
-        camYaw = DampAngle(camYaw, targetYaw, 4.0f, dt);
+        // the retro style uses a low, tight chase camera that swings round a little later
+        float dist = mode == 0 ? (set.retro ? 5.4f : 6.3f) : 9.5f;
+        float height = mode == 0 ? (set.retro ? 1.55f : 2.0f) : 3.3f;
+        camYaw = DampAngle(camYaw, targetYaw, set.retro ? 3.2f : 4.0f, dt);
         Vector3 back{std::sin(camYaw), 0, std::cos(camYaw)};
         Vector3 desired = Vector3Add(Vector3Subtract(car.pos, Vector3Scale(back, dist)), {0, height, 0});
         camY = Damp(camY, desired.y, 6.0f, dt);
@@ -736,12 +755,14 @@ void Game::ChaseCamera(float dt) {
         cam.up = {0, 1, 0};
         cam.fovy = fov;
     } else {
-        Vector3 local = mode == 2 ? Vector3{0, 0.02f, 2.15f} : Vector3{0, 0.62f, 0.35f};
+        // bonnet: low on the hood looking over it; cockpit: driver's eye point (left-hand drive)
+        Vector3 local = mode == 2 ? Vector3{0, 0.58f, 1.12f} : Vector3{0.36f, 0.68f, -0.30f};
         Vector3 cp = car.LocalToWorld(local);
-        cam.position = Vector3Add(cp, Vector3Scale(jitter, 0.5f));
-        cam.target = Vector3Add(cp, Vector3Scale(fwd, 10.0f));
-        cam.up = Vector3Normalize(Vector3Lerp(car.Up(), {0, 1, 0}, 0.6f));
-        cam.fovy = fov + 6.0f;
+        cam.position = Vector3Add(cp, Vector3Scale(jitter, mode == 3 ? 0.3f : 0.5f));
+        Vector3 look = Vector3Add(fwd, Vector3Scale(car.Up(), mode == 2 ? -0.03f : -0.06f));
+        cam.target = Vector3Add(cp, Vector3Scale(look, 10.0f));
+        cam.up = Vector3Normalize(Vector3Lerp(car.Up(), {0, 1, 0}, mode == 3 ? 0.35f : 0.6f));
+        cam.fovy = fov + (mode == 3 ? 10.0f : 4.0f);
         camYaw = targetYaw;
         camY = car.pos.y + 2.0f;
     }
@@ -752,11 +773,21 @@ void Game::TvCamera(Vector3 target, float targetProgress, float dt) {
     (void)dt;
     Rng& r = FxRng();
     if (targetProgress > tvAnchor + 28.0f || targetProgress < tvAnchor - 160.0f) {
-        tvAnchor = targetProgress + r.Range(50.0f, 85.0f);
-        float side = r.Chance(0.5f) ? -1.0f : 1.0f;
-        Vector3 p = world.PointAt(tvAnchor, side * (world.roadHalfWidth + r.Range(5.0f, 12.0f)));
-        p.y = std::max(world.Height(p.x, p.z), world.PointAt(tvAnchor).y) + r.Range(1.3f, 5.0f);
-        tvPos = p;
+        // pick a trackside spot that is not inside a tree canopy (wide conifers reach ~5 m from the trunk)
+        for (int attempt = 0; attempt < 16; ++attempt) {
+            tvAnchor = targetProgress + r.Range(50.0f, 85.0f);
+            float side = r.Chance(0.5f) ? -1.0f : 1.0f;
+            Vector3 p = world.PointAt(tvAnchor, side * (world.roadHalfWidth + r.Range(4.0f, 11.0f)));
+            p.y = std::max(world.Height(p.x, p.z), world.PointAt(tvAnchor).y) + r.Range(1.3f, 4.5f);
+            bool blocked = false;
+            world.ForEachObstacleNear(p.x, p.z, 7.0f, [&](const Obstacle& o) {
+                float dx = o.x - p.x, dz = o.z - p.z;
+                if (o.h > 4.0f && dx * dx + dz * dz < 6.0f * 6.0f) blocked = true;
+                else if (dx * dx + dz * dz < (o.r + 1.0f) * (o.r + 1.0f)) blocked = true;
+            });
+            tvPos = p;
+            if (!blocked) break;
+        }
     }
     cam.position = tvPos;
     cam.target = Vector3Add(target, {0, 0.6f, 0});
@@ -865,7 +896,7 @@ void Game::UpdateTitle(float dt) {
         }
         if (Back() || Tapped(BackButton())) { screen = Screen::Title; MenuBeep(); }
     } else if (screen == Screen::Options) {
-        const int items = 9;
+        const int items = 11;
         if (Up()) { optSel = (optSel + items - 1) % items; MenuBeep(); }
         if (Down()) { optSel = (optSel + 1) % items; MenuBeep(); }
         int dir = Left() ? -1 : (Right() ? 1 : 0);
@@ -876,24 +907,26 @@ void Game::UpdateTitle(float dt) {
         if (dir != 0) {
             MenuBeep();
             switch (optSel) {
-                case 0: set.manual = !set.manual; break;
-                case 1: set.assists = !set.assists; break;
-                case 2: set.notes = !set.notes; break;
-                case 3: set.ghost = !set.ghost; break;
-                case 4: set.shadows = !set.shadows; rend.shadowsEnabled = set.shadows; break;
-                case 5: {
+                case 0: set.retro = !set.retro; ApplyStyle(); break;
+                case 1: set.classic = !set.classic; ApplyStyle(); break;
+                case 2: set.manual = !set.manual; break;
+                case 3: set.assists = !set.assists; break;
+                case 4: set.notes = !set.notes; break;
+                case 5: set.ghost = !set.ghost; break;
+                case 6: set.shadows = !set.shadows; rend.shadowsEnabled = set.shadows; break;
+                case 7: {
                     int n = (int)Liveries().size();
                     set.livery = ((set.livery + dir) % n + n) % n;
                     model.Build(Liveries()[set.livery]);
                     break;
                 }
-                case 6: {
+                case 8: {
                     float v = set.volume + dir * 0.1f;
                     if (tap >= 0 && v > 1.05f) v = 0.0f;  // taps cycle round
                     set.volume = Clampf(v, 0.0f, 1.0f);
                     break;
                 }
-                case 7: {
+                case 9: {
                     float v = set.renderScale + dir * 0.125f;
                     if (v > 1.01f) v = tap >= 0 || Confirm() ? 0.5f : 1.0f;
                     set.renderScale = Clampf(v, 0.5f, 1.0f);
@@ -1006,7 +1039,7 @@ void Game::UpdateRace(float dt, bool countdownPhase) {
         static const float shotTimes[] = {3.0f, 9.0f, 15.0f, 24.0f, 34.0f, 46.0f};
         static const int shotCams[] = {0, 0, 1, 3, 2, 0};
         for (int k = 0; k < 6; ++k)
-            if (shotIndex == k && autotestClock > shotTimes[k] - 1.5f) set.camMode = shotCams[k];
+            if (shotIndex == k && autotestClock > shotTimes[k] - 1.5f) set.camMode = opts.cam >= 0 ? opts.cam : shotCams[k];
         if (autotestClock >= opts.autotest) quit = true;
     }
 }
@@ -1114,19 +1147,32 @@ void Game::RenderScene() {
     Vector3 focus = Vector3Add(cam.position, Vector3Scale(Vector3Normalize(Vector3Subtract(cam.target, cam.position)), 25.0f));
     if (Vector3Distance(cam.position, pose.xf.m12 == 0 ? car.pos : Vector3{pose.xf.m12, pose.xf.m13, pose.xf.m14}) < 60.0f)
         focus = Vector3{pose.xf.m12, pose.xf.m13, pose.xf.m14};
-    if (rend.shadowsEnabled) {
+    if (rend.UseShadowMap()) {
         rend.BeginShadowPass(focus);
         rend.DrawWorld(world, focus);
         model.Draw(rend, pose);
         rend.EndShadowPass();
     }
+    if (rend.Headlights()) {
+        Vector3 cp{pose.xf.m12, pose.xf.m13, pose.xf.m14};
+        Vector3 f{pose.xf.m8, pose.xf.m9, pose.xf.m10}, u{pose.xf.m4, pose.xf.m5, pose.xf.m6};
+        Vector3 lp = Vector3Add(Vector3Add(cp, Vector3Scale(f, 2.1f)), Vector3Scale(u, 0.05f));
+        Vector3 ld = Vector3Normalize(Vector3Subtract(f, Vector3Scale(u, 0.07f)));
+        rend.SetHeadlights(lp, ld, 1.0f);
+    }
     rend.BeginScenePass(cam, time);
     rend.DrawWorld(world, focus);
-    model.Draw(rend, pose, WHITE, dirt);
+    if (rend.retro && rend.shadowsEnabled) {
+        rend.DrawBlobShadow(world, pose.xf);
+        if (ghostVisible) rend.DrawBlobShadow(world, PoseFromFrame(gf, 0).xf, 0.4f);
+    }
+    bool cockpit = !replay && set.camMode == 3 && (screen == Screen::Race || screen == Screen::Countdown || screen == Screen::Pause);
+    model.Draw(rend, pose, WHITE, dirt, cockpit);
     fx.DrawSkids();
     if (ghostVisible) model.Draw(rend, PoseFromFrame(gf, raceTime * 30.0f), Color{150, 200, 255, 80});
     Vector3 light = Vector3Add(rend.Ambient(), Vector3Scale(rend.SunLight(), 0.55f));
     fx.Draw(cam, rend.SmokeTexture(), light);
+    rend.DrawWeather(time);
     rend.EndScenePass();
 }
 
@@ -1137,7 +1183,7 @@ void Game::Render() {
     ClearBackground(BLACK);
     float speed = Vector3Length(car.vel);
     bool racing = screen == Screen::Race || screen == Screen::Countdown;
-    float blur = racing && set.camMode <= 1 ? Sat((speed - 25.0f) / 40.0f) * 0.55f : 0.0f;
+    float blur = racing && !set.retro ? Sat((speed - 22.0f) / 40.0f) * (set.camMode == 3 ? 0.4f : 0.62f) : 0.0f;
     float desat = screen == Screen::Pause ? 0.7f : 0.0f;
     rend.Present(blur, flash, desat, time);
 
@@ -1325,7 +1371,9 @@ void Game::DrawStageSelect() {
     char b[96];
     std::snprintf(b, sizeof(b), "Surface grip   %.0f%%", th.roadGrip * 100.0f);
     hud.Text(b, info.x + 40 * s, info.y + 150 * s, 24, Color{220, 220, 220, 255});
-    hud.Text(th.snowyTrees ? "Packed snow and ice" : (th.desert ? "Hard packed sand and gravel" : "Loose forest gravel"),
+    hud.Text(th.snowyTrees ? "Packed snow and ice, falling snow"
+                           : (th.desert ? "Hard packed sand and gravel"
+                                        : (th.rain > 0 ? "Wet gravel in heavy rain" : (th.glare <= 0 ? "Night stage - loose gravel" : "Loose forest gravel"))),
              info.x + 40 * s, info.y + 186 * s, 24, Color{220, 220, 220, 255});
     hud.Text(best[stageSel] > 0 ? "BEST TIME   " + Hud::FormatTime(best[stageSel]) : std::string("BEST TIME   --:--.---"),
              info.x + 40 * s, info.y + 250 * s, 30, Color{200, 220, 255, 255});
@@ -1344,14 +1392,16 @@ void Game::DrawOptions() {
     char vol[32];
     std::snprintf(vol, sizeof(vol), "%d%%", (int)(set.volume * 100 + 0.5f));
     std::vector<std::string> items = {
+        std::string("VISUAL STYLE      ") + (set.retro ? "32-BIT" : "MODERN"),
+        std::string("HANDLING          ") + (set.classic ? "CLASSIC" : "SIMULATION"),
         std::string("TRANSMISSION      ") + (set.manual ? "MANUAL" : "AUTOMATIC"),
         std::string("DRIVING ASSISTS   ") + (set.assists ? "ON" : "OFF"),
         std::string("PACE NOTES        ") + (set.notes ? "ON" : "OFF"),
         std::string("GHOST CAR         ") + (set.ghost ? "ON" : "OFF"),
-        std::string("SHADOWS           ") + (set.shadows ? "ON" : "OFF"),
+        std::string("SHADOWS           ") + (set.shadows ? (set.retro ? "BLOB" : "ON") : "OFF"),
         std::string("LIVERY            ") + Liveries()[set.livery % Liveries().size()].name,
         std::string("MASTER VOLUME     ") + vol,
-        std::string("RENDER SCALE      ") + std::to_string((int)(set.renderScale * 100 + 0.5f)) + "%",
+        std::string("RENDER SCALE      ") + (set.retro ? std::string("240 LINES") : std::to_string((int)(set.renderScale * 100 + 0.5f)) + "%"),
         "BACK"};
     DrawMenuList(items, optSel, 80 * s, 160 * s, 620 * s);
     float y = 160 * s + items.size() * 58 * s + 30 * s;
@@ -1455,10 +1505,12 @@ void Game::Run() {
 int RunSelfTest() {
     SetTraceLogLevel(LOG_WARNING);
     int failures = 0;
+    for (int classic = 1; classic >= 0; --classic)
     for (size_t s = 0; s < Stages().size(); ++s) {
         World w;
         w.Generate(Stages()[s], false);
         Car c;
+        c.SetClassic(classic != 0);
         AiDriver ai;
         Vector3 p = w.PointAt(-10);
         p.y = w.Height(p.x, p.z) + 0.8f;
@@ -1484,7 +1536,7 @@ int RunSelfTest() {
         }
         bool ok = prog >= w.TrackLength() && resets <= 2;
         failures += ok ? 0 : 1;
-        std::printf("%-16s %5.0fm  %2zu notes  %s  %s  resets=%d\n", Stages()[s].name, w.TrackLength(), w.notes.size(),
+        std::printf("%-8s %-16s %5.0fm  %2zu notes  %s  %s  resets=%d\n", classic ? "classic" : "sim", Stages()[s].name, w.TrackLength(), w.notes.size(),
                     Hud::FormatTime(t).c_str(), ok ? "OK" : "FAIL", resets);
     }
     return failures == 0 ? 0 : 1;
@@ -1506,14 +1558,42 @@ int main(int argc, char** argv) {
         else if (a == "--height") o.height = std::max(360, std::atoi(next("900")));
         else if (a == "--fullscreen") o.fullscreen = true;
         else if (a == "--touch") o.touch = true;
+        else if (a == "--modern") o.style = 0;
+        else if (a == "--engine-wav") o.engineWav = next("engine.wav");
+        else if (a == "--cam") o.cam = std::atoi(next("0")) % 4;
+        else if (a == "--retro") o.style = 1;
         else if (a == "--help" || a == "-h") {
             std::printf("Dustline Rally\n  --stage N       start on stage N (1-%d)\n  --demo          AI drives\n"
-                        "  --fullscreen    start fullscreen\n  --width W --height H\n  --selftest      headless physics test\n",
+                        "  --fullscreen    start fullscreen\n  --width W --height H\n  --retro / --modern  visual style\n  --selftest      headless physics test\n",
                         (int)Stages().size());
             return 0;
         }
     }
     if (o.selftest) return RunSelfTest();
+    if (!o.engineWav.empty()) {
+        // writes an engine sweep (idle, full throttle run to the limiter, lift off, idle) as 16-bit mono WAV
+        AudioEngine eng;
+        eng.SetMaster(0.9f);
+        const int sr = 44100, secs = 12;
+        std::vector<float> buf((size_t)sr * secs);
+        const int block = 441;
+        for (int i = 0; i < sr * secs / block; ++i) {
+            float t = (float)i * block / sr;
+            AudioParams p;
+            if (t < 2) { p.rpm = 900; p.throttle = 0; }
+            else if (t < 8) { p.rpm = 900 + (t - 2) / 6 * 6600; p.throttle = 1; }
+            else if (t < 9.5f) { p.rpm = 7500 - (t - 8) / 1.5f * 5000; p.throttle = 0; }
+            else { p.rpm = 1100; p.throttle = 0; }
+            eng.Update(p);
+            eng.RenderOffline(&buf[(size_t)i * block], block);
+        }
+        Wave wv{(unsigned int)buf.size(), (unsigned int)sr, 32, 1, buf.data()};
+        Wave w16 = WaveCopy(wv);
+        WaveFormat(&w16, sr, 16, 1);
+        ExportWave(w16, o.engineWav.c_str());
+        UnloadWave(w16);
+        return 0;
+    }
     Game game;
     if (!game.Init(o)) return 1;
     game.Run();
