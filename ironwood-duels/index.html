@@ -560,6 +560,8 @@ const POSES={
  ko:{lean:-.15,head:-.6,fs:.3,fe:.2,w:1.2,bs:-.2,be:.3,lfh:.15,lfk:0,lbh:-.1,lbk:0}
 };
 const PKEYS=Object.keys(POSES.guard);
+/* soft-body joints: [spring stiffness, damping, how much they lag behind pose changes] */
+const SOFTN={hc:[.13,.82,.85],neck:[.2,.8,.55],shF:[.26,.8,.4],shB:[.26,.8,.4],elF:[.3,.78,.3],elB:[.28,.78,.45],hip:[.38,.78,.2],kF:[.45,.75,.2],kB:[.45,.75,.2]};
 const STATEPOSE={idle:'guard',walk:'guard',hand:'guard',windL:'windL',atkL:'atkL',recL:'recL',windH:'windH',atkH:'atkH',recH:'recH',block:'block',hit:'hit',stun:'stun',dodge:'dodge',dazed:'hit',ko:'ko',victory:'victory'};
 const RATE={atkL:.5,atkH:.5,windL:.28,windH:.16,hit:.45,stun:.3,ko:.15,victory:.12};
 
@@ -658,7 +660,7 @@ class Fighter{
    case 'dazed':this.vx*=.85;if(this.fallDelay&&--this.fallDelay<=0){this.fallDelay=0;this.go('ko')}break;
    case 'hit':case 'stun':this.vx*=.85;if(this.t>=this.dur)this.go('idle');break;
    case 'dodge':this.vx*=.9;this.yOff=Math.sin(clamp(this.t/18,0,1)*Math.PI)*9;if(this.t>=20){this.go('idle');this.yOff=0}break;
-   case 'ko':this.vx*=.9;this.rot=Math.min(1.52,this.rot+.03+this.rot*.09);this.yOff=0;{const m=135*this.s;this.x=clamp(this.x,this.facing>0?m:40,this.facing<0?W-m:W-40)}break;
+   case 'ko':if(!this.mounted&&this.live){if(!this.rag)this.kvx=this.vx;this.vx=0;this.yOff=0;break}this.vx*=.9;this.rot=Math.min(1.52,this.rot+.03+this.rot*.09);this.yOff=0;{const m=135*this.s;this.x=clamp(this.x,this.facing>0?m:40,this.facing<0?W-m:W-40)}break;
    case 'victory':this.vx*=.8;break;
   }
   this.blockT++;
@@ -686,7 +688,7 @@ class Fighter{
   const p=this.wpts(),tip=p[6],q=this.tipP;this.tipP={x:tip.x,y:tip.y};if(!q){this.tipV=0;return}
   const v=Math.hypot(tip.x-q.x,tip.y-q.y);this.tipV=v;
   if(this.hitLock&&v<3)this.hitLock=false;
-  if(!this.swinging&&!this.hitLock&&v>6.5){this.swinging=true;this.swingT=0;const cost=this.L.st*.7;
+  if(!this.swinging&&!this.hitLock&&v>5){this.swinging=true;this.swingT=0;const cost=this.L.st*.7;
    if(this.st>=cost*.5){this.st=Math.max(0,this.st-cost);this.hitDone=false;this.atkId++;this.regen=30;if(this.live)sfx.whoosh(v>14)}else{this.hitDone=true;this.exhaust=20}}
   else if(this.swinging){this.swingT++;if(v<3||this.swingT>24){this.swinging=false;this.hitDone=true}}
   this.swingV=Math.max(this.swinging?(this.swingV||0):0,v);
@@ -711,16 +713,64 @@ class Fighter{
   Object.assign(k,{hip,neck,shF,shB,hc,ha:P.lean+P.head,elF,haF,elB,haB,kF,fF,kB,fB,dir,P,hr,headTop:hc.y-hr*1.3});
   this.sk=k;
  }
+ /* ---- soft body: joints ride on damped springs around the rigid pose (looks only, the game's hit shapes stay rigid) ---- */
+ softStep(){
+  if(this.state==='ko'&&!this.mounted&&this.live){this.ragStep();return}
+  const k=this.sk,s=this.s,S=this.soft||(this.soft={}),L=this.lsk;
+  if(this.sf!==undefined&&this.sf!==this.facing)for(const n in S){S[n].x=-S[n].x;S[n].vx=-S[n].vx}
+  const vel=this.sxp===undefined?0:(this.x-this.sxp)*this.facing,acc=vel-(this.svx||0);this.sf=this.facing;this.sxp=this.x;this.svx=vel;
+  const v={...k};
+  for(const n in SOFTN){const [kk,dm,lag]=SOFTN[n],o=S[n]||(S[n]={x:0,y:0,vx:0,vy:0});
+   if(L&&L[n]){o.x-=(k[n].x-L[n].x)*lag;o.y-=(k[n].y-L[n].y)*lag}
+   o.vx-=acc*lag*1.6;
+   o.vx=(o.vx-kk*o.x)*dm;o.vy=(o.vy-kk*o.y)*dm;o.x+=o.vx;o.y+=o.vy;
+   const m=Math.hypot(o.x,o.y),mx=9*s;if(m>mx){o.x*=mx/m;o.y*=mx/m}
+   v[n]={x:k[n].x+o.x,y:k[n].y+o.y}}
+  v.ha=k.ha+S.hc.x*.035;v.headTop=k.headTop+S.hc.y;this.lsk=k;this.vsk=v}
+ softHit(px,py,dir,mag){if(this.rag){this.rag.sleep=false;this.rag.calm=0;for(const n in this.rag.P){const p=this.rag.P[n],w=Math.exp(-((p.x-px)**2+(p.y-py)**2)/(2*900*this.s*this.s));p.px-=dir*mag*.5*w;p.py+=mag*.15*w}return}
+  const S=this.soft;if(!S)return;const k=this.sk,lx=(px-this.x)*this.facing,ly=py-GROUND,ld=dir*this.facing,R2=2*(30*this.s)**2;
+  for(const n in SOFTN){const o=S[n];if(!o)continue;const w=Math.exp(-((k[n].x-lx)**2+(k[n].y-ly)**2)/R2)*(n==='hc'?1.4:1);o.vx+=ld*mag*w;o.vy-=mag*.25*w}}
+ /* ---- ragdoll: on a knockout the body becomes linked particles under gravity ---- */
+ ragInit(){const k=this.vsk||this.sk,s=this.s,f=this.facing,X=this.x,P={},vx0=this.kvx!==undefined?this.kvx:this.vx||0,UP=['neck','hc','shF','shB','elF','elB','haF','haB'];
+  for(const n of ['hip','neck','hc','shF','elF','haF','shB','elB','haB','kF','fF','kB','fB']){const up=UP.includes(n),so=this.soft&&this.soft[n];
+   const wx=X+f*k[n].x,wy=GROUND+k[n].y,vx=vx0*(up?1.2:.55)+(so?f*so.vx:0),vy=(up?-1.1:-.2)+(so?so.vy:0);P[n]={x:wx,y:wy,px:wx-vx,py:wy-vy}}
+  const L=WEAP[this.wp].len*(this.broken?.38:1)*s;P.wt={x:P.haF.x+f*k.dir.x*L,y:P.haF.y+k.dir.y*L};P.wt.px=P.wt.x-(P.haF.x-P.haF.px);P.wt.py=P.wt.y-(P.haF.y-P.haF.py);
+  const D=(a,b)=>Math.hypot(P[a].x-P[b].x,P[a].y-P[b].y),C=[],M=[];const c=(a,b,st=1)=>C.push([a,b,D(a,b),st]);
+  c('hip','neck');c('neck','hc');c('neck','shF');c('neck','shB');c('hip','shF');c('hip','shB');c('shF','shB');c('hip','hc',.35);
+  c('shF','elF');c('elF','haF');c('shB','elB');c('elB','haB');c('haF','wt');c('elF','wt',.5);
+  c('hip','kF');c('kF','fF');c('hip','kB');c('kB','fB');if(this.ch.two)c('haF','haB',.6);
+  for(const [a,b,r] of [['hip','fF',.6],['hip','fB',.6],['shF','haF',.5],['shB','haB',.5],['neck','kF',.55],['neck','kB',.55],['hc','hip',.8]])M.push([a,b,D(a,b)*r]);
+  this.rag={P,C,M,t:0};this.rot=0}
+ ragStep(){if(!this.rag)this.ragInit();const R=this.rag,P=R.P,s=this.s;R.t++;
+  if(!R.sleep){const dmp=R.t>90?.9:.985;let mv=0;
+  for(const n in P){const p=P[n],vx=(p.x-p.px)*dmp,vy=(p.y-p.py)*dmp;mv=Math.max(mv,Math.abs(vx),Math.abs(vy));p.px=p.x;p.py=p.y;p.x+=vx;p.y+=vy+.38}
+  if(R.t>60&&mv<.06)R.calm=(R.calm||0)+1;else R.calm=0;if(R.calm>20)R.sleep=true}
+  if(!R.sleep)for(let it=0;it<6;it++){
+   for(const [a,b,L,st] of R.C){const A=P[a],B=P[b],dx=B.x-A.x,dy=B.y-A.y,d=Math.hypot(dx,dy)||1e-3,q=(d-L)/d*.5*st;A.x+=dx*q;A.y+=dy*q;B.x-=dx*q;B.y-=dy*q}
+   for(const [a,b,L] of R.M){const A=P[a],B=P[b],dx=B.x-A.x,dy=B.y-A.y,d=Math.hypot(dx,dy)||1e-3;if(d<L){const q=(d-L)/d*.5;A.x+=dx*q;A.y+=dy*q;B.x-=dx*q;B.y-=dy*q}}
+   for(const n in P){const p=P[n],r=n==='hc'?this.sk.hr:n==='wt'||n==='fF'||n==='fB'?1:3.5*s;
+    if(p.y>GROUND-r){p.y=GROUND-r;p.px=p.x-(p.x-p.px)*.55}
+    if(p.x<6){p.x=6;p.px=p.x}else if(p.x>W-6){p.x=W-6;p.px=p.x}}}
+  this.x=clamp(P.hip.x,40,W-40);
+  const f=this.facing,l=p=>({x:(p.x-this.x)*f,y:p.y-GROUND}),k=this.sk,v={...k};
+  for(const n in P)if(n!=='wt')v[n]=l(P[n]);
+  const dw=l(P.wt),dl=Math.hypot(dw.x-v.haF.x,dw.y-v.haF.y)||1;v.dir={x:(dw.x-v.haF.x)/dl,y:(dw.y-v.haF.y)/dl};
+  const lean=Math.PI-Math.atan2(v.neck.x-v.hip.x,v.neck.y-v.hip.y);let ha=Math.PI-Math.atan2(v.hc.x-v.neck.x,v.hc.y-v.neck.y);ha=Math.atan2(Math.sin(ha),Math.cos(ha));
+  v.P={...k.P,lean:Math.atan2(Math.sin(lean),Math.cos(lean))};v.ha=ha;v.headTop=v.hc.y-k.hr*1.3;this.vsk=v}
  wpts(){const k=this.sk,w=WEAP[this.wp],out=[],s=this.s,px=-k.dir.y,py=k.dir.x;
   const wp=(a,b)=>({x:this.x+this.facing*(k.haF.x+(k.dir.x*a+px*b)*s),y:GROUND+k.haF.y+(k.dir.y*a+py*b)*s});
-  const ln=w.len*(this.broken?.38:1);for(let i=0;i<=6;i++)out.push(wp(ln*i/6,0));
+  const ln=w.len*(this.broken?.38:1);
+  if(this.wp==='flail'&&!this.broken){const m=.38,dx=1-m+k.dir.y*m,dy=k.dir.x*m,dl=Math.hypot(dx,dy),bx=16+dx/dl*(w.len-21),by=dy/dl*(w.len-21);
+   out.push(wp(0,0),wp(8,0),wp(16,0));for(let i=1;i<=4;i++)out.push(wp(16+(bx-16)*i/4,by*i/4))}
+  else for(let i=0;i<=6;i++)out.push(wp(ln*i/6,0));
   if(w.extra&&!this.broken)for(const [a,b] of w.extra)out.push(wp(a,b));
   return out}
  box(){const k=this.sk,cx=this.x+this.facing*k.neck.x*.5,hw=(this.mounted?32:13)*this.s;return{x0:cx-hw,x1:cx+hw,y0:GROUND+k.headTop,y1:GROUND}}
 
  draw(g,gy=GROUND,shadow=true){
-  const k=this.sk,C=this.C,s=this.s;if(this.sinkY)gy+=this.sinkY;
+  const k=this.vsk||this.sk,C=this.C,s=this.s;if(this.sinkY)gy+=this.sinkY;
   g.save();g.translate(this.x,gy);
+  if(shadow&&this.rag){const P=this.rag.P,cx=((P.hip.x+P.neck.x)/2-this.x)*this.facing,sp=Math.abs(P.hc.x-P.fF.x)/2+14*s;g.fillStyle='rgba(0,0,0,.33)';g.beginPath();g.ellipse(cx,1,sp,4*s,0,0,7);g.fill();shadow=false}
   if(shadow){g.fillStyle='rgba(0,0,0,.33)';g.beginPath();g.ellipse(this.rot>.5?-this.facing*30*s*this.rot/1.5:0,1,(this.mounted?44:24+this.rot*22)*s,4*s,0,0,7);g.fill()}
   g.scale(this.facing,1);
   if(this.rot){g.translate(-20*s,0);g.rotate(-this.rot);g.translate(20*s,0)}
@@ -1848,25 +1898,59 @@ $('selGo').onclick=()=>{sfx.ui();if(G.mode==='online'){netReady(true);return}if(
 /* ================= COMBAT ================= */
 function atkInfo(a){
  if(a.hitDone)return null;
- if(a.state==='hand'){if(!a.swinging)return null;const r=clamp(((a.swingV||0)-6.5)/11,0,1);return{dmg:(a.L.dmg*.75+(a.H.dmg-a.L.dmg*.75)*r)*(a.broken?.55:1),heavy:r>.7}}
+ if(a.state==='hand'){if(!a.swinging)return null;const r=clamp(((a.swingV||0)-5)/11,0,1);return{dmg:(a.L.dmg*.75+(a.H.dmg-a.L.dmg*.75)*r)*(a.broken?.55:1),heavy:r>.7}}
  if(a.state==='atkL'||a.state==='atkH')return{dmg:a.atk.dmg*(a.broken?.55:1),heavy:a.heavy};
+ if((a.state==='recL'||a.state==='recH')&&a.t<=3&&a.atk)return{dmg:a.atk.dmg*.8*(a.broken?.55:1),heavy:a.heavy};
  if(a.state==='special'){const g=a.sp.segs[a.seg];if(g&&g.hit)return{...g.hit,heavy:g.hit.dmg>=14,sp:1}}
  return null}
 function superFlash(f){G.hitstop=Math.max(G.hitstop,24);G.flash={f,t:26};sfx.special();G.exc=Math.min(1,G.exc+.5);
  if(G.phase!=='demo'){const el=$(f===G.f1?'sp1':'sp2');el.textContent=f.sp.name;el.className='spn';void el.offsetWidth;el.className='spn show'}}
+/* ===== blade vs body: the body is a set of capsules matching the drawn torso, head and legs ===== */
+function segDist(p,q,a,b){// distance between segments pq and ab, plus the closest point on pq
+ const cr=(o,u,v)=>(u.x-o.x)*(v.y-o.y)-(u.y-o.y)*(v.x-o.x);
+ if(cr(p,q,a)*cr(p,q,b)<0&&cr(a,b,p)*cr(a,b,q)<0){const t=cr(a,b,p)/(cr(a,b,p)-cr(a,b,q));return{d:0,x:p.x+(q.x-p.x)*t,y:p.y+(q.y-p.y)*t}}
+ const pd=(u,v,w)=>{const lx=w.x-v.x,ly=w.y-v.y,L=lx*lx+ly*ly||1,t=clamp(((u.x-v.x)*lx+(u.y-v.y)*ly)/L,0,1);return Math.hypot(u.x-v.x-lx*t,u.y-v.y-ly*t)};
+ const c=[[pd(p,a,b),p],[pd(q,a,b),q],[pd(a,p,q),null],[pd(b,p,q),null]];let m=c[0];for(const e of c)if(e[0]<m[0])m=e;
+ let pt=m[1];if(!pt){const o=m===c[2]?a:b,lx=q.x-p.x,ly=q.y-p.y,L=lx*lx+ly*ly||1,t=clamp(((o.x-p.x)*lx+(o.y-p.y)*ly)/L,0,1);pt={x:p.x+lx*t,y:p.y+ly*t}}
+ return{d:m[0],x:pt.x,y:pt.y}}
+function bodyCaps(f){const k=f.sk,s=f.s,o=v=>({x:f.x+f.facing*v.x,y:GROUND+v.y});
+ return[[o(k.hip),o(k.neck),11*s],[o(k.hc),o(k.hc),k.hr*1.08],[o(k.hip),o(k.kF),6*s],[o(k.kF),o(k.fF),5*s],[o(k.hip),o(k.kB),6*s],[o(k.kB),o(k.fB),5*s]]}
+function bladeSegs(f,n){const S=[];for(let i=1;i<7&&i<n;i++)S.push([i-1,i]);const ex=WEAP[f.wp].extra;
+ if(ex&&n>7){const L=WEAP[f.wp].len;S.push([clamp(Math.round(ex[0][0]/L*6),1,6),7]);for(let i=8;i<n;i++)S.push([i-1,i])}return S}
+function bladeHit(pts,caps,segs){
+ let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const [a,b,r] of caps){x0=Math.min(x0,a.x-r,b.x-r);x1=Math.max(x1,a.x+r,b.x+r);y0=Math.min(y0,a.y-r,b.y-r);y1=Math.max(y1,a.y+r,b.y+r)}
+ for(const [i,j] of segs){const p=pts[i],q=pts[j];if(Math.max(p.x,q.x)<x0||Math.min(p.x,q.x)>x1||Math.max(p.y,q.y)<y0||Math.min(p.y,q.y)>y1)continue;
+  for(const [a,b,r] of caps){const h=segDist(p,q,a,b);if(h.d<r)return h}}return null}
+function sweptHit(a,b,pts){const caps=bodyCaps(b),segs=bladeSegs(a,pts.length),pw=a.pw&&a.pw.length===pts.length?a.pw:null;
+ let h=bladeHit(pts,caps,segs);if(h||!pw)return h;
+ /* fast swings can jump right past a body between two steps: test the in-between blade positions and the tip's path too */
+ for(const u of [.25,.5,.75]){const q=pts.map((p,i)=>({x:pw[i].x+(p.x-pw[i].x)*u,y:pw[i].y+(p.y-pw[i].y)*u}));if(h=bladeHit(q,caps,segs))return h}
+ const tip=Math.min(6,pts.length-1);for(const [c0,c1,r] of caps){const t=segDist(pw[tip],pts[tip],c0,c1);if(t.d<r)return t}
+ return null}
+/* a blade that ends up inside a body (blocked, already landed, idle guard at close range...) is turned about the hand until it rests on the surface */
+function bladeContact(a,b){
+ if(!a||!b||a.mounted||b.mounted||a.state==='ko'||b.state==='ko')return;
+ const caps=bodyCaps(b);let pts=a.wpts();const segs=bladeSegs(a,pts.length),h=bladeHit(pts,caps,segs);if(!h)return;
+ const w0=a.pose.w,sg0=a.restSg||1,fs0=a.pose.fs;let best=null,bf=0;
+ const clear=(dw,df)=>{a.pose.w=w0+dw;a.pose.fs=fs0+df;a.skel();return !bladeHit(a.wpts(),caps,segs)};
+ /* last step's answer usually still works: try it first */
+ if(a.fixT===G.t-1&&a.fix){const [dw,df]=a.fix;if(clear(dw,df)){best=dw;bf=df;if(dw&&clear(dw*.75,df))best=dw*.75}}
+ for(const df of [0,.3,-.3,.65]){if(best!==null)break;
+  for(let d=df?0:.15;d<=1.8&&best===null;d+=.15)for(const sg of [sg0,-sg0])if(clear(sg*d,df)){best=sg*d;bf=df;break}}
+ if(best===null){a.pose.w=w0;a.pose.fs=fs0;a.skel();const push=2*(b.x>a.x?1:-1);a.x=clamp(a.x-push,40,W-40);b.x=clamp(b.x+push,40,W-40);return}
+ if(best)a.restSg=Math.sign(best);a.fix=[best,bf];a.fixT=G.t;a.pose.w=w0+best*1.04;a.pose.fs=fs0+bf;a.skel();b.softHit(h.x,h.y,a.facing,.25)}
 function checkHit(a,b){
  const I=atkInfo(a);if(!I||b.state==='ko')return;
  if(b.state==='dodge'&&b.t>=1&&b.t<=15)return;
- const box=b.box(),pts=a.wpts();
- if(I.sp)pts.push({x:a.x+a.facing*18*a.s,y:GROUND-50*a.s},{x:a.x+a.facing*18*a.s,y:GROUND-85*a.s});
- let hp=null;for(const p of pts)if(p.x>box.x0&&p.x<box.x1&&p.y>box.y0&&p.y<box.y1){hp=p;break}
+ const pts=a.wpts();let hp=sweptHit(a,b,pts);
+ if(!hp&&I.sp){const caps=bodyCaps(b);for(const p of [{x:a.x+a.facing*18*a.s,y:GROUND-50*a.s},{x:a.x+a.facing*18*a.s,y:GROUND-85*a.s}])for(const [c0,c1,r] of caps){const h=segDist(p,p,c0,c1);if(h.d<r){hp=h;break}}}
  if(!hp)return;
  a.hitDone=true;if(a.state==='hand'){a.swinging=false;a.hitLock=true}const heavy=I.heavy,dmg0=I.dmg,ai=a===G.f1?0:1,sa=G.stats[ai],sb=G.stats[1-ai],shieldB=!!b.ch.shield;
  const handG=b.state==='hand'&&b.guard;
  if((b.state==='block'||handG)&&!I.ub){
   const trl=G.mode==='train'&&a===G.f1&&G.tr.last;
   if((handG?b.guardT:b.blockT)<=PARRY+(shieldB?4:0)){if(trl)G.tr.last.res='parried';wear(a,heavy?14:7);if(a.state==='special')a.sp=null;a.go('stun');a.dur=heavy?55:46;a.vx=-a.facing*2.5;b.st=Math.min(100,b.st+18);b.fury=Math.min(100,b.fury+15);sparks(hp.x,hp.y,28);G.hitstop=12;G.shake=6;sfx.parry();pop('PARRY!',hp.x,hp.y-30,'big');sb.parries++;G.exc=Math.min(1,G.exc+.7);sfx.crowd(.6)}
-  else{if(trl)G.tr.last.res='blocked';wear(a,heavy?9:3);if(!shieldB)wear(b,heavy?8:2.5);b.st-=(heavy?36:dmg0*1.8)*(shieldB?.6:1)*(a.gb||1)*(G.arena.rain?1.2:1);b.vx=a.facing*(heavy?4:2.4);b.regen=30;b.fury=Math.min(100,b.fury+4);if(heavy)b.hp-=dmg0*.2;if(a.wp==='flail'){b.hp-=dmg0*.25;pop('CHIP',hp.x,hp.y-20)}sparks(hp.x,hp.y,heavy?16:9);sfx.clang(heavy);G.hitstop=heavy?7:4;G.shake=heavy?4:2;
+  else{if(trl)G.tr.last.res='blocked';wear(a,heavy?9:3);if(!shieldB)wear(b,heavy?8:2.5);b.st-=(heavy?36:dmg0*1.8)*(shieldB?.6:1)*(a.gb||1)*(G.arena.rain?1.2:1);b.vx=a.facing*(heavy?4:2.4);b.regen=30;b.fury=Math.min(100,b.fury+4);if(heavy)b.hp-=dmg0*.2;if(a.wp==='flail'){b.hp-=dmg0*.25;pop('CHIP',hp.x,hp.y-20)}sparks(hp.x,hp.y,heavy?16:9);b.softHit(hp.x,hp.y,a.facing,heavy?2.5:1.2);sfx.clang(heavy);G.hitstop=heavy?7:4;G.shake=heavy?4:2;
    if(b.st<=0){b.st=0;b.go('stun');b.dur=60;sa.breaks++;pop('GUARD BROKEN',b.x,GROUND-150,'big');sfx.brk();G.exc=Math.min(1,G.exc+.6);sfx.crowd(.5)}
    if(b.hp<=0){b.hp=0;ko(b,a)}}
  }else hurt(a,b,I,hp);
@@ -1891,13 +1975,13 @@ function hurt(a,b,I,hp){
  sa.hits++;sa.dmg+=dmg;sa.combo=G.t-sa.last<110?sa.combo+1:1;sa.last=G.t;sa.maxCombo=Math.max(sa.maxCombo,sa.combo);sb.combo=0;
  if(sa.combo>=2&&G.phase!=='demo')showCombo(ai,sa.combo);
  pop('-'+Math.round(dmg),hp.x+a.facing*14,hp.y-8,'dmg');
- blood(hp.x,hp.y,heavy?30:14,a.facing,heavy?1.4:1);dust(hp.x,hp.y,heavy?8:4,a.facing,heavy);
+ blood(hp.x,hp.y,heavy?30:14,a.facing,heavy?1.4:1);dust(hp.x,hp.y,heavy?8:4,a.facing,heavy);b.softHit(hp.x,hp.y,a.facing,heavy?6:3.5);
  if(SET.gore){b.wounds.push({u:rnd(.2,.85),o:rnd(-5,7),a:rnd(-.9,.9),l:heavy?10:6,d:rnd(3,9)});if(b.wounds.length>10)b.wounds.shift();a.gore=Math.min(1,a.gore+(heavy?.5:.3))}
  G.hitstop=Math.max(G.hitstop,heavy?10:6);G.shake=heavy?7:3;sfx.hit(heavy);G.exc=Math.min(1,G.exc+(heavy?.5:.25));
  if(heavy){sfx.crowd(.35);if(SET.gore&&(b===G.f1||G.mode==='vs'))G.red=.45}
  if(b.hp<=0){b.hp=0;if(canFinish(a))enterFinish(a,b);else ko(b,a)}
 }
-function neckWorld(f){const k=f.sk,s=f.s;let x=k.neck.x,y=k.neck.y;if(f.rot){const px=-20*s,dx=x-px,a=-f.rot;x=px+dx*Math.cos(a)-y*Math.sin(a);y=dx*Math.sin(a)+y*Math.cos(a)}return{x:f.x+f.facing*x,y:GROUND+y}}
+function neckWorld(f){if(f.rag)return{x:f.rag.P.neck.x,y:f.rag.P.neck.y};const k=f.sk,s=f.s;let x=k.neck.x,y=k.neck.y;if(f.rot){const px=-20*s,dx=x-px,a=-f.rot;x=px+dx*Math.cos(a)-y*Math.sin(a);y=dx*Math.sin(a)+y*Math.cos(a)}return{x:f.x+f.facing*x,y:GROUND+y}}
 function canFinish(a){return G.phase==='fight'&&(G.mode==='surv'||G.mode==='train'||G.wins[a===G.f1?0:1]===(G.need||2)-1)}
 function enterFinish(a,b){b.go('dazed');b.vx*=.3;b.sp=null;G.phase='finish';G.pt=0;G.finA=a;G.finB=b;G.slow=0;G.ts=1;
  banner('END IT!','',true);sfx.crowd(1);G.exc=1}
@@ -1981,6 +2065,7 @@ function step(){
  if(Math.abs(dx)<min&&f1.state!=='ko'&&f2.state!=='ko'){const push=(min-Math.abs(dx))/2*(dx>=0?1:-1);f1.x=clamp(f1.x-push,40,W-40);f2.x=clamp(f2.x+push,40,W-40)}
  stepHazards(f1,f2);stepBolts();stepDrops(f1,f2);
  if(G.phase==='fight'||G.phase==='finish'||(G.phase==='demo'&&f1.state!=='ko'&&f2.state!=='ko')){if(G.mode==='online'?(G.t&1):G.mode==='demo'?Math.random()<.5:(G.rf&1)){checkHit(f1,f2);checkHit(f2,f1)}else{checkHit(f2,f1);checkHit(f1,f2)}stepWaves()}
+ if(G.phase!=='joust'){bladeContact(f1,f2);bladeContact(f2,f1)}f1.softStep();f2.softStep();
  if(G.phase==='ko'&&G.pt>=95){const w=G.finB?(G.finB===G.f1?1:0):f1.state==='ko'?(f2.state==='ko'?-1:1):0;endRound(w)}
  if(G.phase==='roundEnd'){
   if(G.pt===40&&G.pendingBanner){banner(...G.pendingBanner);G.pendingBanner=null;updPips()}
@@ -2008,7 +2093,7 @@ function render(){
  ctx.drawImage(CRW.c,0,0);for(const p of A.crowdList)if(p.flame)flames.push(p.flame);
  ctx.drawImage(A.fg,0,0);
  ctx.drawImage(decal,0,0);
- for(const p of G.pools){if(p.r<=0)continue;const f=p.f,x=f.x-f.facing*50*f.s;ctx.fillStyle='rgba(70,6,5,.9)';ctx.beginPath();ctx.ellipse(x,GROUND+3,p.r,p.r*.2,0,0,7);ctx.fill();ctx.fillStyle='rgba(160,40,30,.35)';ctx.beginPath();ctx.ellipse(x-p.r*.25,GROUND+2,p.r*.4,p.r*.05,0,0,7);ctx.fill()}
+ for(const p of G.pools){if(p.r<=0)continue;const f=p.f,x=f.rag?(f.rag.P.hip.x+f.rag.P.neck.x)/2:f.x-f.facing*50*f.s;ctx.fillStyle='rgba(70,6,5,.9)';ctx.beginPath();ctx.ellipse(x,GROUND+3,p.r,p.r*.2,0,0,7);ctx.fill();ctx.fillStyle='rgba(160,40,30,.35)';ctx.beginPath();ctx.ellipse(x-p.r*.25,GROUND+2,p.r*.4,p.r*.05,0,0,7);ctx.fill()}
  if(G.hz&&G.f1)drawHazards(ctx,t);
  if(G.f1)drawDrops(ctx);
  if(G.horse){const h=G.horse;h.t+=RK;h.x+=h.dir*5.5*RK;ctx.save();ctx.translate(h.x,GROUND);ctx.scale(h.dir,1);horse(ctx,h.s,h.C,h.t*.32,true);ctx.restore();if(h.x<-120||h.x>W+120)G.horse=null}
@@ -2061,7 +2146,7 @@ function updHud(){
    Rendering runs at the display rate (120 Hz+) and draws in-between positions: RA is how far
    we are between the last two steps, RK is this frame's length in 60 Hz steps. */
 let last=performance.now(),acc=0,RA=0,RK=1;
-function snapPrev(){for(const f of [G.f1,G.f2])if(f){f.px=f.x;f.psk=f.sk;f.prot=f.rot||0}for(const p of parts){p.px=p.x;p.py=p.y}}
+function snapPrev(){for(const f of [G.f1,G.f2])if(f){f.px=f.x;f.psk=f.vsk||f.sk;f.prot=f.rot||0;f.pw=f.wpts()}for(const p of parts){p.px=p.x;p.py=p.y}}
 function lerpSk(a,b,u){const o={};for(const k in b){const v=b[k],w=a[k];
   if(typeof v==='number')o[k]=typeof w==='number'?w+(v-w)*u:v;
   else if(v&&w&&k==='P'){const q={};for(const j in v)q[j]=typeof v[j]==='number'&&typeof w[j]==='number'?w[j]+(v[j]-w[j])*u:v[j];o[k]=q}
@@ -2069,9 +2154,9 @@ function lerpSk(a,b,u){const o={};for(const k in b){const v=b[k],w=a[k];
   else o[k]=v}
  if(o.dir){const d=Math.hypot(o.dir.x,o.dir.y)||1;o.dir.x/=d;o.dir.y/=d}return o}
 function drawI(f){
- if(RA>=1||!f.psk||f.psk===f.sk||Math.abs(f.x-f.px)>40){f.draw(ctx);return}
- const sk=f.sk,x=f.x,rot=f.rot;f.sk=lerpSk(f.psk,sk,RA);f.x=f.px+(x-f.px)*RA;if(rot||f.prot)f.rot=f.prot+((rot||0)-f.prot)*RA;
- try{f.draw(ctx)}finally{f.sk=sk;f.x=x;f.rot=rot}}
+ const cur=f.vsk||f.sk;if(RA>=1||!f.psk||f.psk===cur||Math.abs(f.x-f.px)>40){f.draw(ctx);return}
+ const vsk=f.vsk,x=f.x,rot=f.rot;f.vsk=lerpSk(f.psk,cur,RA);f.x=f.px+(x-f.px)*RA;if(rot||f.prot)f.rot=f.prot+((rot||0)-f.prot)*RA;
+ try{f.draw(ctx)}finally{f.vsk=vsk;f.x=x;f.rot=rot}}
 const FPS={n:0,t:0,el:null};
 function frame(now){
  const dt=Math.min(60,now-last);last=now;RK=dt/16.667;
