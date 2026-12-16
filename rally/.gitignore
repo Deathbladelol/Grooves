@@ -1,3 +1,4 @@
 build/
 build-android/
 android/debug.keystore
+android/*.idsig
