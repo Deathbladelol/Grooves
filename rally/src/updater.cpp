@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <thread>
 
 #ifndef DUSTLINE_BUILD
@@ -22,6 +23,13 @@ namespace rally {
 
 namespace {
 std::atomic<int> gLatest{0};
+std::atomic<int> gCheck{0};
+std::mutex gErrMu;
+std::string gCheckErr;
+void SetErr(const std::string& e) {
+    std::lock_guard<std::mutex> lk(gErrMu);
+    gCheckErr = e;
+}
 
 #if defined(__ANDROID__)
 // The repo also hosts other projects' releases, so look through the recent ones for our own "build-N" tags
@@ -36,9 +44,10 @@ bool Clear(JNIEnv* env) {
     return false;
 }
 
-// GET a small text resource with java.net.HttpURLConnection
-std::string HttpGet(JNIEnv* env, const char* url) {
+// GET a small text resource with java.net.HttpURLConnection; *status gets the HTTP status (0 = no connection)
+std::string HttpGet(JNIEnv* env, const char* url, int* status = nullptr) {
     std::string out;
+    if (status) *status = 0;
     jclass cUrl = env->FindClass("java/net/URL");
     if (Clear(env) || !cUrl) return out;
     jobject u = env->NewObject(cUrl, env->GetMethodID(cUrl, "<init>", "(Ljava/lang/String;)V"), env->NewStringUTF(url));
@@ -51,6 +60,12 @@ std::string HttpGet(JNIEnv* env, const char* url) {
     env->CallVoidMethod(conn, env->GetMethodID(cConn, "setRequestProperty", "(Ljava/lang/String;Ljava/lang/String;)V"),
                         env->NewStringUTF("User-Agent"), env->NewStringUTF("DustlineRally"));
     if (Clear(env)) return out;
+    jclass cHttp = env->FindClass("java/net/HttpURLConnection");
+    if (Clear(env) || !cHttp) return out;
+    jint code = env->CallIntMethod(conn, env->GetMethodID(cHttp, "getResponseCode", "()I"));
+    if (Clear(env)) return out;
+    if (status) *status = (int)code;
+    if (code != 200) return out;
     jobject in = env->CallObjectMethod(conn, env->GetMethodID(cConn, "getInputStream", "()Ljava/io/InputStream;"));
     if (Clear(env) || !in) return out;
     jclass cIn = env->FindClass("java/io/InputStream");
@@ -66,6 +81,30 @@ std::string HttpGet(JNIEnv* env, const char* url) {
     env->CallVoidMethod(in, env->GetMethodID(cIn, "close", "()V"));
     Clear(env);
     return out;
+}
+
+// HEAD request: does this release's APK exist? Returns the HTTP status (200 yes, 404 no, 0 no connection).
+int Probe(JNIEnv* env, const char* url) {
+    jclass cUrl = env->FindClass("java/net/URL");
+    if (Clear(env) || !cUrl) return 0;
+    jobject u = env->NewObject(cUrl, env->GetMethodID(cUrl, "<init>", "(Ljava/lang/String;)V"), env->NewStringUTF(url));
+    if (Clear(env) || !u) return 0;
+    jobject conn = env->CallObjectMethod(u, env->GetMethodID(cUrl, "openConnection", "()Ljava/net/URLConnection;"));
+    if (Clear(env) || !conn) return 0;
+    jclass cConn = env->FindClass("java/net/URLConnection");
+    jclass cHttp = env->FindClass("java/net/HttpURLConnection");
+    if (Clear(env) || !cHttp) return 0;
+    env->CallVoidMethod(conn, env->GetMethodID(cConn, "setConnectTimeout", "(I)V"), 8000);
+    env->CallVoidMethod(conn, env->GetMethodID(cConn, "setReadTimeout", "(I)V"), 8000);
+    env->CallVoidMethod(conn, env->GetMethodID(cHttp, "setRequestMethod", "(Ljava/lang/String;)V"), env->NewStringUTF("HEAD"));
+    env->CallVoidMethod(conn, env->GetMethodID(cConn, "setRequestProperty", "(Ljava/lang/String;Ljava/lang/String;)V"),
+                        env->NewStringUTF("User-Agent"), env->NewStringUTF("DustlineRally"));
+    if (Clear(env)) return 0;
+    jint code = env->CallIntMethod(conn, env->GetMethodID(cHttp, "getResponseCode", "()I"));
+    if (Clear(env)) return 0;
+    env->CallVoidMethod(conn, env->GetMethodID(cHttp, "disconnect", "()V"));
+    Clear(env);
+    return (int)code;
 }
 
 template <typename F>
@@ -91,12 +130,33 @@ int Updater::ThisBuild() { return DUSTLINE_BUILD; }
 bool Updater::Available() const { return ThisBuild() > 0 && gLatest.load() > ThisBuild(); }
 int Updater::LatestBuild() const { return gLatest.load(); }
 
+bool Updater::Supported() {
+#if defined(__ANDROID__)
+    return ThisBuild() > 0;
+#else
+    return std::getenv("DL_SHOW_UPDATER") != nullptr;  // desktop: only to check the layout
+#endif
+}
+
+Updater::CheckState Updater::Checking() const { return (CheckState)gCheck.load(); }
+std::string Updater::CheckError() const {
+    std::lock_guard<std::mutex> lk(gErrMu);
+    return gCheckErr;
+}
+
 void Updater::Start() {
 #if defined(__ANDROID__)
     if (ThisBuild() <= 0) return;  // local builds never nag
+    int expected = gCheck.load();
+    if (expected == (int)CheckState::Checking) return;
+    if (!gCheck.compare_exchange_strong(expected, (int)CheckState::Checking)) return;
+    SetErr("");
     std::thread([] {
-        WithEnv([](JNIEnv* env, jobject) {
-            std::string body = HttpGet(env, kReleasesApi);
+        bool ran = false;
+        WithEnv([&](JNIEnv* env, jobject) {
+            ran = true;
+            int status = 0;
+            std::string body = HttpGet(env, kReleasesApi, &status);
             // our releases are tagged build-<number>; take the highest
             int best = 0;
             for (const char* p = body.c_str(); (p = std::strstr(p, "\"tag_name\"")) != nullptr; p += 10) {
@@ -106,8 +166,33 @@ void Updater::Start() {
                     if (n > best) best = n;
                 }
             }
-            gLatest.store(best);
+            if (best == 0) {
+                // the GitHub API refused (it allows 60 requests an hour per network) or could not be reached:
+                // ask for the download files of the next builds directly instead
+                int found = 0, misses = 0, last = 0;
+                char url[160];
+                for (int k = ThisBuild() + 1; k <= ThisBuild() + 60 && misses < 6; ++k) {
+                    std::snprintf(url, sizeof url, kApkUrlFmt, k);
+                    last = Probe(env, url);
+                    if (last == 200) { found = k; misses = 0; }
+                    else if (last == 404) ++misses;
+                    else break;
+                }
+                if (found > 0) best = found;
+                else if (last == 404 || misses > 0) best = ThisBuild();  // the server answered: nothing newer
+                else {
+                    SetErr(status == 0 && last == 0 ? "NO CONNECTION" : ("GITHUB ERROR " + std::to_string(status ? status : last)));
+                    gCheck.store((int)CheckState::Failed);
+                    return;
+                }
+            }
+            gLatest.store(std::max(best, gLatest.load()));
+            gCheck.store(gLatest.load() > ThisBuild() ? (int)CheckState::Found : (int)CheckState::UpToDate);
         });
+        if (!ran) {
+            SetErr("NO JAVA VM");
+            gCheck.store((int)CheckState::Failed);
+        }
     }).detach();
 #endif
 }

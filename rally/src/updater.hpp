@@ -8,6 +8,11 @@ namespace rally {
 class Updater {
 public:
     void Start();                       // background check (no-op off Android or for local dev builds)
+    void Check() { Start(); }           // the same check, asked for from the "check for updates" button
+    enum class CheckState { Idle = 0, Checking = 1, UpToDate = 2, Found = 3, Failed = 4 };
+    CheckState Checking() const;        // how the last check went
+    std::string CheckError() const;     // why it failed (no connection, GitHub busy, ...)
+    static bool Supported();            // the in-game updater exists on this platform
     bool Available() const;             // a newer release exists
     int LatestBuild() const;
     static int ThisBuild();             // build number baked in by the release workflow (0 = local build)

@@ -350,6 +350,12 @@ private:
         return Rectangle{80 * s, GetScreenHeight() - 120 * s, 220 * s, 64 * s};
     }
     TouchLayout Layout() const;
+    // Android: a button under the build number that asks GitHub for a newer release right now
+    Rectangle CheckButton() const {
+        float s = hud.Scale();
+        return Rectangle{GetScreenWidth() - 460 * s, GetScreenHeight() - 150 * s, 420 * s, 70 * s};
+    }
+    float lastUpdateCheck = 0.0f;
     Rectangle UpdateButton() const {
         float s = hud.Scale();
         return Rectangle{GetScreenWidth() - 560 * s, 40 * s, 520 * s, 110 * s};
@@ -1652,6 +1658,21 @@ void Game::UpdateTitle(float dt) {
 
     float s = hud.Scale();
     if (screen == Screen::Title) {
+        if (Updater::Supported()) {
+            // look again every ten minutes while the title screen is up (the game may have been left open)
+            if (time - lastUpdateCheck > 600.0f && updater.Checking() != Updater::CheckState::Checking) {
+                lastUpdateCheck = time;
+                if (time > 5.0f) updater.Check();
+            }
+            if (Tapped(CheckButton()) || IsKeyPressed(KEY_C)) {
+                if (updater.Checking() != Updater::CheckState::Checking) {
+                    ConfirmBeep();
+                    lastUpdateCheck = time;
+                    updater.Check();
+                }
+                return;
+            }
+        }
         if (updater.Available() && (IsKeyPressed(KEY_U) || Tapped(UpdateButton()))) {
             Updater::Install st = updater.State();
             if (st != Updater::Install::Downloading && st != Updater::Install::Installing) {
@@ -3262,8 +3283,23 @@ void Game::DrawTitle() {
     hud.Text(cl, 80 * s, 790 * s, 20, Color{200, 220, 255, 220});
     hud.Text(touchMode ? "TAP TO SELECT" : "W/S or arrows to navigate  -  ENTER to select  -  gamepad supported", 80 * s, H - 60 * s, 18,
              Color{200, 200, 200, 180});
-    if (Updater::ThisBuild() > 0)
-        hud.Text("BUILD " + std::to_string(Updater::ThisBuild()) + (updater.LatestBuild() > 0 && !updater.Available() ? "  -  UP TO DATE" : ""), GetScreenWidth() - 40 * s, H - 60 * s, 18, Color{200, 200, 200, 150}, Align::Right);
+    if (Updater::ThisBuild() > 0) {
+        std::string status;
+        Updater::CheckState cs = updater.Checking();
+        if (cs == Updater::CheckState::Checking) status = "  -  CHECKING...";
+        else if (cs == Updater::CheckState::Failed) status = "  -  CHECK FAILED: " + updater.CheckError();
+        else if (updater.Available()) status = "  -  BUILD " + std::to_string(updater.LatestBuild()) + " AVAILABLE";
+        else if (updater.LatestBuild() > 0) status = "  -  UP TO DATE";
+        hud.Text("BUILD " + std::to_string(Updater::ThisBuild()) + status, GetScreenWidth() - 40 * s, H - 60 * s, 18,
+                 cs == Updater::CheckState::Failed ? Color{255, 140, 120, 220} : Color{200, 200, 200, 170}, Align::Right);
+    }
+    if (Updater::Supported()) {
+        Rectangle cb = CheckButton();
+        bool busy = updater.Checking() == Updater::CheckState::Checking;
+        hud.Panel(cb, busy ? Color{60, 60, 70, 200} : Color{30, 34, 44, 215}, 0.25f);
+        std::string label = busy ? "CHECKING..." : "CHECK FOR UPDATES";
+        hud.Text(label, cb.x + cb.width * 0.5f, cb.y + 20 * s, 24, Color{235, 235, 240, 255}, Align::Center, false);
+    }
     if (updater.Available()) {
         // a newer release is out: one tap downloads and installs it without leaving the game
         Rectangle r = UpdateButton();
