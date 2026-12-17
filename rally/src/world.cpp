@@ -1307,7 +1307,9 @@ void World::BuildScenery(Rng& rng, bool meshes) {
     if ((int)busy.size() != (int)track.size()) busy.assign(track.size(), 0);
     if (t.roadStyle > 0) {
         Rng sr(seed * 3u + 11u);
+        glassOut = &water;
         BuildTarmacScenery(sr, meshes, props, foliage, glow, region);
+        glassOut = nullptr;
         if (meshes) FlushChunks(props, foliage, glow, water);
         return;
     }
@@ -1340,7 +1342,7 @@ void World::BuildScenery(Rng& rng, bool meshes) {
                 Color c = ColorScale(ColorMix(t.leafA, t.leafB, rng.F()), rng.Range(0.9f, 1.25f));
                 if (t.snowyTrees) c = ColorMix(c, Rgb(236, 240, 248), 0.55f);
                 float r = rng.Range(0.45f, 1.0f);
-                mb.Blob({x + rng.Range(-0.6f, 0.6f), y + r * 0.45f, z + rng.Range(-0.6f, 0.6f)}, {r * 1.2f, r * 0.8f, r * 1.2f}, 0.3f, rng, c);
+                mb.LeafCrown({x + rng.Range(-0.6f, 0.6f), y + r * 0.45f, z + rng.Range(-0.6f, 0.6f)}, {r * 1.2f, r * 0.8f, r * 1.2f}, 5, rng, c);
             }
             continue;
         }
@@ -1377,7 +1379,7 @@ void World::BuildScenery(Rng& rng, bool meshes) {
             } else {
                 Color c = ColorMix(t.leafA, t.leafB, rng.F());
                 float s = rng.Range(0.6f, 1.4f);
-                mb.Blob({x, y + s * 0.3f, z}, {s * 1.3f, s * 0.8f, s * 1.3f}, 0.25f, rng, c);
+                mb.LeafCrown({x, y + s * 0.3f, z}, {s * 1.3f, s * 0.8f, s * 1.3f}, 5, rng, c, 0.6f);
             }
             continue;
         }
@@ -1395,7 +1397,7 @@ void World::BuildScenery(Rng& rng, bool meshes) {
                 Color c = ColorScale(ColorMix(Rgb(62, 92, 40), Rgb(90, 112, 46), rng.F()), rng.Range(0.75f, 1.0f));
                 Vector3 o{rng.Range(-0.18f, 0.18f) * h, rng.Range(0.55f, 0.85f) * h, rng.Range(-0.18f, 0.18f) * h};
                 float r = h * rng.Range(0.13f, 0.2f);
-                mb.Blob({x + o.x, y + o.y, z + o.z}, {r, r * 1.2f, r}, 0.35f, rng, c);
+                mb.LeafCrown({x + o.x, y + o.y, z + o.z}, {r, r * 1.2f, r}, 11, rng, c);
             }
         } else {
             // conifer: tall trunk with stacked drooping branch tiers, denser and darker towards the core
@@ -1423,7 +1425,17 @@ void World::BuildScenery(Rng& rng, bool meshes) {
                     inner = ColorMix(inner, Rgb(200, 208, 220), 0.35f);
                 }
                 Color under = ColorScale(leaf, 0.35f);
-                mb.PineTier({x, by, z}, th, r, spikes, r * 0.28f, rot + k * 0.7f, inner, tip, under, rng);
+                // a dense dark core, then needle-textured branch cards reaching out past it
+                mb.PineTier({x, by, z}, th, r * 0.62f, spikes, r * 0.2f, rot + k * 0.7f, ColorScale(inner, 0.8f),
+                            ColorScale(tip, 0.75f), under, rng);
+                for (int b = 0; b < spikes; ++b) {
+                    float a = rot + k * 0.7f + kTwoPi * (b + 0.5f) / spikes + rng.Range(-0.2f, 0.2f);
+                    Vector3 d{std::cos(a), 0, std::sin(a)};
+                    float len = r * rng.Range(0.95f, 1.18f);
+                    Vector3 base{x + d.x * 0.15f, by + th * 0.3f, z + d.z * 0.15f};
+                    Color bc = ColorScale(tip, rng.Range(0.8f, 1.05f));
+                    mb.FirBranch(base, d, len, len * rng.Range(0.25f, 0.45f), (b & 1) ? 0.75f : -0.75f, bc);
+                }
             }
         }
         AddObstacle(x, z, 0.42f, h);
@@ -1789,7 +1801,17 @@ void World::BuildScenery(Rng& rng, bool meshes) {
                 q.y = Height(q.x, q.z);
                 Vector3 tq = TangentAt(k * 4.0f);
                 Matrix bx = MatrixMultiply(MatrixRotateY(std::atan2(tq.x, tq.z)), MatrixTranslate(q.x, q.y, q.z));
-                props[region(q.x, q.z)].Box({0, 0.5f, 0}, {0.04f, 0.45f, 1.9f}, boards[(k + 20) % 4], &bx);
+                // a framed banner on two legs: printed face with a darker lower band and two logo blocks
+                MeshBuilder& bm = props[region(q.x, q.z)];
+                int v = (k + 20) % 4;
+                Color face = boards[v], accent = boards[(v + 2) % 4];
+                float fx = sd * 0.045f;  // the side that faces the road
+                bm.Box({0, 0.55f, 0}, {0.035f, 0.42f, 1.92f}, Rgb(46, 48, 52), &bx);                   // frame / back
+                bm.Box({fx * 0.5f, 0.6f, 0}, {0.03f, 0.32f, 1.85f}, face, &bx);                        // printed face
+                bm.Box({fx * 0.8f, 0.33f, 0}, {0.02f, 0.06f, 1.85f}, ColorScale(face, 0.62f), &bx);    // lower band
+                bm.Box({fx, 0.66f, -0.55f}, {0.012f, 0.14f, 0.85f}, v == 1 ? Rgb(28, 30, 34) : Rgb(246, 246, 242), &bx);
+                bm.Box({fx, 0.66f, 1.05f}, {0.012f, 0.17f, 0.42f}, accent, &bx);
+                for (int lg = -1; lg <= 1; lg += 2) bm.Box({0, 0.08f, lg * 1.6f}, {0.03f, 0.1f, 0.03f}, Rgb(60, 62, 66), &bx);
             }
         }
     }

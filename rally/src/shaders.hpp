@@ -139,6 +139,8 @@ uniform float bolt;        // lightning flash 0..1
 uniform vec4 rivPos[4];    // rivals' headlights: position
 uniform vec4 rivDir[4];    // direction, w = on
 uniform float decal;       // 1 = texture0 holds the decal atlas (car numbers, sponsor stickers)
+uniform float propDetail;  // 1 = world props: procedural grime, grain and bump so boxes read as real materials
+uniform float leafMode;    // 1 = foliage: texture0 holds the leaf / fir atlas, cards have coordinates offset by 2
 out vec4 finalColor;
 
 float HashN(float p) { p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
@@ -266,8 +268,20 @@ void main() {
     vec2 uv = ps ? aff.xy : fragTexCoord;
     vec2 wxz = ps ? aff.zw : fragPosition.xz;
     float texA = 1.0;
-    if (uvMode > 0.5) {
+    bool card = false;
+    float bumpH = 0.0, bumpK = 0.0;
+    if (leafMode > 0.5) {
+        // foliage: alpha-tested leaf clusters and fir branches; solid trunks, rocks and grass are untextured
+        if (fragTexCoord.x > 1.5) {
+            vec4 lt = texture(texture0, uv - 2.0);
+            if (lt.a < 0.5) discard;
+            base *= lt.rgb * 1.3;
+            card = true;
+        }
+    } else if (uvMode > 0.5) {
         float d = texture(texture0, wxz * (ps ? 0.11 : 0.21)).r;
+        bumpH = d * 0.9 + texture(texture0, wxz * 0.9 + vec2(0.21, 0.63)).r * 0.35;
+        bumpK = 0.3;
         float m = texture(texture0, wxz * 0.017 + vec2(0.37, 0.11)).r;
         base *= (0.6 + d * 0.8) * (0.78 + m * 0.44);
         // green ground only (snow, sand and rock keep their look): sun-dried patches, lusher hollows, grass clumps
@@ -283,6 +297,24 @@ void main() {
         texA = t.a;
         if (decal > 0.5 && t.a < 0.02) discard;
     }
+    if (propDetail > 0.5 && !card && emissive < 0.5 && carMode < 0.5) {
+        // weathered surfaces: broad blotches, fine grain, rain streaks running down walls, a little desaturation so
+        // painted boxes stop looking like plastic toys
+        vec3 P = fragPosition;
+        vec3 an = abs(normalize(fragNormal));
+        float macro = Noise3(P * 0.31);
+        float fine = Noise3(P * 2.1) * 0.6 + Noise3(P * 5.3) * 0.4;
+        float streak = Noise3(vec3(P.x * 1.6 + P.z * 1.6, P.y * 0.11, 0.5));
+        float vert = 1.0 - an.y;
+        base *= (0.92 + 0.13 * macro) * (0.96 + 0.07 * fine) * mix(1.0, 0.87 + 0.15 * streak, vert * 0.6);
+        float lum = dot(base, vec3(0.299, 0.587, 0.114));
+        base = mix(vec3(lum), base, 0.8);
+        bumpH = fine;
+        bumpK = 0.05;
+    } else if (card) {
+        float lum = dot(base, vec3(0.299, 0.587, 0.114));
+        base = mix(vec3(lum), base, 0.9);
+    }
     if (ps) {
         if (texA < 0.5) discard;  // hard cut-out edges instead of smooth texture alpha
         vec3 c = mix(base * vertLight, base * 1.8, emissive);
@@ -293,6 +325,17 @@ void main() {
     vec3 n = normalize(fragNormal);
     if (!gl_FrontFacing) n = -n;
     vec3 v = normalize(viewPos - fragPosition);
+    if (bumpK > 0.0) {
+        // surface-gradient bump mapping from the procedural height, no tangents needed
+        vec3 dpdx = dFdx(fragPosition), dpdy = dFdy(fragPosition);
+        float hx = dFdx(bumpH), hy = dFdy(bumpH);
+        vec3 r1 = cross(dpdy, n), r2 = cross(n, dpdx);
+        float det = dot(dpdx, r1);
+        vec3 grad = sign(det) * (hx * r1 + hy * r2);
+        float fadeB = 1.0 - smoothstep(25.0, 90.0, length(viewPos - fragPosition));
+        n = normalize(abs(det) * n - grad * bumpK * fadeB * 1.6);
+        if (dot(n, n) < 0.5 || any(isnan(n))) n = normalize(fragNormal);
+    }
     if (rutOn > 1.5) {
         // tarmac: fine aggregate, darker polished wheel lines, paint. 2 = city street, 3 = circuit, 4 = drift park
         float agg = 0.9 + 0.2 * Noise3(vec3(fragPosition.xz * 3.1, 0.0)) + 0.08 * Noise3(vec3(fragPosition.xz * 0.35, 4.0));
@@ -370,7 +413,28 @@ void main() {
         sh *= 1.0 - cloudSh.x * smoothstep(0.42, 0.68, c);
     }
     vec3 amb = mix(groundAmbient, skyAmbient, n.y * 0.5 + 0.5);
-    vec3 col = base * (amb + sunColor * ndl * sh);
+    vec3 col;
+    if (card) {
+        // leaves: wrapped diffuse, and sunlight glowing through them when looking towards the sun
+        float wrapL = clamp(dot(n, sunDir) * 0.55 + 0.45, 0.0, 1.0);
+        float through = pow(max(dot(-v, sunDir), 0.0), 3.0) * 0.75;
+        col = base * (amb * 0.95 + sunColor * (wrapL * 0.85 + through) * sh);
+    } else {
+        // sun bounce off the ground fills in undersides a little
+        vec3 bounce = sunColor * 0.06 * clamp(-n.y * 0.5 + 0.5, 0.0, 1.0) * max(sunDir.y, 0.0);
+        col = base * (amb + bounce + sunColor * ndl * sh);
+        if (specular < 0.5 && emissive < 0.5) {
+            // every surface is a dielectric: a broad sun highlight and a faint sky sheen at grazing angles
+            vec3 h0 = normalize(sunDir + v);
+            float rough = uvMode > 0.5 ? 0.9 : 0.6;
+            float pw = 2.0 / (rough * rough * rough * rough) - 2.0;
+            float fr0 = 0.04 + 0.96 * pow(1.0 - max(dot(h0, v), 0.0), 5.0);
+            float spec0 = pow(max(dot(n, h0), 0.0), pw) * (pw + 8.0) / 25.13 * fr0 * ndl;
+            col += sunColor * spec0 * sh * (1.0 - rough * 0.5);
+            float fv = pow(1.0 - max(dot(n, v), 0.0), 5.0);
+            col += mix(skyHor, skyZen, clamp(reflect(-v, n).y, 0.0, 1.0)) * fv * 0.12 * (1.0 - rough);
+        }
+    }
     if (headOn > 0.0) col += base * Headlights(n);
     if (rivDir[0].w + rivDir[1].w + rivDir[2].w + rivDir[3].w > 0.0) col += base * RivalLights(n);
     if (bolt > 0.0) col += base * bolt * vec3(0.75, 0.8, 1.0) * (0.55 + 0.45 * max(n.y, 0.0));
@@ -381,7 +445,9 @@ void main() {
         if (specular > 0.5) {
             // clear-coated paint and glass: sky and horizon reflected with Fresnel, a broad sheen and a sharp sun glint
             vec3 R = reflect(-v, n);
-            vec3 env = R.y > 0.0 ? mix(skyHor, skyZen, smoothstep(0.0, 0.65, R.y)) : mix(skyHor * 0.5, groundAmbient * 0.6, smoothstep(0.0, -0.3, R.y));
+            // sky above; near the horizon the reflection is of trees, buildings and hills, darker than the sky
+            vec3 env = R.y > 0.0 ? mix(mix(skyHor * 0.45 + groundAmbient * 0.15, skyHor, smoothstep(0.02, 0.3, R.y)), skyZen, smoothstep(0.25, 0.8, R.y))
+                                 : mix(skyHor * 0.4, groundAmbient * 0.5, smoothstep(0.0, -0.3, R.y));
             float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
             bool isGlass = specular > 0.95;
             float k = clamp(fres * (isGlass ? 0.95 : 0.7) + (isGlass ? 0.22 : 0.05), 0.0, 1.0) * gloss;
@@ -415,27 +481,41 @@ void main() {
     }
     col = mix(col, base * 1.8, emissive);
     float dist = length(viewPos - fragPosition);
-    float f = 1.0 - exp(-pow(dist * fogDensity, 2.0));
+    float fd0 = dist * fogDensity;
+    // aerial perspective: a thin exponential haze from the first metres plus the stage's thick distance fog
+    float f = 1.0 - exp(-fd0 * 0.38 - fd0 * fd0);
     float heightFade = exp(-max(fragPosition.y - viewPos.y + 30.0, 0.0) * 0.004);
     f *= mix(0.65, 1.0, heightFade);
-    col = mix(col, fogColor + vec3(0.45, 0.48, 0.55) * bolt, clamp(f, 0.0, 1.0));
+    // light scattered towards the eye glows warm around the sun
+    vec3 fogC = fogColor + sunColor * 0.3 * pow(max(dot(-v, sunDir), 0.0), 6.0) * (1.0 - bolt);
+    col = mix(col, fogC + vec3(0.45, 0.48, 0.55) * bolt, clamp(f, 0.0, 1.0));
     if (mist.x > 0.0) {
         // low-lying mist pooled in the valleys: thick near the floor, thinning with height, builds up with distance
         float mh = exp(-max(fragPosition.y - mist.y, 0.0) / 7.0);
         float mf = mist.x * mh * (1.0 - exp(-dist * 0.016));
         col = mix(col, fogColor * 1.06 + sunColor * 0.05, clamp(mf, 0.0, 0.88));
     }
+    col = clamp(col, vec3(0.0), vec3(32.0));
     finalColor = vec4(col, alpha);
 }
 )";
 
 inline const char* kDepthVS = R"(in vec3 vertexPosition;
+in vec2 vertexTexCoord;
 uniform mat4 mvp;
-void main() { gl_Position = mvp * vec4(vertexPosition, 1.0); }
+out vec2 uv;
+void main() { uv = vertexTexCoord; gl_Position = mvp * vec4(vertexPosition, 1.0); }
 )";
 
-inline const char* kDepthFS = R"(out vec4 finalColor;
-void main() { finalColor = vec4(1.0); }
+// foliage cards (texture coordinates offset by 2) cast leaf-shaped shadows, not square ones
+inline const char* kDepthFS = R"(in vec2 uv;
+uniform sampler2D texture0;
+uniform float leafMode;
+out vec4 finalColor;
+void main() {
+    if (leafMode > 0.5 && uv.x > 1.5 && texture(texture0, uv - 2.0).a < 0.5) discard;
+    finalColor = vec4(1.0);
+}
 )";
 
 inline const char* kSkyVS = R"(in vec3 vertexPosition;
@@ -512,6 +592,8 @@ void main() {
     }
     float sd = max(dot(d, sunDir), 0.0);
     col += sunColor * (pow(sd, 6.0) * 0.25 + pow(sd, 64.0) * 0.5);
+    // the sun disc itself, far brighter than the sky (with an HDR target it drives the bloom)
+    col += sunColor * (smoothstep(0.99955, 0.9999, sd) * 6.0 + pow(sd, 900.0) * 1.5);
     col = mix(col, vec3(1.0, 0.98, 0.92) * 1.6, smoothstep(0.9993, 0.9997, sd));
     if (h > 0.0) {
         vec2 uv = d.xz / (h + 0.12) * 1.6 + vec2(time * 0.004, time * 0.0015);
@@ -583,6 +665,11 @@ uniform vec4 exhaust;       // exhaust shimmer: xy uv, z radius (uv), w strength
 uniform float lensDirt;     // smudges on the lens that light up against bright light
 uniform float exposure;
 uniform float filterMode;   // photo filters: 0 none, 1 mono, 2 sepia, 3 vivid, 4 cold film, 5 faded
+uniform sampler2D bloomTex; // the summed bloom chain (same orientation as the scene)
+uniform float bloomOn;      // its strength, 0 = no chain (falls back to a cheap glow)
+uniform sampler2D aoTex;    // half-res ambient occlusion
+uniform vec2 aoTexel;
+uniform float aoOn;
 out vec4 finalColor;
 
 float H21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -685,14 +772,14 @@ vec3 Retro(vec2 uv) {
     return col;
 }
 
+float LumT(vec3 c) { float l = dot(c, vec3(0.299, 0.587, 0.114)); return l / (1.0 + l); }  // tone-compressed for HDR
 vec3 Fxaa(vec2 uv, vec2 px) {
     vec3 rgbNW = texture(texture0, uv + vec2(-1.0, -1.0) * px).rgb;
     vec3 rgbNE = texture(texture0, uv + vec2(1.0, -1.0) * px).rgb;
     vec3 rgbSW = texture(texture0, uv + vec2(-1.0, 1.0) * px).rgb;
     vec3 rgbSE = texture(texture0, uv + vec2(1.0, 1.0) * px).rgb;
     vec3 rgbM = texture(texture0, uv).rgb;
-    vec3 luma = vec3(0.299, 0.587, 0.114);
-    float lNW = dot(rgbNW, luma), lNE = dot(rgbNE, luma), lSW = dot(rgbSW, luma), lSE = dot(rgbSE, luma), lM = dot(rgbM, luma);
+    float lNW = LumT(rgbNW), lNE = LumT(rgbNE), lSW = LumT(rgbSW), lSE = LumT(rgbSE), lM = LumT(rgbM);
     float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
     float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
     vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), ((lNW + lSW) - (lNE + lSE)));
@@ -701,7 +788,7 @@ vec3 Fxaa(vec2 uv, vec2 px) {
     dir = clamp(dir * rcp, vec2(-8.0), vec2(8.0)) * px;
     vec3 a = 0.5 * (texture(texture0, uv + dir * (1.0 / 3.0 - 0.5)).rgb + texture(texture0, uv + dir * (2.0 / 3.0 - 0.5)).rgb);
     vec3 b = a * 0.5 + 0.25 * (texture(texture0, uv - dir * 0.5).rgb + texture(texture0, uv + dir * 0.5).rgb);
-    float lB = dot(b, luma);
+    float lB = LumT(b);
     return (lB < lMin || lB > lMax) ? a : b;
 }
 
@@ -758,6 +845,13 @@ void main() {
         }
         col = acc / 13.0;
     }
+    if (aoOn > 0.0) {
+        // ambient occlusion, lightly blurred
+        // four bilinear taps between texels cover a 4x4 block of the half-res AO
+        float ao = (texture(aoTex, uv + aoTexel * vec2(1.0, 1.0)).r + texture(aoTex, uv + aoTexel * vec2(-1.0, 1.0)).r +
+                    texture(aoTex, uv + aoTexel * vec2(1.0, -1.0)).r + texture(aoTex, uv + aoTexel * vec2(-1.0, -1.0)).r) * 0.25;
+        col *= mix(1.0, ao, aoOn);
+    }
     // speed blur: radial streaks that grow towards the screen edges
     vec2 dc = uv - vec2(0.5, 0.42);
     float r = length(dc);
@@ -770,14 +864,19 @@ void main() {
     }
     // soft bloom from bright areas (sky, sun lit snow, lamps)
     vec3 bloom = vec3(0.0);
-    for (int i = 0; i < 8; ++i) {
-        float a = float(i) * 0.785398;
-        vec2 o = vec2(cos(a), sin(a)) * px * 9.0;
-        vec3 t1 = texture(texture0, uv + o).rgb;
-        vec3 t2 = texture(texture0, uv + o * 2.6).rgb;
-        bloom += max(t1 - 0.78, 0.0) + max(t2 - 0.78, 0.0) * 0.6;
+    if (bloomOn > 0.0) {
+        bloom = texture(bloomTex, uv).rgb * bloomOn;
+    } else {
+        for (int i = 0; i < 8; ++i) {
+            float a = float(i) * 0.785398;
+            vec2 o = vec2(cos(a), sin(a)) * px * 9.0;
+            vec3 t1 = texture(texture0, uv + o).rgb;
+            vec3 t2 = texture(texture0, uv + o * 2.6).rgb;
+            bloom += max(t1 - 0.78, 0.0) + max(t2 - 0.78, 0.0) * 0.6;
+        }
+        bloom *= 0.11;
     }
-    col += bloom * 0.11;
+    col += bloom;
     float sunLit = 0.0;
     // sun glare: visibility measured from how bright the image is around the sun (trees and hills block it)
     if (sunUV.z > 0.5 && glare > 0.0) {
@@ -824,7 +923,7 @@ void main() {
     }
     if (lensDirt > 0.0) {
         // the smudges only show where strong light hits the lens
-        float light = dot(bloom, vec3(0.333)) * 1.6 + sunLit * 1.4;
+        float light = dot(bloom, vec3(0.333)) * 14.0 + sunLit * 1.4;
         col += LensDirt(fragTexCoord) * lensDirt * light * (sunTint * 0.5 + vec3(0.45));
     }
     if (drop.w > 0.0) col = col * (1.0 - 0.08 * drop.w) + vec3(drop.z * 0.7);
@@ -844,7 +943,7 @@ void main() {
     col *= mix(vec3(0.96, 0.99, 1.05), vec3(1.05, 1.0, 0.93), smoothstep(0.15, 0.8, lum0));
     col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
     float l = dot(col, vec3(0.299, 0.587, 0.114));
-    col = mix(vec3(l), col, 1.12 - desaturate);
+    col = mix(vec3(l), col, 1.03 - desaturate);
     col = mix(col, col * vec3(1.03, 1.0, 0.96), 0.5);
     int fm = int(filterMode + 0.5);
     float vigK = 0.72;
@@ -861,6 +960,120 @@ void main() {
     float g = fract(sin(dot(uv * resolution + time * 61.0, vec2(12.9898, 78.233))) * 43758.5453);
     col += (g - 0.5) * (fm == 2 || fm == 5 ? 0.05 : 0.018);
     finalColor = vec4(col, 1.0);
+}
+)";
+
+// ---- bloom: a chain of half-size levels. Down: 13-tap filter (the first level also keeps only the bright part
+// of the image, with a soft knee). Up: a 3x3 tent added onto the next larger level. Texture coordinates come from
+// gl_FragCoord, so every target keeps the scene's own orientation.
+inline const char* kBloomDownFS = R"(uniform sampler2D src;
+uniform vec2 srcTexel;
+uniform vec2 outSize;
+uniform float prefilter;
+uniform float threshold;
+out vec4 finalColor;
+vec3 S(vec2 uv) { return texture(src, uv).rgb; }
+void main() {
+    vec2 uv = gl_FragCoord.xy / outSize;
+    vec2 t = srcTexel;
+    vec3 a = S(uv + t * vec2(-2.0, 2.0)), b = S(uv + t * vec2(0.0, 2.0)), c = S(uv + t * vec2(2.0, 2.0));
+    vec3 d = S(uv + t * vec2(-2.0, 0.0)), e = S(uv), f = S(uv + t * vec2(2.0, 0.0));
+    vec3 g = S(uv + t * vec2(-2.0, -2.0)), h = S(uv + t * vec2(0.0, -2.0)), i = S(uv + t * vec2(2.0, -2.0));
+    vec3 j = S(uv + t * vec2(-1.0, 1.0)), k = S(uv + t * vec2(1.0, 1.0)), l = S(uv + t * vec2(-1.0, -1.0)), m = S(uv + t * vec2(1.0, -1.0));
+    vec3 col = e * 0.125 + (a + c + g + i) * 0.03125 + (b + d + f + h) * 0.0625 + (j + k + l + m) * 0.125;
+    if (any(isnan(col)) || any(isinf(col))) col = vec3(0.0);
+    col = max(col, vec3(0.0));
+    if (prefilter > 0.5) {
+        float br = max(col.r, max(col.g, col.b));
+        float knee = threshold * 0.5;
+        float soft = clamp(br - threshold + knee, 0.0, 2.0 * knee);
+        soft = soft * soft / (4.0 * knee + 1e-4);
+        col *= max(soft, br - threshold) / max(br, 1e-4);
+        col = min(col, vec3(24.0));
+    }
+    finalColor = vec4(col, 1.0);
+}
+)";
+
+inline const char* kBloomUpFS = R"(uniform sampler2D src;
+uniform vec2 srcTexel;
+uniform vec2 outSize;
+out vec4 finalColor;
+void main() {
+    vec2 uv = gl_FragCoord.xy / outSize;
+    vec2 t = srcTexel;
+    vec3 c = texture(src, uv).rgb * 4.0;
+    c += (texture(src, uv + vec2(t.x, 0.0)).rgb + texture(src, uv - vec2(t.x, 0.0)).rgb +
+          texture(src, uv + vec2(0.0, t.y)).rgb + texture(src, uv - vec2(0.0, t.y)).rgb) * 2.0;
+    c += texture(src, uv + t).rgb + texture(src, uv - t).rgb + texture(src, uv + vec2(t.x, -t.y)).rgb + texture(src, uv + vec2(-t.x, t.y)).rgb;
+    finalColor = vec4(c / 16.0, 1.0);
+}
+)";
+
+// ---- screen-space ambient occlusion at half resolution: positions rebuilt from the depth buffer, a rotated
+// hemisphere kernel around the reconstructed normal. Creases, contact under cars and props, the inside of
+// tree crowns and the foot of every wall darken the way bounced light would.
+inline const char* kAoFS = R"(uniform sampler2D depthTex;
+uniform mat4 invVP;
+uniform mat4 vp;
+uniform vec3 camPos;
+uniform vec2 outSize;
+uniform vec2 depthTexel;
+uniform int samples;
+out vec4 finalColor;
+vec3 W(vec2 uv) {
+    float z = texture(depthTex, uv).r;
+    vec4 w = invVP * vec4(uv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
+    return w.xyz / w.w;
+}
+const vec3 K[12] = vec3[12](vec3(0.53, 0.18, 0.42), vec3(-0.27, 0.44, 0.31), vec3(-0.51, -0.33, 0.22), vec3(0.17, -0.58, 0.35),
+                            vec3(0.71, -0.21, 0.55), vec3(-0.12, 0.83, 0.38), vec3(-0.78, 0.09, 0.51), vec3(0.24, -0.15, 0.93),
+                            vec3(0.38, 0.69, 0.12), vec3(-0.61, -0.62, 0.41), vec3(0.88, 0.31, 0.27), vec3(-0.05, -0.37, 0.66));
+void main() {
+    vec2 uv = gl_FragCoord.xy / outSize;
+    float z = texture(depthTex, uv).r;
+    if (z >= 0.99999) { finalColor = vec4(1.0); return; }
+    vec3 p = W(uv);
+    // normal from neighbours two texels away (one texel apart, quantised depth can give equal rows)
+    vec2 o = depthTexel * 2.0;
+    vec3 pr = W(uv + vec2(o.x, 0.0)), pl = W(uv - vec2(o.x, 0.0));
+    vec3 pu = W(uv + vec2(0.0, o.y)), pd = W(uv - vec2(0.0, o.y));
+    vec3 dx = distance(pr, p) < distance(p, pl) ? pr - p : p - pl;
+    vec3 dy = distance(pu, p) < distance(p, pd) ? pu - p : p - pd;
+    vec3 cn = cross(dx, dy);
+    vec3 n = dot(cn, cn) > 1e-10 ? normalize(cn) : vec3(0.0, 1.0, 0.0);
+    if (dot(n, camPos - p) < 0.0) n = -n;
+    float dist = distance(p, camPos);
+    float R = clamp(0.45 + dist * 0.018, 0.45, 2.6);
+    // interleaved 4x4 rotations: the post pass's 4x4 blur averages the pattern away completely
+    ivec2 ip = ivec2(mod(gl_FragCoord.xy, 4.0));
+    const float B[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+    float ang = (B[ip.y * 4 + ip.x] + 0.5) / 16.0 * 6.2832;
+    vec3 ref = abs(n.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+    vec3 t1 = normalize(cross(ref, n)), t2 = cross(n, t1);
+    float ca = cos(ang), sa = sin(ang);
+    float occ = 0.0, cnt = 0.0;
+    for (int i = 0; i < 12; ++i) {
+        if (i >= samples) break;
+        vec3 k = K[i];
+        vec2 r = vec2(k.x * ca - k.y * sa, k.x * sa + k.y * ca);
+        float sc = (float(i) + 1.0) / float(samples);
+        sc = 0.2 + 0.8 * sc * sc;
+        vec3 sp = p + (t1 * r.x + t2 * r.y + n * (k.z + 0.2)) * R * sc;
+        vec4 c = vp * vec4(sp, 1.0);
+        if (c.w <= 0.01) continue;
+        vec2 su = c.xy / c.w * 0.5 + 0.5;
+        if (su.x < 0.0 || su.x > 1.0 || su.y < 0.0 || su.y > 1.0) continue;
+        vec3 q = W(su);
+        float ds = distance(sp, camPos), dq = distance(q, camPos);
+        float range = smoothstep(0.0, 1.0, R / max(abs(dist - dq), 1e-3));
+        // the bias grows with distance: depth precision falls off with the square of it
+        occ += (dq < ds - max(0.12 * R, dist * 0.008 + dist * dist * 0.0004)) ? range : 0.0;
+        cnt += 1.0;
+    }
+    float ao = 1.0 - occ / max(cnt, 1.0);
+    ao = mix(ao, 1.0, smoothstep(90.0, 160.0, dist));
+    finalColor = vec4(vec3(ao * ao), 1.0);
 }
 )";
 

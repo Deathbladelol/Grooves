@@ -51,6 +51,12 @@ kiosk or under **Garage** on the title screen. Your cars, paint and bays are sav
 
 ## Features
 
+- **Modern rendering.** The scene renders in HDR (16-bit float) with a multi-level bloom chain,
+  screen-space ambient occlusion for contact shadows, and filmic grading. Trees and shrubs are
+  built from alpha-tested leaf and fir-branch cards that sway in the wind and let sunlight through.
+  Surfaces get physically based specular, subtle weathering and bump detail, building windows
+  reflect the sky, and distance fades into sunlit atmospheric haze. On devices without float
+  render targets it falls back to an 8-bit path automatically.
 - **Detailed maps.** The city has kerbed sidewalks, side streets with traffic lights and zebra
   crossings, parked cars, bus shelters, benches, hydrants, pedestrians, a second row of buildings
   and a skyline of towers. The circuit has gravel traps, catch fences, marshal posts, braking

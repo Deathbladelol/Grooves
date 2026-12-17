@@ -3000,6 +3000,7 @@ void Game::Render() {
             std::snprintf(path, sizeof(path), "%s_%d.png", opts.shots.c_str(), shotIndex);
             ExportImage(img, path);
             UnloadImage(img);
+            if (std::getenv("DL_DEBUG")) rend.DumpScene((std::string(path) + "_raw.png").c_str());
             std::printf("[autotest] wrote %s (t=%.1f progress=%.0f speed=%.0f km/h fps=%d crowd=%d people=%d)\n", path, raceTime, progress,
                         car.SpeedKmh(), GetFPS(), crowd.GetMesh().vertexCount, (int)world.people.size());
             std::fflush(stdout);

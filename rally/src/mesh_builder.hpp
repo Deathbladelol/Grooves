@@ -144,6 +144,62 @@ public:
         }
     }
 
+    // ---- foliage cards: alpha-tested quads that sample the foliage atlas. Their texture coordinates are offset
+    // by +2 so the shader can tell them from solid triangles (whose coordinates stay within 0..1).
+    // Atlas regions: kLeafUV = a cluster of broad leaves, kFirUV = a drooping fir branch (stem along +v).
+    static constexpr float kLeafU0 = 0.0f, kLeafU1 = 0.5f, kFirU0 = 0.5f, kFirU1 = 1.0f;
+    // Quad centred at c spanned by half-axes u and v, lit with normal n. `sway` (0..1) bends the top edge.
+    void Card(Vector3 c, Vector3 u, Vector3 v, Vector3 n, float u0, float u1, Color color, float sway = 0.0f) {
+        Color top = color;
+        top.a = (unsigned char)(255 - (int)(Sat(sway) * 60.0f));
+        Vector3 p00 = Vector3Subtract(Vector3Subtract(c, u), v), p10 = Vector3Subtract(Vector3Add(c, u), v);
+        Vector3 p11 = Vector3Add(Vector3Add(c, u), v), p01 = Vector3Add(Vector3Subtract(c, u), v);
+        const float e = 0.004f;
+        Vector2 t00{2.0f + u0 + e, 2.0f + 1.0f - e}, t10{2.0f + u1 - e, 2.0f + 1.0f - e};
+        Vector2 t11{2.0f + u1 - e, 2.0f + e}, t01{2.0f + u0 + e, 2.0f + e};
+        // front face along n (the renderer draws foliage double sided)
+        Vector3 fn = Vector3CrossProduct(Vector3Subtract(p10, p00), Vector3Subtract(p01, p00));
+        if (Vector3DotProduct(fn, n) < 0) { std::swap(p10, p01); std::swap(t10, t01); }
+        Color ctop = top, cbot = color;
+        Vert(p00, n, t00, cbot); Vert(p10, n, t10, cbot); Vert(p11, n, t11, ctop);
+        Vert(p00, n, t00, cbot); Vert(p11, n, t11, ctop); Vert(p01, n, t01, ctop);
+    }
+    // A broadleaf crown: a darker solid core for body and `cards` leaf clusters scattered over its surface,
+    // each facing outward (spherical normals give the soft, rounded shading of real canopies).
+    void LeafCrown(Vector3 c, Vector3 scale, int cards, Rng& rng, Color color, float coreShade = 0.55f) {
+        Blob(c, Vector3Scale(scale, 0.72f), 0.25f, rng, ColorScale(color, coreShade));
+        for (int k = 0; k < cards; ++k) {
+            float a = rng.Range(0.0f, kTwoPi), y = rng.Range(-0.55f, 0.95f);
+            float rr = std::sqrt(std::max(0.0f, 1.0f - y * y));
+            Vector3 d{std::cos(a) * rr, y, std::sin(a) * rr};
+            Vector3 p{c.x + d.x * scale.x * 0.82f, c.y + d.y * scale.y * 0.82f, c.z + d.z * scale.z * 0.82f};
+            Vector3 n = Vector3Normalize(Vector3Add(d, {0, 0.25f, 0}));
+            // a random in-plane orientation, tilted partly towards the viewer-independent outward direction
+            Vector3 ref = std::fabs(n.y) < 0.9f ? Vector3{0, 1, 0} : Vector3{1, 0, 0};
+            Vector3 t1 = Vector3Normalize(Vector3CrossProduct(n, ref)), t2 = Vector3CrossProduct(n, t1);
+            float rot = rng.Range(0.0f, kTwoPi), sz = std::max(scale.x, scale.y) * rng.Range(0.42f, 0.62f);
+            Vector3 u = Vector3Scale(Vector3Add(Vector3Scale(t1, std::cos(rot)), Vector3Scale(t2, std::sin(rot))), sz);
+            Vector3 v = Vector3Scale(Vector3Add(Vector3Scale(t1, -std::sin(rot)), Vector3Scale(t2, std::cos(rot))), sz);
+            // lean the card off the surface a little so it reads from the side too
+            v = Vector3Add(v, Vector3Scale(n, sz * 0.35f));
+            Color cc = ColorScale(color, rng.Range(0.82f, 1.15f));
+            Card(p, u, v, n, kLeafU0, kLeafU1, cc, 0.6f);
+        }
+    }
+    // A fir branch reaching out from the trunk at c in direction d (horizontal unit), drooping, `len` long.
+    void FirBranch(Vector3 c, Vector3 d, float len, float droop, float tilt, Color color) {
+        Vector3 side{-d.z, 0, d.x};
+        Vector3 up{0, 1, 0};
+        // the card's stem runs along v (from base to tip); u spans its width, tilted so it is never edge-on
+        Vector3 tip = Vector3Add(Vector3Add(c, Vector3Scale(d, len)), {0, -droop, 0});
+        Vector3 mid = Vector3Scale(Vector3Add(c, tip), 0.5f);
+        Vector3 v = Vector3Scale(Vector3Subtract(tip, c), 0.5f);
+        Vector3 w = Vector3Normalize(Vector3Add(Vector3Scale(side, std::cos(tilt)), Vector3Scale(up, std::sin(tilt))));
+        Vector3 u = Vector3Scale(w, len * 0.36f);
+        Vector3 n = Vector3Normalize(Vector3Add(Vector3Scale(d, 0.6f), {0, 0.8f, 0}));
+        Card(mid, u, v, n, kFirU0, kFirU1, color, 0.5f);
+    }
+
     // Low poly jittered rock / blob (subdivided octahedron, flat shaded).
     void Blob(Vector3 c, Vector3 scale, float jitter, Rng& rng, Color color) {
         static const Vector3 oct[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};

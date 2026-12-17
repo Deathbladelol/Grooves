@@ -135,12 +135,13 @@ void World::BuildTarmacScenery(Rng& rng, bool meshes, std::vector<MeshBuilder>& 
                 Color glass = Rgb(54, 66, 84);
                 for (float y = 3.0f; y < H - 1.5f; y += 3.3f) {
                     bool litFloor = t.night && rng.Chance(0.55f);
-                    MeshBuilder& wb = litFloor ? glow[region(c.x, c.z)] : mb;
+                    MeshBuilder& gb = glassOut ? (*glassOut)[region(c.x, c.z)] : mb;
+                    MeshBuilder& wb = litFloor ? glow[region(c.x, c.z)] : gb;
                     Color wcol = litFloor ? Rgb(255, 214, 150) : glass;
                     wb.Box({0, y, hd + 0.03f}, {hw - 0.8f, 0.7f, 0.04f}, wcol, &xf);
                     wb.Box({0, y, -hd - 0.03f}, {hw - 0.8f, 0.7f, 0.04f}, wcol, &xf);
-                    mb.Box({hw + 0.03f, y, 0}, {0.04f, 0.7f, hd - 0.8f}, glass, &xf);
-                    mb.Box({-hw - 0.03f, y, 0}, {0.04f, 0.7f, hd - 0.8f}, glass, &xf);
+                    gb.Box({hw + 0.03f, y, 0}, {0.04f, 0.7f, hd - 0.8f}, glass, &xf);
+                    gb.Box({-hw - 0.03f, y, 0}, {0.04f, 0.7f, hd - 0.8f}, glass, &xf);
                 }
                 // street-level shop front facing the road and a parapet + roof boxes
                 float front = (float)-side;  // local +Z or -Z faces the road?
@@ -166,7 +167,7 @@ void World::BuildTarmacScenery(Rng& rng, bool meshes, std::vector<MeshBuilder>& 
                 b.y = ground(b.x, b.z);
                 MeshBuilder& fb = foliage[region(b.x, b.z)];
                 fb.Cylinder(b, Vector3Add(b, {0, 2.6f, 0}), 0.16f, 0.12f, 6, t.trunk, false, false);
-                fb.Blob(Vector3Add(b, {0, 3.8f, 0}), {1.7f, 1.6f, 1.7f}, 0.25f, rng, ColorMix(t.leafA, t.leafB, rng.F()));
+                fb.LeafCrown(Vector3Add(b, {0, 3.8f, 0}), {1.7f, 1.6f, 1.7f}, 16, rng, ColorMix(t.leafA, t.leafB, rng.F()));
                 AddObstacle(b.x, b.z, 0.3f, 6.0f, ObsKind::Tree);
             }
         }
@@ -276,7 +277,7 @@ void World::BuildTarmacScenery(Rng& rng, bool meshes, std::vector<MeshBuilder>& 
                 float h = rng.Range(6.0f, 11.0f);
                 fb.Cylinder({x, y, z}, {x, y + h * 0.4f, z}, 0.25f, 0.2f, 6, t.trunk, false, false);
                 if (rng.Chance(0.5f)) fb.Cone({x, y + h * 0.25f, z}, {x, y + h, z}, h * 0.28f, 8, t.leafA, t.leafB);
-                else fb.Blob({x, y + h * 0.62f, z}, {h * 0.3f, h * 0.28f, h * 0.3f}, 0.3f, rng, ColorMix(t.leafA, t.leafB, rng.F()));
+                else fb.LeafCrown({x, y + h * 0.62f, z}, {h * 0.3f, h * 0.28f, h * 0.3f}, 14, rng, ColorMix(t.leafA, t.leafB, rng.F()));
                 AddObstacle(x, z, 0.4f, h, ObsKind::Tree);
             }
         }

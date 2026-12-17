@@ -219,6 +219,7 @@ private:
     struct Junction { int idx; int side; };
     std::vector<Junction> junctions;   // side streets on the street map
     std::vector<Vector3> keepOut;      // (x, radius, z) circles nothing may be built in
+    std::vector<MeshBuilder>* glassOut = nullptr;  // window glass goes here while scenery is built (drawn reflective)
     friend struct DetailCtx;
     void FlushChunks(std::vector<MeshBuilder>& props, std::vector<MeshBuilder>& foliage, std::vector<MeshBuilder>& glow,
                      std::vector<MeshBuilder>& water);

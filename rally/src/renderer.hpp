@@ -3,11 +3,12 @@
 
 #include "common.hpp"
 #include "world.hpp"
+#include <string>
 #include <vector>
 
 namespace rally {
 
-enum class MatKind { Terrain, Road, Prop, Paint, Glass, Glow, Rubber, Decal };
+enum class MatKind { Terrain, Road, Prop, Paint, Glass, Glow, Rubber, Decal, Foliage };
 
 // per-frame post processing extras (reset by the game every frame)
 struct PostParams {
@@ -41,17 +42,27 @@ public:
     void SetHeadlights(Vector3 pos, Vector3 dir, float on);
     // car body state for the next draws (dents, mud); call with on=false afterwards
     void SetCarSurface(bool on, float dirt = 0.0f, Color dirtCol = BLANK, const float* damage4 = nullptr);
-    void SetSway(float t);  // foliage wind animation, 0 = off
+    void SetSway(float t);
+    // world props get procedural weathering; cars and their interiors switch it off while they draw
+    void SetPropDetail(bool on) { if (on != propDetailOn) { propDetailOn = on; kindValid = false; } }  // foliage wind animation, 0 = off
     void SetMist(float amount, float floorY);
     void SetBolt(float flash);  // lightning lights up the land and sky
     // up to four other cars' headlights lighting the road (on = 0 to switch one off)
     void SetRivalLights(const Vector3* pos, const Vector3* dir, const float* on, int n);
     void SetDecalAtlas(Texture2D t) { decalTex = t; }
     void DumpScene(const char* path) const {
-        Image im = LoadImageFromTexture(scene.texture);
-        ImageFlipVertical(&im);
-        ExportImage(im, path);
-        UnloadImage(im);
+        if (scene.texture.format == PIXELFORMAT_UNCOMPRESSED_R8G8B8A8) {
+            Image im = LoadImageFromTexture(scene.texture);
+            ImageFlipVertical(&im);
+            ExportImage(im, path);
+            UnloadImage(im);
+        }
+        if (aoRT.id) {
+            Image im = LoadImageFromTexture(aoRT.texture);
+            ImageFlipVertical(&im);
+            ExportImage(im, (std::string(path) + "_ao.png").c_str());
+            UnloadImage(im);
+        }
     }
     // visible headlight beam: an additive cone of lit haze/rain/dust (call inside the scene pass)
     void DrawBeam(Vector3 pos, Vector3 dir, float length, float radius, float strength, Color tint = Color{255, 240, 214, 255});
@@ -77,6 +88,8 @@ public:
     int roadStyle = 0;         // from the theme: 0 gravel, 1 street, 2 circuit, 3 drift park
     float renderScale = 1.0f;  // fraction of the window resolution used for the 3D scene
     int shadowRes = 2048;      // set before Init()
+    bool ambientOcclusion = true;
+    float bloomStrength = 1.0f;  // screen-space AO (modern style only)
     bool retro = false;        // 32-bit console look: 240 lines, snapped vertices, affine textures, 15-bit dither
     static constexpr int kRetroLines = 240;
     bool UseShadowMap() const { return shadowsEnabled && !retro; }
@@ -84,7 +97,19 @@ public:
 private:
     void SetKindUniforms(MatKind k);
 
-    Shader lit{}, depth{}, sky{}, post{};
+    Shader lit{}, depth{}, sky{}, post{}, bloomDown{}, bloomUp{}, aoShader{};
+    // HDR scene (half float when the GPU can render to it), the bloom chain and the ambient occlusion target
+    bool hdr = false;
+    static constexpr int kMaxBloom = 6;
+    RenderTexture2D bloomRT[kMaxBloom]{};
+    int bloomLevels = 0;
+    RenderTexture2D aoRT{};
+    void FreePostTargets();
+    void RenderBloomAndAo();
+    int locBdSrc = -1, locBdTexel = -1, locBdOut = -1, locBdPre = -1, locBdThr = -1;
+    int locBuSrc = -1, locBuTexel = -1, locBuOut = -1;
+    int locAoDepth = -1, locAoInvVP = -1, locAoVP = -1, locAoCam = -1, locAoOut = -1, locAoTexel = -1, locAoSamples = -1;
+    int locPostBloom = -1, locPostBloomOn = -1, locPostAo = -1, locPostAoTexel = -1, locPostAoOn = -1;
     Texture2D decalTex{};
     bool sceneDepth = false;
     Matrix curVP = MatrixIdentity(), prevVP = MatrixIdentity();
@@ -98,7 +123,10 @@ private:
     Vector3 cloudShadow{0, 0, 0};
     Material litMat{}, depthMat{}, skyMat{};
     Mesh skyMesh{};
-    Texture2D detailTex{}, roadTex{}, whiteTex{}, smokeTex{};
+    Texture2D detailTex{}, roadTex{}, whiteTex{}, smokeTex{}, leafTex{};
+    int locLeafMode = -1, locDepthLeaf = -1, locPropDetail = -1;
+    float depthLeaf = -1.0f;
+    bool propDetailOn = true;
     Texture2D detailRetro{}, roadRetro{};
     bool targetRetro = false;
     float FogDensity() const { return retro ? fogDensity * 1.4f : fogDensity; }

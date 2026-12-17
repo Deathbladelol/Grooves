@@ -686,6 +686,7 @@ void CarModel::Draw(Renderer& r, const CarPose& pose, Color tint, const CarLook*
     const CarLook& lk = look ? *look : none;
     bool shadow = r.InShadowPass();
     bool ghost = tint.a < 250;
+    r.SetPropDetail(false);
     if (!shadow) r.SetCarSurface(true, lk.dirt, lk.dirtColor, lk.damage);
     r.Draw(body, MatKind::Paint, pose.xf, tint);
     r.Draw(dark, MatKind::Rubber, pose.xf, tint);
@@ -807,6 +808,7 @@ void CarModel::Draw(Renderer& r, const CarPose& pose, Color tint, const CarLook*
         if (!ghost) r.Draw(decals, MatKind::Decal, pose.xf, tint);
         r.SetCarSurface(false);
     }
+    r.SetPropDetail(true);
 }
 
 }  // namespace rally

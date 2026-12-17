@@ -366,7 +366,7 @@ void World::BuildCityDetail(Rng& rng, std::vector<MeshBuilder>& props, std::vect
                 } else if (pick < 0.72f) {
                     // planter with a clipped shrub
                     mb.Box({0, 0.3f, 0}, {0.7f, 0.3f, 0.7f}, Rgb(120, 116, 110), &xf);
-                    c.F(b).Blob(Xf({0, 0.95f, 0}, xf), {0.65f, 0.5f, 0.65f}, 0.2f, rng, ColorMix(t.leafA, t.leafB, rng.F()));
+                    c.F(b).LeafCrown(Xf({0, 0.95f, 0}, xf), {0.65f, 0.5f, 0.65f}, 6, rng, ColorMix(t.leafA, t.leafB, rng.F()));
                     AddObstacle(b.x, b.z, 0.75f, 1.2f, ObsKind::Metal);
                 } else if (pick < 0.8f) {
                     // newspaper boxes
@@ -427,12 +427,13 @@ void World::BuildCityDetail(Rng& rng, std::vector<MeshBuilder>& props, std::vect
             // floors: window bands, plus mullions on the long faces
             for (float y = 3.0f; y < H - 1.5f; y += 3.3f) {
                 bool lit = t.night && rng.Chance(0.5f);
-                MeshBuilder& wb = lit ? c.G(ctr) : mb;
+                MeshBuilder& gb = glassOut ? (*glassOut)[region(ctr.x, ctr.z)] : mb;
+                MeshBuilder& wb = lit ? c.G(ctr) : gb;
                 Color wcol = lit ? Rgb(255, 214, 150) : glass;
                 wb.Box({0, y, hd + 0.03f}, {hw - 0.6f, 0.8f, 0.04f}, wcol, &xf);
                 wb.Box({0, y, -hd - 0.03f}, {hw - 0.6f, 0.8f, 0.04f}, wcol, &xf);
-                mb.Box({hw + 0.03f, y, 0}, {0.04f, 0.8f, hd - 0.6f}, glass, &xf);
-                mb.Box({-hw - 0.03f, y, 0}, {0.04f, 0.8f, hd - 0.6f}, glass, &xf);
+                gb.Box({hw + 0.03f, y, 0}, {0.04f, 0.8f, hd - 0.6f}, glass, &xf);
+                gb.Box({-hw - 0.03f, y, 0}, {0.04f, 0.8f, hd - 0.6f}, glass, &xf);
             }
             for (float x = -hw + 2.0f; x < hw - 1.0f; x += 2.6f) {
                 mb.Box({x, H * 0.5f, hd + 0.07f}, {0.1f, H * 0.5f - 1.2f, 0.04f}, frame, &xf);
@@ -1064,8 +1065,8 @@ void World::BuildRallyDetail(Rng& rng, std::vector<MeshBuilder>& props, std::vec
                 }
             } else {
                 // a low shrub
-                fb.Blob(Vector3Add(p, {0, 0.35f, 0}), {vr.Range(0.4f, 0.8f), vr.Range(0.3f, 0.55f), vr.Range(0.4f, 0.8f)}, 0.3f, vr,
-                        ColorMix(t.leafA, t.leafB, vr.F()));
+                fb.LeafCrown(Vector3Add(p, {0, 0.35f, 0}), {vr.Range(0.4f, 0.8f), vr.Range(0.3f, 0.55f), vr.Range(0.4f, 0.8f)}, 4, vr,
+                             ColorMix(t.leafA, t.leafB, vr.F()));
             }
         }
     }
