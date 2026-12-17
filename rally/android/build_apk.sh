@@ -5,6 +5,8 @@
 #        CMake 3.18+, Java (keytool), zip.
 # Usage: android/build_apk.sh [abi ...]       (default: arm64-v8a armeabi-v7a x86_64)
 # Env:   ANDROID_HOME / ANDROID_SDK_ROOT, ANDROID_NDK_HOME (optional overrides)
+#        BUILD_NUMBER          release build number: becomes versionCode and the in-game update check (default 0 = local)
+#        KEYSTORE, KEYSTORE_PASSWORD, KEY_ALIAS   signing key (default: android/debug.keystore, created if missing)
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,6 +15,9 @@ OUT="$ROOT/build-android"
 APK="$HERE/dustline-rally.apk"
 MIN_SDK=24
 TARGET_SDK=34
+BUILD_NUMBER="${BUILD_NUMBER:-0}"
+VERSION_CODE=$(( BUILD_NUMBER > 0 ? BUILD_NUMBER : 1 ))
+VERSION_NAME="1.$BUILD_NUMBER"
 
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 if [[ -z "$SDK" ]]; then
@@ -43,7 +48,7 @@ for abi in "${ABIS[@]}"; do
   cmake -S "$ROOT" -B "$OUT/$abi" \
     -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI="$abi" -DANDROID_PLATFORM="android-$MIN_SDK" \
-    -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release >/dev/null
+    -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release -DDUSTLINE_BUILD="$BUILD_NUMBER" >/dev/null
   cmake --build "$OUT/$abi" -j "$JOBS"
 done
 
@@ -55,6 +60,7 @@ cp "$ROOT/assets/font.ttf" "$ROOT"/assets/engine_*.wav "$STAGE/assets/"
 "$BT/aapt2" link -o "$STAGE/unsigned.apk" -I "$PLATFORM_JAR" \
   --manifest "$HERE/AndroidManifest.xml" -A "$STAGE/assets" \
   --min-sdk-version $MIN_SDK --target-sdk-version $TARGET_SDK \
+  --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" --replace-version \
   "$STAGE/res.zip"
 
 STRIP="$(ls "$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-strip | head -n1)"
@@ -67,13 +73,15 @@ done
 
 # 4) align + sign
 "$BT/zipalign" -p -f 4 "$STAGE/unsigned.apk" "$STAGE/aligned.apk"
-KS="$HERE/debug.keystore"
+KS="${KEYSTORE:-$HERE/debug.keystore}"
+KS_PASS="${KEYSTORE_PASSWORD:-android}"
+KS_ALIAS="${KEY_ALIAS:-dustline}"
 if [[ ! -f "$KS" ]]; then
-  keytool -genkeypair -keystore "$KS" -storepass android -keypass android \
-    -alias dustline -keyalg RSA -keysize 2048 -validity 10000 \
-    -dname "CN=Dustline Rally Debug" >/dev/null 2>&1
+  keytool -genkeypair -keystore "$KS" -storepass "$KS_PASS" -keypass "$KS_PASS" \
+    -alias "$KS_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
+    -dname "CN=Dustline Rally" >/dev/null 2>&1
 fi
-"$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android \
-  --ks-key-alias dustline --out "$APK" "$STAGE/aligned.apk"
+KS_PASS="$KS_PASS" "$BT/apksigner" sign --ks "$KS" --ks-pass env:KS_PASS --key-pass env:KS_PASS \
+  --ks-key-alias "$KS_ALIAS" --out "$APK" "$STAGE/aligned.apk"
 "$BT/apksigner" verify "$APK"
 echo "APK: $APK ($(du -h "$APK" | cut -f1))"

@@ -17,7 +17,8 @@ set(DUSTLINE_SOURCES
   src/effects.cpp
   src/audio.cpp
   src/renderer.cpp
-  src/hud.cpp)
+  src/hud.cpp
+  src/updater.cpp)
 
 include(FetchContent)
 
@@ -55,6 +56,8 @@ if(ANDROID)
   target_compile_options(raylib_android PRIVATE -w)
 
   add_library(main SHARED ${DUSTLINE_SOURCES})
+  set(DUSTLINE_BUILD 0 CACHE STRING "Release build number baked into the app (0 = local build)")
+  target_compile_definitions(main PRIVATE DUSTLINE_BUILD=${DUSTLINE_BUILD})
   target_link_libraries(main PRIVATE raylib_android android log EGL GLESv3 OpenSLES m dl atomic)
   target_link_options(main PRIVATE -u ANativeActivity_onCreate -Wl,-z,max-page-size=16384)
   target_compile_options(main PRIVATE -Wall -Wno-missing-field-initializers)

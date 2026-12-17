@@ -1,0 +1,73 @@
+# Builds, signs and publishes Dustline Rally for Android on every push.
+# Phones running a release build see "UPDATE AVAILABLE" on the title screen and download the new APK from here.
+# Needs two repository secrets (Settings > Secrets and variables > Actions):
+#   DL_KEYSTORE_B64       the signing keystore, base64 encoded
+#   DL_KEYSTORE_PASSWORD  its password
+name: Android release
+
+on:
+  push:
+    branches: [main, claude/beautiful-brown-zgmcyh]
+    paths:
+      - "rally/**"
+      - ".github/workflows/android-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check signing secrets
+        id: secrets
+        env:
+          KS_B64: ${{ secrets.DL_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.DL_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ] || [ -z "$KS_PASS" ]; then
+            echo "::warning::DL_KEYSTORE_B64 / DL_KEYSTORE_PASSWORD are not set, so no APK was built. Add them under Settings > Secrets and variables > Actions."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-java@v4
+        if: steps.secrets.outputs.ok == 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Build signed APK
+        if: steps.secrets.outputs.ok == 'true'
+        env:
+          KS_B64: ${{ secrets.DL_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.DL_KEYSTORE_PASSWORD }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          # release numbers start above the hand-built APKs (version 1)
+          export BUILD_NUMBER=$((BUILD_NUMBER + 100))
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
+          export KEYSTORE="$RUNNER_TEMP/release.jks"
+          echo "$KS_B64" | base64 -d > "$KEYSTORE"
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-}"
+          bash rally/android/build_apk.sh
+          rm -f "$KEYSTORE"
+
+      - name: Publish release
+        if: steps.secrets.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-$BUILD_NUMBER" rally/android/dustline-rally.apk \
+            --target "$GITHUB_SHA" \
+            --title "Dustline Rally build $BUILD_NUMBER" \
+            --notes "Automatic build from ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). Install over the previous version; your progress is kept." \
+            --latest

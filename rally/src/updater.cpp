@@ -1,0 +1,125 @@
+#include "updater.hpp"
+
+#include <atomic>
+#include <cstdlib>
+#include <cstring>
+#include <thread>
+
+#ifndef DUSTLINE_BUILD
+#define DUSTLINE_BUILD 0
+#endif
+
+#if defined(__ANDROID__)
+#include <android/native_activity.h>
+#include <android_native_app_glue.h>
+#include <jni.h>
+extern "C" struct android_app* GetAndroidApp(void);
+#endif
+
+namespace rally {
+
+namespace {
+std::atomic<int> gLatest{0};
+
+#if defined(__ANDROID__)
+const char* kLatestApi = "https://api.github.com/repos/Deathbladelol/Grooves/releases/latest";
+const char* kApkUrl = "https://github.com/Deathbladelol/Grooves/releases/latest/download/dustline-rally.apk";
+bool Clear(JNIEnv* env) {
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        return true;
+    }
+    return false;
+}
+
+// GET a small text resource with java.net.HttpURLConnection
+std::string HttpGet(JNIEnv* env, const char* url) {
+    std::string out;
+    jclass cUrl = env->FindClass("java/net/URL");
+    if (Clear(env) || !cUrl) return out;
+    jobject u = env->NewObject(cUrl, env->GetMethodID(cUrl, "<init>", "(Ljava/lang/String;)V"), env->NewStringUTF(url));
+    if (Clear(env) || !u) return out;
+    jobject conn = env->CallObjectMethod(u, env->GetMethodID(cUrl, "openConnection", "()Ljava/net/URLConnection;"));
+    if (Clear(env) || !conn) return out;
+    jclass cConn = env->FindClass("java/net/URLConnection");
+    env->CallVoidMethod(conn, env->GetMethodID(cConn, "setConnectTimeout", "(I)V"), 8000);
+    env->CallVoidMethod(conn, env->GetMethodID(cConn, "setReadTimeout", "(I)V"), 8000);
+    env->CallVoidMethod(conn, env->GetMethodID(cConn, "setRequestProperty", "(Ljava/lang/String;Ljava/lang/String;)V"),
+                        env->NewStringUTF("User-Agent"), env->NewStringUTF("DustlineRally"));
+    if (Clear(env)) return out;
+    jobject in = env->CallObjectMethod(conn, env->GetMethodID(cConn, "getInputStream", "()Ljava/io/InputStream;"));
+    if (Clear(env) || !in) return out;
+    jclass cIn = env->FindClass("java/io/InputStream");
+    jmethodID read = env->GetMethodID(cIn, "read", "([B)I");
+    jbyteArray buf = env->NewByteArray(4096);
+    for (;;) {
+        jint n = env->CallIntMethod(in, read, buf);
+        if (Clear(env) || n <= 0 || out.size() > 256 * 1024) break;
+        std::string chunk((size_t)n, '\0');
+        env->GetByteArrayRegion(buf, 0, n, reinterpret_cast<jbyte*>(&chunk[0]));
+        out += chunk;
+    }
+    env->CallVoidMethod(in, env->GetMethodID(cIn, "close", "()V"));
+    Clear(env);
+    return out;
+}
+
+template <typename F>
+void WithEnv(F f) {
+    struct android_app* app = GetAndroidApp();
+    if (!app || !app->activity || !app->activity->vm) return;
+    JavaVM* vm = app->activity->vm;
+    JNIEnv* env = nullptr;
+    bool attached = false;
+    if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) {
+        if (vm->AttachCurrentThread(&env, nullptr) != JNI_OK) return;
+        attached = true;
+    }
+    env->PushLocalFrame(64);
+    f(env, app->activity->clazz);
+    env->PopLocalFrame(nullptr);
+    if (attached) vm->DetachCurrentThread();
+}
+#endif
+}  // namespace
+
+int Updater::ThisBuild() { return DUSTLINE_BUILD; }
+bool Updater::Available() const { return ThisBuild() > 0 && gLatest.load() > ThisBuild(); }
+int Updater::LatestBuild() const { return gLatest.load(); }
+
+void Updater::Start() {
+#if defined(__ANDROID__)
+    if (ThisBuild() <= 0) return;  // local builds never nag
+    std::thread([] {
+        WithEnv([](JNIEnv* env, jobject) {
+            std::string body = HttpGet(env, kLatestApi);
+            // releases are tagged build-<number>
+            const char* p = std::strstr(body.c_str(), "\"tag_name\"");
+            if (!p) return;
+            p = std::strstr(p, "build-");
+            if (!p) return;
+            gLatest.store(std::atoi(p + 6));
+        });
+    }).detach();
+#endif
+}
+
+void Updater::OpenDownload() {
+#if defined(__ANDROID__)
+    WithEnv([](JNIEnv* env, jobject activity) {
+        jclass cUri = env->FindClass("android/net/Uri");
+        jobject uri = env->CallStaticObjectMethod(cUri, env->GetStaticMethodID(cUri, "parse", "(Ljava/lang/String;)Landroid/net/Uri;"),
+                                                  env->NewStringUTF(kApkUrl));
+        if (Clear(env)) return;
+        jclass cIntent = env->FindClass("android/content/Intent");
+        jobject intent = env->NewObject(cIntent, env->GetMethodID(cIntent, "<init>", "(Ljava/lang/String;Landroid/net/Uri;)V"),
+                                        env->NewStringUTF("android.intent.action.VIEW"), uri);
+        if (Clear(env)) return;
+        jclass cAct = env->GetObjectClass(activity);
+        env->CallVoidMethod(activity, env->GetMethodID(cAct, "startActivity", "(Landroid/content/Intent;)V"), intent);
+        Clear(env);
+    });
+#endif
+}
+
+}  // namespace rally

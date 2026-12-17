@@ -11,6 +11,7 @@
 #include "haptics.hpp"
 #include "hud.hpp"
 #include "renderer.hpp"
+#include "updater.hpp"
 #include "world.hpp"
 
 #include "rlgl.h"
@@ -275,6 +276,10 @@ private:
         return Rectangle{80 * s, GetScreenHeight() - 120 * s, 220 * s, 64 * s};
     }
     TouchLayout Layout() const;
+    Rectangle UpdateButton() const {
+        float s = hud.Scale();
+        return Rectangle{GetScreenWidth() - 560 * s, 40 * s, 520 * s, 110 * s};
+    }
     CarInput ReadTouchInput(CarInput in);
     void DrawTouchControls();
     void MenuBeep() { audio.Beep(740, 0.04f, 0.15f); }
@@ -299,6 +304,7 @@ private:
     std::vector<Vector3> crowdFlashes;
     AudioEngine audio;
     Haptics haptics;
+    Updater updater;
     Hud hud;
     AiDriver ai;
     std::vector<Opponent> opps;
@@ -457,6 +463,7 @@ bool Game::Init(const LaunchOptions& o) {
     rend.SetDecalAtlas(decalAtlas);
     BuildHelicopter();
     audio.Init();
+    updater.Start();
     best.resize(Stages().size(), 0.0f);
     LoadSave();
     rend.renderScale = set.renderScale;
@@ -1443,6 +1450,11 @@ void Game::UpdateTitle(float dt) {
 
     float s = hud.Scale();
     if (screen == Screen::Title) {
+        if (updater.Available() && (IsKeyPressed(KEY_U) || Tapped(UpdateButton()))) {
+            ConfirmBeep();
+            Updater::OpenDownload();
+            return;
+        }
         const int items = 7;
         if (Up()) { menuSel = (menuSel + items - 1) % items; MenuBeep(); }
         if (Down()) { menuSel = (menuSel + 1) % items; MenuBeep(); }
@@ -2961,6 +2973,17 @@ void Game::DrawTitle() {
     hud.Text(std::string("CAR:  ") + kClassNames[set.carClass % 3], 80 * s, 788 * s, 20, Color{200, 220, 255, 220});
     hud.Text(touchMode ? "TAP TO SELECT" : "W/S or arrows to navigate  -  ENTER to select  -  gamepad supported", 80 * s, H - 60 * s, 18,
              Color{200, 200, 200, 180});
+    if (Updater::ThisBuild() > 0)
+        hud.Text("BUILD " + std::to_string(Updater::ThisBuild()), GetScreenWidth() - 40 * s, H - 60 * s, 18, Color{200, 200, 200, 150}, Align::Right);
+    if (updater.Available()) {
+        // a newer release is out: one tap opens the download
+        Rectangle r = UpdateButton();
+        float pulse = 0.85f + 0.15f * std::sin(time * 4.0f);
+        hud.Panel(r, Color{(unsigned char)(255 * pulse), 180, 40, 235}, 0.2f);
+        hud.Text("UPDATE AVAILABLE", r.x + r.width * 0.5f, r.y + 14 * s, 32, Color{20, 20, 24, 255}, Align::Center, false);
+        hud.Text(touchMode ? "TAP TO DOWNLOAD BUILD " + std::to_string(updater.LatestBuild()) : "PRESS U TO DOWNLOAD BUILD " + std::to_string(updater.LatestBuild()),
+                 r.x + r.width * 0.5f, r.y + 62 * s, 20, Color{20, 20, 24, 255}, Align::Center, false);
+    }
 }
 
 void Game::DrawStageSelect() {

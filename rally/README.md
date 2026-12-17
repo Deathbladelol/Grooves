@@ -136,6 +136,15 @@ arm64-v8a, armeabi-v7a and x86_64 builds, and needs Android 7.0+ with OpenGL ES 
 from that source (the APK is debug-signed, not from the Play Store). With USB debugging you can
 also run `adb install -r android/dustline-rally.apk` instead.
 
+**Updates:** every push builds a signed APK on GitHub Actions
+(`.github/workflows/android-release.yml`) and publishes it as a release named `build-N`. A
+release build checks for newer releases when it starts; if there is one, the title screen shows
+**UPDATE AVAILABLE**. Tap it (or press U) to download the new APK, then open it and tap
+**Update**. Your progress is kept. The latest APK is always at
+`https://github.com/Deathbladelol/Grooves/releases/latest/download/dustline-rally.apk`.
+The workflow needs the repository secrets `DL_KEYSTORE_B64` and `DL_KEYSTORE_PASSWORD`. Every
+update must be signed with the same key, so keep a private backup of it.
+
 **Touch controls** (landscape):
 
 | Action | Touch |
@@ -160,7 +169,8 @@ ANDROID_HOME=~/Android/Sdk android/build_apk.sh arm64-v8a  # faster: modern phon
 
 The script cross-compiles raylib and the game for each ABI into `libmain.so` (a `NativeActivity`
 app, rendering with GLES 3), packages it with `aapt2`, then aligns it and signs it with
-`android/debug.keystore`, which it creates on the first run.
+`android/debug.keystore`, which it creates on the first run (or the key in `KEYSTORE` /
+`KEYSTORE_PASSWORD`). `BUILD_NUMBER` sets the version and turns on the update check.
 
 ## Play in a browser
 
