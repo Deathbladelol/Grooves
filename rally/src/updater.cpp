@@ -1,6 +1,7 @@
 #include "updater.hpp"
 
 #include <atomic>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <thread>
@@ -22,8 +23,10 @@ namespace {
 std::atomic<int> gLatest{0};
 
 #if defined(__ANDROID__)
-const char* kLatestApi = "https://api.github.com/repos/Deathbladelol/Grooves/releases/latest";
-const char* kApkUrl = "https://github.com/Deathbladelol/Grooves/releases/latest/download/dustline-rally.apk";
+// The repo also hosts other projects' releases, so look through the recent ones for our own "build-N" tags
+// instead of trusting GitHub's single "latest" release.
+const char* kReleasesApi = "https://api.github.com/repos/Deathbladelol/Grooves/releases?per_page=50";
+const char* kApkUrlFmt = "https://github.com/Deathbladelol/Grooves/releases/download/build-%d/dustline-rally.apk";
 bool Clear(JNIEnv* env) {
     if (env->ExceptionCheck()) {
         env->ExceptionClear();
@@ -92,13 +95,17 @@ void Updater::Start() {
     if (ThisBuild() <= 0) return;  // local builds never nag
     std::thread([] {
         WithEnv([](JNIEnv* env, jobject) {
-            std::string body = HttpGet(env, kLatestApi);
-            // releases are tagged build-<number>
-            const char* p = std::strstr(body.c_str(), "\"tag_name\"");
-            if (!p) return;
-            p = std::strstr(p, "build-");
-            if (!p) return;
-            gLatest.store(std::atoi(p + 6));
+            std::string body = HttpGet(env, kReleasesApi);
+            // our releases are tagged build-<number>; take the highest
+            int best = 0;
+            for (const char* p = body.c_str(); (p = std::strstr(p, "\"tag_name\"")) != nullptr; p += 10) {
+                const char* v = std::strchr(p + 10, '"');
+                if (v && std::strncmp(v + 1, "build-", 6) == 0) {
+                    int n = std::atoi(v + 7);
+                    if (n > best) best = n;
+                }
+            }
+            gLatest.store(best);
         });
     }).detach();
 #endif
@@ -106,10 +113,14 @@ void Updater::Start() {
 
 void Updater::OpenDownload() {
 #if defined(__ANDROID__)
-    WithEnv([](JNIEnv* env, jobject activity) {
+    int build = gLatest.load();
+    if (build <= 0) return;
+    char url[160];
+    std::snprintf(url, sizeof url, kApkUrlFmt, build);
+    WithEnv([&url](JNIEnv* env, jobject activity) {
         jclass cUri = env->FindClass("android/net/Uri");
         jobject uri = env->CallStaticObjectMethod(cUri, env->GetStaticMethodID(cUri, "parse", "(Ljava/lang/String;)Landroid/net/Uri;"),
-                                                  env->NewStringUTF(kApkUrl));
+                                                  env->NewStringUTF(url));
         if (Clear(env)) return;
         jclass cIntent = env->FindClass("android/content/Intent");
         jobject intent = env->NewObject(cIntent, env->GetMethodID(cIntent, "<init>", "(Ljava/lang/String;Landroid/net/Uri;)V"),

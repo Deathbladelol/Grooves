@@ -1,9 +1,10 @@
 # Builds, signs and publishes Dustline Rally for Android on every push.
 # Phones running a release build see "UPDATE AVAILABLE" on the title screen and download the new APK from here.
+# Releases are not marked "latest": this repo also publishes other apps, and the game finds its own build-N tags.
 # Needs two repository secrets (Settings > Secrets and variables > Actions):
 #   DL_KEYSTORE_B64       the signing keystore, base64 encoded
 #   DL_KEYSTORE_PASSWORD  its password
-name: Android release
+name: Dustline Rally Android release
 
 on:
   push:
@@ -17,7 +18,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: android-release
+  group: dustline-android-release
   cancel-in-progress: false
 
 jobs:
@@ -70,4 +71,4 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Dustline Rally build $BUILD_NUMBER" \
             --notes "Automatic build from ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). Install over the previous version; your progress is kept." \
-            --latest
+            --latest=false
