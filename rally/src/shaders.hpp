@@ -287,7 +287,34 @@ void main() {
     vec3 n = normalize(fragNormal);
     if (!gl_FrontFacing) n = -n;
     vec3 v = normalize(viewPos - fragPosition);
-    if (rutOn > 0.5) {
+    if (rutOn > 1.5) {
+        // tarmac: fine aggregate, darker polished wheel lines, paint. 2 = city street, 3 = circuit, 4 = drift park
+        float agg = 0.9 + 0.2 * Noise3(vec3(fragPosition.xz * 3.1, 0.0)) + 0.08 * Noise3(vec3(fragPosition.xz * 0.35, 4.0));
+        base *= agg;
+        float lane = exp(-pow((uv.x - 0.32) / 0.08, 2.0)) + exp(-pow((uv.x - 0.68) / 0.08, 2.0));
+        base *= 1.0 - 0.1 * lane;
+        vec3 paint = vec3(0.86, 0.86, 0.84);
+        float edge = 1.0 - smoothstep(0.004, 0.012, abs(uv.x - 0.115)) + 1.0 - smoothstep(0.004, 0.012, abs(uv.x - 0.885));
+        if (rutOn < 2.5) {
+            // street: solid edge lines, a dashed yellow centre line
+            float dash = step(fract(uv.y * 0.55), 0.45) * (1.0 - smoothstep(0.006, 0.014, abs(uv.x - 0.5)));
+            base = mix(base, paint, clamp(edge, 0.0, 1.0) * 0.85);
+            base = mix(base, vec3(0.86, 0.68, 0.18), dash * 0.9);
+        } else if (rutOn < 3.5) {
+            // circuit: white edge lines and red / white kerbs outside them
+            base = mix(base, paint, clamp(edge, 0.0, 1.0) * 0.9);
+            float kerb = step(uv.x, 0.1) + step(0.9, uv.x);
+            vec3 kc = fract(uv.y * 0.9) < 0.5 ? vec3(0.78, 0.1, 0.08) : vec3(0.9, 0.9, 0.88);
+            base = mix(base, kc, kerb);
+        } else {
+            // drift park: patched concrete slabs with expansion joints and old tyre marks
+            vec2 slab = fract(fragPosition.xz / 6.0);
+            float joint = (1.0 - smoothstep(0.0, 0.012, min(slab.x, slab.y))) + (1.0 - smoothstep(0.988, 1.0, max(slab.x, slab.y)));
+            base *= 1.0 - 0.25 * clamp(joint, 0.0, 1.0);
+            float marks = smoothstep(0.55, 0.85, Noise3(vec3(fragPosition.x * 0.6, fragPosition.z * 0.6, 2.0) + vec3(sin(fragPosition.z * 0.2), 0.0, 0.0)));
+            base *= 1.0 - 0.35 * marks * smoothstep(0.1, 0.3, uv.x) * smoothstep(0.9, 0.7, uv.x);
+        }
+    } else if (rutOn > 0.5) {
         // two packed wheel ruts wandering along the stage and a loose gravel ridge between them; the rut walls
         // tilt the normal across the road so they catch the light
         float wob = sin(uv.y * 0.9) * 0.02 + sin(uv.y * 2.3 + 1.7) * 0.01;
@@ -306,7 +333,7 @@ void main() {
         }
     }
     // puddles in the ruts: darker, flat, with rain rings
-    float pud = (rutOn > 0.5 && wet > 0.0) ? PuddleMask(uv) * clamp(wet * 1.2, 0.0, 1.0) : 0.0;
+    float pud = (rutOn > 0.5 && rutOn < 1.5 && wet > 0.0) ? PuddleMask(uv) * clamp(wet * 1.2, 0.0, 1.0) : 0.0;
     if (pud > 0.0) {
         pud *= 0.75 + 0.25 * Noise3(vec3(fragPosition.xz * 1.3, 2.0));
         base *= 1.0 - 0.5 * pud;

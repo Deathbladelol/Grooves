@@ -17,6 +17,25 @@ loops cut from a real V8 recording (`assets/`).
 | ![Garage](docs/garage.png) | ![Championship](docs/championship.png) |
 | ![Rain on the windscreen, with wiper](docs/rain_cockpit.png) | |
 
+## Game modes
+
+- **Free Roam**: start on foot in your own garage in Dustline Bay, a seaside city. Two of your cars
+  sit in the bays. Walk up to one and get in, or use the **kiosk** at the back wall to buy cars,
+  put any car you own into bay 1 or 2, and keep the rest in storage. Drive out through the door and
+  around the city. Glowing markers by the roadside start an event: street race, track race, drift
+  or the rally stages. When it ends you come back to free roam at that marker.
+- **Rally**: the original gravel, snow and desert stages (quick race, championship, time trial,
+  stage select).
+- **Street Race**: two laps of the Dustline Bay streets against five rivals.
+- **Track Race**: three laps of Ridgeway Circuit, with kerbs, run-off, armco and a grandstand.
+- **Drift**: two laps of the Dockside Drift Park. Angle and speed build a combo. Holding a drift
+  raises the multiplier, up to x5. The combo is banked when you straighten up, and lost if you hit
+  a wall or run off the tarmac.
+
+**Credits and cars**: races pay by finishing place, drifting pays by score, and time trials pay
+more for a new record. You start with 1500 CR and three cars. Five more can be bought in the
+kiosk or under **Garage** on the title screen. Your cars, paint and bays are saved.
+
 ## Features
 
 - **Quick Race against five AI rivals**: two laps from a six-car grid (you start fifth). Rivals
@@ -208,6 +227,10 @@ P or Enter save a photo (a download in the browser), Esc back. On a gamepad: sti
 triggers rise and sink, the d-pad works the settings panel, X saves a photo. On touch screens, drag
 the left half to move, drag the right half to look and tap the panel's arrows.
 
+**Free roam on foot**: W / S walk, A / D turn, Shift run, E or Enter to get in a car or use the
+kiosk. In a car, F gets out. On a gamepad, the left stick walks, X runs, A uses and the right stick click gets out. On touch screens, the
+pedals walk and the steering turns, and a button on screen gets in and out.
+
 Transmission, assists (counter-steer help and yaw stability), pace notes, the ghost car, shadows,
 livery and volume can all be changed under **Options**.
 
@@ -226,7 +249,7 @@ livery and volume can all be changed under **Options**.
 --class N        car class for testing (0 4WD hatch, 1 FWD kit car, 2 V8 coupe)
 --wreck          start with a damaged, muddy car (testing the look)
 --tod N          time of day (0 stage default, 1 golden hour, 2 dusk)
---autotest S --shots PREFIX [--screen garage|champ|podium|photo|replay]   capture screenshots and quit
+--autotest S --shots PREFIX [--screen garage|champ|podium|photo|replay|freeroam|kiosk|freedrive] [--event street|track|drift]   capture screenshots and quit
 ```
 
 ## Code layout

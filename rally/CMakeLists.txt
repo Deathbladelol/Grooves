@@ -12,6 +12,8 @@ option(DUSTLINE_SYSTEM_RAYLIB "Use an installed raylib instead of downloading it
 set(DUSTLINE_SOURCES
   src/main.cpp
   src/world.cpp
+  src/world_tarmac.cpp
+  src/freeroam.cpp
   src/car.cpp
   src/carmodel.cpp
   src/effects.cpp

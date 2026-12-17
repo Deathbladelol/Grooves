@@ -52,7 +52,45 @@ const Theme& GetTheme(ThemeId id) {
         Rgb(56, 62, 74), Rgb(110, 116, 126), Rgb(98, 104, 114), Rgb(80, 82, 90),
         Rgb(128, 136, 154), Rgb(60, 62, 60), Rgb(128, 128, 130),
         Vector3Normalize({0.3f, 0.7f, 0.4f}), 0.0037f, 0.80f, 0.56f, 1.1f, 1.0f, 1.05f, false, false, 1.0f, 0.0f, true, 0.0f};
+    // tarmac worlds: the city (street races and free roam), a race circuit and a concrete drift park
+    static const Theme city = [] {
+        Theme t = {"City Streets",
+                   Rgb(92, 106, 70), Rgb(112, 120, 86), Rgb(150, 148, 142), Rgb(120, 118, 112), Rgb(214, 216, 222),
+                   Rgb(66, 68, 72), Rgb(70, 54, 40), Rgb(48, 86, 44), Rgb(70, 104, 52),
+                   Rgb(70, 112, 182), Rgb(204, 212, 222), Rgb(184, 190, 200), Rgb(255, 236, 206),
+                   Rgb(122, 136, 166), Rgb(80, 76, 70), Rgb(170, 170, 172),
+                   Vector3Normalize({0.5f, 0.55f, -0.4f}), 0.0022f, 1.18f, 0.72f, 0.12f, 0.35f, 0.22f, false, false};
+        t.roadStyle = 1;
+        t.roadHalf = 5.4f;
+        return t;
+    }();
+    static const Theme circuit = [] {
+        Theme t = {"Race Circuit",
+                   Rgb(70, 128, 50), Rgb(88, 144, 60), Rgb(204, 188, 150), Rgb(120, 116, 108), Rgb(232, 234, 238),
+                   Rgb(76, 78, 82), Rgb(76, 58, 42), Rgb(40, 82, 42), Rgb(60, 100, 48),
+                   Rgb(58, 112, 192), Rgb(198, 216, 234), Rgb(186, 204, 222), Rgb(255, 244, 222),
+                   Rgb(122, 142, 176), Rgb(70, 80, 56), Rgb(196, 186, 166),
+                   Vector3Normalize({0.3f, 0.68f, 0.4f}), 0.0017f, 1.26f, 0.62f, 0.2f, 0.3f, 0.16f, false, false};
+        t.roadStyle = 2;
+        t.roadHalf = 6.6f;
+        return t;
+    }();
+    static const Theme docks = [] {
+        Theme t = {"Drift Park",
+                   Rgb(112, 110, 106), Rgb(100, 100, 98), Rgb(132, 128, 120), Rgb(100, 98, 94), Rgb(200, 200, 204),
+                   Rgb(112, 110, 106), Rgb(70, 54, 40), Rgb(48, 86, 44), Rgb(70, 104, 52),
+                   Rgb(44, 60, 108), Rgb(226, 156, 112), Rgb(166, 138, 130), Rgb(255, 176, 116),
+                   Rgb(96, 100, 134), Rgb(62, 54, 50), Rgb(214, 214, 218),
+                   Vector3Normalize({-0.6f, 0.2f, 0.5f}), 0.0024f, 1.04f, 0.9f, 0.0f, 0.4f, 0.04f, false, false};
+        t.glare = 1.3f;
+        t.roadStyle = 3;
+        t.roadHalf = 7.2f;
+        return t;
+    }();
     switch (id) {
+        case ThemeId::City: return city;
+        case ThemeId::Circuit: return circuit;
+        case ThemeId::Docks: return docks;
         case ThemeId::Night: return night;
         case ThemeId::Rain: return rain;
         case ThemeId::Snow: return snow;
@@ -111,8 +149,18 @@ const std::vector<StageDef>& Stages() {
         {"Dust Devil", "High Desert", ThemeId::Desert, 31415u, 390.0f, 20, 0.26f},
         {"Midnight Pines", "Nordic Night", ThemeId::Night, 5150u, 390.0f, 24, 0.30f},
         {"Storm Valley", "Forest Storm", ThemeId::Rain, 8086u, 400.0f, 22, 0.29f},
+        {"Dustline Bay", "City Streets", ThemeId::City, 6060u, 330.0f, 18, 0.30f, kStreetStage},
+        {"Ridgeway Circuit", "Race Circuit", ThemeId::Circuit, 4040u, 300.0f, 14, 0.22f, kCircuitStage},
+        {"Dockside Drift Park", "Drift Course", ThemeId::Docks, 2020u, 175.0f, 14, 0.34f, kDriftStage},
     };
     return stages;
+}
+
+int StageOfKind(int kind, int nth) {
+    const auto& st = Stages();
+    for (int i = 0; i < (int)st.size(); ++i)
+        if (st[i].kind == kind && nth-- == 0) return i;
+    return -1;
 }
 
 std::string PaceNote::Label() const {
@@ -349,7 +397,7 @@ void World::BuildHeightfield() {
     Rng jr(seed * 31u + 7u);
     std::vector<char> bumped(n, 0);
     int jumps = 0;
-    for (int attempt = 0; attempt < 200 && jumps < 3; ++attempt) {
+    for (int attempt = 0; attempt < 200 && jumps < 3 && !Tarmac(); ++attempt) {
         int c = jr.Int(60, n - 60);
         bool straight = true;
         for (int k = -35; k <= 25 && straight; ++k)
@@ -368,7 +416,10 @@ void World::BuildHeightfield() {
         ++jumps;
     }
     for (int i = 0; i < n; ++i) track[i].pos.y = rh[i];
-    FindShortcuts();
+    if (Tarmac()) shortcuts.clear();
+    else FindShortcuts();
+    garage = Garage();
+    if (def->kind == kStreetStage) PlaceGarage();
 
     // Fine height field.
     heights.assign(res * res, 0.0f);
@@ -432,7 +483,79 @@ void World::BuildHeightfield() {
             roadAmt[k] = 1.0f - SmoothStep(roadHalfWidth - 0.2f, roadHalfWidth + 1.2f, d);
             if (onShort[k]) roadAmt[k] *= 0.45f;  // loose, rutted surface: less grip than the stage itself
         }
-    CarveBridge();
+    if (garage.on) FlattenGarage(heights);
+    if (Tarmac()) {
+        busy.assign(n, 0);
+        bridgeIdx = -1;
+    } else {
+        CarveBridge();
+    }
+}
+
+// The garage sits on a straight, a short driveway away from the road, with nothing else of the road close by.
+void World::PlaceGarage() {
+    int n = (int)track.size();
+    const float drive = 9.0f;
+    for (int attempt = 0; attempt < 2 && !garage.on; ++attempt) {
+        for (int i = n / 10; i < n / 2 && !garage.on; i += 3) {
+            bool straight = true;
+            for (int k = -14; k <= 14 && straight; ++k)
+                if (std::fabs(Sample(i + k).curv) > (attempt == 0 ? 1.0f / 220.0f : 1.0f / 120.0f)) straight = false;
+            if (!straight) continue;
+            for (int side = 1; side >= -1 && !garage.on; side -= 2) {
+                const TrackSample& s = Sample(i);
+                Garage g;
+                g.driveLen = drive;
+                Vector3 toRoad = Vector3Scale(s.right, (float)-side);
+                g.yaw = std::atan2(toRoad.x, toRoad.z);
+                Vector3 c = Vector3Add(s.pos, Vector3Scale(s.right, side * (roadHalfWidth + drive + g.halfD)));
+                g.pos = {c.x, s.pos.y, c.z};
+                // the lot, its driveway and a margin must stay clear of every other part of the road
+                bool ok = std::fabs(c.x) < half - 60.0f && std::fabs(c.z) < half - 60.0f;
+                for (int j = 0; j < n && ok; j += 2) {
+                    int dj = std::abs(j - i);
+                    dj = std::min(dj, n - dj);
+                    if (dj < 12) continue;
+                    Vector3 l = g.ToLocal(track[j].pos);
+                    float dx = std::max(0.0f, std::fabs(l.x) - g.halfW), dz = std::max(0.0f, std::fabs(l.z) - g.halfD);
+                    if (std::sqrt(dx * dx + dz * dz) < roadHalfWidth + 14.0f) ok = false;
+                }
+                if (!ok) continue;
+                g.on = true;
+                g.doorWorld = g.ToWorld({0, 0, g.halfD});
+                garage = g;
+            }
+        }
+    }
+}
+
+bool World::InGarageLot(float x, float z, float margin) const {
+    if (!garage.on) return false;
+    Vector3 l = garage.ToLocal({x, 0, z});
+    return std::fabs(l.x) < garage.halfW + 2.0f + margin && l.z > -garage.halfD - 2.0f - margin &&
+           l.z < garage.halfD + garage.driveLen + 1.0f + margin;
+}
+
+void World::FlattenGarage(std::vector<float>& h) {
+    const float blend = 10.0f;
+    float y0 = garage.pos.y;
+    float reach = std::max(garage.halfW, garage.halfD) + garage.driveLen + blend + 6.0f;
+    int gx0 = std::max(0, (int)((garage.pos.x - reach + half) / cell)), gx1 = std::min(res - 1, (int)((garage.pos.x + reach + half) / cell) + 1);
+    int gz0 = std::max(0, (int)((garage.pos.z - reach + half) / cell)), gz1 = std::min(res - 1, (int)((garage.pos.z + reach + half) / cell) + 1);
+    for (int gz = gz0; gz <= gz1; ++gz)
+        for (int gx = gx0; gx <= gx1; ++gx) {
+            float x = -half + gx * cell, z = -half + gz * cell;
+            Vector3 l = garage.ToLocal({x, 0, z});
+            float ax = garage.halfW + 1.5f, z0 = -garage.halfD - 1.5f, z1 = garage.halfD + garage.driveLen + 0.5f;
+            float dx = std::max(0.0f, std::fabs(l.x) - ax);
+            float dz = l.z < z0 ? z0 - l.z : (l.z > z1 ? l.z - z1 : 0.0f);
+            float d = std::sqrt(dx * dx + dz * dz);
+            float t = SmoothStep(0.0f, blend, d);
+            int k = gz * res + gx;
+            if (d <= 0.0f) roadAmt[k] = 1.0f;  // paved: the floor and the driveway grip like the road
+            if (l.z > z1 - 1.0f && dx <= 0.0f) continue;  // the driveway meets the road at the road's own height
+            h[k] = y0 + (h[k] - y0) * t;
+        }
 }
 
 static bool SmoothRoadAt(const World& w, int c, int span, float maxCurv) {
@@ -533,6 +656,7 @@ bool World::NearShortcut(float x, float z, float margin) const {
 }
 
 bool World::Blocked(float x, float z, float r) const {
+    if (InGarageLot(x, z, r)) return true;
     bool b = false;
     ForEachObstacleNear(x, z, r + 6.0f, [&](const Obstacle& o) {
         if (o.kind == ObsKind::Tree) return;
@@ -1160,6 +1284,12 @@ void World::BuildScenery(Rng& rng, bool meshes) {
     auto roadD = [&](float x, float z) { return GridSample(roadDist, x, z); };
     float rhw = roadHalfWidth;
     if ((int)busy.size() != (int)track.size()) busy.assign(track.size(), 0);
+    if (t.roadStyle > 0) {
+        Rng sr(seed * 3u + 11u);
+        BuildTarmacScenery(sr, meshes, props, foliage, glow, region);
+        if (meshes) FlushChunks(props, foliage, glow, water);
+        return;
+    }
     {
         // tunnel, bridge, farms, walls, power lines and marshal posts first, so trees and rocks keep clear of them
         Rng sr(seed * 3u + 11u);
@@ -1684,6 +1814,13 @@ void World::BuildScenery(Rng& rng, bool meshes) {
     }
 
     if (!meshes) return;
+    FlushChunks(props, foliage, glow, water);
+}
+
+void World::FlushChunks(std::vector<MeshBuilder>& props, std::vector<MeshBuilder>& foliage, std::vector<MeshBuilder>& glow,
+                        std::vector<MeshBuilder>& water) {
+    const int regionsPerSide = 8;
+    const float regionSize = size / regionsPerSide;
     for (int r = 0; r < regionsPerSide * regionsPerSide; ++r) {
         float cx0 = -half + (r % regionsPerSide + 0.5f) * regionSize;
         float cz0 = -half + (r / regionsPerSide + 0.5f) * regionSize;
@@ -1870,6 +2007,7 @@ void World::Generate(const StageDef& d, bool buildMeshes) {
     def = &d;
     themeStore = ThemeAtTime(GetTheme(d.theme), timeOfDay);
     theme = &themeStore;
+    roadHalfWidth = theme->roadHalf;
     seed = d.seed;
     half = size * 0.5f;
     ds = 2.0f;

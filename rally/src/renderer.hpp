@@ -74,6 +74,7 @@ public:
     Vector3 Ambient() const { return ambient; }
 
     bool shadowsEnabled = true;
+    int roadStyle = 0;         // from the theme: 0 gravel, 1 street, 2 circuit, 3 drift park
     float renderScale = 1.0f;  // fraction of the window resolution used for the 3D scene
     int shadowRes = 2048;      // set before Init()
     bool retro = false;        // 32-bit console look: 240 lines, snapped vertices, affine textures, 15-bit dither

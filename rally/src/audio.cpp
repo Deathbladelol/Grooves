@@ -78,6 +78,7 @@ void AudioEngine::Update(const AudioParams& p) {
     aAir.store(p.airborne);
     aMaterial.store(p.material);
     aRain.store(p.rain);
+    aEngine.store(p.engine);
     aHeli.store(p.heli);
 }
 
@@ -128,6 +129,7 @@ void AudioEngine::Render(float* out, unsigned int frames) {
     float thn = pendingThunder.exchange(0.0f);
     if (thn > 0.01f) { thunderT = 0; thunderAmp = Sat(thn); thunderCrack = thn > 0.6f ? 1.0f : 0.0f; }
     float tHeli = aHeli.load();
+    tEngineCache = aEngine.load();
     int mat = aMaterial.load();
     float tRain = aRain.load(), tMusic = musicTarget.load();
     int serial = beepSerial.load();
@@ -143,6 +145,7 @@ void AudioEngine::Render(float* out, unsigned int frames) {
         // parameter smoothing (per sample, avoids zipper noise)
         sRpm += (tRpm - sRpm) * 0.0016f;
         sThr += (tThr - sThr) * 0.003f;
+        sEngine += (tEngineCache - sEngine) * 0.0004f;
         sSpeed += (tSpeed - sSpeed) * 0.001f;
         sSkid += (tSkid - sSkid) * 0.002f;
         sSurf += (tSurf - sSurf) * 0.001f;
@@ -209,7 +212,7 @@ void AudioEngine::Render(float* out, unsigned int frames) {
                 if (limiterTimer > 0.045f) { limiterTimer = 0; limiterCut = limiterCut > 0.5f ? 0.0f : 1.0f; }
                 engine *= 1.0f - 0.75f * limiterCut;
             }
-            mix += engine;
+            mix += engine * sEngine;
 
             // ---- supercharger whine, locked to engine speed (faint, rises with throttle and revs)
             turboPhase += (sRpm * 0.42) * dt;

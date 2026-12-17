@@ -342,6 +342,8 @@ void Renderer::Unload() {
 }
 
 void Renderer::ApplyTheme(const Theme& t) {
+    roadStyle = t.roadStyle;
+    kindValid = false;
     sunDir = t.sunDir;
     Vector3 sc = ColorVec(t.sun);
     sunLight = Vector3Scale(sc, 1.25f);
@@ -615,7 +617,7 @@ void Renderer::SetKindUniforms(MatKind k) {
     SetShaderValue(lit, locUvMode, &uvMode, SHADER_UNIFORM_FLOAT);
     SetShaderValue(lit, locSpecular, &spec, SHADER_UNIFORM_FLOAT);
     SetShaderValue(lit, locEmissive, &emis, SHADER_UNIFORM_FLOAT);
-    float rut = k == MatKind::Road ? 1.0f : 0.0f;
+    float rut = k == MatKind::Road ? (roadStyle > 0 ? 1.0f + roadStyle : 1.0f) : 0.0f;
     SetShaderValue(lit, locRutOn, &rut, SHADER_UNIFORM_FLOAT);
     float dec = k == MatKind::Decal ? 1.0f : 0.0f;
     SetShaderValue(lit, locDecal, &dec, SHADER_UNIFORM_FLOAT);

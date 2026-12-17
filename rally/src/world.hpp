@@ -10,7 +10,7 @@ namespace rally {
 
 class MeshBuilder;
 
-enum class ThemeId { Forest, Snow, Desert, Night, Rain };
+enum class ThemeId { Forest, Snow, Desert, Night, Rain, City, Circuit, Docks };
 
 struct Theme {
     const char* name;
@@ -28,6 +28,8 @@ struct Theme {
     bool night = false;      // headlights on, dark sky
     float glare = 1.0f;      // sun glare strength in post processing
     bool dusk = false;       // low sun after sunset: headlights on, but the sky still glows
+    int roadStyle = 0;       // 0 gravel rally stage, 1 city street, 2 race circuit, 3 concrete drift park
+    float roadHalf = 3.6f;   // half the width of the road (m)
 };
 const Theme& GetTheme(ThemeId id);
 // Time of day: 0 = the stage's own light, 1 = golden hour (low warm sun), 2 = dusk (sun on the horizon, lights on).
@@ -43,7 +45,11 @@ struct StageDef {
     float radius;     // average loop radius (m)
     int controlPoints;
     float wiggle;     // radial irregularity 0..0.4
+    int kind = 0;     // StageKind
 };
+// what a stage is used for: rally stages, street races in the city (also the free roam map), circuit races, drift
+enum StageKind { kRallyStage = 0, kStreetStage = 1, kCircuitStage = 2, kDriftStage = 3 };
+int StageOfKind(int kind, int nth = 0);  // index into Stages() of the nth stage of a kind (-1 if none)
 const std::vector<StageDef>& Stages();
 
 struct TrackSample {
@@ -150,6 +156,29 @@ public:
     int tunnelIdx = -1, tunnelLen = 0;  // first sample and length (samples) of the tunnel (-1 = none)
     std::vector<char> busy;           // samples taken by the bridge / tunnel (no poles or boards there)
     static constexpr float kShortcutHalfWidth = 2.8f;
+    // The player's garage on the street map: a flat lot beside the road with a short driveway.
+    // Local frame: +Z points out through the door towards the road; the transform is
+    // MatrixRotateY(yaw) * MatrixTranslate(pos), the same as ToWorld.
+    struct Garage {
+        bool on = false;
+        Vector3 pos{};    // centre of the floor
+        float yaw = 0;    // rotation about Y of the building's local frame
+        float halfW = 9.0f, halfD = 7.5f;  // floor half extents (local X, local Z)
+        Vector3 ToWorld(Vector3 l) const {
+            float c = std::cos(yaw), s = std::sin(yaw);
+            return {pos.x + l.x * c + l.z * s, pos.y + l.y, pos.z - l.x * s + l.z * c};
+        }
+        Vector3 ToLocal(Vector3 w) const {
+            float c = std::cos(yaw), s = std::sin(yaw);
+            float dx = w.x - pos.x, dz = w.z - pos.z;
+            return {dx * c - dz * s, w.y - pos.y, dx * s + dz * c};
+        }
+        Vector3 doorWorld{};  // middle of the door opening
+        float driveLen = 0;   // driveway length from the door to the road edge
+    } garage;
+    // solid obstacles added after generation (garage walls); kept in the same grid as trees and rocks
+    void AddSolid(float x, float z, float r, float h, ObsKind kind = ObsKind::Metal) { AddObstacle(x, z, r, h, kind); }
+    bool Tarmac() const { return theme && theme->roadStyle > 0; }
     // If p is on a shortcut, returns its index and the fraction travelled (0..1); otherwise -1.
     int ShortcutAt(Vector3 p, float* frac = nullptr) const;
     float ShortcutHeight(const Shortcut& sc, float t) const;
@@ -165,6 +194,13 @@ private:
     void BuildTerrainMeshes();
     void BuildRoadMesh();
     void FindShortcuts();
+    void PlaceGarage();
+    void FlattenGarage(std::vector<float>& h);
+    bool InGarageLot(float x, float z, float margin) const;
+    void BuildTarmacScenery(Rng& rng, bool meshes, std::vector<MeshBuilder>& props, std::vector<MeshBuilder>& foliage,
+                            std::vector<MeshBuilder>& glow, const std::function<int(float, float)>& region);
+    void FlushChunks(std::vector<MeshBuilder>& props, std::vector<MeshBuilder>& foliage, std::vector<MeshBuilder>& glow,
+                     std::vector<MeshBuilder>& water);
     void CarveBridge();       // picks a dip in the road and cuts a gully across it for the wooden bridge
     void PickTunnel();
     void BuildStructures(Rng& rng, bool meshes, std::vector<MeshBuilder>& props, std::vector<MeshBuilder>& foliage,

@@ -13,6 +13,7 @@ struct AudioParams {
     float rain = 0;     // rain falling on the car / splashing from the tyres
     float heli = 0;     // TV helicopter overhead: 0 = out of earshot, 1 = right above
     bool limiter = false, airborne = false;
+    float engine = 1;   // 0 = engine switched off (the player is on foot)
 };
 
 // what a collision hit: decides the sound
@@ -91,6 +92,7 @@ private:
     std::atomic<float> pendingImpact{0};
     std::atomic<int> pendingKind{0};
     std::atomic<int> aMaterial{0};
+    std::atomic<float> aEngine{1};
     std::atomic<float> aRain{0}, musicTarget{0}, aHeli{0}, pendingThunder{0};
     float thunderT = 99.0f, thunderAmp = 0, thunderLp = 0, thunderLp2 = 0, thunderCrack = 0, heliPh = 0, heliLp = 0, sHeli = 0;
     int impactKind = 0;
@@ -108,6 +110,7 @@ private:
     std::atomic<int> beepSerial{0};
 
     // audio thread state
+    float sEngine = 1, tEngineCache = 1;
     float sRpm = 900, sThr = 0, sSpeed = 0, sSkid = 0, sSurf = 1, sBoost = 0, sCrowd = 0, sScrape = 0;
     double turboPhase = 0, beepPhase = 0, cyc = 0;
     float r1l = 0, r1b = 0, r2l = 0, r2b = 0;
