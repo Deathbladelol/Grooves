@@ -2020,7 +2020,7 @@ float Game::BoltFlash() const {
 }
 
 void Game::UpdateLightning(float dt) {
-    if (loadedStage < 0 || world.theme->rain <= 0 || std::getenv("DL_NOBOLT")) {
+    if (loadedStage < 0 || world.theme->rain <= 0) {
         bolts.clear();
         rend.SetBolt(0.0f);
         return;
@@ -2104,11 +2104,8 @@ void Game::BuildHelicopter() {
     }
     tail.Box({0, 0, 0}, {0.03f, 0.75f, 0.08f}, dark);
     heliBody = b.Build();
-    UploadMesh(&heliBody, false);
     heliRotor = rot.Build();
-    UploadMesh(&heliRotor, false);
     heliTail = tail.Build();
-    UploadMesh(&heliTail, false);
     heliReady = true;
 }
 
@@ -2248,7 +2245,7 @@ void Game::SetupPost() {
             pp.exhaust = {sp.x / W, 1.0f - sp.y / H, r, Sat(0.35f + car.throttle) * Sat(1.2f - Vector3Length(car.vel) / 40.0f)};
         }
     }
-    if (set.retro || std::getenv("DL_NOPOST")) {
+    if (set.retro) {
         pp.motionBlur = 0;
         pp.dofAperture = 0;
         pp.haze = 0;
@@ -2587,7 +2584,7 @@ void Game::RenderScene() {
     if (ghostVisible) model.Draw(rend, PoseFromFrame(gf, raceTime * 30.0f), Color{150, 200, 255, 80});
     DrawExtras(pose, replay);
     // headlight beams: light hanging in the damp night air
-    if (rend.Headlights() && !rend.retro && !std::getenv("DL_NOBEAM")) {
+    if (rend.Headlights() && !rend.retro) {
         const Theme& th = *world.theme;
         float base = th.rain > 0 ? 0.5f : th.dusk ? 0.25f : 0.35f;
         auto beams = [&](const CarPose& p, float frontDamage, float k) {
@@ -3405,11 +3402,8 @@ void Game::BuildStudio() {
         tt.QuadOut(b0, b1, t1, t0, {0, 0.03f, 0}, Rgb(150, 150, 158));
     }
     studio = st.Build();
-    UploadMesh(&studio, false);
     turntable = tt.Build();
-    UploadMesh(&turntable, false);
     studioGlow = gl.Build();
-    UploadMesh(&studioGlow, false);
     studioReady = true;
 }
 

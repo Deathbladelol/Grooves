@@ -92,6 +92,25 @@ loops cut from a real V8 recording (`assets/`).
 - **Presentation**: a helicopter flyover of the stage before the start (ENTER or the gas pedal skips
   it), a replay director (trackside, helicopter and tracking shots that frame close battles, with
   slow motion through jumps and crashes), procedural menu music and fades between screens.
+- **Sky and light**: a physically based sky (Rayleigh and Mie scattering) with distant mountain
+  ranges, cloud shadows drifting over the land, and a time-of-day option (stage default, golden
+  hour or dusk) under **Options → Time of day**. Storm Valley has lightning that lights up the land,
+  with thunder arriving after the flash. At night and in the storm, headlight beams hang in the air
+  and the rivals' headlights light the road around you.
+- **World detail**: puddles in the wheel ruts that splash, snow banks that throw up powder, rock
+  strata and scree on steep slopes, barns, farmhouses, stone walls, power lines, a wooden bridge
+  over a stream, a tunnel, marshal posts, birch, dead pines, fallen logs and distant forests. A TV
+  helicopter follows the leader (with a searchlight at night).
+- **Car detail**: bumpers, bonnet and rear wing come off in big crashes and tumble down the road
+  with shattered lamp glass. Brake discs glow after hard braking and the tailpipe glows after
+  bangs. Wheels blur at speed, with visible springs and dampers. A driver and co-driver move with
+  the g-forces (the co-driver reads the notes), with working gauge needles. Each car carries its
+  competition number, made-up sponsor stickers and a windscreen banner.
+- **Camera and lens**: motion blur and depth of field in replays, the garage and on the podium; heat
+  haze in the desert and shimmer behind the exhaust; dust that builds up on the lens and glows
+  against the sun.
+- **Photo mode**: from the pause menu or a replay (F). Fly a free camera and set focus, aperture,
+  exposure, filter, field of view and time of day, then save a screenshot.
 
 ## Building
 
@@ -169,6 +188,12 @@ before starting so the browser allows sound. It also passes `--touch` on phones.
 | Pause | Esc / P | Start |
 | Fullscreen | F11 | |
 
+**Photo mode**: WASD move, Q / E down / up, arrows or mouse drag look, mouse wheel zoom, Z / X focus,
+F focus on the car, C / V aperture, [ / ] exposure, Tab filter, T time of day, H hide the interface,
+P or Enter save a photo (a download in the browser), Esc back. On a gamepad: sticks fly and look,
+triggers rise and sink, the d-pad works the settings panel, X saves a photo. On touch screens, drag
+the left half to move, drag the right half to look and tap the panel's arrows.
+
 Transmission, assists (counter-steer help and yaw stability), pace notes, the ghost car, shadows,
 livery and volume can all be changed under **Options**.
 
@@ -186,7 +211,8 @@ livery and volume can all be changed under **Options**.
 --selftest       headless check that the AI can finish every stage
 --class N        car class for testing (0 4WD hatch, 1 FWD kit car, 2 V8 coupe)
 --wreck          start with a damaged, muddy car (testing the look)
---autotest S --shots PREFIX [--screen garage|champ|podium]   capture screenshots and quit
+--tod N          time of day (0 stage default, 1 golden hour, 2 dusk)
+--autotest S --shots PREFIX [--screen garage|champ|podium|photo|replay]   capture screenshots and quit
 ```
 
 ## Code layout
