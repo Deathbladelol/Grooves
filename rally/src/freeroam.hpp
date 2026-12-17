@@ -73,7 +73,7 @@ private:
     Mesh shell{}, roof{}, lights{}, props{};
     mutable Mesh walker{};          // the player on foot, posed and rebuilt every frame
     mutable MeshBuilder walkerMb;
-    static constexpr int kWalkerVerts = 8000;
+    static constexpr int kWalkerVerts = 24000;
     float camYaw = 0, camY = 0;
     std::vector<Vector2> wallA, wallB;  // wall segments (world XZ) the walker cannot pass
 };

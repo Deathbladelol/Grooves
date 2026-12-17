@@ -1,0 +1,14 @@
+Photographic surface textures from Poly Haven (https://polyhaven.com), released under CC0
+(public domain). Downscaled to 512 px colour + 256 px height for the game.
+
+grass     forrest_ground_01   Rob Tuytel
+soil      sparse_grass        Amal Kumar
+rock      rock_wall_02        Rob Tuytel
+snow      snow_02             Rob Tuytel
+sand      sand_01             Rob Tuytel
+gravel    rocky_trail         Amal Kumar
+asphalt   asphalt_02          Rob Tuytel
+concrete  concrete_wall_008   Dario Barresi, Charlotte Baglioni
+brick     brick_wall_02       Dimitrios Savva
+bark      bark_brown_02       Rob Tuytel
+plaster   plastered_wall_02   Charlotte Baglioni

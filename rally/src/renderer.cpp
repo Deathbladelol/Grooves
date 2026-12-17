@@ -78,6 +78,38 @@ static Texture2D MakeTexture(Image img) {
     return t;
 }
 
+// Photo-scanned surface: colour from NAME.jpg, height (displacement) from NAME_h.jpg packed into alpha.
+static Texture2D LoadPhotoTexture(const char* name) {
+    std::string base = std::string("tex/") + name;
+#if defined(__ANDROID__)
+    std::vector<std::string> dirs = {""};  // APK assets are read through the asset manager
+#else
+    std::vector<std::string> dirs = {std::string(GetApplicationDirectory()) + "assets/", "assets/"};
+#endif
+    for (const std::string& d : dirs) {
+        std::string cp = d + base + ".jpg", hp = d + base + "_h.jpg";
+#if !defined(__ANDROID__)
+        if (!FileExists(cp.c_str())) continue;
+#endif
+        Image c = LoadImage(cp.c_str());
+        if (!c.data) continue;
+        ImageFormat(&c, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+        Image h = LoadImage(hp.c_str());
+        Color* px = (Color*)c.data;
+        if (h.data) {
+            ImageFormat(&h, PIXELFORMAT_UNCOMPRESSED_GRAYSCALE);
+            ImageResize(&h, c.width, c.height);
+            const unsigned char* hp8 = (const unsigned char*)h.data;
+            for (int i = 0; i < c.width * c.height; ++i) px[i].a = hp8[i];
+            UnloadImage(h);
+        } else {
+            for (int i = 0; i < c.width * c.height; ++i) px[i].a = 128;
+        }
+        return MakeTexture(c);
+    }
+    return Texture2D{};
+}
+
 // Low resolution, point sampled copy for the retro style (chunky texels, no smoothing).
 static Texture2D MakeRetroTexture(const Image& src, int w, int h) {
     Image img = ImageCopy(src);
@@ -559,6 +591,7 @@ bool Renderer::Init() {
     smokeTex = GenSmokeTexture();
     leafTex = GenFoliageTexture();
     whiteTex = Texture2D{rlGetTextureIdDefault(), 1, 1, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
+    LoadPhotos();
 
     litMat = LoadMaterialDefault();
     litMat.shader = lit;
@@ -626,6 +659,8 @@ void Renderer::Unload() {
     UnloadTexture(roadRetro);
     UnloadTexture(smokeTex);
     UnloadTexture(leafTex);
+    for (Texture2D& t : photo)
+        if (t.id) UnloadTexture(t);
     if (scene.id) UnloadRenderTexture(scene);
     for (RenderTexture2D* sm : {&shadow, &shadowFar})
         if (sm->id) {
@@ -634,8 +669,67 @@ void Renderer::Unload() {
         }
 }
 
+void Renderer::LoadPhotos() {
+    struct Def { const char* name; float metres; };  // real-world size of one tile of the scan
+    static const Def defs[PhCount] = {{"grass", 2.0f}, {"soil", 2.0f}, {"rock", 4.0f}, {"snow", 3.0f}, {"sand", 2.5f},
+                                      {"gravel", 2.4f}, {"asphalt", 3.0f}, {"concrete", 2.7f}, {"brick", 2.0f},
+                                      {"bark", 1.0f}, {"plaster", 2.2f}};
+    photoOk = true;
+    for (int i = 0; i < PhCount; ++i) {
+        photo[i] = LoadPhotoTexture(defs[i].name);
+        photoTileM[i] = defs[i].metres;
+        if (!photo[i].id) photoOk = false;
+    }
+    if (!photoOk) TraceLog(LOG_WARNING, "DUSTLINE: photo textures missing, using procedural surfaces");
+    locPhotoOn = GetShaderLocation(lit, "photoOn");
+    locPhotoTile = GetShaderLocation(lit, "photoTile");
+    locRockTone = GetShaderLocation(lit, "rockTone");
+    const char* names[4] = {"photo0", "photo1", "photo2", "photo3"};
+    for (int i = 0; i < 4; ++i) {
+        int slot = 1 + i;
+        SetShaderValue(lit, GetShaderLocation(lit, names[i]), &slot, SHADER_UNIFORM_INT);
+    }
+}
+
+// the four photo surfaces a material kind uses, in slots 1-4 (photo0..photo3 in the lit shader)
+void Renderer::BindPhotos(MatKind k) {
+    float on = 0.0f;
+    int set[4] = {-1, -1, -1, -1};
+    if (photoOk && !retro) {
+        switch (k) {
+            case MatKind::Terrain: set[0] = groundA; set[1] = groundB; set[2] = PhRock; set[3] = PhSnow; on = 1; break;
+            case MatKind::Road: set[0] = roadPhoto; on = 1; break;
+            case MatKind::Prop:
+                set[0] = PhBrick; set[1] = PhConcrete; set[2] = PhPlaster; set[3] = PhRock;
+                on = photoPropsOn ? 1.0f : 0.0f;
+                break;
+            case MatKind::Foliage: set[0] = PhBark; set[1] = PhRock; on = 1; break;
+            default: break;
+        }
+    }
+    SetShaderValue(lit, locPhotoOn, &on, SHADER_UNIFORM_FLOAT);
+    if (on < 0.5f) return;
+    float tile[4] = {1, 1, 1, 1};
+    for (int i = 0; i < 4; ++i) {
+        if (set[i] < 0) continue;
+        tile[i] = 1.0f / photoTileM[set[i]];
+        rlActiveTextureSlot(1 + i);
+        rlEnableTexture(photo[set[i]].id);
+    }
+    rlActiveTextureSlot(0);
+    SetShaderValue(lit, locPhotoTile, tile, SHADER_UNIFORM_VEC4);
+}
+
 void Renderer::ApplyTheme(const Theme& t) {
     roadStyle = t.roadStyle;
+    // which scans dress the ground: green land, snowfields, desert sand or the concrete drift park
+    if (t.snowyTrees) { groundA = PhSnow; groundB = PhSnow; }
+    else if (t.desert) { groundA = PhSand; groundB = PhSand; }
+    else if (t.roadStyle == 3) { groundA = PhConcrete; groundB = PhConcrete; }
+    else { groundA = PhGrass; groundB = PhSoil; }
+    roadPhoto = t.roadStyle == 1 || t.roadStyle == 2 ? PhAsphalt : t.roadStyle == 3 ? PhConcrete : t.snowyTrees ? PhSnow : PhGravel;
+    rockTone = ColorVec(t.rock);
+    if (locRockTone >= 0) SetShaderValue(lit, locRockTone, &rockTone, SHADER_UNIFORM_VEC3);
     kindValid = false;
     sunDir = t.sunDir;
     Vector3 sc = ColorVec(t.sun);
@@ -1179,6 +1273,7 @@ void Renderer::SetKindUniforms(MatKind k) {
     SetShaderValue(lit, locPropDetail, &pd, SHADER_UNIFORM_FLOAT);
     float wet = (k == MatKind::Terrain || k == MatKind::Road) ? wetLevel : 0.0f;  // only the ground glistens
     SetShaderValue(lit, locWet, &wet, SHADER_UNIFORM_FLOAT);
+    BindPhotos(k);
     lastKind = k;
     kindValid = true;
 }
@@ -1236,8 +1331,10 @@ void Renderer::DrawWorld(const World& w, Vector3 focus) {
     };
     for (const DrawChunk& c : w.chunks)
         if (c.kind == ChunkKind::Terrain && visible(c)) Draw(c.mesh, MatKind::Terrain, id);
+    SetPhotoProps(true);
     for (const DrawChunk& c : w.chunks)
         if (c.kind == ChunkKind::Props && visible(c)) Draw(c.mesh, MatKind::Prop, id);
+    SetPhotoProps(false);
     SetSway(std::max(swayClock, 0.001f));
     rlDisableBackfaceCulling();  // leaf and branch cards are seen from both sides
     for (const DrawChunk& c : w.chunks)

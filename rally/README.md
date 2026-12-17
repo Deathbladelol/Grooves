@@ -1,8 +1,8 @@
 # DUSTLINE RALLY
 
-A rally racing game written in C++17 on [raylib](https://www.raylib.com/) 5.5. Everything is generated
-in code: stages, meshes, textures and the car. The only asset files are the UI font and two engine
-loops cut from a real V8 recording (`assets/`).
+A rally racing game written in C++17 on [raylib](https://www.raylib.com/) 5.5. Stages, meshes and the cars
+are generated in code. The asset files are the UI font, two engine loops cut from a real V8 recording, and
+eleven photo-scanned surface textures from Poly Haven (CC0, `assets/tex/`, about 0.9 MB).
 
 ![Title screen](docs/title.png)
 
@@ -61,14 +61,29 @@ kiosk or under **Garage** on the title screen. Your cars, paint and bays are sav
   - **Sky:** a lit, self-shadowing cloud layer with silver linings, plus high cirrus.
   - **Water and wet ground:** water ripples with moving waves, and screen-space reflections on wet roads (and
     on city streets at night).
+  - **Photographed surfaces:** the ground, roads, walls and tree bark use real photo scans: grass, forest
+    soil, rock, snow, sand, rally gravel, asphalt, concrete, brick, render and bark. Each scan carries its
+    height map for bump lighting. A second, rotated copy breaks up the repeat, and cliffs take the rock
+    scan from the side. The scans are applied relative to their average colour, so every stage keeps its own
+    palette.
   - **Foliage and surfaces:** trees and shrubs are alpha-tested leaf and fir-branch cards with dithered,
     anti-aliased edges. They sway in the wind and let sunlight through. Surfaces get physically based specular,
     weathering and bump detail, and the distance fades into sunlit atmospheric haze.
   - **Buildings:** real facades, with windows set back between piers and floor bands, sills, cornices and
     parapets. Street level has shop fronts with awnings and signs, or a stone plinth. Building glass reflects
     the sky.
-  - **People:** jointed figures with shaped torsos, knees and elbows, hands, faces and hair. They walk, cheer,
-    wave flags and flinch away from cars.
+  - **People:** jointed figures with shaped torsos, knees and elbows, hands and hair. They walk, cheer, wave
+    flags and flinch away from cars.
+  - **Faces:** people close to the camera, and your own walker, get a sculpted head. It has a jaw and chin,
+    cheekbones, a brow ridge, eye sockets and lips. The eyes have whites, coloured irises, pupils and lids.
+    Each face also has a nose bridge, tip and nostrils, eyebrows, ears and a hairline. Some faces have
+    beards or stubble.
+  - **Cars:** a dense body shell with round wheel-arch cut-outs, black arch flares and a sculpted shoulder
+    line. The bumpers wrap around the corners. Headlights have chrome reflector bowls under clear covers,
+    with indicators beside them. The tail lights are round lamps on a lens bar. Other details include a
+    slatted grille and intake, bonnet pins and vent, door handles, a fuel filler, wipers, side skirts, tow
+    hooks and number plates. The gravel tyres have rounded sidewalls and staggered tread blocks. The rims
+    have six split spokes, a deep barrel and lug nuts.
   - **Fallback:** on devices without float render targets the game switches to an 8-bit path automatically.
 - **Detailed maps.** The city has kerbed sidewalks, side streets with traffic lights and zebra
   crossings, parked cars, bus shelters, benches, hydrants, pedestrians, a second row of buildings

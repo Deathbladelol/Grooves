@@ -2465,7 +2465,7 @@ void Game::SetupPost() {
             break;
         case Screen::Garage:
             pp.dofFocus = camToCar;
-            pp.dofAperture = 0.55f;
+            pp.dofAperture = opts.screen == "portrait" ? 0.0f : 0.55f;
             break;
         case Screen::Podium:
             pp.motionBlur = 0.3f;
@@ -3586,7 +3586,7 @@ bool Game::Tick() {
     if (opts.autotest > 0 && !opts.screen.empty() && opts.screen != "photo" && opts.screen != "replay") {
         ++autotestFrames;
         if (autotestFrames == 60) {
-            if (opts.screen == "garage") { GoTo(Screen::Garage); garageSel = set.curCar; }
+            if (opts.screen == "garage" || opts.screen == "portrait" || opts.screen == "carclose") { GoTo(Screen::Garage); garageSel = set.curCar; }
             else if (opts.screen == "freeroam" || opts.screen == "kiosk" || opts.screen == "freedrive" || opts.screen == "outside") {
                 EnterFreeRoam(false);
                 if (opts.screen == "kiosk") { screen = Screen::Kiosk; kioskSel = 3; }
@@ -3873,6 +3873,7 @@ void Game::BuildStudio() {
 
 void Game::UpdateGarage(float dt) {
     garageSpin += dt * 0.35f;
+    if (opts.screen == "carclose" || opts.screen == "portrait") garageSpin = 0;  // still turntable for captures
     float a = time * 0.11f + 0.6f;
     Vector3 G = kGaragePos;
     cam.position = Vector3Add(G, {std::sin(a) * 7.4f, 1.9f + 0.4f * std::sin(time * 0.23f), std::cos(a) * 7.4f});
@@ -3984,6 +3985,39 @@ void Game::RenderGarage() {
     if (!studioReady) BuildStudio();
     Vector3 G = kGaragePos;
     Matrix base = MatrixTranslate(G.x, G.y, G.z);
+    // debug captures: --screen portrait (faces next to the car) / carclose (front three-quarter of the car)
+    static Mesh portraitMesh{};
+    bool portrait = opts.screen == "portrait";
+    if (portrait) {
+        if (portraitMesh.vertexCount == 0) {
+            MeshBuilder pm;
+            const Color skins[3] = {Rgb(224, 182, 150), Rgb(150, 100, 70), Rgb(96, 62, 44)};
+            const Color tops[3] = {Rgb(40, 70, 130), Rgb(170, 40, 40), Rgb(60, 110, 60)};
+            for (int k = 0; k < 3; ++k) {
+                HumanLook lk = HumanLookFrom((uint32_t)(k * 7 + 3), tops[k], skins[k], 1.0f);
+                lk.hairStyle = k;
+                HumanPose ps;
+                ps.headYaw = (k - 1) * 0.25f;
+                Matrix xf = MatrixMultiply(MatrixRotateY(kPi * 0.5f + (k - 1) * 0.2f), MatrixTranslate(G.x + 2.6f, G.y, G.z - 0.7f + k * 0.7f));
+                BuildHuman(pm, xf, lk, ps, true, 2);
+            }
+            portraitMesh = pm.Build();
+        }
+        cam.position = Vector3Add(G, {3.75f, 1.66f, 0.1f});
+        cam.target = Vector3Add(G, {2.6f, 1.64f, 0.0f});
+        cam.fovy = 30.0f;
+    } else if (opts.screen == "carclose") {
+        cam.position = Vector3Add(G, {3.4f, 1.0f, 4.2f});
+        cam.target = Vector3Add(G, {0.0f, 0.55f, 0.3f});
+        cam.fovy = 38.0f;
+        if (const char* e = std::getenv("DL_CAM")) {
+            float v[6];
+            if (std::sscanf(e, "%f,%f,%f,%f,%f,%f", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) == 6) {
+                cam.position = Vector3Add(G, {v[0], v[1], v[2]});
+                cam.target = Vector3Add(G, {v[3], v[4], v[5]});
+            }
+        }
+    }
     Frame f{};
     f.pos = Vector3Add(G, {0, 0.64f, 0});
     f.rot = QuaternionFromAxisAngle({0, 1, 0}, garageSpin);
@@ -3999,6 +4033,7 @@ void Game::RenderGarage() {
     rend.Draw(studio, MatKind::Prop, base);
     rend.Draw(turntable, MatKind::Prop, tt);
     rend.Draw(studioGlow, MatKind::Glow, base);
+    if (portrait && portraitMesh.vertexCount > 0) rend.Draw(portraitMesh, MatKind::Prop, MatrixIdentity());
     if (rend.retro) rend.DrawBlobShadow(world, pose.xf);
     CarLook look;
     look.dirt = 0;

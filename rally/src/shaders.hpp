@@ -147,7 +147,35 @@ uniform mat4 lightVPFar;   // far cascade
 uniform sampler2D shadowFarMap;
 uniform float shadowFarOn;
 uniform float shadowFarTexel;
+uniform sampler2D photo0;  // photo-scanned surfaces (rgb colour, a height), chosen per material kind
+uniform sampler2D photo1;
+uniform sampler2D photo2;
+uniform sampler2D photo3;
+uniform vec4 photoTile;    // 1 / metres covered by one tile of each scan
+uniform float photoOn;
+uniform vec3 rockTone;     // the stage's rock colour: boulders take the rock scan
 out vec4 finalColor;
+const mat2 kRot = mat2(0.8, -0.6, 0.6, 0.8);
+// one scan sample at world position p (metres) with explicit gradients (safe inside branches)
+vec4 PhotoT(sampler2D s, vec2 p, float tile, vec2 gx, vec2 gy) { return textureGrad(s, p * tile, gx * tile, gy * tile); }
+// anti-tiling: a second, rotated and larger copy wins wherever its height is higher (plus a slow noise bias), so the
+// repeat breaks up into natural patches instead of a visible grid
+vec4 PhotoAT(sampler2D s, vec2 p, float tile, vec2 gx, vec2 gy, float k) {
+    vec4 a = PhotoT(s, p, tile, gx, gy);
+    float t2 = tile * 0.43;
+    vec4 b = textureGrad(s, kRot * p * t2 + vec2(0.37, 0.71), kRot * gx * t2, kRot * gy * t2);
+    return mix(a, b, smoothstep(-0.12, 0.12, b.a - a.a + (k - 0.5) * 0.9));
+}
+// the scan's average colour (its smallest mip): photos are applied relative to it, keeping the stage's palette
+vec3 PhotoMean(sampler2D s) { return max(textureLod(s, vec2(0.5), 12.0).rgb, vec3(0.03)); }
+float Luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+// colour a surface with a scan: its detail relative to the scan's mean on top of the authored colour, plus some of
+// the scan's own colour (real = how much)
+vec3 PhotoColour(vec3 authored, vec3 ph, vec3 mean, float real) {
+    vec3 rel = ph / mean;
+    vec3 own = ph * (Luma(authored) / Luma(mean));
+    return mix(authored * rel, own, real);
+}
 float IGN(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 
 float HashN(float p) { p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
@@ -328,6 +356,42 @@ void main() {
             base *= lt.rgb * 1.3;
             card = true;
         }
+    } else if (uvMode > 0.5 && photoOn > 0.5 && !ps) {
+        // photographed ground: grass / soil (or the stage's snow, sand, concrete), rock on steep ground, snow on
+        // white peaks, mixed by the authored vertex colour and the slope
+        float m = texture(texture0, wxz * 0.017 + vec2(0.37, 0.11)).r;
+        vec2 gx = dFdx(fragPosition.xz), gy = dFdy(fragPosition.xz);
+        float slope = 1.0 - normalize(fragNormal).y;
+        float lumV = Luma(base);
+        float sat = max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b));
+        float green = clamp((base.g - max(base.r, base.b)) * 7.0, 0.0, 1.0);
+        float wRock = smoothstep(0.2, 0.42, slope + (m - 0.5) * 0.12);
+        float wSnow = smoothstep(0.62, 0.74, lumV) * (1.0 - smoothstep(0.08, 0.16, sat)) * (1.0 - wRock);
+        float wA = green * (1.0 - wRock) * (1.0 - wSnow);
+        float wB = (1.0 - green) * (1.0 - wRock) * (1.0 - wSnow);
+        vec3 rel = vec3(0.0), own = vec3(0.0);
+        float hgt = 0.0;
+        if (wA > 0.01) { vec4 t = PhotoAT(photo0, wxz, photoTile.x, gx, gy, m); vec3 mu = PhotoMean(photo0); rel += wA * t.rgb / mu; own += wA * t.rgb / Luma(mu); hgt += wA * t.a; }
+        if (wB > 0.01) { vec4 t = PhotoAT(photo1, wxz, photoTile.y, gx, gy, m); vec3 mu = PhotoMean(photo1); rel += wB * t.rgb / mu; own += wB * t.rgb / Luma(mu); hgt += wB * t.a; }
+        if (wRock > 0.01) {
+            // cliffs: project the rock scan onto the face (side view) instead of stretching it from above
+            vec3 an = abs(normalize(fragNormal));
+            vec2 rp = an.x > an.z ? fragPosition.zy : fragPosition.xy;
+            vec2 rgx = an.x > an.z ? dFdx(fragPosition.zy) : dFdx(fragPosition.xy), rgy = an.x > an.z ? dFdy(fragPosition.zy) : dFdy(fragPosition.xy);
+            vec4 t = PhotoAT(photo2, mix(wxz, rp, smoothstep(0.3, 0.6, slope)), photoTile.z, mix(gx, rgx, smoothstep(0.3, 0.6, slope)), mix(gy, rgy, smoothstep(0.3, 0.6, slope)), m);
+            vec3 mu = PhotoMean(photo2); rel += wRock * t.rgb / mu; own += wRock * t.rgb / Luma(mu); hgt += wRock * t.a;
+        }
+        if (wSnow > 0.01) { vec4 t = PhotoAT(photo3, wxz, photoTile.w, gx, gy, m); vec3 mu = PhotoMean(photo3); rel += wSnow * t.rgb / mu; own += wSnow * t.rgb / Luma(mu); hgt += wSnow * t.a; }
+        float lumB = lumV;
+        rel = mix(vec3(1.0), rel, 0.82);  // a touch softer than the raw scan: close-up grass gets busy otherwise
+        base = mix(base * rel, own * lumB, 0.3);
+        base *= 0.86 + m * 0.28;
+        bumpH = hgt * 1.6;
+        bumpK = 0.12;
+        float green2 = clamp((base.g - max(base.r, base.b)) * 7.0, 0.0, 1.0);
+        float patchN = Noise3(vec3(wxz * 0.028, 2.0)) * 0.7 + Noise3(vec3(wxz * 0.09, 7.0)) * 0.3;
+        vec3 dryC = base * vec3(1.22, 1.1, 0.74), lushC = base * vec3(0.82, 0.98, 0.76);
+        base = mix(base, mix(lushC, dryC, smoothstep(0.38, 0.72, patchN)), green2 * 0.5);
     } else if (uvMode > 0.5) {
         float d = texture(texture0, wxz * (ps ? 0.11 : 0.21)).r;
         bumpH = d * 0.9 + texture(texture0, wxz * 0.9 + vec2(0.21, 0.63)).r * 0.35;
@@ -342,10 +406,68 @@ void main() {
         base *= mix(1.0, 0.84 + 0.32 * Noise3(vec3(wxz * 0.7, 5.0)), green);
     } else {
         vec4 t = texture(texture0, uv);
-        base *= t.rgb;
+        if (rutOn > 0.5 && photoOn > 0.5 && !ps) {
+            // road: the photographed gravel / asphalt / concrete, darkened where the generated map has its packed
+            // wheel lines; the generated map still gives the soft edge
+            vec2 gx = dFdx(fragPosition.xz), gy = dFdy(fragPosition.xz);
+            float k = Noise3(vec3(fragPosition.xz * 0.15, 1.0));
+            vec4 ph = PhotoAT(photo0, fragPosition.xz, photoTile.x, gx, gy, k);
+            base = PhotoColour(base, ph.rgb, PhotoMean(photo0), 0.25) * mix(1.0, t.r * 1.2, 0.35);
+            bumpH = ph.a * 1.4;
+            bumpK = rutOn > 1.5 ? 0.04 : 0.1;
+        } else {
+            base *= t.rgb;
+        }
         alpha *= t.a;
         texA = t.a;
         if (decal > 0.5 && t.a < 0.02) discard;
+    }
+    float photoBump = 0.0;
+    if (photoOn > 0.5 && !ps && !card && emissive < 0.5 && carMode < 0.5 && uvMode < 0.5 && rutOn < 0.5) {
+        // world props and tree trunks: photographed brick, render, concrete, rock and bark, projected along the
+        // dominant axis of the surface (box mapping)
+        vec3 P = fragPosition;
+        vec3 an = abs(normalize(fragNormal));
+        vec2 tp = an.y > 0.7 ? P.xz : (an.x > an.z ? P.zy : P.xy);
+        vec2 gx = dFdx(tp), gy = dFdy(tp);
+        float lumV = Luma(base);
+        float vert = 1.0 - an.y;
+        vec3 nb = normalize(base + 1e-4), nr = normalize(rockTone + 1e-4);
+        bool rockish = dot(nb, nr) > 0.997 && abs(lumV - Luma(rockTone)) < 0.18;
+        vec4 ph = vec4(0.0);
+        vec3 mu = vec3(1.0);
+        float real = 0.15;
+        bool hit = true;
+        if (leafMode > 0.5) {
+            // trunks (brown) take bark, boulders take rock, grass and ferns stay as they are
+            bool trunk = base.r > base.g * 1.05 && base.g > base.b * 1.02 && lumV < 0.42 && vert > 0.5;
+            if (trunk) {
+                // bark runs up the trunk: blend the two side projections so a round trunk shows no seam
+                vec4 b1 = PhotoT(photo0, P.zy, photoTile.x, dFdx(P.zy), dFdy(P.zy));
+                vec4 b2 = PhotoT(photo0, P.xy, photoTile.x, dFdx(P.xy), dFdy(P.xy));
+                ph = mix(b1, b2, smoothstep(0.35, 0.65, an.z / max(an.x + an.z, 1e-3)));
+                mu = PhotoMean(photo0);
+                real = 0.35;
+            } else if (rockish) {
+                ph = PhotoT(photo1, tp, photoTile.y, gx, gy); mu = PhotoMean(photo1);
+            } else hit = false;
+        } else if (rockish && Luma(rockTone) > 0.0) {
+            ph = PhotoT(photo3, tp, photoTile.w, gx, gy); mu = PhotoMean(photo3);
+        } else if (vert > 0.5 && base.r > base.g * 1.12 && base.r > base.b * 1.25 && lumV < 0.62 &&
+                   base.r - min(base.g, base.b) < 0.46) {  // brick tones only, not red paint
+            ph = PhotoT(photo0, tp, photoTile.x, gx, gy); mu = PhotoMean(photo0);  // brickwork
+            real = 0.55;
+        } else if (vert > 0.5 && lumV > 0.42) {
+            ph = PhotoT(photo2, tp, photoTile.z, gx, gy); mu = PhotoMean(photo2);  // rendered walls
+        } else {
+            ph = PhotoT(photo1, tp, photoTile.y, gx, gy); mu = PhotoMean(photo1);  // concrete
+        }
+        if (hit) {
+            // fade to the plain colour far away and on small parts, where the scan would only shimmer
+            float fade = 1.0 - smoothstep(60.0, 160.0, length(viewPos - P));
+            base = mix(base, PhotoColour(base, ph.rgb, mu, real), fade);
+            photoBump = ph.a;
+        }
     }
     if (propDetail > 0.5 && !card && emissive < 0.5 && carMode < 0.5) {
         // weathered surfaces: broad blotches, fine grain, rain streaks running down walls, a little desaturation so
@@ -359,8 +481,8 @@ void main() {
         base *= (0.92 + 0.13 * macro) * (0.96 + 0.07 * fine) * mix(1.0, 0.87 + 0.15 * streak, vert * 0.6);
         float lum = dot(base, vec3(0.299, 0.587, 0.114));
         base = mix(vec3(lum), base, 0.8);
-        bumpH = fine;
-        bumpK = 0.014;
+        bumpH = photoBump > 0.0 ? photoBump * 1.5 : fine;
+        bumpK = photoBump > 0.0 ? 0.035 : 0.014;
     } else if (card) {
         float lum = dot(base, vec3(0.299, 0.587, 0.114));
         base = mix(vec3(lum), base, 0.9);

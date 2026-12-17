@@ -52,6 +52,7 @@ if(ANDROID)
     ${RL}/rcore.c ${RL}/rshapes.c ${RL}/rtextures.c ${RL}/rtext.c ${RL}/rmodels.c ${RL}/raudio.c ${RL}/utils.c
     ${GLUE}/android_native_app_glue.c)
   target_compile_definitions(raylib_android PUBLIC PLATFORM_ANDROID GRAPHICS_API_OPENGL_ES3)
+  target_compile_definitions(raylib_android PRIVATE SUPPORT_FILEFORMAT_JPG=1)  # photo textures
   # raylib 5.5 calls the ES2 extension name; GLES3 has it in core
   target_compile_definitions(raylib_android PRIVATE glDrawBuffersEXT=glDrawBuffers)
   target_include_directories(raylib_android PUBLIC ${RL} ${GLUE})
@@ -83,6 +84,7 @@ if(EMSCRIPTEN)
   add_library(raylib_web STATIC
     ${RL}/rcore.c ${RL}/rshapes.c ${RL}/rtextures.c ${RL}/rtext.c ${RL}/rmodels.c ${RL}/raudio.c ${RL}/utils.c)
   target_compile_definitions(raylib_web PUBLIC PLATFORM_WEB GRAPHICS_API_OPENGL_ES3)
+  target_compile_definitions(raylib_web PRIVATE SUPPORT_FILEFORMAT_JPG=1)  # photo textures
   target_compile_definitions(raylib_web PRIVATE glDrawBuffersEXT=glDrawBuffers)
   target_include_directories(raylib_web PUBLIC ${RL})
   set_target_properties(raylib_web PROPERTIES C_STANDARD 99)
@@ -113,6 +115,7 @@ else()
     GIT_TAG 5.5
     GIT_SHALLOW TRUE)
   FetchContent_MakeAvailable(raylib)
+  target_compile_definitions(raylib PRIVATE SUPPORT_FILEFORMAT_JPG=1)  # photo textures
 endif()
 
 add_executable(dustline ${DUSTLINE_SOURCES})

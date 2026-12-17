@@ -259,10 +259,12 @@ void FreeRoam::UpdateCamera(Camera3D& cam, const World& w, float dt, bool snap) 
 void FreeRoam::DrawGarage(Renderer& r, bool shadowPass) const {
     if (!ready) return;
     Matrix id = MatrixIdentity();
+    r.SetPhotoProps(true);
     r.Draw(shell, MatKind::Prop, id);
     r.Draw(props, MatKind::Prop, id);
+    if (!shadowPass) r.Draw(roof, MatKind::Prop, id);
+    r.SetPhotoProps(false);
     if (shadowPass) return;
-    r.Draw(roof, MatKind::Prop, id);
     r.Draw(lights, MatKind::Glow, id);
 }
 
@@ -302,7 +304,7 @@ void FreeRoam::DrawWalker(Renderer& r) const {
     look.hairStyle = 0;
     walkerMb.Clear();
     Matrix base = MatrixMultiply(MatrixRotateY(yaw), MatrixTranslate(pos.x, pos.y, pos.z));
-    BuildHuman(walkerMb, base, look, pose, true);
+    BuildHuman(walkerMb, base, look, pose, true, 2);
     int n = std::min((int)walkerMb.Count(), kWalkerVerts);
     std::vector<float> v((size_t)n * 3), nr((size_t)n * 3);
     std::vector<unsigned char> c((size_t)n * 4);

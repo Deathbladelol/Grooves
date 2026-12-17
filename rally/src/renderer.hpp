@@ -49,6 +49,9 @@ public:
     void SetSway(float t);
     // world props get procedural weathering; cars and their interiors switch it off while they draw
     void SetPropDetail(bool on) { if (on != propDetailOn) { propDetailOn = on; kindValid = false; } }  // foliage wind animation, 0 = off
+    // photographed materials (brick, plaster, concrete, rock) on the next prop draws: world geometry only, never people
+    void SetPhotoProps(bool on) { if (on != photoPropsOn) { photoPropsOn = on; kindValid = false; } }
+    bool PhotosLoaded() const { return photoOk; }
     void SetMist(float amount, float floorY);
     void SetBolt(float flash);  // lightning lights up the land and sky
     // up to four other cars' headlights lighting the road (on = 0 to switch one off)
@@ -153,6 +156,17 @@ private:
     int locLeafMode = -1, locDepthLeaf = -1, locPropDetail = -1;
     float depthLeaf = -1.0f;
     bool propDetailOn = true;
+    // CC0 photo-scanned surfaces (assets/tex): colour in rgb, height in alpha. Four are bound at once (slots 1-4),
+    // picked per material kind and theme.
+    enum Photo { PhGrass, PhSoil, PhRock, PhSnow, PhSand, PhGravel, PhAsphalt, PhConcrete, PhBrick, PhBark, PhPlaster, PhCount };
+    Texture2D photo[PhCount]{};
+    float photoTileM[PhCount]{};
+    bool photoOk = false, photoPropsOn = false;
+    int groundA = PhGrass, groundB = PhSoil, roadPhoto = PhGravel;
+    Vector3 rockTone{0.4f, 0.4f, 0.4f};
+    int locPhotoOn = -1, locPhotoTile = -1, locRockTone = -1;
+    void LoadPhotos();
+    void BindPhotos(MatKind k);
     Texture2D detailRetro{}, roadRetro{};
     bool targetRetro = false;
     float FogDensity() const { return retro ? fogDensity * 1.4f : fogDensity; }

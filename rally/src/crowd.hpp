@@ -13,7 +13,7 @@ namespace rally {
 
 class Crowd {
 public:
-    static constexpr int kMaxVerts = 160000;
+    static constexpr int kMaxVerts = 260000;
 
     void Reset(const World& w) {
         state.assign(w.people.size(), State{});
@@ -70,7 +70,7 @@ public:
                     if (near) flashes.push_back(Vector3Add(p.pos, {0, 1.6f * p.scale, 0}));
                 }
             }
-            if (!near || (int)mb.Count() > kMaxVerts - 2400) continue;
+            if (!near || (int)mb.Count() > kMaxVerts - 12000) continue;
             float t = time + s.phase;
             float hop = s.cheer * std::max(0.0f, std::sin(t * 9.0f)) * 0.12f + s.scare * std::fabs(std::sin(t * 6.0f)) * 0.25f;
             Vector3 base = Vector3Add(p.pos, Vector3Scale(p.away, s.back));
@@ -95,7 +95,7 @@ public:
                 pose.elbow[side] = 0.25f + s.scare * 1.7f + raise * 0.35f;
             }
             pose.headYaw = std::sin(t * 0.37f) * 0.35f * (1.0f - s.cheer);
-            HumanHands hh = BuildHuman(mb, xf, look, pose, detailed);
+            HumanHands hh = BuildHuman(mb, xf, look, pose, detailed, dx * dx + dz * dz < 14.0f * 14.0f ? 1 : 0);
             if (p.hasFlag) {
                 // a flag on a pole held in the right hand, flapping
                 Vector3 h0 = hh.hand[1];
