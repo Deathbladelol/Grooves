@@ -2974,7 +2974,7 @@ void Game::DrawTitle() {
     hud.Text(touchMode ? "TAP TO SELECT" : "W/S or arrows to navigate  -  ENTER to select  -  gamepad supported", 80 * s, H - 60 * s, 18,
              Color{200, 200, 200, 180});
     if (Updater::ThisBuild() > 0)
-        hud.Text("BUILD " + std::to_string(Updater::ThisBuild()), GetScreenWidth() - 40 * s, H - 60 * s, 18, Color{200, 200, 200, 150}, Align::Right);
+        hud.Text("BUILD " + std::to_string(Updater::ThisBuild()) + (updater.LatestBuild() > 0 && !updater.Available() ? "  -  UP TO DATE" : ""), GetScreenWidth() - 40 * s, H - 60 * s, 18, Color{200, 200, 200, 150}, Align::Right);
     if (updater.Available()) {
         // a newer release is out: one tap opens the download
         Rectangle r = UpdateButton();
