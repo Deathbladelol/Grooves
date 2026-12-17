@@ -2971,7 +2971,8 @@ void Game::DrawTitle() {
     const StageDef& def = Stages()[stageIdx];
     hud.Text(std::string("NEXT STAGE:  ") + def.name + "  (" + def.region + ")", 80 * s, 720 * s, 22, Color{230, 230, 230, 230});
     static const char* kHints[7] = {"Race 5 rivals over 2 laps", "Six rounds, points and upgrades, a podium at the end",
-                                    "Solo run against the clock and your ghost", "Choose your car and colours", "", "", ""};
+                                    "Solo run against the clock and your ghost", "Choose your car and colours",
+                                    "Pick where you race next", "Sound, controls and display", "See you on the next stage"};
     hud.Text(kHints[std::clamp(menuSel, 0, 6)], 80 * s, 754 * s, 20, Color{255, 190, 60, 220});
     hud.Text(std::string("CAR:  ") + kClassNames[set.carClass % 3], 80 * s, 788 * s, 20, Color{200, 220, 255, 220});
     hud.Text(touchMode ? "TAP TO SELECT" : "W/S or arrows to navigate  -  ENTER to select  -  gamepad supported", 80 * s, H - 60 * s, 18,
