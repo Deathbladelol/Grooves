@@ -28,6 +28,8 @@ struct WheelState {
     float spin = 0;      // rotation angle (rad)
     float spinVel = 0;   // rad/s
     float road = 1;      // 1 on the road, 0 off road
+    float mu = 1;        // friction of the surface under the tyre
+    float loose = 1;     // 1 gravel / dirt / snow .. 0 tarmac
 };
 
 class Car {
@@ -107,6 +109,9 @@ public:
     float upsideTimer = 0;
     float boost = 0;             // turbo spool 0..1
     bool grounded = true;
+    bool noCollide = false;
+    bool tractionControl = true; // with assists on: trims power when the driven tyres are already at the limit      // test rigs: ignore obstacles
+    float surfLoose = 1;         // looseness under the wheels on the ground (0 tarmac .. 1 gravel)
 
 private:
     float TorqueAt(float rpm) const;

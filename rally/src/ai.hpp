@@ -101,7 +101,10 @@ struct AiDriver {
         float ang = std::atan2(x, std::max(z, 0.5f));
         in.steer = Clampf(ang * 2.4f + (mistake > 0 ? mistakeSteer : 0.0f), -1.0f, 1.0f);
 
-        float mu = w.theme->roadGrip;
+        // the grip the tyres really have: loose surfaces give less than the stage figure, and a car on
+        // gravel corners in a slide that costs a little more
+        float L = w.theme->roadLoose;
+        float mu = w.theme->roadGrip * (1.0f - 0.17f * L) * (1.0f - 0.06f * L);
         float vmax = 60.0f;
         float horizon = 40.0f + speed * speed / (2.0f * 6.0f);
         for (float d = 0; d < horizon; d += 4.0f) {

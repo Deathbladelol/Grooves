@@ -202,12 +202,13 @@ void Car::Step(const CarInput& in, const World& world, float dt, bool assists, b
     rpm = Damp(rpm, std::min(targetRpm, redline + 150.0f), grounded ? 18.0f : 5.0f, dt);
 
     if (autoShift && gear > 0 && shiftTimer <= 0 && grounded) {
-        if (rpm > 7350.0f && gear < MaxGear()) {
+        // shift points follow the engine: a low-revving V8 changes up earlier than a screaming kit car
+        if (rpm > std::min(redline - 300.0f, 7450.0f) && gear < MaxGear()) {
             ++gear; shiftTimer = 0.13f; ++shifts;
             if (thr > 0.6f) ++backfires;
         } else if (gear > 1 && rpm < 3700.0f) {
             float after = rpm * GearRatio(gear - 1) / GearRatio(gear);
-            if (after < 6900.0f) {
+            if (after < redline - 800.0f) {
                 --gear; shiftTimer = 0.09f; ++shifts;
                 if (thr < 0.2f && brk > 0.3f && after > 4200.0f) ++backfires;  // rev-matched downshift under braking
             }
@@ -262,6 +263,19 @@ void Car::Step(const CarInput& in, const World& world, float dt, bool assists, b
         w.contact = false;
         float gh = world.Height(mounts[i].x, mounts[i].z);
         Vector3 n = world.Normal(mounts[i].x, mounts[i].z);
+        // loose roads are never smooth: washboard ripples and stones chatter through the suspension, and
+        // the rough ground off the road is worse. Tarmac stays glassy.
+        {
+            float mx = mounts[i].x, mz = mounts[i].z;
+            world.Surface(mx, mz, w.mu, w.loose);
+            float rough = w.loose * (0.0025f + 0.0035f * (1.0f - world.RoadAmount(mx, mz)));
+            if (rough > 0.0005f) {
+                // a few metres between ripples: the chassis feels them as a fast patter (no unsprung mass
+                // here to soak up anything finer)
+                float b = std::sin(mx * 2.3f + mz * 0.9f) * std::sin(mz * 2.6f - mx * 0.7f) + 0.4f * std::sin(mx * 3.7f - mz * 3.1f);
+                gh += b * rough;
+            }
+        }
         float denom = Vector3DotProduct(n, up);
         if (denom > 0.25f) {
             Vector3 g{mounts[i].x, gh, mounts[i].z};
@@ -288,6 +302,13 @@ void Car::Step(const CarInput& in, const World& world, float dt, bool assists, b
     const float brakeSplit[4] = {0.31f, 0.31f, 0.19f, 0.19f};
     const float brakeMax = mass * kGravity * 1.25f;
     const float quarterMass = mass * 0.25f;
+    {
+        float l = 0;
+        int c = 0;
+        for (const WheelState& w : wh)
+            if (w.contact) { l += w.loose; ++c; }
+        if (c > 0) surfLoose = l / c;
+    }
 
     for (int i = 0; i < 4; ++i) {
         WheelState& w = wh[i];
@@ -320,14 +341,22 @@ void Car::Step(const CarInput& in, const World& world, float dt, bool assists, b
         float vx = Vector3DotProduct(pv, wf);
         float vy = Vector3DotProduct(pv, ws);
         float fz = std::min(fs, 9500.0f);
-        float mu = world.theme->offGrip + (world.theme->roadGrip - world.theme->offGrip) * w.road;
-        mu *= (1.05f - 0.1f * Sat(fz / 9500.0f)) * gripMul;  // load sensitivity
+        const float L = w.loose;
+        float mu = w.mu;
+        // load sensitivity: a loaded tarmac tyre loses more of its grip coefficient than one digging into gravel
+        mu *= (1.06f - (0.14f - 0.06f * L) * Sat(fz / 9500.0f)) * gripMul;
         float fmax = mu * fz * 1.08f;
 
-        // lateral
+        // lateral. The slip curve depends on the surface:
+        //  tarmac: stiff and direct. Grip peaks at ~7 degrees of slip, then falls away, so a slide has to be
+        //          provoked (power, handbrake, a lift) and caught quickly.
+        //  gravel: soft. The tyre builds grip slowly up to ~20 degrees and holds it far beyond, so the car
+        //          drifts on a balance of throttle and steering, and slides are easy to hold.
         float alpha = std::atan2(vy, std::max(std::fabs(vx), 2.5f));
         w.slipAngle = alpha;
-        float latShape = std::sin(1.55f * std::atan(7.5f * alpha));
+        float B = 10.5f + (6.2f - 10.5f) * L;
+        float C = 1.50f + (1.30f - 1.50f) * L;
+        float latShape = std::sin(C * std::atan(B * alpha));
         float latGrip = (classic && w.front) ? 1.08f : 1.0f;
         if (!w.front) latGrip = 1.0f - (classic ? 0.7f : 0.55f) * handbrake;
         float fy = -latShape * fmax * latGrip;
@@ -340,6 +369,14 @@ void Car::Step(const CarInput& in, const World& world, float dt, bool assists, b
         // longitudinal
         float fx = driveForce * driveSplit[i];
         if (!w.front) fx *= (1.0f - handbrake);
+        if (assists && tractionControl && fx * vx >= 0 && std::fabs(fx) > 1.0f && planar > 3.0f) {
+            // traction control: keep the drive inside what the tyre has left after cornering. On tarmac it
+            // holds the slip close to the peak; on loose ground it lets the wheels spin up, as they should
+            float uy = Sat(std::fabs(fy) / fmax);
+            float left = fmax * std::sqrt(std::max(0.0f, 1.0f - uy * uy));
+            float limit = left * (1.05f + 0.7f * L) + fmax * (0.06f + 0.25f * L);
+            if (std::fabs(fx) > limit) fx = Sign(fx) * limit;
+        }
         float bmax = brk * brakeMax * brakeSplit[i];
         if (gear < 0) bmax = brk * brakeMax * brakeSplit[i];
         fx += Clampf(-vx * quarterMass / dt, -bmax, bmax);
@@ -347,7 +384,9 @@ void Car::Step(const CarInput& in, const World& world, float dt, bool assists, b
             float hb = handbrake * fz * mu * 1.1f;
             fx += Clampf(-vx * quarterMass / dt, -hb, hb);
         }
-        fx += -vx * (12.0f + 26.0f * (1.0f - w.road));
+        // rolling resistance: low on tarmac, more on gravel, a lot on grass and soft verges
+        float crr = 0.012f + 0.02f * L + 0.03f * (1.0f - w.road);
+        fx += -Clampf(vx * 2.0f, -1.0f, 1.0f) * crr * fz - vx * (7.0f + 2.0f * L + 24.0f * (1.0f - w.road));
 
         float over = 0;
         float ux = fx / fmax, uy = fy / fmax;
@@ -355,8 +394,17 @@ void Car::Step(const CarInput& in, const World& world, float dt, bool assists, b
         if (m2 > 1.0f) {
             float m = std::sqrt(m2);
             over = m - 1.0f;
-            fx /= m;
-            fy /= m;
+            // a spinning or locked tyre grips less than a rolling one: a lot less on rubber over tarmac,
+            // barely less on gravel, where the tread keeps biting into fresh stones
+            float kinetic = 1.0f - Sat(over) * (0.14f * (1.0f - L) + 0.04f * L);
+            fx = fx / m * kinetic;
+            fy = fy / m * kinetic;
+        }
+        // loose material piles up against a tyre sliding sideways: it scrubs speed (and holds the car
+        // in a slide) whatever the friction limit says
+        if (L > 0.01f) {
+            float plough = Clampf(-vy * 34.0f * L, -fz * 0.22f, fz * 0.22f);
+            fy += plough * Sat((std::fabs(alpha) - 0.10f) / 0.25f);
         }
         float slideAmt = Sat((std::fabs(alpha) - 0.12f) / 0.35f) * Sat((planar - 2.0f) / 6.0f);
         float spinAmt = Sat(over * 1.4f) * Sat((std::fabs(driveForce * driveSplit[i]) - 200.0f) / 1500.0f);
@@ -412,7 +460,8 @@ void Car::Step(const CarInput& in, const World& world, float dt, bool assists, b
         float yawRate = Vector3DotProduct(angVel, up);
         float desired = vFwd * std::tan(-steerAngle) / 2.55f;
         float excess = yawRate - desired;
-        float allow = classic ? 0.85f : 0.6f;
+        // gravel cars are meant to rotate: more yaw is allowed before the assist steps in
+        float allow = (classic ? 0.85f : 0.6f) + 0.3f * surfLoose;
         if (std::fabs(excess) > allow) {
             float tq = -(excess - Sign(excess) * allow) * 2200.0f;
             torqueSum = Vector3Add(torqueSum, Vector3Scale(up, tq));
@@ -429,7 +478,7 @@ void Car::Step(const CarInput& in, const World& world, float dt, bool assists, b
     rot = QuaternionNormalize(Quaternion{rot.x + 0.5f * dt * dq.x, rot.y + 0.5f * dt * dq.y, rot.z + 0.5f * dt * dq.z,
                                          rot.w + 0.5f * dt * dq.w});
 
-    Collide(world, dt);
+    if (!noCollide) Collide(world, dt);
 
     if (grounded && airTime > 0.25f) landing = std::max(landing, 2.0f + airTime * 6.0f);
     airTime = grounded ? 0.0f : airTime + dt;

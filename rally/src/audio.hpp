@@ -8,6 +8,7 @@ namespace rally {
 
 struct AudioParams {
     float rpm = 900, throttle = 0, load = 0, speed = 0, skid = 0, surface = 1, boost = 0;
+    float loose = 1;  // tyres on gravel / dirt / snow (1) or tarmac (0)
     float crowd = 0, scrape = 0;
     int material = 0;   // ground under the tyres: 0 dirt/gravel, 1 snow, 2 sand
     float rain = 0;     // rain falling on the car / splashing from the tyres
@@ -93,6 +94,7 @@ private:
     std::atomic<int> pendingKind{0};
     std::atomic<int> aMaterial{0};
     std::atomic<float> aEngine{1};
+    std::atomic<float> aLoose{1};
     std::atomic<float> aRain{0}, musicTarget{0}, aHeli{0}, pendingThunder{0};
     float thunderT = 99.0f, thunderAmp = 0, thunderLp = 0, thunderLp2 = 0, thunderCrack = 0, heliPh = 0, heliLp = 0, sHeli = 0;
     int impactKind = 0;
@@ -112,6 +114,9 @@ private:
     // audio thread state
     float sEngine = 1, tEngineCache = 1;
     float sRpm = 900, sThr = 0, sSpeed = 0, sSkid = 0, sSurf = 1, sBoost = 0, sCrowd = 0, sScrape = 0;
+    float sLoose = 1;
+    float roadLp = 0, roadLp2 = 0;                    // tarmac road roar
+    float sqLp[2] = {0, 0}, sqBp[2] = {0, 0}, sqPhase = 0, sqEnv = 0;  // tyre squeal resonators
     double turboPhase = 0, beepPhase = 0, cyc = 0;
     float r1l = 0, r1b = 0, r2l = 0, r2b = 0;
     float lp1 = 0, lp2 = 0, noiseLp = 0, rumbleLp = 0, windLp = 0, skidLp = 0, skidHp = 0, crowdLp = 0, crowdLp2 = 0;

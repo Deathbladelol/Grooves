@@ -79,6 +79,7 @@ void AudioEngine::Update(const AudioParams& p) {
     aMaterial.store(p.material);
     aRain.store(p.rain);
     aEngine.store(p.engine);
+    aLoose.store(p.loose);
     aHeli.store(p.heli);
 }
 
@@ -112,6 +113,7 @@ void AudioEngine::Callback(void* buffer, unsigned int frames) {
 void AudioEngine::Render(float* out, unsigned int frames) {
     const float dt = 1.0f / kRate;
     float tRpm = aRpm.load(), tThr = aThrottle.load(), tSpeed = aSpeed.load(), tSkid = aSkid.load();
+    float tLoose = aLoose.load();
     float tSurf = aSurface.load(), tBoost = aBoost.load(), tCrowd = aCrowd.load(), tScrape = aScrape.load();
     bool lim = aLimiter.load(), air = aAir.load();
     bool isPaused = paused.load();
@@ -149,6 +151,7 @@ void AudioEngine::Render(float* out, unsigned int frames) {
         sSpeed += (tSpeed - sSpeed) * 0.001f;
         sSkid += (tSkid - sSkid) * 0.002f;
         sSurf += (tSurf - sSurf) * 0.001f;
+        sLoose += (tLoose - sLoose) * 0.002f;
         sBoost += (tBoost - sBoost) * 0.002f;
         sCrowd += (tCrowd - sCrowd) * 0.0005f;
         sScrape += (tScrape - sScrape) * 0.004f;
@@ -264,7 +267,8 @@ void AudioEngine::Render(float* out, unsigned int frames) {
             // ---- gravel rumble / pinging
             float sp = Sat(sSpeed / 35.0f);
             rumbleLp += 0.015f * (Noise() - rumbleLp);
-            float gravel = air ? 0.0f : 1.0f;
+            float onGround = air ? 0.0f : 1.0f;
+            float gravel = onGround * sLoose;  // stones, crunch and slide hiss only on loose ground
             mix += rumbleLp * sp * 1.6f * gravel * (0.6f + 0.4f * (1.0f - sSurf));
             noiseLp += 0.35f * (Noise() - noiseLp);
             mix += (Noise() - noiseLp) * sp * 0.05f * gravel;
@@ -278,6 +282,33 @@ void AudioEngine::Render(float* out, unsigned int frames) {
             skidLp += 0.2f * (Noise() - skidLp);
             skidHp += 0.02f * (skidLp - skidHp);
             mix += (skidLp - skidHp) * sSkid * 0.5f * gravel;
+
+            // ---- tarmac: a smooth, low road roar, and rubber squeal when the tyres slide
+            float tar = onGround * (1.0f - sLoose);
+            if (tar > 0.01f) {
+                roadLp += 0.04f * (Noise() - roadLp);
+                roadLp2 += 0.01f * (roadLp - roadLp2);
+                mix += (roadLp - roadLp2 * 0.6f) * sp * 0.9f * tar;
+                // squeal: two narrow resonators on noise, the pitch rising and wavering with the slide
+                float want = Sat((sSkid - 0.12f) / 0.6f) * Sat(sSpeed / 4.0f);
+                sqEnv += (want - sqEnv) * (want > sqEnv ? 0.004f : 0.0015f);
+                if (sqEnv > 0.002f) {
+                    sqPhase += dt * (5.0f + 4.0f * sSkid);
+                    float wob = std::sin(sqPhase * kTwoPi) * 0.04f + std::sin(sqPhase * 2.7f) * 0.025f;
+                    float base = 780.0f + 380.0f * sSkid;
+                    float n = Noise();
+                    float sq = 0;
+                    for (int k = 0; k < 2; ++k) {
+                        float fc = base * (k ? 1.52f : 1.0f) * (1.0f + wob);
+                        float f = 2.0f * std::sin(kPi * fc / kRate);
+                        sqLp[k] += f * sqBp[k];
+                        float hp = n - sqLp[k] - 0.03f * sqBp[k];
+                        sqBp[k] += f * hp;
+                        sq += sqBp[k] * (k ? 0.5f : 1.0f);
+                    }
+                    mix += sq * 0.022f * sqEnv * tar;
+                }
+            }
 
             // ---- surface character: snow crunches (granular), sand hisses, wet roads splash
             if (sMat[1] > 0.01f && gravel > 0) {

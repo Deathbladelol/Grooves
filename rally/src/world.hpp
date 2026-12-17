@@ -30,6 +30,10 @@ struct Theme {
     bool dusk = false;       // low sun after sunset: headlights on, but the sky still glows
     int roadStyle = 0;       // 0 gravel rally stage, 1 city street, 2 race circuit, 3 concrete drift park
     float roadHalf = 3.6f;   // half the width of the road (m)
+    // how loose the surface is: 1 = gravel / dirt / snow (soft, progressive tyre grip, high drag),
+    // 0 = sealed tarmac or concrete (stiff, sharp grip with a clear peak, low drag)
+    float roadLoose = 1.0f;
+    float offLoose = 1.0f;
 };
 const Theme& GetTheme(ThemeId id);
 // Time of day: 0 = the stage's own light, 1 = golden hour (low warm sun), 2 = dusk (sun on the horizon, lights on).
@@ -96,6 +100,8 @@ public:
     float Height(float x, float z) const;
     Vector3 Normal(float x, float z) const;
     float RoadAmount(float x, float z) const;
+    // tyre surface under a point: friction coefficient and looseness (see Theme::roadLoose)
+    void Surface(float x, float z, float& mu, float& loose) const;
     float Grip(float x, float z) const;
 
     int SampleCount() const { return (int)track.size(); }

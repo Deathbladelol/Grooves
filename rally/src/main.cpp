@@ -166,6 +166,7 @@ struct LaunchOptions {
     int mode = -1;  // -1 default, 0 time trial, 1 race
     bool demo = false;
     bool selftest = false;
+    bool handling = false;
     float autotest = 0;
     std::string shots = "shot";
     int stage = 0;
@@ -1021,6 +1022,7 @@ void Game::StepCar(const CarInput& in, float dt) {
     physAcc += std::min(dt, 0.1f);
     int steps = 0;
     while (physAcc >= kPhysDt && steps < 12) {
+        car.tractionControl = mode != Mode::Drift;  // drift events are about power slides
         car.Step(in, world, kPhysDt, set.assists, !set.manual);
         if (OppsLive()) {
             for (Opponent& o : opps) o.car.Step(o.in, world, kPhysDt, true, true);
@@ -1415,7 +1417,8 @@ void Game::ChaseCamera(float dt) {
     int mode = set.camMode;
     float fov = (set.retro ? 56.0f : 62.0f) + std::min(speed * 3.6f, 180.0f) * 0.075f;
     Rng& r = FxRng();
-    float roadShake = speed * 0.0012f * (1.2f - car.wh[0].road * 0.6f) + shake;
+    // loose ground patters through the car; tarmac is nearly glass-smooth
+    float roadShake = speed * 0.0012f * (0.12f + 0.88f * car.surfLoose) * (1.2f - car.wh[0].road * 0.6f) + shake;
     Vector3 jitter{r.Range(-1, 1) * roadShake, r.Range(-1, 1) * roadShake, r.Range(-1, 1) * roadShake};
     if (mode <= 1) {
         // the retro style uses a low, tight chase camera that swings round a little later
@@ -1576,6 +1579,7 @@ void Game::Update(float dt) {
         for (auto& w : car.wh) { sk = std::max(sk, w.contact ? w.skid : 0.0f); road += w.road * 0.25f; }
         ap.skid = sk;
         ap.surface = road;
+        ap.loose = car.surfLoose;
         ap.boost = car.boost;
         ap.limiter = car.limiter;
         ap.airborne = !car.grounded;
@@ -4516,6 +4520,106 @@ void Game::Run() {
 // -----------------------------------------------------------------------------
 // Headless physics regression: the AI must complete every stage.
 // -----------------------------------------------------------------------------
+
+// Handling rig: measures each car on uniform surfaces (a flat map with collisions off) so the tyre model
+// can be tuned against numbers: acceleration, braking, steady cornering, a handbrake turn and steering response.
+int RunHandlingTest() {
+    SetTraceLogLevel(LOG_WARNING);
+    World w;
+    w.Generate(Stages()[StageOfKind(kDriftStage)], false);
+    struct Surf { const char* name; float mu, loose; };
+    const Surf surfs[] = {{"tarmac", 1.20f, 0.0f}, {"gravel", 1.00f, 1.0f}, {"snow", 0.74f, 1.0f}, {"grass", 0.68f, 1.0f}};
+    const char* cls[3] = {"4WD", "FWD", "RWD"};
+    Theme th = *w.theme;
+    w.theme = &th;
+    Vector3 start{0, 0, 0};
+    auto fresh = [&](int c, bool classic) {
+        Car car;
+        car.ApplyClass(c);
+        car.SetClassic(classic);
+        car.noCollide = true;
+        Vector3 p = start;
+        p.y = w.Height(p.x, p.z) + 0.75f;
+        car.Reset(p, {0, 0, 1});
+        for (int i = 0; i < 120; ++i) { CarInput in; in.hold = true; car.Step(in, w, kPhysDt, true, true); }
+        return car;
+    };
+    auto run = [&](Car& car, float secs, const std::function<CarInput(const Car&, float)>& drive) {
+        for (float t = 0; t < secs; t += kPhysDt) car.Step(drive(car, t), w, kPhysDt, true, true);
+    };
+    std::printf("%-7s %-4s %7s %8s %7s %7s %7s %8s %8s\n", "surface", "car", "0-100", "100-0 m", "lat g", "beta", "hb deg", "hb loss", "yaw t63");
+    for (int classic = 1; classic >= 0; --classic) {
+        std::printf("--- %s handling\n", classic ? "classic" : "sim");
+        for (const Surf& sf : surfs) {
+            th.roadGrip = th.offGrip = sf.mu;
+            th.roadLoose = th.offLoose = sf.loose;
+            for (int c = 0; c < 3; ++c) {
+                // 0-100 km/h
+                Car car = fresh(c, classic);
+                float t100 = -1;
+                for (float t = 0; t < 30; t += kPhysDt) {
+                    CarInput in; in.throttle = 1;
+                    car.Step(in, w, kPhysDt, true, true);
+                    if (car.SpeedKmh() >= 100) { t100 = t; break; }
+                }
+                // 100-0: stopping distance from 100 km/h
+                float dist = 0;
+                {
+                    Vector3 p0 = car.pos;
+                    for (float t = 0; t < 20 && car.SpeedKmh() > 1.0f; t += kPhysDt) {
+                        CarInput in; in.brake = 1;
+                        car.Step(in, w, kPhysDt, true, true);
+                    }
+                    dist = Vector3Distance(car.pos, p0);
+                }
+                // steady cornering: full lock held at 70 km/h by a speed controller, measure lateral g and body slip
+                car = fresh(c, classic);
+                run(car, 8, [](const Car& k, float) { CarInput in; in.throttle = k.SpeedKmh() < 70 ? 1.0f : 0.0f; return in; });
+                float latG = 0, beta = 0; int n = 0;
+                run(car, 6, [&](const Car& k, float t) {
+                    CarInput in;
+                    in.steer = getenv("RIGSTEER") ? (float)std::atof(getenv("RIGSTEER")) : 0.75f;
+                    float v = k.SpeedKmh();
+                    float b = std::fabs(std::atan2(Vector3DotProduct(k.vel, k.Right()), std::max(0.5f, Vector3DotProduct(k.vel, k.Fwd())))) * RAD2DEG;
+                    in.throttle = b > 14.0f ? 0.0f : Clampf((70 - v) * 0.15f + 0.3f, 0, 1);  // lift when the tail steps out
+                    if (b > 20.0f) in.steer = -0.3f;  // and catch it
+                    if (t > 3) {
+                        Vector3 f = k.Fwd(), r = k.Right();
+                        float sp = Vector3Length(k.vel);
+                        float yaw = k.angVel.y;
+                        latG += std::fabs(yaw * sp) / kGravity;
+                        beta += std::fabs(std::atan2(Vector3DotProduct(k.vel, r), std::max(0.5f, Vector3DotProduct(k.vel, f)))) * RAD2DEG;
+                        ++n;
+                    }
+                    return in;
+                });
+                latG /= std::max(n, 1); beta /= std::max(n, 1);
+                // handbrake turn from 60 km/h: how far the car rotates in 1.5 s, and the speed it costs
+                car = fresh(c, classic);
+                run(car, 6, [](const Car& k, float) { CarInput in; in.throttle = k.SpeedKmh() < 60 ? 1.0f : 0.0f; return in; });
+                Vector3 f0 = car.Fwd();
+                float v0 = car.SpeedKmh();
+                run(car, 1.5f, [](const Car&, float t) { CarInput in; in.steer = 1; in.handbrake = t < 0.8f ? 1.0f : 0.0f; return in; });
+                Vector3 f1 = car.Fwd();
+                float hb = std::acos(Clampf(f0.x * f1.x + f0.z * f1.z, -1, 1)) * RAD2DEG;
+                float hbLoss = v0 - car.SpeedKmh();
+                // step steer at 100 km/h: time to 63% of the settled yaw rate
+                car = fresh(c, classic);
+                run(car, 12, [](const Car& k, float) { CarInput in; in.throttle = k.SpeedKmh() < 100 ? 1.0f : 0.3f; return in; });
+                std::vector<float> yr;
+                run(car, 2.0f, [&](const Car& k, float) { yr.push_back(std::fabs(k.angVel.y)); CarInput in; in.steer = 0.3f; in.throttle = 0.4f; return in; });
+                float settled = 0;
+                for (size_t i = yr.size() * 3 / 4; i < yr.size(); ++i) settled += yr[i];
+                settled /= std::max<size_t>(1, yr.size() - yr.size() * 3 / 4);
+                float t63 = -1;
+                for (size_t i = 0; i < yr.size(); ++i) if (yr[i] >= 0.63f * settled) { t63 = i * kPhysDt; break; }
+                std::printf("%-7s %-4s %6.2fs %7.1fm %6.2fg %6.1f%c %6.0f%c %6.0fkm %7.2fs\n", sf.name, cls[c], t100, dist, latG, beta, 'd', hb, 'd', hbLoss, t63);
+            }
+        }
+    }
+    return 0;
+}
+
 int RunSelfTest() {
     SetTraceLogLevel(LOG_WARNING);
     int failures = 0;
@@ -4531,6 +4635,7 @@ int RunSelfTest() {
         c.Reset(p, w.TangentAt(-10));
         float prog = -10, t = 0;
         int last = w.FindNearest(c.pos, 0, -1), resets = 0;
+        float stuckT = 0;
         while (t < 400 && prog < w.TrackLength()) {
             c.Step(ai.Drive(c, w), w, kPhysDt, true, true);
             int idx = w.FindNearest(c.pos, last, 30);
@@ -4541,7 +4646,9 @@ int RunSelfTest() {
             prog += d;
             last = idx;
             t += kPhysDt;
-            if (c.upsideTimer > 2 || !std::isfinite(c.pos.y)) {
+            stuckT = Vector3Length(c.vel) < 1.5f && t > 3 ? stuckT + kPhysDt : 0.0f;
+            if (c.upsideTimer > 2 || stuckT > 3.5f || !std::isfinite(c.pos.y)) {
+                stuckT = 0;
                 ++resets;
                 Vector3 q = w.PointAt(prog);
                 q.y = w.Height(q.x, q.z) + 1;
@@ -4552,6 +4659,11 @@ int RunSelfTest() {
         failures += ok ? 0 : 1;
         std::printf("%-8s %-16s %5.0fm  %2zu notes  %s  %s  resets=%d\n", classic ? "classic" : "sim", Stages()[s].name, w.TrackLength(), w.notes.size(),
                     Hud::FormatTime(t).c_str(), ok ? "OK" : "FAIL", resets);
+        if (!ok) {
+            const TrackSample& ts = w.Sample(last);
+            std::printf("         stopped at %.0fm: speed %.1f, %.1fm off the centre line, heading %.2f to the road, gear %d\n", prog,
+                        Vector3Length(c.vel), Vector3DotProduct(Vector3Subtract(c.pos, ts.pos), ts.right), Vector3DotProduct(c.Fwd(), ts.tan), c.gear);
+        }
     }
     // pack racing: six AI cars from a grid, with traffic avoidance and car-to-car contact, one lap
     for (size_t s = 0; s < Stages().size(); ++s) {
@@ -4636,6 +4748,7 @@ int main(int argc, char** argv) {
         auto next = [&](const char* def) { return i + 1 < argc ? argv[++i] : def; };
         if (a == "--demo") o.demo = true;
         else if (a == "--selftest") o.selftest = true;
+        else if (a == "--handling") o.handling = true;
         else if (a == "--autotest") o.autotest = (float)std::atof(next("50"));
         else if (a == "--shots") o.shots = next("shot");
         else if (a == "--stage") o.stage = std::max(0, std::atoi(next("1")) - 1);
@@ -4662,6 +4775,7 @@ int main(int argc, char** argv) {
         }
     }
     if (o.selftest) return RunSelfTest();
+    if (o.handling) return RunHandlingTest();
     if (!o.engineWav.empty()) {
         // writes an engine sweep (idle, full throttle run to the limiter, lift off, idle) as 16-bit mono WAV
         AudioEngine eng;

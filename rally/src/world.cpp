@@ -30,7 +30,7 @@ const Theme& GetTheme(ThemeId id) {
         Rgb(220, 224, 234), Rgb(70, 52, 40), Rgb(28, 50, 40), Rgb(40, 64, 50),
         Rgb(86, 128, 186), Rgb(206, 216, 230), Rgb(200, 210, 224), Rgb(255, 246, 236),
         Rgb(146, 162, 190), Rgb(120, 122, 134), Rgb(236, 240, 250),
-        Vector3Normalize({-0.5f, 0.45f, 0.3f}), 0.0025f, 0.66f, 0.48f, 0.9f, 0.7f, 1.25f, true, false, 0.0f, 0.8f};
+        Vector3Normalize({-0.5f, 0.45f, 0.3f}), 0.0025f, 0.74f, 0.50f, 0.9f, 0.7f, 1.25f, true, false, 0.0f, 0.8f};
     static const Theme desert = {
         "High Desert",
         Rgb(196, 140, 90), Rgb(180, 120, 76), Rgb(206, 162, 112), Rgb(152, 88, 60), Rgb(176, 104, 72),
@@ -62,6 +62,7 @@ const Theme& GetTheme(ThemeId id) {
                    Vector3Normalize({0.5f, 0.55f, -0.4f}), 0.0022f, 1.18f, 0.72f, 0.12f, 0.35f, 0.22f, false, false};
         t.roadStyle = 1;
         t.roadHalf = 5.4f;
+        t.roadLoose = 0.0f;  // asphalt; the verges are grass
         return t;
     }();
     static const Theme circuit = [] {
@@ -73,6 +74,7 @@ const Theme& GetTheme(ThemeId id) {
                    Vector3Normalize({0.3f, 0.68f, 0.4f}), 0.0017f, 1.26f, 0.62f, 0.2f, 0.3f, 0.16f, false, false};
         t.roadStyle = 2;
         t.roadHalf = 6.6f;
+        t.roadLoose = 0.0f;  // fresh circuit asphalt; the run-off is grass
         return t;
     }();
     static const Theme docks = [] {
@@ -82,6 +84,8 @@ const Theme& GetTheme(ThemeId id) {
                    Rgb(44, 60, 108), Rgb(226, 156, 112), Rgb(166, 138, 130), Rgb(255, 176, 116),
                    Rgb(96, 100, 134), Rgb(62, 54, 50), Rgb(214, 214, 218),
                    Vector3Normalize({-0.6f, 0.2f, 0.5f}), 0.0024f, 1.04f, 0.9f, 0.0f, 0.4f, 0.04f, false, false};
+        t.roadLoose = 0.12f;  // polished, dusty concrete: smoother breakaway than asphalt
+        t.offLoose = 0.45f;   // the concrete apron beyond the barriers
         t.glare = 1.3f;
         t.roadStyle = 3;
         t.roadHalf = 7.2f;
@@ -207,6 +211,21 @@ float World::RoadAmount(float x, float z) const { return GridSample(roadAmt, x, 
 float World::Grip(float x, float z) const {
     float r = RoadAmount(x, z);
     return theme->offGrip + (theme->roadGrip - theme->offGrip) * r;
+}
+
+void World::Surface(float x, float z, float& mu, float& loose) const {
+    float r = RoadAmount(x, z);
+    loose = theme->offLoose + (theme->roadLoose - theme->offLoose) * r;
+    mu = theme->offGrip + (theme->roadGrip - theme->offGrip) * r;
+    // rubber on stones and dust never grips like rubber on asphalt: loose surfaces lose a fair share of
+    // the grip the stage's own figure suggests
+    mu *= 1.0f - 0.17f * loose;
+    // loose surfaces are patchy: deeper gravel, packed lines, damp shade; a few percent either way
+    if (loose > 0.01f) {
+        float n = std::sin(x * 0.37f + std::sin(z * 0.21f) * 2.0f) * std::sin(z * 0.43f + x * 0.11f) +
+                  0.5f * std::sin(x * 1.13f - z * 0.87f);
+        mu *= 1.0f + 0.055f * n * loose;
+    }
 }
 
 float World::CoarseTrackDist(float x, float z) const {

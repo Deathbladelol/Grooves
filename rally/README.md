@@ -32,6 +32,19 @@ loops cut from a real V8 recording (`assets/`).
   raises the multiplier, up to x5. The combo is banked when you straighten up, and lost if you hit
   a wall or run off the tarmac.
 
+**Surfaces**: each tyre reads the ground under it.
+- **Gravel, dirt and snow**: grip builds slowly and holds far into a slide, so the car drifts on the
+  throttle and slides are easy to hold. Grip is patchy and lower than on tarmac, braking takes about
+  40% longer, and loose stones pile up against a sliding tyre and scrub speed. You feel the patter
+  of the road, and hear the crunch and pings.
+- **Tarmac**: stiff and direct. Grip peaks at a small slip angle and falls away past it, so a slide
+  has to be provoked with power, the handbrake or a lift, and caught quickly. It's quiet underneath,
+  apart from the tyres squealing when you push.
+- **Grass and verges**: loose, bumpy and draggy.
+
+With driving assists on, traction control trims power on tarmac when the driven tyres are already
+cornering hard, and lets the wheels spin up on gravel. It is off in drift events.
+
 **Credits and cars**: races pay by finishing place, drifting pays by score, and time trials pay
 more for a new record. You start with 1500 CR and three cars. Five more can be bought in the
 kiosk or under **Garage** on the title screen. Your cars, paint and bays are saved.
@@ -237,7 +250,7 @@ livery and volume can all be changed under **Options**.
 ## Command line
 
 ```
---stage N        start on stage N (1-8)
+--stage N        start on stage N (1-11)
 --demo           the AI drives the stage
 --fullscreen     start in fullscreen
 --width W --height H
@@ -250,6 +263,7 @@ livery and volume can all be changed under **Options**.
 --wreck          start with a damaged, muddy car (testing the look)
 --tod N          time of day (0 stage default, 1 golden hour, 2 dusk)
 --autotest S --shots PREFIX [--screen garage|champ|podium|photo|replay|freeroam|kiosk|freedrive] [--event street|track|drift]   capture screenshots and quit
+--handling       measure every car on tarmac, gravel, snow and grass (0-100, braking, grip, slip)
 ```
 
 ## Code layout
