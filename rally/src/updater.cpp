@@ -1,5 +1,6 @@
 #include "updater.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -111,25 +112,66 @@ void Updater::Start() {
 #endif
 }
 
-void Updater::OpenDownload() {
+#if defined(__ANDROID__)
+namespace {
+// DustlineActivity (android/java) does the download and install; these call its methods.
+template <typename R, typename F>
+R CallActivity(const char* name, const char* sig, R fallback, F call) {
+    R out = fallback;
+    WithEnv([&](JNIEnv* env, jobject activity) {
+        jclass c = env->GetObjectClass(activity);
+        jmethodID m = env->GetMethodID(c, name, sig);
+        if (Clear(env) || !m) return;
+        out = call(env, activity, m);
+        if (Clear(env)) out = fallback;
+    });
+    return out;
+}
+}  // namespace
+#endif
+
+void Updater::StartInstall() {
 #if defined(__ANDROID__)
     int build = gLatest.load();
     if (build <= 0) return;
     char url[160];
     std::snprintf(url, sizeof url, kApkUrlFmt, build);
-    WithEnv([&url](JNIEnv* env, jobject activity) {
-        jclass cUri = env->FindClass("android/net/Uri");
-        jobject uri = env->CallStaticObjectMethod(cUri, env->GetStaticMethodID(cUri, "parse", "(Ljava/lang/String;)Landroid/net/Uri;"),
-                                                  env->NewStringUTF(url));
-        if (Clear(env)) return;
-        jclass cIntent = env->FindClass("android/content/Intent");
-        jobject intent = env->NewObject(cIntent, env->GetMethodID(cIntent, "<init>", "(Ljava/lang/String;Landroid/net/Uri;)V"),
-                                        env->NewStringUTF("android.intent.action.VIEW"), uri);
-        if (Clear(env)) return;
-        jclass cAct = env->GetObjectClass(activity);
-        env->CallVoidMethod(activity, env->GetMethodID(cAct, "startActivity", "(Landroid/content/Intent;)V"), intent);
-        Clear(env);
+    CallActivity("startUpdate", "(Ljava/lang/String;)V", 0, [&](JNIEnv* env, jobject a, jmethodID m) {
+        env->CallVoidMethod(a, m, env->NewStringUTF(url));
+        return 0;
     });
+#endif
+}
+
+Updater::Install Updater::State() const {
+#if defined(__ANDROID__)
+    int st = CallActivity("updateState", "()I", 0, [](JNIEnv* env, jobject a, jmethodID m) { return (int)env->CallIntMethod(a, m); });
+    return (Install)std::clamp(st, 0, 4);
+#else
+    return Install::Idle;
+#endif
+}
+
+float Updater::Progress() const {
+#if defined(__ANDROID__)
+    return CallActivity("updateProgress", "()F", 0.0f, [](JNIEnv* env, jobject a, jmethodID m) { return (float)env->CallFloatMethod(a, m); });
+#else
+    return 0.0f;
+#endif
+}
+
+std::string Updater::Error() const {
+#if defined(__ANDROID__)
+    return CallActivity("updateError", "()Ljava/lang/String;", std::string(), [](JNIEnv* env, jobject a, jmethodID m) {
+        std::string out;
+        jstring js = (jstring)env->CallObjectMethod(a, m);
+        if (!js || env->ExceptionCheck()) return out;
+        const char* c = env->GetStringUTFChars(js, nullptr);
+        if (c) { out = c; env->ReleaseStringUTFChars(js, c); }
+        return out;
+    });
+#else
+    return std::string();
 #endif
 }
 

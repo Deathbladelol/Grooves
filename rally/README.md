@@ -139,9 +139,13 @@ also run `adb install -r android/dustline-rally.apk` instead.
 **Updates:** every push builds a signed APK on GitHub Actions
 (`.github/workflows/android-release.yml`) and publishes it as a release named `build-N`. A
 release build checks for newer releases when it starts; if there is one, the title screen shows
-**UPDATE AVAILABLE**. Tap it (or press U) to download the new APK, then open it and tap
-**Update**. Your progress is kept. The latest APK is always at
-`https://github.com/Deathbladelol/Grooves/releases/latest/download/dustline-rally.apk`.
+**UPDATE AVAILABLE**. Tap it (or press U) and the game downloads the update itself, with a
+progress bar, then Android shows its own **Update** prompt on top of the game. Your progress is
+kept. The first time, Android asks you to allow Dustline Rally to install apps: turn on
+**Allow from this source**, go back, and tap the panel again. Releases are not marked "latest"
+because the repo also publishes other apps; each one is at
+`https://github.com/Deathbladelol/Grooves/releases/download/build-N/dustline-rally.apk`.
+The Android activity and its downloader live in `android/java/`.
 The workflow needs the repository secrets `DL_KEYSTORE_B64` and `DL_KEYSTORE_PASSWORD`. Every
 update must be signed with the same key, so keep a private backup of it.
 

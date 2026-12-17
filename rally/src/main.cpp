@@ -1451,8 +1451,11 @@ void Game::UpdateTitle(float dt) {
     float s = hud.Scale();
     if (screen == Screen::Title) {
         if (updater.Available() && (IsKeyPressed(KEY_U) || Tapped(UpdateButton()))) {
-            ConfirmBeep();
-            Updater::OpenDownload();
+            Updater::Install st = updater.State();
+            if (st != Updater::Install::Downloading && st != Updater::Install::Installing) {
+                ConfirmBeep();
+                updater.StartInstall();
+            }
             return;
         }
         const int items = 7;
@@ -2976,13 +2979,41 @@ void Game::DrawTitle() {
     if (Updater::ThisBuild() > 0)
         hud.Text("BUILD " + std::to_string(Updater::ThisBuild()) + (updater.LatestBuild() > 0 && !updater.Available() ? "  -  UP TO DATE" : ""), GetScreenWidth() - 40 * s, H - 60 * s, 18, Color{200, 200, 200, 150}, Align::Right);
     if (updater.Available()) {
-        // a newer release is out: one tap opens the download
+        // a newer release is out: one tap downloads and installs it without leaving the game
         Rectangle r = UpdateButton();
+        Updater::Install st = updater.State();
+        std::string build = std::to_string(updater.LatestBuild());
+        std::string title = "UPDATE AVAILABLE", line = (touchMode ? "TAP TO UPDATE TO BUILD " : "PRESS U TO UPDATE TO BUILD ") + build;
+        Color bg{255, 180, 40, 235};
         float pulse = 0.85f + 0.15f * std::sin(time * 4.0f);
-        hud.Panel(r, Color{(unsigned char)(255 * pulse), 180, 40, 235}, 0.2f);
-        hud.Text("UPDATE AVAILABLE", r.x + r.width * 0.5f, r.y + 14 * s, 32, Color{20, 20, 24, 255}, Align::Center, false);
-        hud.Text(touchMode ? "TAP TO DOWNLOAD BUILD " + std::to_string(updater.LatestBuild()) : "PRESS U TO DOWNLOAD BUILD " + std::to_string(updater.LatestBuild()),
-                 r.x + r.width * 0.5f, r.y + 62 * s, 20, Color{20, 20, 24, 255}, Align::Center, false);
+        if (st == Updater::Install::Downloading) {
+            int pct = (int)(updater.Progress() * 100.0f + 0.5f);
+            title = "DOWNLOADING  " + std::to_string(std::clamp(pct, 0, 100)) + "%";
+            line = "BUILD " + build + "  -  KEEP THE GAME OPEN";
+            pulse = 1.0f;
+        } else if (st == Updater::Install::Installing) {
+            title = "INSTALLING";
+            line = "TAP  UPDATE  ON THE ANDROID PROMPT";
+            bg = Color{120, 220, 120, 235};
+        } else if (st == Updater::Install::Failed) {
+            title = "UPDATE FAILED";
+            std::string e = updater.Error();
+            if (e.size() > 34) e = e.substr(0, 33) + "...";
+            line = (e.empty() ? std::string("") : e + "  -  ") + (touchMode ? "TAP TO RETRY" : "PRESS U TO RETRY");
+            bg = Color{240, 90, 70, 235};
+        } else if (st == Updater::Install::NeedsPermission) {
+            title = "ALLOW UPDATES";
+            line = "TURN ON  ALLOW FROM THIS SOURCE,  THEN TAP HERE";
+            bg = Color{120, 180, 255, 235};
+        }
+        hud.Panel(r, Color{(unsigned char)(bg.r * pulse), bg.g, bg.b, bg.a}, 0.2f);
+        hud.Text(title, r.x + r.width * 0.5f, r.y + 14 * s, 32, Color{20, 20, 24, 255}, Align::Center, false);
+        hud.Text(line, r.x + r.width * 0.5f, r.y + 62 * s, line.size() > 34 ? 16 : 20, Color{20, 20, 24, 255}, Align::Center, false);
+        if (st == Updater::Install::Downloading) {
+            Rectangle bar{r.x + 16 * s, r.y + r.height - 14 * s, r.width - 32 * s, 6 * s};
+            DrawRectangleRec(bar, Color{20, 20, 24, 120});
+            DrawRectangleRec(Rectangle{bar.x, bar.y, bar.width * std::clamp(updater.Progress(), 0.0f, 1.0f), bar.height}, Color{20, 20, 24, 255});
+        }
     }
 }
 

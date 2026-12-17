@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds a signed, installable Dustline Rally APK without Gradle.
 #
-# Needs: Android SDK with build-tools, a platform (android-24+) and an NDK,
+# Needs: Android SDK with build-tools, a platform (android-24+), an NDK and a JDK (javac),
 #        CMake 3.18+, Java (keytool), zip.
 # Usage: android/build_apk.sh [abi ...]       (default: arm64-v8a armeabi-v7a x86_64)
 # Env:   ANDROID_HOME / ANDROID_SDK_ROOT, ANDROID_NDK_HOME (optional overrides)
@@ -62,6 +62,14 @@ cp "$ROOT/assets/font.ttf" "$ROOT"/assets/engine_*.wav "$STAGE/assets/"
   --min-sdk-version $MIN_SDK --target-sdk-version $TARGET_SDK \
   --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" --replace-version \
   "$STAGE/res.zip"
+
+# Java side: the activity (NativeActivity + in-game updater), compiled to classes.dex
+mkdir -p "$STAGE/classes"
+javac -nowarn -Xlint:-options -source 8 -target 8 -bootclasspath "$PLATFORM_JAR" -classpath "$PLATFORM_JAR" \
+  -d "$STAGE/classes" $(find "$HERE/java" -name '*.java')
+rm -f "$STAGE/classes.jar"; (cd "$STAGE/classes" && zip -q -r ../classes.jar .)
+"$BT/d8" --release --min-api $MIN_SDK --lib "$PLATFORM_JAR" --output "$STAGE" "$STAGE/classes.jar"
+(cd "$STAGE" && zip -q unsigned.apk classes.dex)
 
 STRIP="$(ls "$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-strip | head -n1)"
 # 3) native libs (stored uncompressed so they can be mapped in place)
