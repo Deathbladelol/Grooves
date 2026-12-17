@@ -62,8 +62,11 @@ inline void BuildFacadeBuilding(FacadeOut o, const Matrix& xf, float hw, float h
     Color frame = curtain ? Rgb(150, 160, 170) : wc;
     Color glassC = curtain ? Rgb(84, 112, 136) : Rgb(46, 56, 70);
     Color base = masonry ? ColorScale(stone, 0.82f) : Rgb(126, 124, 120);
-    // the core
-    o.wall.Box({0, H * 0.5f, 0}, {hw, H * 0.5f, hd}, curtain ? Rgb(52, 62, 74) : ColorScale(wc, 0.9f), &xf);
+    // the core, set well back behind the facade plane: nothing is ever drawn a few millimetres in front of
+    // another surface (that z-fights and flickers at a distance); windows sit in the plane at the back of the
+    // piers, 22 cm in front of the core
+    const float kCoreInset = 0.22f;
+    o.wall.Box({0, H * 0.5f, 0}, {hw - kCoreInset, H * 0.5f, hd - kCoreInset}, curtain ? Rgb(52, 62, 74) : ColorScale(wc, 0.9f), &xf);
     const Vector3 T[4] = {{1, 0, 0}, {-1, 0, 0}, {0, 0, -1}, {0, 0, 1}};
     const Vector3 N[4] = {{0, 0, 1}, {0, 0, -1}, {1, 0, 0}, {-1, 0, 0}};
     static const Color awnings[] = {Rgb(170, 40, 36), Rgb(34, 96, 60), Rgb(36, 62, 130), Rgb(200, 140, 40), Rgb(60, 60, 64)};
@@ -71,10 +74,6 @@ inline void BuildFacadeBuilding(FacadeOut o, const Matrix& xf, float hw, float h
         float L = f < 2 ? hw : hd, D = f < 2 ? hd : hw;
         Vector3 t = T[f], n = N[f];
         bool shop = (shopFace >> f) & 1u;
-        // glass behind the grid, upper floors
-        o.glass.Box(Vector3Add(Vector3Scale(n, D + 0.01f), {0, (ground + H) * 0.5f, 0}),
-                    f < 2 ? Vector3{L - 0.05f, (H - ground) * 0.5f - 0.3f, 0.01f} : Vector3{0.01f, (H - ground) * 0.5f - 0.3f, L - 0.05f},
-                    glassC, &xf);
         // piers: full height columns between the bays, wider at the corners
         int nb = std::max(1, (int)std::lround(2.0f * L / bayW));
         float b = 2.0f * L / nb;
@@ -87,33 +86,45 @@ inline void BuildFacadeBuilding(FacadeOut o, const Matrix& xf, float hw, float h
         }
         // floor bands (spandrels) at every floor line; sills under punched windows; lit windows at night
         int floors = 0;
+        float stripFrom = ground;  // top of the last window row: a plain spandrel fills up to the cornice
         for (float y = ground; y < H - 1.2f; y += floorH, ++floors) {
             FacadeBlock(o.wall, xf, t, n, 0, y, D + bandD * 0.5f, L, bandH * 0.5f, bandD * 0.5f, frame);
             float wy = y + bandH * 0.5f + (floorH - bandH) * 0.5f;
             float wh = (floorH - bandH) * 0.5f;
+            stripFrom = y + bandH * 0.5f;
             if (y + floorH > H - 1.2f) break;
+            stripFrom = y + floorH - bandH * 0.5f;
+            // each window is ONE quad in the glass plane: clear glass, a drawn blind, or lit at night. It runs a
+            // centimetre into the piers and bands so no gap shows the core behind.
+            float gw = b * 0.5f - pierW + 0.01f, gh = wh + 0.01f;
             for (int k = 0; k < nb; ++k) {
                 float u = -L + (k + 0.5f) * b;
                 if (masonry && detailed && floors < 10)
                     FacadeBlock(o.wall, xf, t, n, u, wy - wh + 0.05f, D + 0.12f, b * 0.5f - pierW - 0.05f, 0.06f, 0.12f, stone);
                 if (night && rng.Chance(0.42f)) {
                     Color lc = rng.Chance(0.3f) ? Rgb(200, 220, 255) : Rgb(255, 212, 150);
-                    FacadeQuad(o.glow, xf, t, n, u, wy, D + 0.03f, b * 0.5f - pierW - 0.02f, wh - 0.05f, lc);
+                    FacadeQuad(o.glow, xf, t, n, u, wy, D, gw, gh, lc);
                 } else if (!night && detailed && !curtain && rng.Chance(0.25f)) {
-                    // a drawn blind or curtain behind some windows breaks up the glass
+                    // a blind drawn part way down: blind above, glass below, side by side in the same plane
                     float drop = rng.Range(0.2f, 1.0f);
-                    FacadeQuad(o.wall, xf, t, n, u, wy + wh - wh * drop, D + 0.025f, b * 0.5f - pierW - 0.04f, wh * drop - 0.02f,
+                    FacadeQuad(o.wall, xf, t, n, u, wy + gh - gh * drop, D, gw, gh * drop,
                                rng.Chance(0.5f) ? Rgb(214, 206, 186) : Rgb(150, 150, 146));
+                    if (drop < 0.98f) FacadeQuad(o.glass, xf, t, n, u, wy - gh * drop, D, gw, gh * (1.0f - drop), glassC);
+                } else {
+                    FacadeQuad(o.glass, xf, t, n, u, wy, D, gw, gh, glassC);
                 }
             }
         }
+        if (H - 0.7f > stripFrom + 0.02f)
+            FacadeQuad(o.wall, xf, t, n, 0, (stripFrom + H - 0.7f) * 0.5f, D, L, (H - 0.7f - stripFrom) * 0.5f + 0.01f, frame);
         // cornice and parapet
         FacadeBlock(o.wall, xf, t, n, 0, H - 0.35f, D + 0.32f, L + 0.32f, 0.35f, 0.32f, curtain ? frame : stone);
         FacadeBlock(o.wall, xf, t, n, 0, H + 0.45f, D - 0.12f, L, 0.45f, 0.12f, frame);
         // street level: shop fronts with frames, fascia and awnings, or a stone plinth with a few windows
         if (shop) {
-            FacadeQuad(o.glass, xf, t, n, 0, ground * 0.5f - 0.2f, D + 0.02f, L - 0.3f, ground * 0.5f - 0.5f, Rgb(40, 52, 64));
-            if (night) FacadeQuad(o.glow, xf, t, n, 0, 1.5f, D + 0.04f, L - 0.5f, 1.1f, Rgb(255, 224, 170));
+            // shop window: glass by day, lit by night (never one stacked on the other)
+            if (night) FacadeQuad(o.glow, xf, t, n, 0, ground * 0.5f - 0.2f, D + 0.02f, L - 0.1f, ground * 0.5f - 0.5f, Rgb(255, 224, 170));
+            else FacadeQuad(o.glass, xf, t, n, 0, ground * 0.5f - 0.2f, D + 0.02f, L - 0.1f, ground * 0.5f - 0.5f, Rgb(40, 52, 64));
             int ns = std::max(1, (int)std::lround(2.0f * L / 3.4f));
             float sw = 2.0f * L / ns;
             for (int k = 0; k <= ns; ++k)
@@ -121,8 +132,8 @@ inline void BuildFacadeBuilding(FacadeOut o, const Matrix& xf, float hw, float h
             FacadeBlock(o.wall, xf, t, n, 0, 0.2f, D + 0.1f, L, 0.2f, 0.1f, Rgb(46, 46, 48));                       // stall riser
             Color sign = awnings[rng.Int(0, 4)];
             FacadeBlock(o.wall, xf, t, n, 0, ground - 0.55f, D + 0.2f, L, 0.5f, 0.2f, ColorScale(sign, 0.7f));      // fascia
-            if (night) FacadeQuad(o.glow, xf, t, n, rng.Range(-L * 0.4f, L * 0.4f), ground - 0.55f, D + 0.42f, std::min(L * 0.45f, 3.5f), 0.3f, ColorMix(sign, WHITE, 0.5f));
-            else FacadeQuad(o.wall, xf, t, n, rng.Range(-L * 0.4f, L * 0.4f), ground - 0.55f, D + 0.41f, std::min(L * 0.45f, 3.5f), 0.28f, Rgb(236, 232, 222));
+            if (night) FacadeQuad(o.glow, xf, t, n, rng.Range(-L * 0.4f, L * 0.4f), ground - 0.55f, D + 0.5f, std::min(L * 0.45f, 3.5f), 0.3f, ColorMix(sign, WHITE, 0.5f));
+            else FacadeQuad(o.wall, xf, t, n, rng.Range(-L * 0.4f, L * 0.4f), ground - 0.55f, D + 0.5f, std::min(L * 0.45f, 3.5f), 0.28f, Rgb(236, 232, 222));
             if (detailed && rng.Chance(0.7f)) {
                 // a sloped awning over the windows
                 float aw = std::min(L - 0.6f, rng.Range(2.5f, 6.0f)), au = rng.Range(-L + aw + 0.4f, L - aw - 0.4f);
@@ -142,8 +153,8 @@ inline void BuildFacadeBuilding(FacadeOut o, const Matrix& xf, float hw, float h
             }
             // a door: dark recess with a frame
             float du = rng.Range(-L * 0.6f, L * 0.6f);
-            FacadeQuad(o.wall, xf, t, n, du, 1.15f, D + 0.05f, 0.55f, 1.15f, Rgb(34, 30, 28));
-            FacadeBlock(o.wall, xf, t, n, du, 2.4f, D + 0.14f, 0.7f, 0.1f, 0.14f, Rgb(60, 58, 56));
+            FacadeQuad(o.wall, xf, t, n, du, 1.15f, D + 0.12f, 0.55f, 1.15f, Rgb(34, 30, 28));
+            FacadeBlock(o.wall, xf, t, n, du, 2.4f, D + 0.16f, 0.7f, 0.1f, 0.16f, Rgb(60, 58, 56));
         } else {
             FacadeBlock(o.wall, xf, t, n, 0, ground * 0.5f, D + 0.16f, L + 0.16f, ground * 0.5f, 0.16f, base);
             // plinth course
@@ -152,8 +163,9 @@ inline void BuildFacadeBuilding(FacadeOut o, const Matrix& xf, float hw, float h
                 int nw = std::max(1, (int)(2.0f * L / 4.5f));
                 for (int k = 0; k < nw; ++k) {
                     float u = -L + (k + 0.5f) * 2.0f * L / nw;
-                    FacadeQuad(o.glass, xf, t, n, u, ground * 0.55f, D + 0.33f, 0.8f, 0.9f, Rgb(40, 50, 62));
-                    if (night && rng.Chance(0.3f)) FacadeQuad(o.glow, xf, t, n, u, ground * 0.55f, D + 0.34f, 0.75f, 0.85f, Rgb(255, 210, 150));
+                    // proud of the plinth face by a clear 6 cm, glass or lit (not both)
+                    if (night && rng.Chance(0.3f)) FacadeQuad(o.glow, xf, t, n, u, ground * 0.55f, D + 0.38f, 0.8f, 0.9f, Rgb(255, 210, 150));
+                    else FacadeQuad(o.glass, xf, t, n, u, ground * 0.55f, D + 0.38f, 0.8f, 0.9f, Rgb(40, 50, 62));
                 }
             }
         }
@@ -165,7 +177,7 @@ inline void BuildFacadeBuilding(FacadeOut o, const Matrix& xf, float hw, float h
         }
     }
     // the roof deck
-    o.wall.Box({0, H + 0.02f, 0}, {hw - 0.1f, 0.02f, hd - 0.1f}, Rgb(96, 94, 92), &xf);
+    o.wall.Box({0, H + 0.08f, 0}, {hw - kCoreInset - 0.05f, 0.06f, hd - kCoreInset - 0.05f}, Rgb(96, 94, 92), &xf);
 }
 
 }  // namespace rally

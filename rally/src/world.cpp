@@ -1136,7 +1136,7 @@ void World::BuildStructures(Rng& rng, bool meshes, std::vector<MeshBuilder>& pro
                         Vector3 wc = Vector3Transform(wpos, hx);
                         MeshBuilder& wm = lit && meshes ? glow[region(wc.x, wc.z)] : mb;
                         wm.Box(wpos, {0.04f, 0.42f, 0.38f}, lit ? Rgb(255, 196, 110) : Rgb(40, 52, 64), &hx);
-                        mb.Box({wpos.x * 1.004f, 1.7f, wpos.z}, {0.03f, 0.48f, 0.05f}, Rgb(250, 250, 246), &hx);
+                        mb.Box({wpos.x + sx * 0.04f, 1.7f, wpos.z}, {0.03f, 0.48f, 0.05f}, Rgb(250, 250, 246), &hx);  // mullion, 3 cm proud of the pane
                     }
                 for (float ox = -2.0f; ox <= 11.5f; ox += 2.2f)
                     for (float oz = -4.6f; oz <= 4.6f; oz += 2.3f) {
