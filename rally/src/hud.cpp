@@ -176,7 +176,7 @@ void Hud::DrawSpeedo(const HudData& d, Vector2 c, float ks) {
     char buf[16];
     std::snprintf(buf, sizeof(buf), "%d", (int)(d.speedKmh + 0.5f));
     Text(buf, c.x, c.y - 52 * s, 76 * ks, WHITE, Align::Center);
-    Text("KM/H", c.x, c.y + 22 * s, 20 * ks, Color{200, 200, 200, 200}, Align::Center, false);
+    Text(d.unit, c.x, c.y + 22 * s, 20 * ks, Color{200, 200, 200, 200}, Align::Center, false);
     const char* g = d.gear < 0 ? "R" : (d.gear == 0 ? "N" : nullptr);
     char gb[12];
     if (!g) { std::snprintf(gb, sizeof(gb), "%d", d.gear); g = gb; }

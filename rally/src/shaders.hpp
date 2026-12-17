@@ -270,6 +270,12 @@ void main() {
         float d = texture(texture0, wxz * (ps ? 0.11 : 0.21)).r;
         float m = texture(texture0, wxz * 0.017 + vec2(0.37, 0.11)).r;
         base *= (0.6 + d * 0.8) * (0.78 + m * 0.44);
+        // green ground only (snow, sand and rock keep their look): sun-dried patches, lusher hollows, grass clumps
+        float green = clamp((base.g - max(base.r, base.b)) * 7.0, 0.0, 1.0);
+        float patchN = Noise3(vec3(wxz * 0.028, 2.0)) * 0.7 + Noise3(vec3(wxz * 0.09, 7.0)) * 0.3;
+        vec3 dryC = base * vec3(1.28, 1.12, 0.68), lushC = base * vec3(0.78, 0.98, 0.72);
+        base = mix(base, mix(lushC, dryC, smoothstep(0.38, 0.72, patchN)), green * 0.65);
+        base *= mix(1.0, 0.84 + 0.32 * Noise3(vec3(wxz * 0.7, 5.0)), green);
     } else {
         vec4 t = texture(texture0, uv);
         base *= t.rgb;

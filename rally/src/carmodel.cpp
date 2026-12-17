@@ -56,6 +56,12 @@ float BodyBottom(float z) {
 
 // --- cabin (greenhouse) profiles
 constexpr float kCabFront = 0.86f, kCabRear = -1.50f;
+// cockpit ergonomics (car space, left-hand drive): the wheel sits about half a metre in front of the
+// driver's eyes and a hand-span below them, its top leaning back towards the chest
+constexpr float kWheelRim = 0.18f;
+constexpr Vector3 kWheelPos{0.36f, 0.42f, 0.14f};
+constexpr float kWheelTilt = -0.40f;
+constexpr float kWheelTurns = 3.6f;  // wheel rotation per radian of road-wheel steer
 float CabinHeight(float z) {
     float up = SmoothStep(kCabFront, 0.12f, z);           // windscreen
     float down = SmoothStep(kCabRear, -0.95f, z);          // rear window
@@ -480,11 +486,54 @@ void CarModel::Build(const Livery& L, int variant, int number) {
                             {-0.78f, 0.52f, 0.46f}, {0.78f, 0.52f, 0.46f}, {0.78f, 0.47f, 0.90f}, {-0.78f, 0.47f, 0.90f}};
             in.Hexa(c, dash);
         }
-        // gauge binnacle and dials in front of the driver (left-hand drive: +X)
-        in.Box({0.36f, 0.55f, 0.50f}, {0.20f, 0.04f, 0.07f}, dash);
-        for (float gx : {0.28f, 0.44f})
-            in.Cylinder({gx, 0.45f, 0.445f}, {gx, 0.45f, 0.435f}, 0.055f, 0.055f, 16, Rgb(230, 230, 226), false, true);
-        in.Box({0.0f, 0.40f, 0.455f}, {0.10f, 0.05f, 0.01f}, Rgb(20, 60, 40));  // centre display
+        // dash top: a softer, lighter-grey lower fascia under the dark anti-glare top
+        {
+            Vector3 c[8] = {{-0.77f, 0.15f, 0.39f}, {0.77f, 0.15f, 0.39f}, {0.77f, 0.15f, 0.41f}, {-0.77f, 0.15f, 0.41f},
+                            {-0.77f, 0.40f, 0.44f}, {0.77f, 0.40f, 0.44f}, {0.77f, 0.40f, 0.46f}, {-0.77f, 0.40f, 0.46f}};
+            in.Hexa(c, Rgb(58, 58, 62));
+        }
+        // gauge hood: a low cowl over the dials in front of the driver (left-hand drive: +X)
+        {
+            Vector3 c[8] = {{0.14f, 0.50f, 0.42f}, {0.58f, 0.50f, 0.42f}, {0.58f, 0.50f, 0.56f}, {0.14f, 0.50f, 0.56f},
+                            {0.17f, 0.545f, 0.40f}, {0.55f, 0.545f, 0.40f}, {0.55f, 0.525f, 0.56f}, {0.17f, 0.525f, 0.56f}};
+            in.Hexa(c, Rgb(22, 22, 24));
+        }
+        in.Box({0.36f, 0.45f, 0.452f}, {0.20f, 0.05f, 0.006f}, Rgb(14, 14, 16));  // dial panel
+        for (float gx : {0.27f, 0.45f}) {
+            in.Cylinder({gx, 0.45f, 0.447f}, {gx, 0.45f, 0.437f}, 0.062f, 0.062f, 18, Rgb(150, 150, 156), false, true);  // bezel
+            in.Cylinder({gx, 0.45f, 0.446f}, {gx, 0.45f, 0.434f}, 0.054f, 0.054f, 18, Rgb(236, 236, 230), false, true);  // face
+            for (int k = 0; k <= 8; ++k) {  // tick marks over 270 degrees
+                float a = 2.36f - 4.71f * k / 8.0f + kPi * 0.5f;
+                Vector3 p{gx + std::cos(a) * 0.045f, 0.45f + std::sin(a) * 0.045f, 0.433f};
+                in.Box(p, {0.0035f, 0.0035f, 0.001f}, k >= 7 ? Rgb(220, 40, 30) : Rgb(30, 30, 30));
+            }
+        }
+        in.Cylinder({0.36f, 0.405f, 0.447f}, {0.36f, 0.405f, 0.437f}, 0.03f, 0.03f, 14, Rgb(236, 236, 230), false, true);  // oil temp
+        // shift lights across the top of the dials
+        for (int k = 0; k < 7; ++k)
+            in.Box({0.24f + k * 0.04f, 0.51f, 0.447f}, {0.012f, 0.007f, 0.004f}, k < 3 ? Rgb(40, 140, 60) : (k < 5 ? Rgb(170, 140, 30) : Rgb(170, 40, 30)));
+        // centre stack: rally trip computer, a switch panel with guarded toggles, the vents
+        in.Box({0.0f, 0.40f, 0.452f}, {0.11f, 0.055f, 0.008f}, Rgb(18, 18, 20));
+        in.Box({0.0f, 0.405f, 0.443f}, {0.09f, 0.035f, 0.002f}, Rgb(30, 90, 60));
+        for (int k = 0; k < 6; ++k) {
+            float x = -0.09f + k * 0.036f;
+            Color tc = k == 0 ? Rgb(210, 40, 30) : (k < 3 ? Rgb(230, 190, 40) : Rgb(200, 200, 205));
+            in.Box({x, 0.28f, 0.425f}, {0.012f, 0.016f, 0.01f}, Rgb(40, 40, 44));
+            in.Box({x, 0.29f, 0.413f}, {0.005f, 0.012f, 0.005f}, tc);
+        }
+        for (float vx : {-0.6f, 0.68f, -0.16f, 0.16f})
+            in.Cylinder({vx, 0.36f, 0.43f}, {vx, 0.36f, 0.425f}, 0.04f, 0.04f, 12, Rgb(12, 12, 14), false, true);
+        // co-driver's side: the trip meter on a bracket and a map light
+        in.Box({-0.36f, 0.53f, 0.42f}, {0.11f, 0.035f, 0.03f}, Rgb(24, 24, 26));
+        in.Box({-0.36f, 0.53f, 0.389f}, {0.09f, 0.022f, 0.002f}, Rgb(200, 110, 30));
+        in.Cylinder({-0.2f, 0.52f, 0.43f}, {-0.16f, 0.62f, 0.34f}, 0.008f, 0.008f, 6, Rgb(60, 60, 64), false, false);
+        // interior mirror
+        float mirY = BodyTop(-0.3f) + CabinHeight(-0.3f) - 0.12f;
+        in.Box({0.0f, mirY, 0.32f}, {0.095f, 0.026f, 0.01f}, Rgb(20, 20, 22));
+        in.Box({0.0f, mirY, 0.308f}, {0.087f, 0.019f, 0.002f}, Rgb(72, 84, 98));
+        in.Cylinder({0.0f, mirY + 0.02f, 0.32f}, {0.0f, mirY + 0.08f, 0.33f}, 0.008f, 0.008f, 6, Rgb(30, 30, 32), false, false);
+        // fire extinguisher by the co-driver's seat
+        in.Cylinder({-0.12f, -0.12f, -0.05f}, {-0.12f, -0.12f, 0.32f}, 0.05f, 0.05f, 10, Rgb(200, 30, 26), true, true);
         // door cards, floor, seats
         for (int s = -1; s <= 1; s += 2) {
             in.Box({s * 0.76f, 0.15f, -0.25f}, {0.03f, 0.22f, 0.85f}, Rgb(46, 46, 50));
@@ -510,35 +559,52 @@ void CarModel::Build(const Livery& L, int variant, int number) {
         in.Cylinder({-0.58f, -0.1f, -0.98f}, {0.56f, roofY - 0.08f, -0.98f}, 0.02f, 0.02f, 8, cage, false, false);
         in.Cylinder({0.58f, -0.1f, -0.98f}, {-0.56f, roofY - 0.08f, -0.98f}, 0.02f, 0.02f, 8, cage, false, false);
         // gear lever and handbrake
-        in.Cylinder({0.0f, 0.0f, 0.15f}, {0.0f, 0.28f, 0.10f}, 0.012f, 0.012f, 6, Rgb(90, 90, 96), false, false);
-        in.Box({0.0f, 0.29f, 0.10f}, {0.025f, 0.025f, 0.025f}, Rgb(20, 20, 20));
+        // sequential shifter: a tall lever leaning back towards the driver, with a gaiter and a knob
+        in.Cylinder({0.10f, -0.02f, 0.16f}, {0.10f, 0.06f, 0.14f}, 0.05f, 0.03f, 10, Rgb(26, 26, 28), true, true);
+        in.Cylinder({0.10f, 0.05f, 0.14f}, {0.13f, 0.40f, 0.02f}, 0.012f, 0.012f, 6, Rgb(170, 170, 176), false, false);
+        Sphere(in, {0.13f, 0.42f, 0.015f}, {0.025f, 0.03f, 0.025f}, Rgb(20, 20, 22), 4, 8);
         in.Cylinder({0.12f, 0.05f, -0.05f}, {0.12f, 0.36f, 0.12f}, 0.014f, 0.014f, 6, Rgb(200, 40, 30), false, true);
 
-        // steering wheel (built around its own axis, drawn with the steering rotation)
-        const int R = 22;
+        // steering wheel (built around its own axis, drawn with the steering rotation): a deep-dish rally
+        // wheel with a suede rim, three brushed spokes dished away from the driver and a yellow top stripe
+        const int R = 30;
+        const float rimR = kWheelRim;
         for (int k = 0; k < R; ++k) {
             float a0 = kTwoPi * k / R, a1 = kTwoPi * (k + 1) / R;
-            Vector3 p0{std::cos(a0) * 0.17f, std::sin(a0) * 0.17f, 0}, p1{std::cos(a1) * 0.17f, std::sin(a1) * 0.17f, 0};
-            sw.Cylinder(p0, p1, 0.018f, 0.018f, 6, Rgb(22, 22, 24), false, false);
+            Vector3 p0{std::cos(a0) * rimR, std::sin(a0) * rimR, 0}, p1{std::cos(a1) * rimR, std::sin(a1) * rimR, 0};
+            sw.Cylinder(p0, p1, 0.022f, 0.022f, 8, Rgb(34, 32, 32), false, false);
         }
-        sw.Box({0, 0.155f, 0}, {0.02f, 0.02f, 0.02f}, Rgb(230, 200, 30));  // top-centre marker
-        for (int k = 0; k < 3; ++k) {
-            float a = kPi * 0.5f + kTwoPi * (k + 0.5f) / 3;
-            sw.Cylinder({0, 0, 0}, {std::cos(a) * 0.16f, std::sin(a) * 0.16f, 0}, 0.014f, 0.014f, 6, Rgb(60, 60, 64), false, false);
+        sw.Box({0, rimR, 0}, {0.007f, 0.0235f, 0.0235f}, Rgb(240, 200, 30));  // top-centre stripe
+        for (float a : {0.0f, kPi, -kPi * 0.5f}) {
+            Vector3 tip{std::cos(a) * (rimR - 0.01f), std::sin(a) * (rimR - 0.01f), 0};
+            Vector3 mid{std::cos(a) * 0.07f, std::sin(a) * 0.07f, 0.045f};
+            sw.Cylinder(tip, mid, 0.011f, 0.016f, 6, Rgb(150, 150, 156), false, false);
+            sw.Cylinder(mid, {0, 0, 0.06f}, 0.016f, 0.02f, 6, Rgb(150, 150, 156), false, false);
         }
-        sw.Cylinder({0, 0, 0}, {0, 0, 0.09f}, 0.045f, 0.03f, 10, Rgb(30, 30, 32), true, false);
+        sw.Cylinder({0, 0, 0.06f}, {0, 0, 0.035f}, 0.05f, 0.05f, 14, Rgb(24, 24, 26), true, true);  // centre pad
+        sw.Cylinder({0, 0, 0.034f}, {0, 0, 0.03f}, 0.03f, 0.03f, 14, Rgb(200, 40, 34), false, true);  // horn badge
+        sw.Cylinder({0, 0, 0.06f}, {0, 0, 0.16f}, 0.03f, 0.03f, 10, Rgb(40, 40, 44), false, false);   // quick release / column
 
         // gauge needle (unit: points up from the dial centre)
         ndl.Box({0, 0.022f, 0}, {0.003f, 0.024f, 0.002f}, Rgb(255, 60, 30));
-        // gloved hands at quarter to three and forearms running back towards the driver (turn with the wheel)
-        Color glove = Rgb(28, 28, 32), sleeve = ColorScale(L.body, 0.8f);
+        // gloved hands gripping the rim at a quarter to three (they turn with the wheel; arms posed per frame)
+        Color glove = Rgb(30, 30, 34), gloveCuff = ColorScale(L.accent, 0.8f);
         for (int s = -1; s <= 1; s += 2) {
-            Vector3 hp{s * 0.158f, 0.02f, 0.0f};
-            Sphere(hnd, hp, {0.035f, 0.04f, 0.035f}, glove, 4, 6);
-            hnd.Cylinder(Vector3Add(hp, {0, -0.02f, 0.01f}), {s * 0.2f, -0.14f, 0.3f}, 0.034f, 0.046f, 6, sleeve, false, true);
+            Vector3 hp{s * kWheelRim, 0.012f, -0.012f};
+            Sphere(hnd, hp, {0.036f, 0.05f, 0.04f}, glove, 5, 8);                            // fist round the rim
+            hnd.Box(Vector3Add(hp, {-s * 0.012f, 0.0f, 0.03f}), {0.022f, 0.042f, 0.012f}, ColorScale(glove, 1.3f));  // knuckles
+            Sphere(hnd, Vector3Add(hp, {-s * 0.03f, 0.03f, -0.01f}), {0.014f, 0.022f, 0.014f}, glove, 4, 6);  // thumb over the rim
+            hnd.Cylinder(Vector3Add(hp, {s * 0.004f, -0.02f, -0.04f}), Vector3Add(hp, {s * 0.01f, -0.03f, -0.075f}), 0.034f, 0.038f, 8,
+                         gloveCuff, true, true);  // cuff
+        }
+        {
+            MeshBuilder arm;
+            arm.Cylinder({0, 0, 0}, {0, 0, 1}, 1.0f, 1.0f, 10, WHITE, true, true);
+            armSeg = arm.Build();
         }
         // crew: race suits, belts; heads are drawn separately (they move)
         Color suit = ColorScale(L.body, 0.8f), suitCo = ColorScale(L.accent, 0.75f);
+        suitColor = suit;
         auto crewBody = [&](MeshBuilder& m, float x, Color sc, bool driver) {
             m.Box({x, 0.32f, -0.5f}, {0.17f, 0.2f, 0.11f}, sc);                      // torso
             m.Box({x, 0.13f, -0.32f}, {0.16f, 0.06f, 0.16f}, ColorScale(sc, 0.85f));  // thighs
@@ -547,8 +613,7 @@ void CarModel::Build(const Livery& L, int variant, int number) {
             for (int s = -1; s <= 1; s += 2)
                 m.Box({x + s * 0.09f, 0.34f, -0.385f}, {0.022f, 0.2f, 0.006f}, Rgb(200, 30, 30));  // harness
             if (driver) {
-                for (int s = -1; s <= 1; s += 2)  // upper arms towards the wheel
-                    m.Cylinder({x + s * 0.17f, 0.47f, -0.5f}, {x + s * 0.2f, 0.32f, -0.15f}, 0.045f, 0.04f, 6, sc, true, true);
+                // the driver's arms are posed every frame so the hands stay on the turning wheel
             } else {
                 for (int s = -1; s <= 1; s += 2)
                     m.Cylinder({x + s * 0.17f, 0.47f, -0.5f}, {x + s * 0.11f, 0.24f, -0.2f}, 0.045f, 0.04f, 6, sc, true, true);
@@ -596,7 +661,7 @@ void CarModel::Build(const Livery& L, int variant, int number) {
 void CarModel::Unload() {
     if (!built) return;
     for (Mesh* m : {&body, &dark, &glass, &lamps, &tail, &wheel, &wheelBlur, &interior, &steeringWheel, &partLamps, &disc, &exhaustTip,
-                    &spring, &damper, &crewD, &crewC, &helmet, &needle, &hands, &decals})
+                    &spring, &damper, &crewD, &crewC, &helmet, &needle, &hands, &decals, &armSeg})
         if (m->vertexCount > 0) UnloadMesh(*m);
     for (Mesh& m : parts)
         if (m.vertexCount > 0) UnloadMesh(m);
@@ -649,16 +714,48 @@ void CarModel::Draw(Renderer& r, const CarPose& pose, Color tint, const CarLook*
                 r.Draw(helmet, MatKind::Paint, MatrixMultiply(hm, pose.xf), helmetCol[k]);
             }
             // column tilted towards the driver, wheel turns several times the road wheel angle
-            Matrix m = MatrixMultiply(MatrixRotateZ(-pose.steer * 4.0f), MatrixRotateX(-0.42f));
-            m = MatrixMultiply(m, MatrixTranslate(0.36f, 0.40f, 0.28f));
+            Matrix m = MatrixMultiply(MatrixRotateZ(-pose.steer * kWheelTurns), MatrixRotateX(kWheelTilt));
+            m = MatrixMultiply(m, MatrixTranslate(kWheelPos.x, kWheelPos.y, kWheelPos.z));
             r.Draw(steeringWheel, MatKind::Rubber, MatrixMultiply(m, pose.xf), tint);
             r.Draw(hands, MatKind::Prop, MatrixMultiply(m, pose.xf), tint);
+            // arms: shoulders stay in the seat, wrists follow the gloves round the rim, elbows bend out and down
+            for (int s = -1; s <= 1; s += 2) {
+                Vector3 sh{kWheelPos.x + s * 0.2f, 0.50f + pose.headDriver.y * 0.5f, -0.46f + pose.headDriver.z * 0.5f};
+                Vector3 wrist = Vector3Transform({s * kWheelRim, -0.01f, -0.07f}, m);
+                const float l1 = 0.32f, l2 = 0.31f;
+                Vector3 d = Vector3Subtract(wrist, sh);
+                float dist = Clampf(Vector3Length(d), 0.1f, l1 + l2 - 0.005f);
+                Vector3 dir = Vector3Normalize(d);
+                Vector3 pole{s * 0.75f, -0.65f, 0.05f};
+                pole = Vector3Normalize(Vector3Subtract(pole, Vector3Scale(dir, Vector3DotProduct(pole, dir))));
+                float a = (l1 * l1 - l2 * l2 + dist * dist) / (2.0f * dist);
+                float h = std::sqrt(std::max(0.0f, l1 * l1 - a * a));
+                Vector3 elbow = Vector3Add(Vector3Add(sh, Vector3Scale(dir, a)), Vector3Scale(pole, h));
+                Vector3 hand = Vector3Add(sh, Vector3Scale(dir, Vector3Length(d)));
+                auto seg = [&](Vector3 A, Vector3 B, float rad) {
+                    Vector3 z = Vector3Subtract(B, A);
+                    float len = Vector3Length(z);
+                    if (len < 1e-4f) return;
+                    z = Vector3Scale(z, 1.0f / len);
+                    Vector3 ref = std::fabs(z.y) < 0.9f ? Vector3{0, 1, 0} : Vector3{1, 0, 0};
+                    Vector3 x = Vector3Normalize(Vector3CrossProduct(ref, z));
+                    Vector3 y = Vector3CrossProduct(z, x);
+                    Matrix sm = MatrixIdentity();
+                    sm.m0 = x.x * rad; sm.m1 = x.y * rad; sm.m2 = x.z * rad;
+                    sm.m4 = y.x * rad; sm.m5 = y.y * rad; sm.m6 = y.z * rad;
+                    sm.m8 = z.x * len; sm.m9 = z.y * len; sm.m10 = z.z * len;
+                    sm.m12 = A.x; sm.m13 = A.y; sm.m14 = A.z;
+                    r.Draw(armSeg, MatKind::Prop, MatrixMultiply(sm, pose.xf), ColorTint(suitColor, tint));
+                };
+                seg(sh, elbow, 0.05f);
+                seg(elbow, hand, 0.042f);
+            }
             if (cockpit) {
                 // rev counter and speedometer needles sweep 270 degrees
-                const float gx[2] = {0.28f, 0.44f};
+                const float gx[2] = {0.27f, 0.45f};
                 const float val[2] = {Sat(pose.rpm01), Sat(pose.speed01)};
                 for (int k = 0; k < 2; ++k) {
-                    Matrix nm = MatrixMultiply(MatrixRotateZ(2.36f - 4.71f * val[k]), MatrixTranslate(gx[k], 0.45f, 0.432f));
+                    Matrix nm = MatrixMultiply(MatrixRotateZ(2.36f - 4.71f * val[k]), MatrixTranslate(gx[k], 0.45f, 0.430f));
                     r.Draw(needle, MatKind::Glow, MatrixMultiply(nm, pose.xf), WHITE);
                 }
             }

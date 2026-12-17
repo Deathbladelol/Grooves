@@ -60,6 +60,8 @@ public:
 private:
     Mesh body{}, dark{}, glass{}, lamps{}, tail{}, wheel{}, wheelBlur{}, interior{}, steeringWheel{};
     Mesh parts[kPartCount]{}, partLamps{}, disc{}, exhaustTip{}, spring{}, damper{}, crewD{}, crewC{}, helmet{}, needle{}, hands{}, decals{};
+    Mesh armSeg{};
+    Color suitColor{200, 200, 200, 255};  // unit cylinder (radius 1, z 0..1): the driver's arms are posed every frame
     Vector3 partCenter[kPartCount]{};
     std::vector<Vector3> exhaustTips;
     Color helmetCol[2]{};

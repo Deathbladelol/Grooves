@@ -51,6 +51,14 @@ kiosk or under **Garage** on the title screen. Your cars, paint and bays are sav
 
 ## Features
 
+- **Detailed maps.** The city has kerbed sidewalks, side streets with traffic lights and zebra
+  crossings, parked cars, bus shelters, benches, hydrants, pedestrians, a second row of buildings
+  and a skyline of towers. The circuit has gravel traps, catch fences, marshal posts, braking
+  boards, a footbridge, a pit lane with team cars, start lights and grid slots. The drift park
+  has warehouses, tyre stacks, clipping zones, cones, sponsor boards and a judges' tower. Rally
+  stages have corner warning signs, kilometre posts, spectator camps, timber piles, hay bales,
+  fences, wildflowers and grass that varies from lush to sun-dried.
+
 - **Quick Race against five AI rivals**: two laps from a six-car grid (you start fifth). Rivals
   each have their own pace and livery, look for room to overtake, queue behind slower cars, and
   recover themselves after a crash. Cars hit each other with real contact physics. The HUD shows
@@ -91,8 +99,11 @@ kiosk or under **Garage** on the title screen. Your cars, paint and bays are sav
 - **Time trial features**: countdown lights, three splits with deltas, a live delta against your
   best run, a ghost car of your best run, replays with TV-style trackside cameras, and records and
   ghosts that are saved between sessions.
-- Chase, far chase, bonnet and cockpit cameras (with a dashboard, roll cage and turning steering
-  wheel). Gamepad support. Six liveries on a smooth lofted body.
+- Chase, far chase, bonnet and cockpit cameras. In the cockpit a deep-dish wheel sits at a real
+  driving angle with the driver's gloved hands on it; the arms bend at the elbows and follow the
+  wheel through every turn (about 3.6 turns lock to lock). The dashboard has a gauge hood, oil gauge,
+  shift lights, a trip computer, switches, vents, the co-driver's trip meter and a sequential
+  shifter. Gamepad support. Six liveries on a smooth lofted body.
 
 - **Championship**: six rounds on different stages with points for the top six (10-8-6-5-4-3), a
   standings table between rounds, an engine or tyre upgrade after every round, and a podium with
@@ -245,7 +256,7 @@ kiosk. In a car, F gets out. On a gamepad, the left stick walks, X runs, A uses 
 pedals walk and the steering turns, and a button on screen gets in and out.
 
 Transmission, assists (counter-steer help and yaw stability), pace notes, the ghost car, shadows,
-livery and volume can all be changed under **Options**.
+speed units (mph, the default, or km/h), livery and volume can all be changed under **Options**.
 
 ## Command line
 

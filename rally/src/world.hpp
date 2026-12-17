@@ -205,6 +205,21 @@ private:
     bool InGarageLot(float x, float z, float margin) const;
     void BuildTarmacScenery(Rng& rng, bool meshes, std::vector<MeshBuilder>& props, std::vector<MeshBuilder>& foliage,
                             std::vector<MeshBuilder>& glow, const std::function<int(float, float)>& region);
+    void BuildCityDetail(Rng& rng, std::vector<MeshBuilder>& props, std::vector<MeshBuilder>& foliage, std::vector<MeshBuilder>& glow,
+                         const std::function<int(float, float)>& region, bool beforeBuildings);
+    void BuildCircuitDetail(Rng& rng, std::vector<MeshBuilder>& props, std::vector<MeshBuilder>& foliage,
+                            std::vector<MeshBuilder>& glow, const std::function<int(float, float)>& region);
+    void BuildDriftDetail(Rng& rng, std::vector<MeshBuilder>& props, std::vector<MeshBuilder>& foliage,
+                          std::vector<MeshBuilder>& glow, const std::function<int(float, float)>& region);
+    void BuildRallyDetail(Rng& rng, std::vector<MeshBuilder>& props, std::vector<MeshBuilder>& foliage,
+                          std::vector<MeshBuilder>& glow, const std::function<int(float, float)>& region);
+    float RoadDistance(float x, float z) const { return GridSample(roadDist, x, z); }
+    bool KeptOut(float x, float z, float r) const;
+    float roadD(float x, float z) const { return GridSample(roadDist, x, z); }
+    struct Junction { int idx; int side; };
+    std::vector<Junction> junctions;   // side streets on the street map
+    std::vector<Vector3> keepOut;      // (x, radius, z) circles nothing may be built in
+    friend struct DetailCtx;
     void FlushChunks(std::vector<MeshBuilder>& props, std::vector<MeshBuilder>& foliage, std::vector<MeshBuilder>& glow,
                      std::vector<MeshBuilder>& water);
     void CarveBridge();       // picks a dip in the road and cuts a gully across it for the wooden bridge

@@ -32,7 +32,7 @@ void World::BuildTarmacScenery(Rng& rng, bool meshes, std::vector<MeshBuilder>& 
     auto ground = [&](float x, float z) { return Height(x, z); };
     // keep-out test for anything with a footprint: the road, the garage lot and what is already placed
     auto clear = [&](float x, float z, float r, float roadGap) {
-        return roadD(x, z) > rhw + roadGap + r && !InGarageLot(x, z, r + 1.0f) && !Blocked(x, z, r) &&
+        return roadD(x, z) > rhw + roadGap + r && !InGarageLot(x, z, r + 1.0f) && !Blocked(x, z, r) && !KeptOut(x, z, r) &&
                std::fabs(x) < half - 20.0f && std::fabs(z) < half - 20.0f;
     };
     // a rectangular footprint (rotated) is walled with small solid circles so cars and walkers bump into its sides
@@ -93,6 +93,7 @@ void World::BuildTarmacScenery(Rng& rng, bool meshes, std::vector<MeshBuilder>& 
 
     if (style == 1) {
         // ================= CITY =================
+        BuildCityDetail(rng, props, foliage, glow, region, true);  // reserve the side streets first
         // street lamps along both kerbs
         for (int i = 4; i < n; i += 14) {
             const TrackSample& s = Sample(i);
@@ -156,7 +157,7 @@ void World::BuildTarmacScenery(Rng& rng, bool meshes, std::vector<MeshBuilder>& 
             }
         }
         // street trees in the verges
-        if (meshes) {
+        {
             for (int i = 7; i < n; i += 11) {
                 const TrackSample& s = Sample(i);
                 float side = rng.Chance(0.5f) ? 1.0f : -1.0f;
@@ -169,6 +170,7 @@ void World::BuildTarmacScenery(Rng& rng, bool meshes, std::vector<MeshBuilder>& 
                 AddObstacle(b.x, b.z, 0.3f, 6.0f, ObsKind::Tree);
             }
         }
+        BuildCityDetail(rng, props, foliage, glow, region, false);
     } else if (style == 2) {
         // ================= CIRCUIT =================
         // armco barrier around the outside of the run-off, tyre walls where the corners are tight
@@ -367,6 +369,8 @@ void World::BuildTarmacScenery(Rng& rng, bool meshes, std::vector<MeshBuilder>& 
             AddObstacle(b.x, b.z, 0.35f, 16.0f, ObsKind::Metal);
         }
     }
+    if (style == 2) BuildCircuitDetail(rng, props, foliage, glow, region);
+    if (style == 3) BuildDriftDetail(rng, props, foliage, glow, region);
 }
 
 }  // namespace rally

@@ -88,6 +88,7 @@ const Vector3 kGaragePos{0.0f, 520.0f, 0.0f};  // the studio floats far above th
 struct Settings {
     bool retro = false;   // 32-bit console look (240 lines, wobbly polygons, dithered 15-bit colour)
     bool classic = true;  // classic arcade-leaning handling
+    bool mph = true;      // speed in miles per hour (else km/h)
     bool manual = false;
     bool assists = true;
     bool notes = true;
@@ -324,6 +325,9 @@ private:
     void DrawFinish();
     void DrawCountdown();
     void DrawMenuList(const std::vector<std::string>& items, int sel, float x, float y, float w);
+    float menuRow = 58.0f;  // pitch of menu rows (the long options list packs them tighter)
+    float MphOr(float kmh) const { return set.mph ? kmh * 0.621371f : kmh; }
+    const char* SpeedUnit() const { return set.mph ? "MPH" : "KM/H"; }
 
     // input helpers
     bool PadOk() const { return IsGamepadAvailable(0); }
@@ -338,7 +342,7 @@ private:
     int TapIndex(int count, float x, float y, float w) const {
         float s = hud.Scale();
         for (int i = 0; i < count; ++i)
-            if (Tapped(Rectangle{x, y + i * 58 * s, w, 48 * s})) return i;
+            if (Tapped(Rectangle{x, y + i * menuRow * s, w, (menuRow - 10) * s})) return i;
         return -1;
     }
     Rectangle BackButton() const {
@@ -622,6 +626,7 @@ void Game::LoadSave() {
             int i; float t;
             if (std::fscanf(f, "%d %f", &i, &t) == 2 && i >= 0 && i < (int)best.size()) best[i] = t;
         } else if (!std::strcmp(key, "manual")) { int v; if (std::fscanf(f, "%d", &v) == 1) set.manual = v; }
+        else if (!std::strcmp(key, "mph")) { int v; if (std::fscanf(f, "%d", &v) == 1) set.mph = v; }
         else if (!std::strcmp(key, "assists")) { int v; if (std::fscanf(f, "%d", &v) == 1) set.assists = v; }
         else if (!std::strcmp(key, "notes")) { int v; if (std::fscanf(f, "%d", &v) == 1) set.notes = v; }
         else if (!std::strcmp(key, "shadows")) { int v; if (std::fscanf(f, "%d", &v) == 1) set.shadows = v; }
@@ -667,6 +672,7 @@ void Game::SaveSave() {
         if (owned[i]) std::fprintf(f, "owned %d\n", i);
         std::fprintf(f, "paint %d %d\n", i, paint[i]);
     }
+    std::fprintf(f, "mph %d\n", set.mph);
     std::fprintf(f, "manual %d\nassists %d\nnotes %d\nshadows %d\nghost %d\nlivery %d\ncamera %d\nvolume %.2f\nscale %.2f\n", set.manual,
                  set.assists, set.notes, set.shadows, set.ghost, set.livery, set.camMode, set.volume, set.renderScale);
     std::fclose(f);
@@ -1697,11 +1703,13 @@ void Game::UpdateTitle(float dt) {
     } else if (screen == Screen::Championship) {
         UpdateChampionship();
     } else if (screen == Screen::Options) {
-        const int items = 13;
+        const int items = 14;
         if (Up()) { optSel = (optSel + items - 1) % items; MenuBeep(); }
         if (Down()) { optSel = (optSel + 1) % items; MenuBeep(); }
         int dir = Left() ? -1 : (Right() ? 1 : 0);
-        int tap = TapIndex(items, 80 * s, 160 * s, 620 * s);
+        menuRow = 50.0f;
+        int tap = TapIndex(items, 80 * s, 140 * s, 620 * s);
+        menuRow = 58.0f;
         bool tapBack = tap == items - 1;
         if (tap >= 0) optSel = tap;
         if ((Confirm() || tap >= 0) && optSel != items - 1) dir = 1;
@@ -1740,6 +1748,7 @@ void Game::UpdateTitle(float dt) {
                     if (set.rumble) haptics.Pulse(0.6f, 0.15f, PadOk(), touchMode);
                     break;
                 case 11: set.tod = ((set.tod + dir) % 3 + 3) % 3; break;
+                case 12: set.mph = !set.mph; break;
                 default: break;
             }
         }
@@ -2930,7 +2939,7 @@ void Game::Render() {
             if (SampleFrames(rec, replayTime, f)) {
                 hud.Text(Hud::FormatTime(f.t), 84 * s, 82 * s, 24, Color{220, 220, 220, 255});
                 char b[32];
-                std::snprintf(b, sizeof(b), "%d KM/H", (int)(f.speed * 3.6f));
+                std::snprintf(b, sizeof(b), "%d %s", (int)MphOr(f.speed * 3.6f), SpeedUnit());
                 hud.Text(b, GetScreenWidth() - 40 * s, GetScreenHeight() - 70 * s, 34, WHITE, Align::Right);
             }
             hud.Text(touchMode ? "TAP  switch camera" : "C / SPACE  switch camera     F  photo mode     ENTER / ESC  exit", GetScreenWidth() * 0.5f,
@@ -3002,7 +3011,8 @@ void Game::Render() {
 
 void Game::DrawHud() {
     HudData d;
-    d.speedKmh = car.SpeedKmh();
+    d.speedKmh = MphOr(car.SpeedKmh());
+    d.unit = SpeedUnit();
     d.rpm = car.rpm;
     d.redline = car.redline;
     d.boost = car.boost;
@@ -3194,14 +3204,14 @@ void Game::DrawCountdown() {
 void Game::DrawMenuList(const std::vector<std::string>& items, int sel, float x, float y, float w) {
     float s = hud.Scale();
     for (size_t i = 0; i < items.size(); ++i) {
-        Rectangle r{x, y + i * 58 * s, w, 48 * s};
+        Rectangle r{x, y + i * menuRow * s, w, (menuRow - 10) * s};
         bool on = (int)i == sel;
         if (on) {
             hud.Panel(r, Color{255, 180, 40, 235}, 0.2f);
-            hud.Text(items[i], r.x + 24 * s, r.y + 10 * s, 28, Color{20, 20, 24, 255}, Align::Left, false);
+            hud.Text(items[i], r.x + 24 * s, r.y + (menuRow - 38) * s, 28, Color{20, 20, 24, 255}, Align::Left, false);
         } else {
             hud.Panel(r, Color{10, 12, 16, 170}, 0.2f);
-            hud.Text(items[i], r.x + 24 * s, r.y + 10 * s, 28, Color{235, 235, 235, 255}, Align::Left, false);
+            hud.Text(items[i], r.x + 24 * s, r.y + (menuRow - 38) * s, 28, Color{235, 235, 235, 255}, Align::Left, false);
         }
     }
 }
@@ -3333,9 +3343,12 @@ void Game::DrawOptions() {
         std::string("RENDER SCALE      ") + (set.retro ? std::string("240 LINES") : std::to_string((int)(set.renderScale * 100 + 0.5f)) + "%"),
         std::string(touchMode ? "VIBRATION         " : "RUMBLE            ") + (set.rumble ? "ON" : "OFF"),
         std::string("TIME OF DAY       ") + TimeOfDayName(set.tod),
+        std::string("SPEED UNITS       ") + (set.mph ? "MPH" : "KM/H"),
         "BACK"};
-    DrawMenuList(items, optSel, 80 * s, 160 * s, 620 * s);
-    float y = 160 * s + items.size() * 58 * s + 30 * s;
+    menuRow = 50.0f;
+    DrawMenuList(items, optSel, 80 * s, 140 * s, 620 * s);
+    float y = 140 * s + items.size() * menuRow * s + 20 * s;
+    menuRow = 58.0f;
     hud.Text(touchMode ? "TAP AN OPTION TO CHANGE IT" : "LEFT / RIGHT to change", 80 * s, y, 20, Color{200, 200, 200, 200});
     // controls card
     Rectangle c{760 * s, 160 * s, 520 * s, 450 * s};
@@ -4313,9 +4326,9 @@ void Game::DrawFreeRoam() {
     hud.Text(cb, 52 * s, 76 * s, 22, Color{120, 230, 140, 255}, Align::Left, false);
     if (!frOnFoot) {
         char b[32];
-        std::snprintf(b, sizeof(b), "%d", (int)car.SpeedKmh());
+        std::snprintf(b, sizeof(b), "%d", (int)MphOr(car.SpeedKmh()));
         hud.Text(b, W - 60 * s, H - (touchMode ? 560 : 150) * s, 72, WHITE, Align::Right);
-        hud.Text(car.gear < 0 ? "KM/H   R" : ("KM/H   " + std::to_string(car.gear)).c_str(), W - 60 * s, H - (touchMode ? 480 : 70) * s, 24,
+        hud.Text((std::string(SpeedUnit()) + "   " + (car.gear < 0 ? std::string("R") : std::to_string(car.gear))).c_str(), W - 60 * s, H - (touchMode ? 480 : 70) * s, 24,
                  Color{220, 220, 220, 220}, Align::Right);
     }
     if (msgTimer > 0) hud.Text(msg, W * 0.5f, H * 0.22f, 38, WithAlpha(WHITE, Sat(msgTimer)), Align::Center);
@@ -4547,6 +4560,17 @@ int RunHandlingTest() {
     auto run = [&](Car& car, float secs, const std::function<CarInput(const Car&, float)>& drive) {
         for (float t = 0; t < secs; t += kPhysDt) car.Step(drive(car, t), w, kPhysDt, true, true);
     };
+    // gearbox: drive in manual on the limiter in first, switch to automatic, and the car must change up
+    th.roadGrip = th.offGrip = 1.2f;
+    th.roadLoose = th.offLoose = 0.0f;
+    for (int c = 0; c < 3; ++c) {
+        Car car = fresh(c, true);
+        for (float t = 0; t < 3; t += kPhysDt) { CarInput in; in.throttle = 1; car.Step(in, w, kPhysDt, true, false); }
+        int manualGear = car.gear;
+        for (float t = 0; t < 8; t += kPhysDt) { CarInput in; in.throttle = 1; car.Step(in, w, kPhysDt, true, true); }
+        std::printf("gearbox %s: manual held gear %d at %.0f rpm, then automatic reached gear %d at %.0f km/h  %s\n", cls[c], manualGear, car.rpm,
+                    car.gear, car.SpeedKmh(), car.gear >= 3 ? "OK" : "FAIL");
+    }
     std::printf("%-7s %-4s %7s %8s %7s %7s %7s %8s %8s\n", "surface", "car", "0-100", "100-0 m", "lat g", "beta", "hb deg", "hb loss", "yaw t63");
     for (int classic = 1; classic >= 0; --classic) {
         std::printf("--- %s handling\n", classic ? "classic" : "sim");

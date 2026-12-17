@@ -1290,6 +1290,8 @@ void World::BuildScenery(Rng& rng, bool meshes) {
     obstacles.clear();
     spectators.clear();
     people.clear();
+    keepOut.clear();
+    junctions.clear();
 
     const int regionsPerSide = 8;
     const float regionSize = size / regionsPerSide;
@@ -1832,6 +1834,10 @@ void World::BuildScenery(Rng& rng, bool meshes) {
         }
     }
 
+    {
+        Rng dr(seed * 5u + 3u);
+        BuildRallyDetail(dr, props, foliage, glow, region);
+    }
     if (!meshes) return;
     FlushChunks(props, foliage, glow, water);
 }

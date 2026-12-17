@@ -13,7 +13,8 @@ struct HudNote {
 };
 
 struct HudData {
-    float speedKmh = 0, rpm = 0, redline = 7800, boost = 0;
+    float speedKmh = 0, rpm = 0, redline = 7800, boost = 0;  // speedKmh holds the speed in the chosen unit
+    const char* unit = "MPH";
     int gear = 1;
     bool manual = false;
     float time = 0, penalty = 0;

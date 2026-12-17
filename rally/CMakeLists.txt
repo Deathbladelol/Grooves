@@ -13,6 +13,7 @@ set(DUSTLINE_SOURCES
   src/main.cpp
   src/world.cpp
   src/world_tarmac.cpp
+  src/world_detail.cpp
   src/freeroam.cpp
   src/car.cpp
   src/carmodel.cpp
