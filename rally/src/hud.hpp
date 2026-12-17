@@ -70,6 +70,7 @@ public:
     float Measure(const std::string& s, float size) const;
     void Panel(Rectangle r, Color c, float round = 0.15f) const;
     float Spacing(float px) const;
+    const Font& TextFont() const { return font; }
 
     static std::string FormatTime(float t, bool sign = false);
     static std::string FormatGap(float g);

@@ -3,10 +3,25 @@
 
 #include "common.hpp"
 #include "world.hpp"
+#include <vector>
 
 namespace rally {
 
-enum class MatKind { Terrain, Road, Prop, Paint, Glass, Glow, Rubber };
+enum class MatKind { Terrain, Road, Prop, Paint, Glass, Glow, Rubber, Decal };
+
+// per-frame post processing extras (reset by the game every frame)
+struct PostParams {
+    float motionBlur = 0;            // camera motion blur (shutter fraction)
+    Vector3 trackPos{};              // the followed car stays sharp
+    float trackRadius = 0;
+    Vector3 trackDelta{};
+    float dofFocus = 10, dofAperture = 0, dofMaxPx = 9;
+    float haze = 0;                  // desert heat shimmer
+    Vector4 exhaust{0, 0, 0, 0};     // exhaust shimmer (uv x, uv y, radius, strength)
+    float lensDirt = 0;
+    float exposure = 1;
+    int filter = 0;
+};
 
 class Renderer {
 public:
@@ -28,6 +43,21 @@ public:
     void SetCarSurface(bool on, float dirt = 0.0f, Color dirtCol = BLANK, const float* damage4 = nullptr);
     void SetSway(float t);  // foliage wind animation, 0 = off
     void SetMist(float amount, float floorY);
+    void SetBolt(float flash);  // lightning lights up the land and sky
+    // up to four other cars' headlights lighting the road (on = 0 to switch one off)
+    void SetRivalLights(const Vector3* pos, const Vector3* dir, const float* on, int n);
+    void SetDecalAtlas(Texture2D t) { decalTex = t; }
+    void DumpScene(const char* path) const {
+        Image im = LoadImageFromTexture(scene.texture);
+        ImageFlipVertical(&im);
+        ExportImage(im, path);
+        UnloadImage(im);
+    }
+    // visible headlight beam: an additive cone of lit haze/rain/dust (call inside the scene pass)
+    void DrawBeam(Vector3 pos, Vector3 dir, float length, float radius, float strength, Color tint = Color{255, 240, 214, 255});
+    // a lightning bolt: camera-facing glowing strip through the points
+    void DrawBolt(const std::vector<Vector3>& pts, float width, float intensity);
+    PostParams pp;
     // lens: raindrops on the lens/windscreen (0..1), wiper blade (cockpit)
     void SetLens(float rainDrops, bool wiper) { lensRain = rainDrops; wiperOn = wiper; }
     // rain streaks / falling snow in a box that travels with the camera (call inside the scene pass)
@@ -54,6 +84,17 @@ private:
     void SetKindUniforms(MatKind k);
 
     Shader lit{}, depth{}, sky{}, post{};
+    Texture2D decalTex{};
+    bool sceneDepth = false;
+    Matrix curVP = MatrixIdentity(), prevVP = MatrixIdentity();
+    Vector3 prevCamPos{}, prevCamFwd{0, 0, 1};
+    bool camCut = true;
+    int locWTime = -1, locCloudSh = -1, locBolt = -1, locRivPos = -1, locRivDir = -1, locDecal = -1;
+    int locSkyPhys = -1, locSkyRidge = -1, locSkySnow = -1, locSkyMesa = -1, locSkyBolt = -1;
+    int locPostDepth = -1, locPostDepthOn = -1, locPostInvVP = -1, locPostPrevVP = -1, locPostCamPos = -1, locPostMotion = -1,
+        locPostTrack = -1, locPostTrackD = -1, locPostDof = -1, locPostHaze = -1, locPostExhaust = -1, locPostDirt = -1,
+        locPostExposure = -1, locPostFilter = -1;
+    Vector3 cloudShadow{0, 0, 0};
     Material litMat{}, depthMat{}, skyMat{};
     Mesh skyMesh{};
     Texture2D detailTex{}, roadTex{}, whiteTex{}, smokeTex{};

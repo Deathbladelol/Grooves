@@ -3,6 +3,7 @@
 #include "mesh_builder.hpp"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 namespace rally {
@@ -48,8 +49,8 @@ const Theme& GetTheme(ThemeId id) {
         "Forest Storm",
         Rgb(58, 92, 40), Rgb(76, 104, 46), Rgb(92, 76, 58), Rgb(92, 92, 90), Rgb(210, 214, 220),
         Rgb(128, 116, 100), Rgb(58, 44, 34), Rgb(28, 56, 34), Rgb(42, 70, 40),
-        Rgb(84, 92, 102), Rgb(142, 148, 154), Rgb(128, 134, 140), Rgb(96, 98, 102),
-        Rgb(160, 170, 186), Rgb(74, 76, 72), Rgb(150, 150, 150),
+        Rgb(56, 62, 74), Rgb(110, 116, 126), Rgb(98, 104, 114), Rgb(80, 82, 90),
+        Rgb(128, 136, 154), Rgb(60, 62, 60), Rgb(128, 128, 130),
         Vector3Normalize({0.3f, 0.7f, 0.4f}), 0.0037f, 0.80f, 0.56f, 1.1f, 1.0f, 1.05f, false, false, 1.0f, 0.0f, true, 0.0f};
     switch (id) {
         case ThemeId::Night: return night;
@@ -58,6 +59,46 @@ const Theme& GetTheme(ThemeId id) {
         case ThemeId::Desert: return desert;
         default: return forest;
     }
+}
+
+const char* TimeOfDayName(int t) {
+    static const char* n[3] = {"STAGE DEFAULT", "GOLDEN HOUR", "DUSK"};
+    return n[((t % 3) + 3) % 3];
+}
+
+Theme ThemeAtTime(const Theme& b, int tod) {
+    Theme t = b;
+    if (tod <= 0 || b.night || b.rain > 0) return t;
+    Vector3 flat = FlatNorm(b.sunDir);
+    auto mix = [](Color a, Color c, float k) { return ColorMix(a, c, k); };
+    if (tod == 1) {
+        // golden hour: sun about 9 degrees up, long shadows, everything warm
+        t.sunDir = Vector3Normalize(Vector3Add(flat, {0, 0.16f, 0}));
+        t.sun = b.snowyTrees ? Rgb(255, 206, 150) : Rgb(255, 188, 118);
+        t.skyZenith = mix(b.skyZenith, Rgb(74, 104, 168), 0.6f);
+        t.skyHorizon = mix(b.skyHorizon, Rgb(250, 192, 138), 0.75f);
+        t.fog = mix(b.fog, Rgb(226, 184, 146), 0.65f);
+        t.ambientSky = mix(b.ambientSky, Rgb(126, 120, 150), 0.6f);
+        t.ambientGround = mix(b.ambientGround, Rgb(110, 72, 46), 0.5f);
+        t.dust = mix(b.dust, Rgb(230, 170, 110), 0.4f);
+        t.glare = 1.35f;
+        t.fogDensity = b.fogDensity * 0.95f;
+    } else {
+        // dusk: the sun sits on the horizon, the sky glows orange to violet, car lights on
+        t.sunDir = Vector3Normalize(Vector3Add(flat, {0, 0.045f, 0}));
+        t.sun = Rgb(236, 120, 68);
+        t.skyZenith = Rgb(36, 46, 92);
+        t.skyHorizon = Rgb(232, 132, 92);
+        t.fog = mix(Rgb(128, 96, 104), b.fog, 0.2f);
+        t.ambientSky = Rgb(66, 70, 108);
+        t.ambientGround = Rgb(44, 34, 32);
+        t.dust = mix(b.dust, Rgb(150, 110, 100), 0.5f);
+        t.glare = 0.9f;
+        t.night = true;
+        t.dusk = true;
+        t.fogDensity = b.fogDensity * 1.1f;
+    }
+    return t;
 }
 
 const std::vector<StageDef>& Stages() {
@@ -391,6 +432,143 @@ void World::BuildHeightfield() {
             roadAmt[k] = 1.0f - SmoothStep(roadHalfWidth - 0.2f, roadHalfWidth + 1.2f, d);
             if (onShort[k]) roadAmt[k] *= 0.45f;  // loose, rutted surface: less grip than the stage itself
         }
+    CarveBridge();
+}
+
+static bool SmoothRoadAt(const World& w, int c, int span, float maxCurv) {
+    for (int k = -span; k <= span; ++k) {
+        if (std::fabs(w.Sample(c + k).curv) > maxCurv) return false;
+        float y0 = w.Sample(c + k - 1).pos.y, y1 = w.Sample(c + k).pos.y, y2 = w.Sample(c + k + 1).pos.y;
+        if (std::fabs(y0 - 2 * y1 + y2) > 0.06f) return false;  // a kicker or sharp crest
+    }
+    return true;
+}
+
+void World::CarveBridge() {
+    int n = (int)track.size();
+    busy.assign(n, 0);
+    bridgeIdx = -1;
+    float bestScore = 0.6f;
+    for (int c = n / 6; c < n - n / 8; c += 3) {
+        if (!SmoothRoadAt(*this, c, 7, 1.0f / 220.0f)) continue;
+        bool nearShort = false;
+        for (const Shortcut& sc : shortcuts)
+            if (std::abs(sc.from - c) < 40 || std::abs(sc.to - c) < 40) nearShort = true;
+        if (nearShort) continue;
+        // a dip in the road is where a stream would cross
+        float dip = 0.5f * (Sample(c - 18).pos.y + Sample(c + 18).pos.y) - Sample(c).pos.y;
+        if (dip > bestScore) { bestScore = dip; bridgeIdx = c; }
+    }
+    if (bridgeIdx < 0) {
+        // no natural dip: take the straightest stretch past the first quarter
+        for (int c = n / 4; c < n - n / 8 && bridgeIdx < 0; c += 5)
+            if (SmoothRoadAt(*this, c, 7, 1.0f / 300.0f)) bridgeIdx = c;
+    }
+    if (bridgeIdx < 0) return;
+    for (int k = -9; k <= 9; ++k) busy[((bridgeIdx + k) % n + n) % n] = 1;
+    const TrackSample& s = track[bridgeIdx];
+    const float rhw = roadHalfWidth, reach = 75.0f;
+    int g0x = std::max(0, (int)((s.pos.x - reach + half) / cell)), g1x = std::min(res - 1, (int)((s.pos.x + reach + half) / cell));
+    int g0z = std::max(0, (int)((s.pos.z - reach + half) / cell)), g1z = std::min(res - 1, (int)((s.pos.z + reach + half) / cell));
+    for (int gz = g0z; gz <= g1z; ++gz)
+        for (int gx = g0x; gx <= g1x; ++gx) {
+            int k = gz * res + gx;
+            float d = roadDist[k];
+            if (d < rhw + 1.1f) continue;  // the road itself is untouched: the cars drive on it as before
+            float x = -half + gx * cell, z = -half + gz * cell;
+            Vector3 rel{x - s.pos.x, 0, z - s.pos.z};
+            float lat = Vector3DotProduct(rel, s.right), along = Vector3DotProduct(rel, s.tan);
+            float al = std::fabs(lat);
+            // the gully meanders once it is clear of the road
+            along -= std::sin(al * 0.07f) * 4.0f * SmoothStep(12.0f, 35.0f, al);
+            float w = 1.0f - (along / 7.0f) * (along / 7.0f);
+            if (w <= 0) continue;
+            float depth = 2.3f * w * SmoothStep(rhw + 1.1f, rhw + 3.2f, d) * (1.0f - SmoothStep(45.0f, reach, al));
+            heights[k] -= depth;
+        }
+}
+
+void World::TrackCoords(Vector3 p, int hint, float& dist, float& lateral) const {
+    int i = FindNearest(p, hint, hint < 0 ? -1 : 30);
+    const TrackSample& s = track[i];
+    Vector3 rel = Vector3Subtract(p, s.pos);
+    lateral = Vector3DotProduct(rel, s.right);
+    dist = i * ds + Vector3DotProduct(rel, s.tan);
+}
+
+static float HashN(float p) {
+    p = p * 0.1031f;
+    p -= std::floor(p);
+    p *= p + 33.33f;
+    p *= p + p;
+    return p - std::floor(p);
+}
+
+float World::PuddleAt(float dist, float lateral) const {
+    if (!theme || theme->rain <= 0) return 0.0f;
+    float L = length;
+    dist = std::fmod(dist, L);
+    if (dist < 0) dist += L;
+    float ux = 0.5f + 0.4f * lateral / (roadHalfWidth - 0.3f);
+    float uy = dist / 7.0f;
+    float id = std::floor(uy * 0.5f);
+    float h1 = HashN(id + 0.5f), h2 = HashN(id * 1.7f + 11.3f);
+    if (h1 > 0.5f) return 0.0f;
+    float cy = (id + 0.3f + 0.4f * h2) * 2.0f;
+    float cx = h2 > 0.5f ? 0.3f : 0.7f;
+    float len = 0.25f + 0.7f * h1, wid = 0.085f + 0.05f * h2;
+    float dx = (ux - cx) / wid, dy = (uy - cy) / len;
+    return 1.0f - SmoothStep(0.75f, 1.0f, std::sqrt(dx * dx + dy * dy));
+}
+
+bool World::NearShortcut(float x, float z, float margin) const {
+    for (const Shortcut& sc : shortcuts) {
+        float abx = sc.b.x - sc.a.x, abz = sc.b.z - sc.a.z;
+        float len2 = abx * abx + abz * abz + 1e-6f;
+        float t = Clampf(((x - sc.a.x) * abx + (z - sc.a.z) * abz) / len2, 0.0f, 1.0f);
+        float px = sc.a.x + abx * t - x, pz = sc.a.z + abz * t - z;
+        if (px * px + pz * pz < (kShortcutHalfWidth + margin) * (kShortcutHalfWidth + margin)) return true;
+    }
+    return false;
+}
+
+bool World::Blocked(float x, float z, float r) const {
+    bool b = false;
+    ForEachObstacleNear(x, z, r + 6.0f, [&](const Obstacle& o) {
+        if (o.kind == ObsKind::Tree) return;
+        float dx = o.x - x, dz = o.z - z;
+        if (dx * dx + dz * dz < (r + o.r) * (r + o.r)) b = true;
+    });
+    return b;
+}
+
+void World::PickTunnel() {
+    int n = (int)track.size();
+    tunnelIdx = -1;
+    tunnelLen = 15;
+    float best = -1e9f;
+    for (int c = n / 5; c < n - n / 6; c += 2) {
+        int mid = c + tunnelLen / 2;
+        if (!SmoothRoadAt(*this, mid, tunnelLen / 2 + 6, 1.0f / 230.0f)) continue;
+        bool clash = false;
+        for (int k = -30; k <= tunnelLen + 30 && !clash; ++k)
+            if (busy[((c + k) % n + n) % n]) clash = true;
+        for (const Shortcut& sc : shortcuts)
+            if (std::abs(sc.from - mid) < 50 || std::abs(sc.to - mid) < 50) clash = true;
+        if (clash) continue;
+        // prefer a cutting: high ground on both sides makes the tunnel believable
+        float score = 0;
+        for (int k = 0; k < tunnelLen; k += 3) {
+            const TrackSample& s = Sample(c + k);
+            for (int sd = -1; sd <= 1; sd += 2) {
+                Vector3 q = Vector3Add(s.pos, Vector3Scale(s.right, sd * (roadHalfWidth + 14.0f)));
+                score += std::min(NaturalHeight(q.x, q.z) - s.pos.y, 12.0f);
+            }
+        }
+        if (score > best) { best = score; tunnelIdx = c; }
+    }
+    if (tunnelIdx >= 0)
+        for (int k = -6; k <= tunnelLen + 6; ++k) busy[((tunnelIdx + k) % n + n) % n] = 1;
 }
 
 float World::ShortcutHeight(const Shortcut& sc, float t) const {
@@ -575,6 +753,393 @@ static void FeatherFlag(MeshBuilder& mb, Vector3 base, float yaw, const Color ba
     }
 }
 
+// ---------------------------------------------------------------------------
+// Man-made scenery: tunnel, wooden bridge, farms, stone walls, power lines, marshal posts
+// ---------------------------------------------------------------------------
+namespace {
+// gabled building: walls box, pitched roof, gable ends; xf = placement
+void House(MeshBuilder& mb, const Matrix& xf, Vector3 halfSize, float roofH, float overhang, Color wall, Color roof, Color trim) {
+    float hx = halfSize.x, hy = halfSize.y, hz = halfSize.z;
+    mb.Box({0, hy, 0}, {hx, hy, hz}, wall, &xf);
+    // roof: two sloping slabs meeting at the ridge along z
+    float y0 = hy * 2.0f, ox = hx + overhang, oz = hz + overhang * 0.6f;
+    for (int sd = -1; sd <= 1; sd += 2) {
+        Vector3 c[8] = {{sd * ox, y0 - 0.05f, -oz}, {0.0f, y0 + roofH, -oz}, {0.0f, y0 + roofH, oz}, {sd * ox, y0 - 0.05f, oz},
+                        {sd * ox, y0 + 0.12f, -oz}, {0.0f, y0 + roofH + 0.17f, -oz}, {0.0f, y0 + roofH + 0.17f, oz},
+                        {sd * ox, y0 + 0.12f, oz}};
+        for (auto& p : c) p = Vector3Transform(p, xf);
+        mb.Hexa(c, roof);
+    }
+    // gable triangles (as thin wedges) in the wall colour
+    for (int e = -1; e <= 1; e += 2) {
+        Vector3 a = Vector3Transform({-hx, y0, e * hz}, xf), b = Vector3Transform({hx, y0, e * hz}, xf),
+                c = Vector3Transform({0, y0 + roofH * 0.97f, e * hz}, xf);
+        Vector3 inside = Vector3Transform({0, y0, 0}, xf);
+        mb.TriOut(a, b, c, inside, wall);
+    }
+    // corner trims
+    for (int sx = -1; sx <= 1; sx += 2)
+        for (int sz = -1; sz <= 1; sz += 2) mb.Box({sx * hx, hy, sz * hz}, {0.09f, hy, 0.09f}, trim, &xf);
+}
+}  // namespace
+
+void World::BuildStructures(Rng& rng, bool meshes, std::vector<MeshBuilder>& props, std::vector<MeshBuilder>& foliage,
+                            std::vector<MeshBuilder>& glow, std::vector<MeshBuilder>& water,
+                            const std::function<int(float, float)>& region) {
+    const Theme& t = *theme;
+    const float rhw = roadHalfWidth;
+    const int n = (int)track.size();
+    auto roadD = [&](float x, float z) { return GridSample(roadDist, x, z); };
+    auto yawAt = [&](int i) { const TrackSample& s = Sample(i); return std::atan2(s.tan.x, s.tan.z); };
+    (void)foliage;
+
+    // --- tunnel: concrete walls and roof over ~30 m of straight road, stone portals, lamps inside
+    PickTunnel();
+    if (tunnelIdx >= 0) {
+        Color concrete = t.snowyTrees ? Rgb(150, 150, 156) : Rgb(132, 128, 120);
+        Color stone = t.desert ? Rgb(170, 120, 84) : Rgb(148, 142, 130);
+        const float wallIn = rhw + 1.1f, wallOut = rhw + 1.9f, roofY = 5.2f;
+        for (int k = 0; k < tunnelLen; ++k) {
+            const TrackSample& a = Sample(tunnelIdx + k);
+            const TrackSample& b = Sample(tunnelIdx + k + 1);
+            auto P = [&](const TrackSample& s, float lat, float y) {
+                Vector3 p = Vector3Add(s.pos, Vector3Scale(s.right, lat));
+                return Vector3{p.x, s.pos.y + y, p.z};
+            };
+            MeshBuilder& mb = props[region(a.pos.x, a.pos.z)];
+            Color cw = ColorScale(concrete, 0.92f + 0.12f * HashF(k, 3, seed));
+            for (int sd = -1; sd <= 1; sd += 2) {
+                Vector3 c[8] = {P(a, sd * wallIn, -0.8f), P(a, sd * wallOut, -0.8f), P(b, sd * wallOut, -0.8f), P(b, sd * wallIn, -0.8f),
+                                P(a, sd * wallIn, roofY), P(a, sd * wallOut, roofY), P(b, sd * wallOut, roofY), P(b, sd * wallIn, roofY)};
+                mb.Hexa(c, cw);
+                Vector3 w = P(a, sd * (wallIn + 0.4f), 0);
+                AddObstacle(w.x, w.z, 0.55f, roofY, ObsKind::Rock);
+                if (k % 3 == 1 && meshes) {
+                    // warm lamps along both walls
+                    Vector3 lp = P(a, sd * (wallIn - 0.04f), 4.1f);
+                    glow[region(lp.x, lp.z)].Box(lp, {0.12f, 0.07f, 0.35f}, Rgb(255, 214, 150));
+                }
+            }
+            Vector3 r[8] = {P(a, -wallOut, roofY), P(a, wallOut, roofY), P(b, wallOut, roofY), P(b, -wallOut, roofY),
+                            P(a, -wallOut, roofY + 0.9f), P(a, wallOut, roofY + 0.9f), P(b, wallOut, roofY + 0.9f), P(b, -wallOut, roofY + 0.9f)};
+            mb.Hexa(r, ColorScale(concrete, 0.8f));
+            // earth heaped over the roof, blending into the hillside
+            Color soil = t.snowyTrees ? Rgb(232, 236, 244) : (t.desert ? t.grassA : ColorMix(t.grassA, t.dirt, 0.4f));
+            Vector3 m[8] = {P(a, -(wallOut + 5.0f), roofY + 0.2f), P(a, wallOut + 5.0f, roofY + 0.2f), P(b, wallOut + 5.0f, roofY + 0.2f),
+                            P(b, -(wallOut + 5.0f), roofY + 0.2f), P(a, -(wallOut - 0.5f), roofY + 2.4f), P(a, wallOut - 0.5f, roofY + 2.4f),
+                            P(b, wallOut - 0.5f, roofY + 2.4f), P(b, -(wallOut - 0.5f), roofY + 2.4f)};
+            mb.Hexa(m, soil);
+        }
+        // portals
+        for (int e = 0; e < 2; ++e) {
+            int i = e == 0 ? tunnelIdx : tunnelIdx + tunnelLen;
+            const TrackSample& s = Sample(i);
+            Matrix xf = MatrixMultiply(MatrixRotateY(yawAt(i)), MatrixTranslate(s.pos.x, s.pos.y, s.pos.z));
+            MeshBuilder& mb = props[region(s.pos.x, s.pos.z)];
+            float zf = e == 0 ? -0.2f : 0.2f;
+            for (int sd = -1; sd <= 1; sd += 2) {
+                // note: car space here has +X = right of the road (s.right) mirrored by the rotation; use both sides
+                mb.Box({sd * (wallIn + 3.2f), 3.4f, zf}, {3.2f, 4.6f, 0.55f}, stone, &xf);
+                for (float q : {wallIn + 1.0f, wallIn + 3.5f, wallIn + 6.0f}) {
+                    Vector3 w = Vector3Transform({sd * q, 0, zf}, xf);
+                    AddObstacle(w.x, w.z, 1.2f, 7.0f, ObsKind::Rock);
+                }
+            }
+            mb.Box({0, roofY + 1.6f, zf}, {wallIn + 0.1f, 1.6f, 0.55f}, stone, &xf);
+            // hazard stripes on the portal edges
+            for (int sd = -1; sd <= 1; sd += 2)
+                for (int k = 0; k < 6; ++k)
+                    mb.Box({sd * (wallIn + 0.03f), 0.4f + k * 0.8f, zf + (e == 0 ? -0.58f : 0.58f)}, {0.06f, 0.2f, 0.02f},
+                           (k & 1) ? Rgb(20, 20, 20) : Rgb(250, 200, 30), &xf);
+        }
+    }
+
+    // --- wooden bridge over the gully carved by CarveBridge
+    if (bridgeIdx >= 0) {
+        Color wood = Rgb(122, 96, 70), woodDark = Rgb(84, 64, 46);
+        for (int k = -5; k < 5; ++k) {
+            const TrackSample& a = Sample(bridgeIdx + k);
+            const TrackSample& b = Sample(bridgeIdx + k + 1);
+            auto P = [&](const TrackSample& s, float lat, float y) {
+                Vector3 p = Vector3Add(s.pos, Vector3Scale(s.right, lat));
+                return Vector3{p.x, s.pos.y + y, p.z};
+            };
+            MeshBuilder& mb = props[region(a.pos.x, a.pos.z)];
+            // planks across the deck (4 per 2 m), slightly uneven in colour
+            for (int q = 0; q < 4; ++q) {
+                float f0 = q / 4.0f + 0.01f, f1 = (q + 1) / 4.0f - 0.01f;
+                TrackSample sa = a, sb = a;
+                sa.pos = Vector3Lerp(a.pos, b.pos, f0);
+                sb.pos = Vector3Lerp(a.pos, b.pos, f1);
+                Color pc = ColorScale(wood, 0.82f + 0.3f * HashF(k * 4 + q, 9, seed));
+                Vector3 c[8] = {P(sa, -(rhw + 0.4f), 0.05f), P(sa, rhw + 0.4f, 0.05f), P(sb, rhw + 0.4f, 0.05f), P(sb, -(rhw + 0.4f), 0.05f),
+                                P(sa, -(rhw + 0.4f), 0.11f), P(sa, rhw + 0.4f, 0.11f), P(sb, rhw + 0.4f, 0.11f), P(sb, -(rhw + 0.4f), 0.11f)};
+                mb.Hexa(c, pc);
+            }
+            for (int sd = -1; sd <= 1; sd += 2) {
+                // kerb beam, deck edge beam hanging over the drop, and railings
+                Vector3 kb[8] = {P(a, sd * (rhw + 0.25f), 0.0f), P(a, sd * (rhw + 0.6f), 0.0f), P(b, sd * (rhw + 0.6f), 0.0f),
+                                 P(b, sd * (rhw + 0.25f), 0.0f), P(a, sd * (rhw + 0.25f), 0.32f), P(a, sd * (rhw + 0.6f), 0.32f),
+                                 P(b, sd * (rhw + 0.6f), 0.32f), P(b, sd * (rhw + 0.25f), 0.32f)};
+                mb.Hexa(kb, woodDark);
+                Vector3 eb[8] = {P(a, sd * (rhw + 0.6f), -1.0f), P(a, sd * (rhw + 1.0f), -1.0f), P(b, sd * (rhw + 1.0f), -1.0f),
+                                 P(b, sd * (rhw + 0.6f), -1.0f), P(a, sd * (rhw + 0.6f), 0.1f), P(a, sd * (rhw + 1.0f), 0.1f),
+                                 P(b, sd * (rhw + 1.0f), 0.1f), P(b, sd * (rhw + 0.6f), 0.1f)};
+                mb.Hexa(eb, ColorScale(woodDark, 0.85f));
+                for (float rail : {0.62f, 1.12f}) {
+                    Vector3 rr[8] = {P(a, sd * (rhw + 0.7f), rail), P(a, sd * (rhw + 0.84f), rail), P(b, sd * (rhw + 0.84f), rail),
+                                     P(b, sd * (rhw + 0.7f), rail), P(a, sd * (rhw + 0.7f), rail + 0.12f), P(a, sd * (rhw + 0.84f), rail + 0.12f),
+                                     P(b, sd * (rhw + 0.84f), rail + 0.12f), P(b, sd * (rhw + 0.7f), rail + 0.12f)};
+                    mb.Hexa(rr, wood);
+                }
+                Vector3 post = P(a, sd * (rhw + 0.77f), 0.0f);
+                Matrix px = MatrixMultiply(MatrixRotateY(yawAt(bridgeIdx + k)), MatrixTranslate(post.x, post.y, post.z));
+                mb.Box({0, 0.6f, 0}, {0.09f, 0.66f, 0.09f}, woodDark, &px);
+                // trestle legs down into the gully
+                if ((k & 1) == 0) {
+                    Vector3 leg = P(a, sd * (rhw + 0.8f), 0.0f);
+                    float ground = Height(leg.x, leg.z);
+                    float drop = leg.y - ground;
+                    if (drop > 0.4f) {
+                        mb.Cylinder({leg.x, ground - 0.3f, leg.z}, {leg.x, leg.y - 0.9f, leg.z}, 0.16f, 0.16f, 6, woodDark, false, false);
+                        Vector3 leg2 = P(a, sd * (rhw + 3.2f), 0.0f);
+                        float g2 = Height(leg2.x, leg2.z);
+                        mb.Cylinder({leg2.x, g2 - 0.3f, leg2.z}, {leg.x, leg.y - 0.95f, leg.z}, 0.12f, 0.12f, 6, woodDark, false, false);
+                    }
+                }
+                AddObstacle(post.x, post.z, 0.2f, 1.2f, ObsKind::Wood);
+            }
+        }
+        // the stream (or a dry sandy wash in the desert) along the gully floor on both sides
+        if (meshes) {
+            const TrackSample& s = track[bridgeIdx];
+            for (int sd = -1; sd <= 1; sd += 2) {
+                const int steps = 26;
+                for (int k = 0; k < steps; ++k) {
+                    float l0 = rhw + 1.8f + k * 2.2f, l1 = l0 + 2.2f;
+                    auto C = [&](float lat) {
+                        float al = lat;
+                        float along = std::sin(al * 0.07f) * 4.0f * SmoothStep(12.0f, 35.0f, al);
+                        Vector3 p = Vector3Add(Vector3Add(s.pos, Vector3Scale(s.right, sd * lat)), Vector3Scale(s.tan, along));
+                        return p;
+                    };
+                    Vector3 c0 = C(l0), c1 = C(l1);
+                    float y0 = Height(c0.x, c0.z) + 0.45f, y1 = Height(c1.x, c1.z) + 0.45f;
+                    Vector3 a0 = Vector3Add(c0, Vector3Scale(s.tan, -1.6f)), a1 = Vector3Add(c0, Vector3Scale(s.tan, 1.6f));
+                    Vector3 b0 = Vector3Add(c1, Vector3Scale(s.tan, -1.6f)), b1 = Vector3Add(c1, Vector3Scale(s.tan, 1.6f));
+                    a0.y = a1.y = y0;
+                    b0.y = b1.y = y1;
+                    Color wc = t.desert ? Rgb(214, 176, 128) : (t.snowyTrees ? Rgb(196, 214, 228) : Rgb(52, 74, 80));
+                    MeshBuilder& wm = t.desert ? props[region(c0.x, c0.z)] : water[region(c0.x, c0.z)];
+                    Vector3 up{0, 1, 0};
+                    wm.TriN(a0, a1, b1, up, up, up, wc, wc, wc);
+                    wm.TriN(a0, b1, b0, up, up, up, wc, wc, wc);
+                }
+            }
+        }
+    }
+
+    // --- farms: a barn and a house on flat ground near the road (a chalet in the Alps, an adobe ranch in the desert)
+    {
+        int farms = t.desert ? 2 : 3, built = 0;
+        for (int attempt = 0; attempt < 500 && built < farms; ++attempt) {
+            int i = rng.Int(0, n - 1);
+            if (busy[i]) continue;
+            float side = rng.Chance(0.5f) ? 1.0f : -1.0f;
+            float lat = side * (rhw + rng.Range(24.0f, 50.0f));
+            Vector3 p = PointAt(i * ds, lat);
+            if (roadD(p.x, p.z) < rhw + 16.0f || NearShortcut(p.x, p.z, 18.0f) || Blocked(p.x, p.z, 14.0f)) continue;
+            if (CoarseTrackDist(p.x, p.z) > 120.0f) continue;
+            float h0 = Height(p.x, p.z), hmin = h0, hmax = h0;
+            for (int q = 0; q < 8; ++q) {
+                float a = q * kTwoPi / 8;
+                float hq = Height(p.x + std::cos(a) * 9.0f, p.z + std::sin(a) * 9.0f);
+                hmin = std::min(hmin, hq);
+                hmax = std::max(hmax, hq);
+            }
+            if (hmax - hmin > 2.2f) continue;
+            float yaw = yawAt(i) + rng.Range(-0.3f, 0.3f);
+            Matrix xf = MatrixMultiply(MatrixRotateY(yaw), MatrixTranslate(p.x, hmin - 0.2f, p.z));
+            MeshBuilder& mb = props[region(p.x, p.z)];
+            Vector3 hsize;
+            if (t.desert) {
+                hsize = {3.0f, 1.4f, 4.0f};
+                mb.Box({0, 1.4f, 0}, hsize, Rgb(200, 150, 104), &xf);
+                mb.Box({0, 2.85f, 0}, {3.3f, 0.08f, 4.3f}, Rgb(150, 150, 146), &xf);  // tin roof
+                mb.Box({3.02f, 0.95f, 1.0f}, {0.03f, 0.95f, 0.5f}, Rgb(70, 50, 36), &xf);  // door
+                // water tank on stilts
+                Matrix tx = MatrixMultiply(MatrixTranslate(6.0f, 0, -2.0f), xf);
+                for (int sx = -1; sx <= 1; sx += 2)
+                    for (int sz = -1; sz <= 1; sz += 2) mb.Box({sx * 0.9f, 2.0f, sz * 0.9f}, {0.07f, 2.0f, 0.07f}, Rgb(90, 76, 60), &tx);
+                Vector3 tc = Vector3Transform({0, 4.0f, 0}, tx);
+                mb.Cylinder(tc, Vector3Add(tc, {0, 2.0f, 0}), 1.3f, 1.3f, 12, Rgb(130, 132, 134), true, true);
+            } else {
+                bool chalet = t.snowyTrees;
+                Color wall = chalet ? Rgb(112, 76, 48) : Rgb(150, 38, 30);
+                Color roof = chalet ? Rgb(236, 240, 248) : Rgb(58, 58, 62);
+                hsize = {3.0f, 2.0f, 5.0f};
+                House(mb, xf, hsize, chalet ? 3.0f : 2.4f, 0.5f, wall, roof, Rgb(236, 232, 220));
+                mb.Box({0, 1.4f, -5.02f}, {1.6f, 1.4f, 0.04f}, ColorScale(wall, 0.6f), &xf);  // barn doors
+                mb.Box({0, 1.4f, -5.05f}, {1.7f, 0.06f, 0.03f}, Rgb(236, 232, 220), &xf);
+                // the farmhouse beside it, windows lit after dark
+                Matrix hx = MatrixMultiply(MatrixMultiply(MatrixRotateY(0.08f), MatrixTranslate(9.5f, 0.0f, 3.0f)), xf);
+                Color hw = chalet ? Rgb(140, 100, 66) : (rng.Chance(0.5f) ? Rgb(222, 194, 112) : Rgb(232, 230, 222));
+                House(mb, hx, {2.4f, 1.6f, 3.4f}, 2.0f, 0.4f, hw, roof, Rgb(250, 250, 246));
+                mb.Box({1.2f, 4.6f, 1.0f}, {0.3f, 0.8f, 0.3f}, Rgb(120, 60, 50), &hx);  // chimney
+                bool lit = t.night;
+                for (int sx = -1; sx <= 1; sx += 2)
+                    for (int wz = -1; wz <= 1; ++wz) {
+                        Vector3 wpos{sx * 2.42f, 1.7f, wz * 1.9f};
+                        Vector3 wc = Vector3Transform(wpos, hx);
+                        MeshBuilder& wm = lit && meshes ? glow[region(wc.x, wc.z)] : mb;
+                        wm.Box(wpos, {0.04f, 0.42f, 0.38f}, lit ? Rgb(255, 196, 110) : Rgb(40, 52, 64), &hx);
+                        mb.Box({wpos.x * 1.004f, 1.7f, wpos.z}, {0.03f, 0.48f, 0.05f}, Rgb(250, 250, 246), &hx);
+                    }
+                for (float ox = -2.0f; ox <= 11.5f; ox += 2.2f)
+                    for (float oz = -4.6f; oz <= 4.6f; oz += 2.3f) {
+                        if (ox > 3.4f && ox < 6.5f) continue;
+                        Vector3 w = Vector3Transform({ox, 0, oz}, xf);
+                        AddObstacle(w.x, w.z, 1.4f, 4.0f, ObsKind::Wood);
+                    }
+                ++built;
+                continue;
+            }
+            for (float ox = -2.4f; ox <= 2.4f; ox += 2.4f)
+                for (float oz = -3.4f; oz <= 3.4f; oz += 2.3f) {
+                    Vector3 w = Vector3Transform({ox, 0, oz}, xf);
+                    AddObstacle(w.x, w.z, 1.4f, 3.0f, ObsKind::Rock);
+                }
+            ++built;
+        }
+    }
+
+    // --- dry stone walls along the fields
+    if (!t.desert) {
+        Rng wr(seed * 7u + 3u);
+        for (int run = 0; run < 6; ++run) {
+            int i0 = wr.Int(0, n - 1);
+            float side = wr.Chance(0.5f) ? 1.0f : -1.0f;
+            float lat0 = rhw + wr.Range(5.5f, 9.0f);
+            int len = wr.Int(18, 38);
+            for (int k = 0; k < len; ++k) {
+                int i = i0 + k;
+                if (busy[((i % n) + n) % n]) continue;
+                for (float f = 0.0f; f < 1.0f; f += 0.5f) {
+                    float d = (i + f) * ds;
+                    float lat = side * (lat0 + std::sin(d * 0.05f) * 1.2f);
+                    Vector3 p = PointAt(d, lat);
+                    if (roadD(p.x, p.z) < rhw + 3.5f || NearShortcut(p.x, p.z, 4.0f)) continue;
+                    p.y = Height(p.x, p.z);
+                    MeshBuilder& mb = props[region(p.x, p.z)];
+                    float yaw = std::atan2(TangentAt(d).x, TangentAt(d).z);
+                    for (int course = 0; course < 2; ++course) {
+                        Matrix sx = MatrixMultiply(MatrixRotateY(yaw + wr.Range(-0.2f, 0.2f)), MatrixTranslate(p.x, p.y, p.z));
+                        float s = wr.Range(0.28f, 0.4f);
+                        Color c = ColorScale(t.rock, wr.Range(0.75f, 1.1f));
+                        if (wr.Chance(0.3f)) c = ColorMix(c, Rgb(80, 110, 50), 0.35f);  // moss
+                        if (t.snowyTrees && course == 1) c = Rgb(236, 240, 248);
+                        mb.Box({wr.Range(-0.1f, 0.1f), 0.2f + course * 0.42f, wr.Range(-0.15f, 0.15f)}, {0.34f, s * 0.6f, s}, c, &sx);
+                    }
+                    if (f == 0.0f) AddObstacle(p.x, p.z, 0.6f, 0.9f, ObsKind::Rock);
+                }
+            }
+        }
+    }
+
+    // --- power lines on wooden poles, crossing the stage
+    {
+        Rng pr(seed * 13u + 5u);
+        int lines = t.night ? 1 : 2;
+        for (int L = 0; L < lines; ++L) {
+            int i = pr.Int(n / 6, n - n / 6);
+            const TrackSample& s = Sample(i);
+            float ang = pr.Range(0.5f, 1.0f) * (pr.Chance(0.5f) ? 1.0f : -1.0f);
+            Vector3 dir = Vector3RotateByAxisAngle(s.tan, {0, 1, 0}, ang);
+            Vector3 start = Vector3Subtract(s.pos, Vector3Scale(dir, 150.0f));
+            std::vector<Vector3> poles;
+            for (float d = 0; d <= 300.0f; d += 34.0f) {
+                Vector3 p = Vector3Add(start, Vector3Scale(dir, d));
+                if (std::fabs(p.x) > half - 20 || std::fabs(p.z) > half - 20) continue;
+                // keep poles off the road and shortcuts
+                for (int tries = 0; tries < 6 && (roadD(p.x, p.z) < rhw + 4.0f || NearShortcut(p.x, p.z, 3.0f)); ++tries)
+                    p = Vector3Add(p, Vector3Scale(dir, 4.0f));
+                if (roadD(p.x, p.z) < rhw + 4.0f) continue;
+                p.y = Height(p.x, p.z);
+                poles.push_back(p);
+            }
+            Vector3 side{-dir.z, 0, dir.x};
+            for (size_t k = 0; k < poles.size(); ++k) {
+                Vector3 p = poles[k];
+                MeshBuilder& mb = props[region(p.x, p.z)];
+                mb.Cylinder({p.x, p.y - 0.5f, p.z}, {p.x, p.y + 9.0f, p.z}, 0.16f, 0.12f, 6, Rgb(96, 76, 58), false, true);
+                Vector3 a = Vector3Add(p, Vector3Scale(side, -1.3f)), b = Vector3Add(p, Vector3Scale(side, 1.3f));
+                mb.Cylinder({a.x, p.y + 8.4f, a.z}, {b.x, p.y + 8.4f, b.z}, 0.08f, 0.08f, 4, Rgb(90, 70, 54), true, true);
+                for (float o : {-1.1f, 0.0f, 1.1f}) {
+                    Vector3 q = Vector3Add(p, Vector3Scale(side, o));
+                    mb.Cylinder({q.x, p.y + 8.45f, q.z}, {q.x, p.y + 8.75f, q.z}, 0.05f, 0.04f, 5, Rgb(220, 222, 214), false, true);
+                }
+                AddObstacle(p.x, p.z, 0.25f, 9.0f, ObsKind::Wood);
+                if (k + 1 < poles.size() && meshes) {
+                    Vector3 p2 = poles[k + 1];
+                    for (float o : {-1.1f, 0.0f, 1.1f}) {
+                        Vector3 q0 = Vector3Add(p, Vector3Scale(side, o)), q1 = Vector3Add(p2, Vector3Scale(side, o));
+                        q0.y = p.y + 8.72f;
+                        q1.y = p2.y + 8.72f;
+                        const int segs = 8;
+                        for (int g = 0; g < segs; ++g) {
+                            float t0 = (float)g / segs, t1 = (float)(g + 1) / segs;
+                            Vector3 w0 = Vector3Lerp(q0, q1, t0), w1 = Vector3Lerp(q0, q1, t1);
+                            w0.y -= 1.3f * 4.0f * t0 * (1.0f - t0);  // sag
+                            w1.y -= 1.3f * 4.0f * t1 * (1.0f - t1);
+                            props[region(w0.x, w0.z)].Cylinder(w0, w1, 0.025f, 0.025f, 3, Rgb(28, 28, 30), false, false);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // --- marshal posts: a hut, a numbered board, an extinguisher and a marshal with a yellow flag
+    {
+        int posts = std::max(3, n / 260);
+        for (int k = 0; k < posts; ++k) {
+            int i = (n * (k + 1)) / (posts + 1) + 7;
+            if (busy[((i % n) + n) % n]) i += 25;
+            const TrackSample& s = Sample(i);
+            float side = (k & 1) ? 1.0f : -1.0f;
+            Vector3 p = Vector3Add(s.pos, Vector3Scale(s.right, side * (rhw + 6.5f)));
+            if (roadD(p.x, p.z) < rhw + 4.0f || NearShortcut(p.x, p.z, 4.0f) || Blocked(p.x, p.z, 2.0f)) continue;
+            p.y = Height(p.x, p.z);
+            float yaw = yawAt(i);
+            Matrix xf = MatrixMultiply(MatrixRotateY(yaw), MatrixTranslate(p.x, p.y, p.z));
+            MeshBuilder& mb = props[region(p.x, p.z)];
+            mb.Box({side * 1.2f, 1.1f, 0}, {0.6f, 1.1f, 0.6f}, Rgb(236, 236, 230), &xf);      // hut
+            mb.Box({side * 1.2f, 2.25f, 0}, {0.75f, 0.06f, 0.75f}, Rgb(30, 110, 60), &xf);
+            mb.Box({side * 1.2f, 1.4f, side * 0.0f - 0.61f}, {0.3f, 0.25f, 0.01f}, Rgb(30, 110, 60), &xf);
+            mb.Box({-side * 0.2f, 1.0f, 0}, {0.05f, 1.0f, 0.05f}, Rgb(60, 60, 60), &xf);      // board on a pole
+            mb.Box({-side * 0.2f, 2.0f, 0}, {0.04f, 0.32f, 0.42f}, Rgb(250, 250, 250), &xf);
+            for (int b = 0; b < k % 4 + 1; ++b)
+                mb.Box({-side * 0.2f - side * 0.03f, 2.0f, -0.25f + b * 0.16f}, {0.012f, 0.22f, 0.045f}, Rgb(20, 110, 50), &xf);
+            Vector3 ex = Vector3Transform({side * 0.5f, 0, 0.8f}, xf);
+            mb.Cylinder(ex, Vector3Add(ex, {0, 0.6f, 0}), 0.11f, 0.11f, 8, Rgb(200, 20, 20), false, true);
+            AddObstacle(p.x, p.z, 1.2f, 2.3f, ObsKind::Wood);
+            World::Person m;
+            m.pos = Vector3Transform({0, 0, 1.6f}, xf);
+            m.pos.y = Height(m.pos.x, m.pos.z);
+            m.yaw = yaw + side * kPi * 0.5f;
+            m.scale = 1.0f;
+            m.jacket = Rgb(250, 120, 20);
+            m.skin = Rgb(220, 180, 150);
+            m.hasFlag = true;
+            m.flag = Rgb(250, 220, 30);
+            m.camera = false;
+            m.away = FlatNorm(Vector3Scale(s.right, side));
+            people.push_back(m);
+            spectators.push_back(m.pos);
+        }
+    }
+}
+
 void World::BuildScenery(Rng& rng, bool meshes) {
     const Theme& t = *theme;
     obsN = (int)(size / obsCell) + 1;
@@ -586,6 +1151,7 @@ void World::BuildScenery(Rng& rng, bool meshes) {
     const int regionsPerSide = 8;
     const float regionSize = size / regionsPerSide;
     std::vector<MeshBuilder> foliage(regionsPerSide * regionsPerSide), props(regionsPerSide * regionsPerSide);
+    std::vector<MeshBuilder> glow(regionsPerSide * regionsPerSide), water(regionsPerSide * regionsPerSide);
     auto region = [&](float x, float z) {
         int rx = Clampf((x + half) / regionSize, 0, regionsPerSide - 1);
         int rz = Clampf((z + half) / regionSize, 0, regionsPerSide - 1);
@@ -593,6 +1159,12 @@ void World::BuildScenery(Rng& rng, bool meshes) {
     };
     auto roadD = [&](float x, float z) { return GridSample(roadDist, x, z); };
     float rhw = roadHalfWidth;
+    if ((int)busy.size() != (int)track.size()) busy.assign(track.size(), 0);
+    {
+        // tunnel, bridge, farms, walls, power lines and marshal posts first, so trees and rocks keep clear of them
+        Rng sr(seed * 3u + 11u);
+        BuildStructures(sr, meshes, props, foliage, glow, water, region);
+    }
 
     // --- Trees / cacti / bushes
     int attempts = (int)(70000 * t.treeDensity);
@@ -606,8 +1178,35 @@ void World::BuildScenery(Rng& rng, bool meshes) {
         if (dens < -0.12f + rng.F() * 0.35f) continue;
         Vector3 nn = Normal(x, z);
         if (nn.y < 0.78f) continue;
+        if (Blocked(x, z, 2.5f)) continue;
         float y = Height(x, z);
         MeshBuilder& mb = foliage[region(x, z)];
+        float kindRoll = rng.F();
+        if (!t.desert && kindRoll < 0.12f) {
+            // low bush: a few leafy clumps (no collision, the car pushes through)
+            int clumps = 2 + (int)(kindRoll * 20.0f) % 2;
+            for (int k = 0; k < clumps; ++k) {
+                Color c = ColorScale(ColorMix(t.leafA, t.leafB, rng.F()), rng.Range(0.9f, 1.25f));
+                if (t.snowyTrees) c = ColorMix(c, Rgb(236, 240, 248), 0.55f);
+                float r = rng.Range(0.45f, 1.0f);
+                mb.Blob({x + rng.Range(-0.6f, 0.6f), y + r * 0.45f, z + rng.Range(-0.6f, 0.6f)}, {r * 1.2f, r * 0.8f, r * 1.2f}, 0.3f, rng, c);
+            }
+            continue;
+        }
+        if (!t.desert && kindRoll < 0.175f) {
+            // dead pine: grey snag with broken branch stubs
+            float h = rng.Range(6.0f, 12.0f);
+            Color bark = t.snowyTrees ? Rgb(108, 100, 94) : Rgb(126, 118, 106);
+            mb.Cylinder({x, y - 0.3f, z}, {x, y + h, z}, 0.22f, 0.05f, 6, bark, false, false);
+            int stubs = rng.Int(4, 8);
+            for (int k = 0; k < stubs; ++k) {
+                float a = rng.Range(0.0f, kTwoPi), by = y + h * rng.Range(0.3f, 0.9f), l = rng.Range(0.4f, 1.4f) * (1.2f - (by - y) / h);
+                Vector3 p0{x, by, z}, p1{x + std::cos(a) * l, by - l * 0.35f, z + std::sin(a) * l};
+                mb.Cylinder(p0, p1, 0.06f, 0.015f, 4, ColorScale(bark, 0.9f), false, false);
+            }
+            AddObstacle(x, z, 0.3f, h);
+            continue;
+        }
         if (t.desert) {
             if (rng.Chance(0.3f)) {
                 float h = rng.Range(2.2f, 4.8f);
@@ -631,11 +1230,15 @@ void World::BuildScenery(Rng& rng, bool meshes) {
             }
             continue;
         }
-        bool birch = !t.snowyTrees && rng.Chance(0.07f);
+        bool birch = !t.snowyTrees && rng.Chance(0.13f);
         float h = rng.Range(7.0f, 15.0f);
         if (birch) {
             h *= 0.8f;
             mb.Cylinder({x, y - 0.3f, z}, {x, y + h * 0.75f, z}, 0.2f, 0.14f, 6, Rgb(214, 210, 198), false, false);
+            for (int k = 0; k < 5; ++k) {  // dark bark marks
+                float a = rng.Range(0.0f, kTwoPi), by = y + h * rng.Range(0.05f, 0.65f);
+                mb.Box({x + std::cos(a) * 0.17f, by, z + std::sin(a) * 0.17f}, {0.06f, 0.025f, 0.06f}, Rgb(40, 38, 34));
+            }
             // birch crown: a few overlapping darker clumps rather than one bright blob
             for (int k = 0; k < 4; ++k) {
                 Color c = ColorScale(ColorMix(Rgb(62, 92, 40), Rgb(90, 112, 46), rng.F()), rng.Range(0.75f, 1.0f));
@@ -684,6 +1287,7 @@ void World::BuildScenery(Rng& rng, bool meshes) {
         if (rd < rhw + 2.5f) continue;
         float r = rng.Range(0.4f, t.desert ? 3.6f : 2.4f);
         if (rd < rhw + 6.0f) r = std::min(r, 0.9f);
+        if (Blocked(x, z, r)) continue;
         float y = Height(x, z);
         Color c = ColorScale(t.rock, rng.Range(0.8f, 1.15f));
         if (t.snowyTrees) c = ColorMix(c, Rgb(240, 242, 248), rng.Range(0.0f, 0.4f));
@@ -692,6 +1296,95 @@ void World::BuildScenery(Rng& rng, bool meshes) {
     }
 
     int n = (int)track.size();
+    // --- Rock outcrops with scree fans spilling down the steeper slopes
+    {
+        Rng sr(seed * 17u + 1u);
+#if defined(DUSTLINE_LIGHT)
+        const int tries = 1600;
+#else
+        const int tries = 3200;
+#endif
+        for (int a = 0; a < tries; ++a) {
+            float x = sr.Range(-half + 30, half - 30), z = sr.Range(-half + 30, half - 30);
+            if (CoarseTrackDist(x, z) > 250.0f) continue;
+            Vector3 nn = Normal(x, z);
+            if (nn.y > 0.88f || nn.y < 0.45f) continue;
+            if (roadD(x, z) < rhw + 4.0f || NearShortcut(x, z, 4.0f) || Blocked(x, z, 2.5f)) continue;
+            float y = Height(x, z);
+            MeshBuilder& mb = foliage[region(x, z)];
+            Color c = ColorScale(t.desert ? ColorMix(t.rock, t.peak, 0.4f) : t.rock, sr.Range(0.8f, 1.1f));
+            if (t.snowyTrees) c = ColorMix(c, Rgb(236, 240, 248), sr.Range(0.0f, 0.3f));
+            float r = sr.Range(0.9f, 2.4f);
+            mb.Blob({x, y + r * 0.2f, z}, {r, r * sr.Range(0.6f, 1.0f), r * sr.Range(0.8f, 1.3f)}, 0.35f, sr, c);
+            AddObstacle(x, z, r * 0.85f, r * 0.8f, ObsKind::Rock);
+            Vector3 down = FlatNorm({nn.x, 0, nn.z});
+            Vector3 across{-down.z, 0, down.x};
+            int stones = sr.Int(5, 11);
+            for (int k = 0; k < stones; ++k) {
+                float along = sr.Range(r, r + 7.0f), spread = sr.Range(-0.5f, 0.5f) * along * 0.6f;
+                float sx = x + down.x * along + across.x * spread, sz = z + down.z * along + across.z * spread;
+                if (roadD(sx, sz) < rhw + 1.5f) continue;
+                float sz2 = sr.Range(0.12f, 0.42f);
+                Color sc = ColorScale(c, sr.Range(0.8f, 1.15f));
+                mb.Blob({sx, Height(sx, sz) + sz2 * 0.25f, sz}, {sz2, sz2 * 0.6f, sz2 * sr.Range(0.8f, 1.3f)}, 0.3f, sr, sc);
+            }
+        }
+    }
+    // --- Fallen logs lying in the forest
+    if (!t.desert) {
+        Rng lr(seed * 19u + 4u);
+        for (int a = 0; a < 140; ++a) {
+            int i = lr.Int(0, n - 1);
+            float lat = (lr.Chance(0.5f) ? 1.0f : -1.0f) * (rhw + lr.Range(6.0f, 26.0f));
+            Vector3 p = PointAt(i * ds, lat);
+            if (roadD(p.x, p.z) < rhw + 4.5f || NearShortcut(p.x, p.z, 5.0f) || Blocked(p.x, p.z, 3.5f)) continue;
+            if (Normal(p.x, p.z).y < 0.9f) continue;
+            float ang = lr.Range(0.0f, kTwoPi), len = lr.Range(2.5f, 6.5f), r = lr.Range(0.16f, 0.32f);
+            Vector3 d{std::cos(ang), 0, std::sin(ang)};
+            Vector3 a0 = Vector3Subtract(p, Vector3Scale(d, len * 0.5f)), a1 = Vector3Add(p, Vector3Scale(d, len * 0.5f));
+            a0.y = Height(a0.x, a0.z) + r * 0.8f;
+            a1.y = Height(a1.x, a1.z) + r * 0.8f;
+            if (roadD(a0.x, a0.z) < rhw + 3.0f || roadD(a1.x, a1.z) < rhw + 3.0f) continue;
+            MeshBuilder& mb = foliage[region(p.x, p.z)];
+            Color bark = ColorScale(t.trunk, lr.Range(0.7f, 1.0f));
+            if (lr.Chance(0.4f)) bark = ColorMix(bark, Rgb(70, 100, 46), 0.3f);  // mossy
+            mb.Cylinder(a0, a1, r, r * 0.9f, 7, bark, false, false);
+            Color cut = Rgb(196, 160, 112);
+            mb.Cylinder(Vector3Subtract(a0, Vector3Scale(d, 0.01f)), a0, r * 0.95f, r * 0.95f, 7, cut, true, false);
+            mb.Cylinder(a1, Vector3Add(a1, Vector3Scale(d, 0.01f)), r * 0.85f, r * 0.85f, 7, cut, false, true);
+            if (t.snowyTrees) mb.Cylinder(Vector3Add(a0, {0, r * 0.7f, 0}), Vector3Add(a1, {0, r * 0.7f, 0}), r * 0.5f, r * 0.45f, 5, Rgb(236, 240, 248), false, false);
+            for (float f = -0.4f; f <= 0.41f; f += 0.4f) {
+                Vector3 q = Vector3Add(p, Vector3Scale(d, len * f));
+                AddObstacle(q.x, q.z, r + 0.3f, r * 2.0f, ObsKind::Wood);
+            }
+        }
+    }
+    // --- Distant forest: simple low cones from the end of the detailed woods out towards the horizon
+    if (meshes && !t.desert) {
+        Rng fr(seed * 23u + 9u);
+#if defined(DUSTLINE_LIGHT)
+        const int tries = (int)(9000 * t.treeDensity);
+        const int segs = 4;
+#else
+        const int tries = (int)(26000 * t.treeDensity);
+        const int segs = 5;
+#endif
+        for (int a = 0; a < tries; ++a) {
+            float x = fr.Range(-half + 10, half - 10), z = fr.Range(-half + 10, half - 10);
+            float cd = CoarseTrackDist(x, z);
+            if (cd < 270.0f || cd > 720.0f) continue;
+            float dens = Fbm(x * 0.008f, z * 0.008f, seed + 55, 3);
+            if (dens < -0.05f + fr.F() * 0.3f) continue;
+            if (Normal(x, z).y < 0.75f) continue;
+            float y = Height(x, z);
+            if (!t.snowyTrees && y > 105.0f + fr.F() * 15.0f) continue;  // tree line
+            float h = fr.Range(8.0f, 16.0f);
+            Color leaf = ColorScale(ColorMix(t.leafA, t.leafB, fr.F()), fr.Range(0.7f, 0.95f));
+            Color tip = ColorScale(leaf, 1.15f);
+            if (t.snowyTrees) tip = ColorMix(tip, Rgb(236, 240, 248), 0.6f);
+            foliage[region(x, z)].Cone({x, y - 0.5f, z}, {x, y + h, z}, h * 0.24f, segs, leaf, tip, false);
+        }
+    }
     // --- Verge vegetation: grass tufts, ferns and pebbles along both edges of the road. Blade tips carry a
     // vertex alpha below 1, which the shader reads as how far they bend in the wind. Separate random stream so
     // obstacles stay identical with and without meshes.
@@ -713,6 +1406,7 @@ void World::BuildScenery(Rng& rng, bool meshes) {
         };
         float L = length;
         for (float d = 0; d < L; d += step * vr.Range(0.7f, 1.3f)) {
+            if (busy[((int)(d / ds) % n + n) % n]) continue;
             for (int side = -1; side <= 1; side += 2) {
                 float lat = side * (rhw + 0.7f + vr.Range(0.0f, 4.0f) * vr.F());
                 Vector3 p = PointAt(d, lat);
@@ -771,6 +1465,7 @@ void World::BuildScenery(Rng& rng, bool meshes) {
     }
     // --- Marker poles every ~24 m, alternating sides
     for (int i = 6; i < n; i += 12) {
+        if (busy[i]) continue;
         const TrackSample& s = track[i];
         float side = ((i / 12) & 1) ? 1.0f : -1.0f;
         Vector3 p = Vector3Add(s.pos, Vector3Scale(s.right, side * (rhw + 1.4f)));
@@ -795,6 +1490,7 @@ void World::BuildScenery(Rng& rng, bool meshes) {
             continue;
         }
         float apexDist = pn.dist + pn.length * 0.5f;
+        if (busy[((int)(apexDist / ds) % n + n) % n]) continue;
         Vector3 tan = TangentAt(apexDist);
         float yaw = std::atan2(tan.x, tan.z);
         if (!pn.crest) {
@@ -947,7 +1643,54 @@ void World::BuildScenery(Rng& rng, bool meshes) {
         }
     }
 
+    // --- Snow banks ploughed up along both edges of the alpine stages
+    if (meshes && t.snowyTrees) {
+        const float prof[5] = {0.95f, 1.5f, 2.3f, 3.1f, 4.0f};  // lateral offsets beyond the road half width
+        for (int side = -1; side <= 1; side += 2) {
+            for (int i = 0; i < n; ++i) {
+                float d0 = i * ds;
+                if (busy[i] || busy[(i + 1) % n] || d0 < 60.0f || d0 > length - 40.0f) continue;
+                Vector3 pts[2][5], nrm[2][5];
+                bool ok = true;
+                for (int e = 0; e < 2 && ok; ++e) {
+                    const TrackSample& s = Sample(i + e);
+                    float dd = (i + e) * ds;
+                    float hb = 0.55f + 0.75f * Sat(Fbm(dd * 0.03f, side * 3.1f, seed + 300, 2) * 0.5f + 0.5f);
+                    const float hp[5] = {0.0f, hb * 0.75f, hb, hb * 0.55f, -0.05f};
+                    for (int j = 0; j < 5; ++j) {
+                        Vector3 p = Vector3Add(s.pos, Vector3Scale(s.right, side * (rhw + prof[j])));
+                        if (j > 0 && j < 4 && (NearShortcut(p.x, p.z, 1.0f) || roadD(p.x, p.z) < rhw + 0.6f)) ok = false;
+                        p.y = Height(p.x, p.z) + hp[j];
+                        pts[e][j] = p;
+                    }
+                    for (int j = 0; j < 5; ++j) {
+                        int a = std::max(j - 1, 0), b = std::min(j + 1, 4);
+                        Vector3 acrossV = Vector3Subtract(pts[e][b], pts[e][a]);
+                        Vector3 n0 = Vector3Normalize(Vector3CrossProduct(acrossV, s.tan));
+                        if (n0.y < 0) n0 = Neg(n0);
+                        nrm[e][j] = n0;
+                    }
+                }
+                if (!ok) continue;
+                MeshBuilder& mb = props[region(pts[0][2].x, pts[0][2].z)];
+                for (int j = 0; j < 4; ++j) {
+                    Color c0 = j == 0 ? Rgb(176, 178, 186) : (j == 1 ? Rgb(214, 222, 236) : Rgb(240, 244, 250));
+                    Color c1 = j == 0 ? Rgb(214, 222, 236) : (j == 1 ? Rgb(240, 244, 250) : Rgb(232, 238, 248));
+                    mb.TriN(pts[0][j], pts[0][j + 1], pts[1][j + 1], nrm[0][j], nrm[0][j + 1], nrm[1][j + 1], c0, c1, c1);
+                    mb.TriN(pts[0][j], pts[1][j + 1], pts[1][j], nrm[0][j], nrm[1][j + 1], nrm[1][j], c0, c1, c0);
+                }
+            }
+        }
+    }
+
     if (!meshes) return;
+    for (int r = 0; r < regionsPerSide * regionsPerSide; ++r) {
+        float cx0 = -half + (r % regionsPerSide + 0.5f) * regionSize;
+        float cz0 = -half + (r / regionsPerSide + 0.5f) * regionSize;
+        float rad0 = regionSize * 0.75f + 20.0f;
+        if (!glow[r].Empty()) chunks.push_back(DrawChunk{glow[r].Build(), ChunkKind::Glow, {cx0, Height(cx0, cz0), cz0}, rad0});
+        if (!water[r].Empty()) chunks.push_back(DrawChunk{water[r].Build(), ChunkKind::Water, {cx0, Height(cx0, cz0), cz0}, rad0});
+    }
     for (int r = 0; r < regionsPerSide * regionsPerSide; ++r) {
         float cx = -half + (r % regionsPerSide + 0.5f) * regionSize;
         float cz = -half + (r / regionsPerSide + 0.5f) * regionSize;
@@ -1002,6 +1745,9 @@ void World::BuildTerrainMeshes() {
                     Color rock = t.rock;
                     if (t.desert) rock = ColorMix(t.rock, t.peak, 0.5f + 0.5f * std::sin(h * 0.75f));
                     c = ColorMix(c, rock, SmoothStep(0.26f, 0.48f, slope));
+                    // loose scree speckles on moderate slopes
+                    float speck = HashF(gx, gz, seed + 5u);
+                    c = ColorMix(c, ColorScale(rock, 0.75f + 0.5f * speck), SmoothStep(0.12f, 0.3f, slope) * (speck > 0.55f ? 0.45f : 0.12f));
                     c = ColorMix(c, t.peak, SmoothStep(peakH, peakH + 25.0f, h + nz * 10.0f) * (1.0f - SmoothStep(0.5f, 0.7f, slope)));
                     m.colors[v * 4 + 0] = c.r; m.colors[v * 4 + 1] = c.g; m.colors[v * 4 + 2] = c.b; m.colors[v * 4 + 3] = 255;
                 }
@@ -1122,7 +1868,8 @@ void World::BuildRoadMesh() {
 void World::Generate(const StageDef& d, bool buildMeshes) {
     Unload();
     def = &d;
-    theme = &GetTheme(d.theme);
+    themeStore = ThemeAtTime(GetTheme(d.theme), timeOfDay);
+    theme = &themeStore;
     seed = d.seed;
     half = size * 0.5f;
     ds = 2.0f;
@@ -1135,6 +1882,7 @@ void World::Generate(const StageDef& d, bool buildMeshes) {
         BuildRoadMesh();
     }
     BuildScenery(rng, buildMeshes);
+    if (std::getenv("DL_DEBUG")) std::printf("  %s: bridge at %.0f m, tunnel at %.0f-%.0f m\n", d.name, bridgeIdx * ds, tunnelIdx * ds, (tunnelIdx + tunnelLen) * ds);
 }
 
 void World::Unload() {

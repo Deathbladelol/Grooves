@@ -2,10 +2,13 @@
 #pragma once
 
 #include "common.hpp"
+#include <functional>
 #include <string>
 #include <vector>
 
 namespace rally {
+
+class MeshBuilder;
 
 enum class ThemeId { Forest, Snow, Desert, Night, Rain };
 
@@ -24,8 +27,13 @@ struct Theme {
     float snowfall = 0.0f;   // falling snow density 0..1
     bool night = false;      // headlights on, dark sky
     float glare = 1.0f;      // sun glare strength in post processing
+    bool dusk = false;       // low sun after sunset: headlights on, but the sky still glows
 };
 const Theme& GetTheme(ThemeId id);
+// Time of day: 0 = the stage's own light, 1 = golden hour (low warm sun), 2 = dusk (sun on the horizon, lights on).
+// Night and storm stages keep their own light.
+Theme ThemeAtTime(const Theme& base, int timeOfDay);
+const char* TimeOfDayName(int timeOfDay);
 
 struct StageDef {
     const char* name;
@@ -61,7 +69,7 @@ struct Obstacle {
     ObsKind kind = ObsKind::Tree;
 };
 
-enum class ChunkKind { Terrain, Road, Props, Foliage };
+enum class ChunkKind { Terrain, Road, Props, Foliage, Water, Glow };
 
 struct DrawChunk {
     Mesh mesh{};
@@ -106,9 +114,16 @@ public:
     }
 
     float WorldHalf() const { return half; }
+    // Puddles sit in the wheel ruts of wet stages. `dist` along the stage, `lateral` from the centre line (+ = right).
+    // Mirrors the road shader so splashes happen where the water is drawn. Returns 0..1.
+    float PuddleAt(float dist, float lateral) const;
+    // along-track distance and lateral offset of a point near the road
+    void TrackCoords(Vector3 p, int hint, float& dist, float& lateral) const;
 
     const Theme* theme = nullptr;
     const StageDef* def = nullptr;
+    int timeOfDay = 0;   // set before Generate
+    Theme themeStore{};
     float roadHalfWidth = 3.6f;
 
     std::vector<TrackSample> track;
@@ -131,6 +146,9 @@ public:
         float len = 0;
     };
     std::vector<Shortcut> shortcuts;
+    int bridgeIdx = -1;               // track sample at the middle of the wooden bridge (-1 = none)
+    int tunnelIdx = -1, tunnelLen = 0;  // first sample and length (samples) of the tunnel (-1 = none)
+    std::vector<char> busy;           // samples taken by the bridge / tunnel (no poles or boards there)
     static constexpr float kShortcutHalfWidth = 2.8f;
     // If p is on a shortcut, returns its index and the fraction travelled (0..1); otherwise -1.
     int ShortcutAt(Vector3 p, float* frac = nullptr) const;
@@ -147,6 +165,13 @@ private:
     void BuildTerrainMeshes();
     void BuildRoadMesh();
     void FindShortcuts();
+    void CarveBridge();       // picks a dip in the road and cuts a gully across it for the wooden bridge
+    void PickTunnel();
+    void BuildStructures(Rng& rng, bool meshes, std::vector<MeshBuilder>& props, std::vector<MeshBuilder>& foliage,
+                         std::vector<MeshBuilder>& glow, std::vector<MeshBuilder>& water,
+                         const std::function<int(float, float)>& region);
+    bool NearShortcut(float x, float z, float margin) const;
+    bool Blocked(float x, float z, float r) const;
     void AddObstacle(float x, float z, float r, float h, ObsKind kind = ObsKind::Tree);
 
     float size = 1600.0f, half = 800.0f, cell = 2.5f;

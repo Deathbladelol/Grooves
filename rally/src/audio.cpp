@@ -78,6 +78,7 @@ void AudioEngine::Update(const AudioParams& p) {
     aAir.store(p.airborne);
     aMaterial.store(p.material);
     aRain.store(p.rain);
+    aHeli.store(p.heli);
 }
 
 void AudioEngine::Pop(float strength) {
@@ -124,6 +125,9 @@ void AudioEngine::Render(float* out, unsigned int frames) {
         // big crashes break glass
         if (imp > 12.0f && impactKind != (int)HitSound::Hay && impactKind != (int)HitSound::Landing) { glassT = 0; glassAmp = Sat(imp / 22.0f); }
     }
+    float thn = pendingThunder.exchange(0.0f);
+    if (thn > 0.01f) { thunderT = 0; thunderAmp = Sat(thn); thunderCrack = thn > 0.6f ? 1.0f : 0.0f; }
+    float tHeli = aHeli.load();
     int mat = aMaterial.load();
     float tRain = aRain.load(), tMusic = musicTarget.load();
     int serial = beepSerial.load();
@@ -345,6 +349,27 @@ void AudioEngine::Render(float* out, unsigned int frames) {
                 impactT += dt;
                 mix += v * impactEnv * impactAmp;
                 impactEnv *= std::exp(-dt * decay);
+            }
+            if (thunderT < 7.0f) {
+                // thunder: brown noise through two low-pass stages, a sharp crack when the strike was close,
+                // then a long uneven roll that swells and fades
+                thunderT += dt;
+                thunderLp += 0.02f * (Noise() - thunderLp);
+                thunderLp2 += 0.05f * (thunderLp - thunderLp2);
+                float roll = std::exp(-thunderT * 0.55f) * (0.6f + 0.4f * std::sin(thunderT * 3.1f + std::sin(thunderT * 7.3f)));
+                float attack = Sat(thunderT * (thunderCrack > 0 ? 40.0f : 2.5f));
+                float v = thunderLp2 * 9.0f * roll * attack;
+                if (thunderCrack > 0) v += Noise() * thunderCrack * std::exp(-thunderT * 9.0f) * 0.5f;
+                mix += v * thunderAmp * 1.4f;
+            }
+            sHeli += 0.0005f * (tHeli - sHeli);
+            if (sHeli > 0.002f) {
+                // helicopter: blade slap at ~17 Hz over a muffled turbine whine
+                heliPh += 17.0f * dt;
+                if (heliPh > 1.0f) heliPh -= 1.0f;
+                float slap = std::pow(std::max(0.0f, std::sin(kTwoPi * heliPh)), 8.0f);
+                heliLp += 0.08f * (Noise() - heliLp);
+                mix += heliLp * slap * 2.2f * sHeli * 0.5f;
             }
             if (glassT < 0.6f) {  // shattering glass: a shower of tiny high pings
                 glassT += dt;

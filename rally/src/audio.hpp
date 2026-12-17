@@ -11,6 +11,7 @@ struct AudioParams {
     float crowd = 0, scrape = 0;
     int material = 0;   // ground under the tyres: 0 dirt/gravel, 1 snow, 2 sand
     float rain = 0;     // rain falling on the car / splashing from the tyres
+    float heli = 0;     // TV helicopter overhead: 0 = out of earshot, 1 = right above
     bool limiter = false, airborne = false;
 };
 
@@ -32,6 +33,8 @@ public:
         for (int i = 1; i < pops; ++i) Pop(0.45f + 0.15f * (float)(i & 1));
     }
     void Impact(float strength, HitSound kind = HitSound::Thud);
+    // thunder: a crack when close, a long rolling rumble when far (0..1)
+    void Thunder(float strength) { pendingThunder.store(strength); }
     // procedural soundtrack: 0 = silent, 1 = full (menus, podium)
     void SetMusic(float level) { musicTarget.store(level); }
     void Beep(float freq, float dur, float vol = 0.35f);
@@ -88,7 +91,8 @@ private:
     std::atomic<float> pendingImpact{0};
     std::atomic<int> pendingKind{0};
     std::atomic<int> aMaterial{0};
-    std::atomic<float> aRain{0}, musicTarget{0};
+    std::atomic<float> aRain{0}, musicTarget{0}, aHeli{0}, pendingThunder{0};
+    float thunderT = 99.0f, thunderAmp = 0, thunderLp = 0, thunderLp2 = 0, thunderCrack = 0, heliPh = 0, heliLp = 0, sHeli = 0;
     int impactKind = 0;
     float glassT = 1.0f, glassAmp = 0, crunchEnv = 0, crunchLp = 0, sandHp = 0, rainLp = 0, splashLp = 0, sRain = 0;
     float sMat[3] = {1, 0, 0};

@@ -133,7 +133,27 @@ uniform vec3 skyZen;
 uniform vec3 skyHor;
 uniform float rutOn;       // road: darker packed wheel tracks
 uniform vec2 mist;         // x = valley mist amount, y = height of the valley floor
+uniform float wtime;       // world clock (cloud shadows, puddle ripples)
+uniform vec3 cloudSh;      // x = cloud shadow strength, yz = drift per second
+uniform float bolt;        // lightning flash 0..1
+uniform vec4 rivPos[4];    // rivals' headlights: position
+uniform vec4 rivDir[4];    // direction, w = on
+uniform float decal;       // 1 = texture0 holds the decal atlas (car numbers, sponsor stickers)
 out vec4 finalColor;
+
+float HashN(float p) { p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
+// one puddle per 14 m of road, lying in one of the two wheel ruts (mirrored on the CPU for splashes)
+float PuddleMask(vec2 uv) {
+    float id = floor(uv.y * 0.5);
+    float h1 = HashN(id + 0.5), h2 = HashN(id * 1.7 + 11.3);
+    if (h1 > 0.5) return 0.0;
+    float cy = (id + 0.3 + 0.4 * h2) * 2.0;
+    float cx = h2 > 0.5 ? 0.3 : 0.7;
+    float len = 0.25 + 0.7 * h1;
+    float wid = 0.085 + 0.05 * h2;
+    vec2 d = vec2((uv.x - cx) / wid, (uv.y - cy) / len);
+    return 1.0 - smoothstep(0.75, 1.0, length(d));
+}
 
 float Hash3(vec3 q) { return fract(sin(dot(q, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 float Noise3(vec3 q) {
@@ -165,6 +185,24 @@ vec3 Headlights(vec3 n) {
     float ndl = max(dot(n, L), 0.0) * 0.85 + 0.15;
     float atten = 3.4 / (1.0 + (d / 24.0) * (d / 24.0));
     return vec3(1.0, 0.94, 0.84) * headOn * cone * ndl * atten * smoothstep(140.0, 60.0, d);
+}
+
+// other cars' headlights falling on the road and scenery
+vec3 RivalLights(vec3 n) {
+    vec3 acc = vec3(0.0);
+    for (int i = 0; i < 4; ++i) {
+        if (rivDir[i].w <= 0.0) continue;
+        vec3 L = rivPos[i].xyz - fragPosition;
+        float d = length(L);
+        if (d > 110.0) continue;
+        L /= max(d, 0.001);
+        float c = dot(-L, rivDir[i].xyz);
+        float cone = smoothstep(0.82, 0.95, c) + smoothstep(0.45, 0.82, c) * 0.2;
+        // the lamps sit low and aim down the road: soft right in front of the car (no glare on the car ahead)
+        float near = 0.25 + 0.75 * smoothstep(2.0, 12.0, d);
+        acc += vec3(1.0, 0.94, 0.84) * rivDir[i].w * cone * near * (max(dot(n, L), 0.0) * 0.85 + 0.15) * 2.2 / (1.0 + d * d / 576.0);
+    }
+    return min(acc, vec3(1.6));
 }
 
 float ShadowTap(vec2 uv, float z) {
@@ -237,6 +275,7 @@ void main() {
         base *= t.rgb;
         alpha *= t.a;
         texA = t.a;
+        if (decal > 0.5 && t.a < 0.02) discard;
     }
     if (ps) {
         if (texA < 0.5) discard;  // hard cut-out edges instead of smooth texture alpha
@@ -266,11 +305,42 @@ void main() {
             n = normalize(n - T * slope);
         }
     }
+    // puddles in the ruts: darker, flat, with rain rings
+    float pud = (rutOn > 0.5 && wet > 0.0) ? PuddleMask(uv) * clamp(wet * 1.2, 0.0, 1.0) : 0.0;
+    if (pud > 0.0) {
+        pud *= 0.75 + 0.25 * Noise3(vec3(fragPosition.xz * 1.3, 2.0));
+        base *= 1.0 - 0.5 * pud;
+        n = normalize(mix(n, vec3(0.0, 1.0, 0.0), pud));
+        vec2 g = fragPosition.xz * 2.2;
+        vec2 f = fract(g) - 0.5;
+        float ph = fract(wtime * 0.9 + Hash3(vec3(floor(g), 1.0)));
+        float r = length(f);
+        float ring = sin((r - ph * 0.5) * 40.0) * smoothstep(0.08, 0.0, abs(r - ph * 0.5)) * (1.0 - ph);
+        n = normalize(n + vec3(f.x, 0.0, f.y) / max(r, 0.001) * ring * 0.3 * pud);
+    }
+    // rock faces: layered strata and rough breaks on steep ground
+    if (uvMode > 0.5) {
+        float steep = smoothstep(0.86, 0.6, n.y);
+        if (steep > 0.0) {
+            float strata = Noise3(vec3(fragPosition.xz * 0.08, fragPosition.y * 1.6));
+            float bands = 0.5 + 0.5 * sin(fragPosition.y * 2.3 + strata * 5.0);
+            float grit = Noise3(fragPosition * 1.7);
+            base *= mix(1.0, (0.7 + 0.38 * bands) * (0.85 + 0.3 * grit), steep);
+        }
+    }
     float ndl = max(dot(n, sunDir), 0.0);
     float sh = ShadowFactor(n, ndl);
+    if (cloudSh.x > 0.0) {
+        // shadows of passing clouds drifting over the land
+        vec2 q = fragPosition.xz * 0.0045 + cloudSh.yz * wtime;
+        float c = Noise3(vec3(q, 0.0)) * 0.65 + Noise3(vec3(q * 2.3, 1.7)) * 0.35;
+        sh *= 1.0 - cloudSh.x * smoothstep(0.42, 0.68, c);
+    }
     vec3 amb = mix(groundAmbient, skyAmbient, n.y * 0.5 + 0.5);
     vec3 col = base * (amb + sunColor * ndl * sh);
     if (headOn > 0.0) col += base * Headlights(n);
+    if (rivDir[0].w + rivDir[1].w + rivDir[2].w + rivDir[3].w > 0.0) col += base * RivalLights(n);
+    if (bolt > 0.0) col += base * bolt * vec3(0.75, 0.8, 1.0) * (0.55 + 0.45 * max(n.y, 0.0));
     if (specular > 0.0) {
         vec3 h = normalize(sunDir + v);
         float ndh = max(dot(n, h), 0.0);
@@ -285,6 +355,8 @@ void main() {
             col = mix(col, env, k);
             col += sunColor * (pow(ndh, 60.0) * 0.25 + pow(ndh, 900.0) * 5.0) * gloss * sh;
             col = mix(col, vec3(0.92), crack * 0.85);
+            // tinted glass: see-through head on, mirror-like at grazing angles, mud and cracks are opaque
+            if (isGlass) alpha = mix(alpha, 1.0, clamp(fres * 1.3 + crack + dirtAmt * 1.2, 0.0, 1.0));
         } else {
             col += sunColor * pow(ndh, 8.0 + specular * 90.0) * gloss * sh;
             float fres = pow(1.0 - max(dot(n, v), 0.0), 4.0);
@@ -300,12 +372,20 @@ void main() {
             col += Headlights(n) * pow(max(dot(n, h), 0.0), 40.0) * 0.5 * wet;
         }
     }
+    if (pud > 0.0) {
+        // mirror-like water: sky reflected with Fresnel, a sharp sun glint
+        vec3 R = reflect(-v, n);
+        vec3 env = mix(skyHor, skyZen, smoothstep(0.0, 0.6, R.y)) + vec3(bolt * 0.6);
+        float fres = 0.03 + 0.97 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+        col = mix(col, env * 0.85, pud * (0.3 + 0.65 * fres));
+        col += sunColor * pow(max(dot(R, sunDir), 0.0), 300.0) * 3.0 * pud * sh;
+    }
     col = mix(col, base * 1.8, emissive);
     float dist = length(viewPos - fragPosition);
     float f = 1.0 - exp(-pow(dist * fogDensity, 2.0));
     float heightFade = exp(-max(fragPosition.y - viewPos.y + 30.0, 0.0) * 0.004);
     f *= mix(0.65, 1.0, heightFade);
-    col = mix(col, fogColor, clamp(f, 0.0, 1.0));
+    col = mix(col, fogColor + vec3(0.45, 0.48, 0.55) * bolt, clamp(f, 0.0, 1.0));
     if (mist.x > 0.0) {
         // low-lying mist pooled in the valleys: thick near the floor, thinning with height, builds up with distance
         float mh = exp(-max(fragPosition.y - mist.y, 0.0) / 7.0);
@@ -342,6 +422,11 @@ uniform vec3 sunDir;
 uniform vec3 sunColor;
 uniform float cloudCover;
 uniform float time;
+uniform float physical;   // 0 = painted gradient only, 1 = full single-scattering sky
+uniform vec3 ridgeCol;    // colour of the nearest distant mountain range
+uniform float ridgeSnow;  // snow caps on the far peaks
+uniform float mesa;       // 1 = flat-topped desert mesas instead of peaks
+uniform float bolt;       // lightning flash
 out vec4 finalColor;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -354,10 +439,44 @@ float fbm(vec2 p) {
     for (int i = 0; i < 5; ++i) { s += a * noise(p); p *= 2.03; a *= 0.5; }
     return s;
 }
+// relative optical air mass towards elevation y (Kasten & Young)
+float AirMass(float y) {
+    float el = degrees(asin(clamp(y, 0.0, 1.0)));
+    return 1.0 / (max(y, 0.0) + 0.50572 * pow(el + 6.07995, -1.6364));
+}
+// single scattering: Rayleigh (blue sky, red sunsets) and Mie (bright haze around the sun)
+vec3 Scatter(vec3 d, vec3 s) {
+    const vec3 bR = vec3(0.058, 0.135, 0.331);
+    const float bM = 0.021;
+    float mu = dot(d, s);
+    float phR = 0.0597 * (1.0 + mu * mu);
+    const float g = 0.76;
+    float phM = 0.1194 * (1.0 - g * g) * (1.0 + mu * mu) / ((2.0 + g * g) * pow(1.0 + g * g - 2.0 * g * mu, 1.5));
+    vec3 ext = bR + vec3(bM * 1.1);
+    vec3 sunT = exp(-ext * AirMass(s.y));                 // sunlight left after crossing the air
+    vec3 viewT = exp(-ext * AirMass(max(d.y, 0.0) + 0.02));
+    vec3 ins = (bR * phR + vec3(bM) * phM) / ext * (1.0 - viewT) * sunT;
+    float sunUp = smoothstep(-0.12, 0.02, s.y);
+    return ins * 14.0 * sunUp + vec3(0.012, 0.016, 0.03);
+}
+// height of a distant range at azimuth direction a (unit xz), seamless around the horizon
+float Ridge(vec2 a, float layer) {
+    vec2 q = a * (2.2 + layer * 1.3) + vec2(layer * 13.7, layer * 5.1);
+    float h = fbm(q) - 0.35;
+    if (mesa > 0.5) h = 0.35 * smoothstep(0.12, 0.2, h) + 0.08 * smoothstep(0.3, 0.42, h);
+    return (0.012 + h * (0.11 - layer * 0.03)) * (1.0 - layer * 0.18);
+}
 void main() {
     vec3 d = normalize(dir);
     float h = d.y;
     vec3 col = mix(horizon, zenith, pow(clamp(h, 0.0, 1.0), 0.55));
+    if (physical > 0.0) {
+        vec3 ph = Scatter(vec3(d.x, max(h, 0.0), d.z), sunDir);
+        // keep each stage's own palette: the scattered sky is graded towards the painted gradient's brightness
+        float gl = dot(col, vec3(0.333)), pl = dot(ph, vec3(0.333));
+        ph *= mix(1.0, gl / max(pl, 0.02), 0.45);
+        col = mix(col, ph, physical);
+    }
     float sd = max(dot(d, sunDir), 0.0);
     col += sunColor * (pow(sd, 6.0) * 0.25 + pow(sd, 64.0) * 0.5);
     col = mix(col, vec3(1.0, 0.98, 0.92) * 1.6, smoothstep(0.9993, 0.9997, sd));
@@ -367,7 +486,10 @@ void main() {
         float cov = smoothstep(1.0 - cloudCover * 0.75 - 0.1, 1.0 - cloudCover * 0.75 + 0.25, c);
         vec3 cloudCol = mix(vec3(0.82, 0.84, 0.88), vec3(1.0), clamp(fbm(uv + sunDir.xz * 0.08) - c + 0.6, 0.0, 1.0));
         cloudCol += sunColor * pow(sd, 8.0) * 0.4;
+        // low sun: cloud undersides catch orange light
+        cloudCol = mix(cloudCol, cloudCol * sunColor * 1.3, smoothstep(0.35, 0.05, sunDir.y) * 0.6);
         cloudCol *= clamp(dot(horizon, vec3(0.333)) * 1.4, 0.06, 1.0);
+        cloudCol += vec3(0.7, 0.74, 0.9) * bolt * (0.5 + c);
         col = mix(col, cloudCol, cov * smoothstep(0.0, 0.18, h) * 0.9);
     }
     // stars on dark skies
@@ -377,7 +499,24 @@ void main() {
         float st = hash(sc.xy + sc.z * 17.0);
         col += vec3(0.9, 0.92, 1.0) * smoothstep(0.9965, 1.0, st) * dark * smoothstep(0.05, 0.3, h);
     }
-    col = mix(col, fogColor, 1.0 - smoothstep(-0.02, 0.12, h));
+    col += vec3(0.5, 0.55, 0.7) * bolt * 0.35;
+    col = mix(col, fogColor + vec3(0.45, 0.48, 0.55) * bolt, 1.0 - smoothstep(-0.02, 0.12, h));
+    // distant mountain ranges: three layers fading into the haze, the farthest with snow caps
+    vec2 az = normalize(d.xz + vec2(1e-5));
+    for (int k = 2; k >= 0; --k) {
+        float layer = float(k);
+        float rh = Ridge(az, layer);
+        if (h < rh) {
+            float haze = 0.35 + layer * 0.2;
+            vec3 rc = mix(ridgeCol, fogColor, haze);
+            // lit flank towards the sun, a darker one away from it
+            float side = dot(az, normalize(sunDir.xz + vec2(1e-5)));
+            rc *= 0.9 + 0.12 * side;
+            float cap = ridgeSnow * smoothstep(0.035, 0.06, rh) * smoothstep(rh - 0.016, rh - 0.004, h + 0.004 * noise(az * 300.0));
+            rc = mix(rc, mix(vec3(0.92, 0.94, 0.98) * (0.8 + 0.25 * max(sunDir.y, 0.0)), fogColor, haze * 0.7) + sunColor * 0.08, cap);
+            col = rc;
+        }
+    }
     finalColor = vec4(col, 1.0);
 }
 )";
@@ -397,9 +536,50 @@ uniform float glare;     // per-theme glare strength
 uniform float lensRain;  // raindrops sitting on the lens / windscreen, 0..1
 uniform float wiperOn;   // cockpit: a wiper blade clears the drops
 uniform float rays;      // light shafts strength
+uniform sampler2D depthTex;
+uniform float depthOn;   // 1 when depthTex holds the scene depth
+uniform mat4 invVP;      // clip -> world for this frame
+uniform mat4 prevVP;     // world -> clip for the previous frame (camera motion blur)
+uniform vec3 camPos;
+uniform float motionBlur;   // shutter: fraction of the frame-to-frame motion smeared
+uniform vec4 trackObj;      // the car the camera follows (xyz, radius): moves with it, so it stays sharp
+uniform vec3 trackDelta;    // how far that car moved since the previous frame
+uniform vec3 dof;           // depth of field: x focus distance (m), y aperture 0..1, z max blur radius (px)
+uniform float haze;         // desert heat shimmer
+uniform vec4 exhaust;       // exhaust shimmer: xy uv, z radius (uv), w strength
+uniform float lensDirt;     // smudges on the lens that light up against bright light
+uniform float exposure;
+uniform float filterMode;   // photo filters: 0 none, 1 mono, 2 sepia, 3 vivid, 4 cold film, 5 faded
 out vec4 finalColor;
 
 float H21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float VN(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(H21(i), H21(i + vec2(1, 0)), u.x), mix(H21(i + vec2(0, 1)), H21(i + vec2(1, 1)), u.x), u.y);
+}
+vec3 WorldAt(vec2 uv) {
+    float z = texture(depthTex, uv).r;
+    vec4 w = invVP * vec4(uv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
+    return w.xyz / w.w;
+}
+// fingerprints, dried drops and smears on the front element
+float LensDirt(vec2 uv) {
+    vec2 asp = vec2(resolution.x / resolution.y, 1.0);
+    float m = 0.0;
+    for (int l = 0; l < 2; ++l) {
+        float cells = l == 0 ? 6.0 : 13.0;
+        vec2 g = uv * asp * cells;
+        vec2 id = floor(g) + float(l) * 17.0;
+        vec2 f = fract(g);
+        vec2 c = vec2(H21(id), H21(id + 3.1)) * 0.6 + 0.2;
+        float r = (0.12 + 0.25 * H21(id + 5.7)) * (l == 0 ? 1.0 : 0.6);
+        float d = length(f - c);
+        m += smoothstep(r, r * 0.3, d) * (0.4 + 0.6 * H21(id + 9.2)) * step(H21(id + 1.7), 0.6);
+    }
+    float smear = VN(uv * asp * vec2(3.0, 9.0)) * VN(uv * asp * 7.0 + 3.0);
+    return m * 0.6 + smear * 0.5;
+}
 
 // angle of the wiper blade (radians from vertical) at time t, and when it last swept angle a
 const float kWipeP = 1.8;
@@ -496,9 +676,55 @@ void main() {
     vec2 uv = fragTexCoord;
     if (retro > 0.5) { finalColor = vec4(Retro(uv), 1.0); return; }
     vec2 px = 1.0 / resolution;
+    vec2 asp = vec2(resolution.x / resolution.y, 1.0);
     vec4 drop = vec4(0.0);
     if (lensRain > 0.0) { drop = Drops(uv); uv += drop.xy; }
+    bool useDepth = depthOn > 0.5;
+    vec3 wp = useDepth ? WorldAt(uv) : camPos + vec3(0.0, 0.0, 1e4);
+    vec3 rel = wp - camPos;
+    float dist = length(rel);
+    if (haze > 0.0 && useDepth) {
+        // heat haze: hot air over the ground wobbles the far distance, strongest just above the horizon
+        float k = haze * smoothstep(50.0, 380.0, dist) * smoothstep(0.1, -0.01, rel.y / max(dist, 1.0));
+        vec2 q = uv * vec2(70.0, 160.0) + vec2(0.0, time * 3.2);
+        uv += (vec2(VN(q), VN(q + 7.3)) - 0.5) * 0.0045 * k;
+    }
+    if (exhaust.w > 0.0) {
+        // shimmer of hot exhaust gas just behind the tailpipe
+        vec2 d = (uv - exhaust.xy) * asp;
+        d.y -= exhaust.z * 0.5;
+        float m = exp(-dot(d, d) / (exhaust.z * exhaust.z));
+        vec2 q = uv * vec2(180.0, 120.0) + vec2(0.0, -time * 7.0);
+        uv += (vec2(VN(q), VN(q + 3.7)) - 0.5) * 0.007 * m * exhaust.w;
+    }
     vec3 col = Fxaa(uv, px);
+    // camera motion blur and depth of field share one gather
+    vec2 vel = vec2(0.0);
+    if (motionBlur > 0.0 && useDepth) {
+        vec3 pw = wp;
+        if (trackObj.w > 0.0 && distance(wp, trackObj.xyz) < trackObj.w) pw -= trackDelta;
+        vec4 pp = prevVP * vec4(pw, 1.0);
+        if (pp.w > 0.01) {
+            vec2 puv = pp.xy / pp.w * 0.5 + 0.5;
+            vel = (uv - puv) * motionBlur;
+            float vl = length(vel);
+            if (vl > 0.045) vel *= 0.045 / vl;
+        }
+    }
+    float coc = 0.0;
+    if (dof.y > 0.0 && useDepth) coc = clamp(abs(1.0 - dof.x / max(dist, 0.1)) * dof.y, 0.0, 1.0) * dof.z;
+    if (coc > 0.6 || length(vel * resolution) > 1.2) {
+        vec3 acc = col;
+        float jit = H21(uv * resolution);
+        for (int i = 0; i < 12; ++i) {
+            float fi = float(i) + 0.5;
+            float r = sqrt(fi / 12.0) * coc;
+            float a = fi * 2.39996 + jit * 6.283;
+            vec2 o = vec2(cos(a), sin(a)) * r * px + vel * ((fi + jit - 0.5) / 12.0 - 0.5);
+            acc += texture(texture0, uv + o).rgb;
+        }
+        col = acc / 13.0;
+    }
     // speed blur: radial streaks that grow towards the screen edges
     vec2 dc = uv - vec2(0.5, 0.42);
     float r = length(dc);
@@ -510,17 +736,16 @@ void main() {
         col = acc / 9.0;
     }
     // soft bloom from bright areas (sky, sun lit snow, lamps)
-    {
-        vec3 b = vec3(0.0);
-        for (int i = 0; i < 8; ++i) {
-            float a = float(i) * 0.785398;
-            vec2 o = vec2(cos(a), sin(a)) * px * 9.0;
-            vec3 t1 = texture(texture0, uv + o).rgb;
-            vec3 t2 = texture(texture0, uv + o * 2.6).rgb;
-            b += max(t1 - 0.78, 0.0) + max(t2 - 0.78, 0.0) * 0.6;
-        }
-        col += b * 0.11;
+    vec3 bloom = vec3(0.0);
+    for (int i = 0; i < 8; ++i) {
+        float a = float(i) * 0.785398;
+        vec2 o = vec2(cos(a), sin(a)) * px * 9.0;
+        vec3 t1 = texture(texture0, uv + o).rgb;
+        vec3 t2 = texture(texture0, uv + o * 2.6).rgb;
+        bloom += max(t1 - 0.78, 0.0) + max(t2 - 0.78, 0.0) * 0.6;
     }
+    col += bloom * 0.11;
+    float sunLit = 0.0;
     // sun glare: visibility measured from how bright the image is around the sun (trees and hills block it)
     if (sunUV.z > 0.5 && glare > 0.0) {
         float vis = 0.0;
@@ -533,9 +758,9 @@ void main() {
         vis /= 9.0;
         float edge = smoothstep(-0.25, 0.05, min(min(sunUV.x, 1.0 - sunUV.x), min(sunUV.y, 1.0 - sunUV.y)));
         vis *= edge * glare;
-        vec2 asp = vec2(resolution.x / resolution.y, 1.0);
         vec2 dv = (uv - sunUV.xy) * asp;
         float d = length(dv);
+        sunLit = vis * exp(-d * 2.2);
         vec3 g = sunTint * (exp(-d * 9.0) * 0.9 + exp(-d * 2.6) * 0.32);
         g += sunTint * exp(-abs(dv.y) * 90.0) * exp(-abs(dv.x) * 2.2) * 0.22;   // horizontal streak
         // ghosts along the line through the screen centre
@@ -564,10 +789,14 @@ void main() {
         float edge = smoothstep(-0.3, 0.1, min(min(sunUV.x, 1.0 - sunUV.x), min(sunUV.y, 1.0 - sunUV.y)));
         col += sunTint * acc / 12.0 * exp(-dl * 1.6) * rays * edge * 0.9;
     }
+    if (lensDirt > 0.0) {
+        // the smudges only show where strong light hits the lens
+        float light = dot(bloom, vec3(0.333)) * 1.6 + sunLit * 1.4;
+        col += LensDirt(fragTexCoord) * lensDirt * light * (sunTint * 0.5 + vec3(0.45));
+    }
     if (drop.w > 0.0) col = col * (1.0 - 0.08 * drop.w) + vec3(drop.z * 0.7);
     if (wiperOn > 0.5) {
         // the blade itself, a dark arm sweeping across the bottom of the screen
-        vec2 asp = vec2(resolution.x / resolution.y, 1.0);
         vec2 piv = vec2(0.32, -0.2);
         vec2 d = (uv - piv) * asp;
         float a = WiperAngle(time);
@@ -577,20 +806,27 @@ void main() {
         col = mix(col, vec3(0.02), blade);
     }
     // grading: filmic curve, warm highlights and slightly cool shadows
-    col = col * 1.08;
+    col = col * 1.08 * exposure;
     float lum0 = dot(col, vec3(0.299, 0.587, 0.114));
     col *= mix(vec3(0.96, 0.99, 1.05), vec3(1.05, 1.0, 0.93), smoothstep(0.15, 0.8, lum0));
     col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
     float l = dot(col, vec3(0.299, 0.587, 0.114));
     col = mix(vec3(l), col, 1.12 - desaturate);
     col = mix(col, col * vec3(1.03, 1.0, 0.96), 0.5);
+    int fm = int(filterMode + 0.5);
+    float vigK = 0.72;
+    if (fm == 1) { l = dot(col, vec3(0.299, 0.587, 0.114)); col = clamp((vec3(l) - 0.5) * 1.18 + 0.52, 0.0, 1.0); vigK = 0.6; }
+    else if (fm == 2) { l = dot(col, vec3(0.299, 0.587, 0.114)); col = vec3(l) * vec3(1.08, 0.93, 0.72) + vec3(0.05, 0.03, 0.0); vigK = 0.58; }
+    else if (fm == 3) { l = dot(col, vec3(0.299, 0.587, 0.114)); col = clamp((mix(vec3(l), col, 1.45) - 0.5) * 1.08 + 0.5, 0.0, 1.0); }
+    else if (fm == 4) { col = mix(col * vec3(0.9, 1.0, 1.1), vec3(dot(col, vec3(0.333))), 0.25) + vec3(0.0, 0.01, 0.03); }
+    else if (fm == 5) { col = (col * 0.86 + vec3(0.08, 0.06, 0.04)) * vec3(1.06, 1.0, 0.86); vigK = 0.62; }
     // vignette
     float vig = smoothstep(0.95, 0.35, length((uv - 0.5) * vec2(1.25, 1.0)));
-    col *= mix(0.72, 1.0, vig);
+    col *= mix(vigK, 1.0, vig);
     col = mix(col, vec3(0.7, 0.05, 0.02), flash * (1.0 - vig) * 0.7);
     // grain
     float g = fract(sin(dot(uv * resolution + time * 61.0, vec2(12.9898, 78.233))) * 43758.5453);
-    col += (g - 0.5) * 0.018;
+    col += (g - 0.5) * (fm == 2 || fm == 5 ? 0.05 : 0.018);
     finalColor = vec4(col, 1.0);
 }
 )";

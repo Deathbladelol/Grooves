@@ -89,11 +89,105 @@ struct Loft {
     }
 };
 
+// top surface of the body shell at (x, z)
+float BodyTopAt(float x, float z) {
+    float hw = BodyHalfWidth(z), top = BodyTop(z), bot = BodyBottom(z);
+    float mid = 0.5f * (top + bot), hh = 0.5f * (top - bot);
+    float u = std::min(std::fabs(x) / hw, 1.0f);
+    return mid + hh * std::pow(std::max(0.0f, 1.0f - std::pow(u, 4.2f)), 1.0f / 4.2f);
+}
+
+// UV sphere (ellipsoid) with smooth normals
+void Sphere(MeshBuilder& mb, Vector3 c, Vector3 r, Color col, int rings = 7, int segs = 10) {
+    auto P = [&](int i, int j, Vector3& n) {
+        float th = kPi * i / rings, ph = kTwoPi * j / segs;
+        Vector3 u{std::sin(th) * std::cos(ph), std::cos(th), std::sin(th) * std::sin(ph)};
+        n = Vector3Normalize({u.x / r.x, u.y / r.y, u.z / r.z});
+        return Vector3{c.x + u.x * r.x, c.y + u.y * r.y, c.z + u.z * r.z};
+    };
+    for (int i = 0; i < rings; ++i)
+        for (int j = 0; j < segs; ++j) {
+            Vector3 n0, n1, n2, n3;
+            Vector3 a = P(i, j, n0), b = P(i + 1, j, n1), cc = P(i + 1, j + 1, n2), d = P(i, j + 1, n3);
+            mb.TriN(a, b, cc, n0, n1, n2, col, col, col);
+            mb.TriN(a, cc, d, n0, n2, n3, col, col, col);
+        }
+}
+
+// textured quad for decals: corners in order (top-left, top-right, bottom-right, bottom-left as seen), uv rect
+void DecalQuad(MeshBuilder& mb, Vector3 tl, Vector3 tr, Vector3 br, Vector3 bl, Vector3 n, Rectangle uv) {
+    Vector2 t0{uv.x, uv.y}, t1{uv.x + uv.width, uv.y}, t2{uv.x + uv.width, uv.y + uv.height}, t3{uv.x, uv.y + uv.height};
+    Color w = WHITE;
+    // winding: counter clockwise seen from the outside (along -n)
+    Vector3 fn = Vector3CrossProduct(Vector3Subtract(tr, tl), Vector3Subtract(br, tl));
+    if (Vector3DotProduct(fn, n) >= 0) {
+        mb.Vert(tl, n, t0, w); mb.Vert(tr, n, t1, w); mb.Vert(br, n, t2, w);
+        mb.Vert(tl, n, t0, w); mb.Vert(br, n, t2, w); mb.Vert(bl, n, t3, w);
+    } else {
+        mb.Vert(tl, n, t0, w); mb.Vert(br, n, t2, w); mb.Vert(tr, n, t1, w);
+        mb.Vert(tl, n, t0, w); mb.Vert(bl, n, t3, w); mb.Vert(br, n, t2, w);
+    }
+}
+
+constexpr float kAtlasW = 1024.0f, kAtlasH = 512.0f;
+Rectangle AtlasNumber(int number) {
+    int idx = ((number - 1) % 12 + 12) % 12;
+    return {(idx % 8) * 128.0f / kAtlasW, (idx / 8) * 96.0f / kAtlasH, 128.0f / kAtlasW, 96.0f / kAtlasH};
+}
+Rectangle AtlasSponsor(int k) {
+    k = ((k % 6) + 6) % 6;
+    return {(k % 2) * 512.0f / kAtlasW, (192.0f + (k / 2) * 56.0f) / kAtlasH, 512.0f / kAtlasW, 56.0f / kAtlasH};
+}
+Rectangle AtlasBanner() { return {0.0f, 432.0f / kAtlasH, 1.0f, 64.0f / kAtlasH}; }
+
+Vector3 Centroid(const MeshBuilder& m) {
+    Vector3 c{0, 0, 0};
+    for (const Vector3& p : m.pos) c = Vector3Add(c, p);
+    return m.pos.empty() ? c : Vector3Scale(c, 1.0f / m.pos.size());
+}
+
 }  // namespace
 
-void CarModel::Build(const Livery& L, int variant) {
+Texture2D CarModel::BuildDecalAtlas(const Font& font) {
+    Image img = GenImageColor((int)kAtlasW, (int)kAtlasH, BLANK);
+    auto text = [&](const char* s, Rectangle cell, float size, Color c) {
+        Vector2 m = MeasureTextEx(font, s, size, size * 0.06f);
+        ImageDrawTextEx(&img, font, s, {cell.x + (cell.width - m.x) * 0.5f, cell.y + (cell.height - m.y) * 0.5f}, size, size * 0.06f, c);
+    };
+    // competition number plates: white with a black border and a bold number
+    for (int i = 0; i < 12; ++i) {
+        Rectangle c{(i % 8) * 128.0f, (i / 8) * 96.0f, 128.0f, 96.0f};
+        ImageDrawRectangleRec(&img, {c.x + 2, c.y + 2, c.width - 4, c.height - 4}, Color{20, 20, 22, 255});
+        ImageDrawRectangleRec(&img, {c.x + 7, c.y + 7, c.width - 14, c.height - 14}, Color{248, 248, 244, 255});
+        char b[8];
+        std::snprintf(b, sizeof(b), "%d", i + 1);
+        text(b, c, 76, Color{16, 16, 18, 255});
+    }
+    // made-up sponsors
+    struct Sp { const char* name; Color bg, fg; };
+    const Sp sp[6] = {{"KESTREL OIL", {20, 20, 24, 255}, {250, 200, 30, 255}},  {"NORDVIK", {200, 24, 30, 255}, {250, 250, 250, 255}},
+                      {"HALCYON", {24, 60, 160, 255}, {250, 250, 250, 255}},      {"BRISA TYRES", {245, 245, 240, 255}, {20, 20, 24, 255}},
+                      {"TUNDRA GRIP", {30, 130, 70, 255}, {250, 250, 250, 255}}, {"OXBOW RACING", {240, 120, 20, 255}, {20, 20, 24, 255}}};
+    for (int k = 0; k < 6; ++k) {
+        Rectangle c{(k % 2) * 512.0f, 192.0f + (k / 2) * 56.0f, 512.0f, 56.0f};
+        ImageDrawRectangleRec(&img, {c.x + 2, c.y + 3, c.width - 4, c.height - 6}, sp[k].bg);
+        ImageDrawRectangleRec(&img, {c.x + 10, c.y + c.height - 12, c.width - 20, 3}, sp[k].fg);
+        text(sp[k].name, {c.x, c.y - 3, c.width, c.height}, 44, sp[k].fg);
+    }
+    // windscreen sun strip
+    ImageDrawRectangleRec(&img, {0, 432, kAtlasW, 64}, Color{18, 20, 26, 255});
+    text("DUSTLINE RALLY", {0, 432, kAtlasW, 64}, 52, Color{245, 245, 245, 255});
+    Texture2D t = LoadTextureFromImage(img);
+    UnloadImage(img);
+    GenTextureMipmaps(&t);
+    SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR);
+    return t;
+}
+
+void CarModel::Build(const Livery& L, int variant, int number) {
     Unload();
     MeshBuilder b, d, g, lm, tl, w, in, sw;
+    MeshBuilder pF, pR, pB, pW, pL, dsc, ext, spr, dmp, crD, crC, hel, ndl, hnd, dec, wb;
 
     const Color sill = ColorScale(L.body, 0.45f);
     auto paint = [&](Vector3 c, Vector3 n) -> Color {
@@ -144,6 +238,9 @@ void CarModel::Build(const Livery& L, int variant) {
                     std::fabs(cen.x) < BodyHalfWidth(cen.z) - 0.09f)
                     continue;
                 Color col = paint(cen, fn);
+                // under the bonnet panel: the engine bay shows if the bonnet is torn off
+                if (fn.y > 0.45f && cen.z > 0.9f && cen.z < kFrontZ - 0.16f && std::fabs(cen.x) < BodyHalfWidth(cen.z) - 0.16f)
+                    col = Rgb(46, 46, 48);
                 b.TriN(a, bb, c, na, nb, nc, col, col, col);
                 b.TriN(a, c, dd, na, nc, nd, col, col, col);
             }
@@ -206,33 +303,61 @@ void CarModel::Build(const Livery& L, int variant) {
     const float noseY = 0.02f;
     Color trim = Rgb(24, 24, 28);
     // front bumper / splitter, grille, light pod
-    d.Box({0, -0.30f, kFrontZ - 0.02f}, {0.80f, 0.07f, 0.06f}, trim);
-    d.Box({0, -0.37f, kFrontZ + 0.02f}, {0.78f, 0.012f, 0.08f}, Rgb(14, 14, 16));
+    pF.Box({0, -0.30f, kFrontZ - 0.02f}, {0.80f, 0.07f, 0.06f}, trim);
+    pF.Box({0, -0.37f, kFrontZ + 0.02f}, {0.78f, 0.012f, 0.08f}, Rgb(14, 14, 16));
     d.Box({0, noseY - 0.03f, kFrontZ + 0.005f}, {0.38f, 0.06f, 0.012f}, Rgb(10, 10, 12));
-    d.Box({0, -0.30f, kRearZ + 0.02f}, {0.80f, 0.07f, 0.05f}, trim);
+    pR.Box({0, -0.30f, kRearZ + 0.02f}, {0.80f, 0.07f, 0.05f}, trim);
+    pR.Box({0, -0.24f, kRearZ - 0.03f}, {0.50f, 0.012f, 0.02f}, Rgb(200, 30, 30));  // reflector strip
+    // the bonnet: a separate painted panel over the engine bay (it can be torn off)
+    {
+        const int NZ = 10, NX = 10;
+        float z0 = 0.9f, z1 = kFrontZ - 0.16f;
+        auto P = [&](int i, int j) {
+            float z = z0 + (z1 - z0) * i / NZ;
+            float hw = BodyHalfWidth(z) - 0.16f;
+            float x = -hw + 2.0f * hw * j / NX;
+            return Vector3{x, BodyTopAt(x, z) + 0.012f, z};
+        };
+        for (int i = 0; i < NZ; ++i)
+            for (int j = 0; j < NX; ++j) {
+                Vector3 a = P(i, j), bb = P(i, j + 1), c = P(i + 1, j + 1), dd = P(i + 1, j);
+                Vector3 nrm = Vector3Normalize(Vector3CrossProduct(Vector3Subtract(dd, a), Vector3Subtract(bb, a)));
+                if (nrm.y < 0) nrm = Neg(nrm);
+                Vector3 cen = Vector3Scale(Vector3Add(Vector3Add(a, bb), Vector3Add(c, dd)), 0.25f);
+                Color col = paint(cen, nrm);
+                pB.TriN(a, bb, c, nrm, nrm, nrm, col, col, col);
+                pB.TriN(a, c, dd, nrm, nrm, nrm, col, col, col);
+            }
+        // panel edge (shut line) so the bonnet reads as a separate part
+        for (int sd = -1; sd <= 1; sd += 2) {
+            float zc = (z0 + z1) * 0.5f, hw = BodyHalfWidth(zc) - 0.16f;
+            pB.Box({sd * hw, BodyTopAt(hw, zc) + 0.008f, zc}, {0.006f, 0.008f, (z1 - z0) * 0.5f}, ColorScale(L.body, 0.45f));
+        }
+    }
     d.Box({0, -0.42f, 0}, {0.80f, 0.012f, 1.90f}, Rgb(18, 18, 20));  // underbody / skid plate
     // rear wing on pylons (the kit car has a small lip spoiler, the V8 a tall wing)
     if (variant == 1) {
         float zr = -1.95f, y = BodyTop(zr) + 0.02f;
-        b.Box({0, y, zr}, {0.70f, 0.025f, 0.10f}, L.accent);
+        pW.Box({0, y, zr}, {0.70f, 0.025f, 0.10f}, L.accent);
     } else {
         float zr = -1.88f, y = BodyTop(zr) + (variant == 2 ? 0.40f : 0.26f);
         Vector3 c[8] = {{-0.82f, y - 0.02f, zr - 0.20f}, {0.82f, y - 0.02f, zr - 0.20f}, {0.82f, y + 0.035f, zr + 0.14f},
                         {-0.82f, y + 0.035f, zr + 0.14f}, {-0.82f, y + 0.01f, zr - 0.20f}, {0.82f, y + 0.01f, zr - 0.20f},
                         {0.82f, y + 0.06f, zr + 0.14f}, {-0.82f, y + 0.06f, zr + 0.14f}};
-        b.Hexa(c, L.accent);
+        pW.Hexa(c, L.accent);
         for (int s = -1; s <= 1; s += 2) {
             float py = variant == 2 ? 0.2f : 0.13f;
-            d.Box({s * 0.50f, y - py + 0.01f, zr}, {0.025f, py, 0.08f}, trim);
-            d.Box({s * 0.83f, y + 0.0f, zr - 0.03f}, {0.012f, 0.09f, 0.20f}, trim);  // end plates
+            pW.Box({s * 0.50f, y - py + 0.01f, zr}, {0.025f, py, 0.08f}, trim);
+            pW.Box({s * 0.83f, y + 0.0f, zr - 0.03f}, {0.012f, 0.09f, 0.20f}, trim);  // end plates
         }
     }
     if (variant == 2) {
         // power bulge on the bonnet, second tailpipe
         float bz = 1.25f;
-        d.Box({0, BodyTop(bz) + 0.035f, bz}, {0.30f, 0.045f, 0.36f}, ColorScale(L.body, 0.9f));
-        d.Box({0, BodyTop(bz) + 0.06f, bz + 0.30f}, {0.22f, 0.03f, 0.012f}, Rgb(10, 10, 12));
+        pB.Box({0, BodyTop(bz) + 0.045f, bz}, {0.30f, 0.045f, 0.36f}, ColorScale(L.body, 0.9f));
+        pB.Box({0, BodyTop(bz) + 0.07f, bz + 0.30f}, {0.22f, 0.03f, 0.012f}, Rgb(10, 10, 12));
         d.Cylinder({-0.48f, -0.32f, kRearZ + 0.05f}, {-0.48f, -0.32f, kRearZ - 0.10f}, 0.05f, 0.055f, 10, Rgb(80, 80, 84), false, false);
+        exhaustTips.push_back({-0.48f, -0.32f, kRearZ - 0.105f});
     }
     // roof scoop and aerial
     d.Box({0, BodyTop(-0.3f) + CabinHeight(-0.3f) + 0.02f, -0.05f}, {0.12f, 0.035f, 0.14f}, trim);
@@ -240,16 +365,28 @@ void CarModel::Build(const Livery& L, int variant) {
         float x = s * (BodyHalfWidth(0.7f) + 0.02f);
         b.Box({x, 0.47f, 0.70f}, {0.07f, 0.045f, 0.09f}, L.body);           // mirrors
         d.Box({x * 0.97f, 0.47f, 0.66f}, {0.055f, 0.035f, 0.012f}, Rgb(60, 70, 84));
-        // number panel on the doors
-        float dx = s * (BodyHalfWidth(-0.15f) + 0.003f);
-        b.Box({dx, 0.08f, -0.15f}, {0.004f, 0.10f, 0.17f}, Rgb(245, 245, 245));
-        d.Box({dx + s * 0.002f, 0.08f, -0.15f}, {0.004f, 0.065f, 0.035f}, Rgb(15, 15, 15));
-        d.Box({dx + s * 0.002f, 0.08f, -0.07f}, {0.004f, 0.065f, 0.035f}, Rgb(15, 15, 15));
+        // door number plates and sponsor stickers (decals: text reads left to right from either side)
+        {
+            Vector3 n{(float)s, 0, 0};
+            float fwdSign = s > 0 ? -1.0f : 1.0f;  // direction of the text along z for a viewer on this side
+            auto sideQuad = [&](float zc, float yc, float halfLen, float halfH, Rectangle uv) {
+                float x0 = s * (BodyHalfWidth(zc - halfLen) + 0.006f), x1 = s * (BodyHalfWidth(zc + halfLen) + 0.006f);
+                float za = zc - fwdSign * halfLen, zb = zc + fwdSign * halfLen;
+                float xa = fwdSign > 0 ? x0 : x1, xb = fwdSign > 0 ? x1 : x0;
+                DecalQuad(dec, {xa, yc + halfH, za}, {xb, yc + halfH, zb}, {xb, yc - halfH, zb}, {xa, yc - halfH, za}, n, uv);
+            };
+            sideQuad(-0.15f, 0.08f, 0.18f, 0.135f, AtlasNumber(number));
+            sideQuad(0.5f, 0.235f, 0.32f, 0.035f, AtlasSponsor(number));
+            sideQuad(-0.78f, 0.235f, 0.26f, 0.03f, AtlasSponsor(number * 7 + 3));
+        }
         // mud flaps
         d.Box({s * 0.62f, -0.40f, kWheelZ[0] - 0.47f}, {0.20f, 0.14f, 0.012f}, L.accent);
         d.Box({s * 0.62f, -0.40f, kWheelZ[1] - 0.47f}, {0.20f, 0.14f, 0.012f}, L.accent);
         // exhaust
-        if (s > 0) d.Cylinder({0.48f, -0.32f, kRearZ + 0.05f}, {0.48f, -0.32f, kRearZ - 0.10f}, 0.05f, 0.055f, 10, Rgb(80, 80, 84), false, false);
+        if (s > 0) {
+            d.Cylinder({0.48f, -0.32f, kRearZ + 0.05f}, {0.48f, -0.32f, kRearZ - 0.10f}, 0.05f, 0.055f, 10, Rgb(80, 80, 84), false, false);
+            exhaustTips.push_back({0.48f, -0.32f, kRearZ - 0.105f});
+        }
         // door handle line / shut lines
         d.Box({s * (BodyHalfWidth(0.45f) + 0.002f), 0.05f, 0.45f}, {0.003f, 0.17f, 0.004f}, ColorScale(L.body, 0.5f));
         d.Box({s * (BodyHalfWidth(-0.75f) + 0.002f), 0.05f, -0.75f}, {0.003f, 0.17f, 0.004f}, ColorScale(L.body, 0.5f));
@@ -259,10 +396,38 @@ void CarModel::Build(const Livery& L, int variant) {
         lm.Box({s * 0.58f, noseY + 0.06f, kFrontZ - 0.035f}, {0.17f, 0.045f, 0.04f}, Rgb(255, 250, 235));
         tl.Box({s * 0.64f, BodyTop(kRearZ + 0.05f) - 0.10f, kRearZ + 0.01f}, {0.15f, 0.05f, 0.02f}, Rgb(200, 20, 20));
     }
-    d.Box({0, noseY - 0.13f, kFrontZ + 0.03f}, {0.56f, 0.06f, 0.03f}, trim);
+    pF.Box({0, noseY - 0.13f, kFrontZ + 0.03f}, {0.56f, 0.06f, 0.03f}, trim);
     for (float x : {-0.42f, -0.14f, 0.14f, 0.42f})
-        lm.Cylinder({x, noseY - 0.13f, kFrontZ + 0.05f}, {x, noseY - 0.13f, kFrontZ + 0.08f}, 0.08f, 0.08f, 12,
+        pL.Cylinder({x, noseY - 0.13f, kFrontZ + 0.05f}, {x, noseY - 0.13f, kFrontZ + 0.08f}, 0.08f, 0.08f, 12,
                     Rgb(255, 236, 170), false, true);
+    // roof number and the windscreen sun strip
+    {
+        float roofY = BodyTop(-0.45f) + CabinHeight(-0.45f) - 0.03f + 0.014f;
+        DecalQuad(dec, {0.2f, roofY, -0.3f}, {-0.2f, roofY, -0.3f}, {-0.2f, roofY, -0.6f}, {0.2f, roofY, -0.6f}, {0, 1, 0}, AtlasNumber(number));
+        // follow the curved glass near the top of the windscreen
+        auto glassPt = [&](float z, float th) {
+            float base = BodyTop(z) - 0.03f, h = std::max(CabinHeight(z), 0.004f), hwBase = BodyHalfWidth(z) - 0.07f;
+            float c = std::cos(th), sn = std::sin(th);
+            float yy = std::pow(sn, 2.0f / 3.5f);
+            float hw = hwBase - 0.16f * yy;
+            return Vector3{Sign(c) * std::pow(std::fabs(c), 2.0f / 3.5f) * hw, base + yy * h, z};
+        };
+        Rectangle uv = AtlasBanner();
+        const int K = 8;
+        float zTop = 0.17f, zBot = 0.33f;
+        for (int k = 0; k < K; ++k) {
+            // th runs from the right (+x .. viewer's right when seen from the front is +x)
+            float th0 = kPi * (0.25f + 0.5f * k / K), th1 = kPi * (0.25f + 0.5f * (k + 1) / K);
+            Vector3 a = glassPt(zTop, th0), bb = glassPt(zTop, th1), c = glassPt(zBot, th1), dd = glassPt(zBot, th0);
+            Vector3 nrm = Vector3Normalize(Vector3CrossProduct(Vector3Subtract(bb, a), Vector3Subtract(dd, a)));
+            if (nrm.z < 0) nrm = Neg(nrm);
+            Vector3 off = Vector3Scale(nrm, 0.007f);
+            a = Vector3Add(a, off); bb = Vector3Add(bb, off); c = Vector3Add(c, off); dd = Vector3Add(dd, off);
+            // th0 is further right (+x) than th1: text left edge is at -x
+            float u0 = uv.x + uv.width * (1.0f - (float)k / K), u1 = uv.x + uv.width * (1.0f - (float)(k + 1) / K);
+            DecalQuad(dec, bb, a, dd, c, nrm, Rectangle{u1, uv.y, u0 - u1, uv.height});
+        }
+    }
 
     // ----------------------------------------------------------------- wheel (rim on +X side)
     {
@@ -273,13 +438,35 @@ void CarModel::Build(const Livery& L, int variant) {
         w.Cylinder({0.135f, 0, 0}, {0.125f, 0, 0}, 0.31f, 0.24f, 24, Rgb(30, 30, 32), false, false);
         w.Cylinder({0.10f, 0, 0}, {0.12f, 0, 0}, 0.24f, 0.24f, 18, L.rim, false, true);              // rim face
         w.Cylinder({0.12f, 0, 0}, {0.14f, 0, 0}, 0.055f, 0.045f, 10, ColorScale(L.rim, 0.7f), false, true);
+        wb = w;  // the blurred wheel shares the tyre and rim, without separate spokes
         for (int k = 0; k < 6; ++k) {
             float a = kTwoPi * k / 6;
             Matrix xf = MatrixMultiply(MatrixRotateX(a), MatrixTranslate(0.125f, 0, 0));
             w.Box({0, 0.13f, 0}, {0.006f, 0.095f, 0.028f}, ColorScale(L.rim, 0.55f), &xf);
         }
-        // brake disc behind the spokes
-        w.Cylinder({0.04f, 0, 0}, {0.06f, 0, 0}, 0.19f, 0.19f, 16, Rgb(110, 106, 100), false, true);
+        // spokes smeared into a translucent disc at speed
+        Color blur = ColorMix(L.rim, ColorScale(L.rim, 0.55f), 0.5f);
+        blur.a = 170;
+        wb.Cylinder({0.121f, 0, 0}, {0.126f, 0, 0}, 0.235f, 0.235f, 20, blur, false, true);
+        Color ring = ColorScale(L.rim, 0.6f);
+        ring.a = 120;
+        wb.Cylinder({0.127f, 0, 0}, {0.128f, 0, 0}, 0.14f, 0.14f, 20, ring, false, true);
+        // brake disc behind the spokes (drawn on its own so it can glow when hot) and a caliper
+        dsc.Cylinder({0.04f, 0, 0}, {0.06f, 0, 0}, 0.19f, 0.19f, 16, Rgb(255, 255, 255), true, true);
+    }
+    // tailpipe tip ring (glows after bangs) and the suspension: a coil spring around a damper, unit height
+    ext.Cylinder({0, 0, 0.004f}, {0, 0, -0.004f}, 0.046f, 0.046f, 10, WHITE, false, true);
+    {
+        const int turns = 6, per = 10;
+        Color sc = ColorMix(L.accent, Rgb(250, 210, 40), 0.5f);
+        for (int k = 0; k < turns * per; ++k) {
+            float a0 = kTwoPi * k / per, a1 = kTwoPi * (k + 1) / per;
+            Vector3 p0{std::cos(a0) * 0.075f, (float)k / (turns * per), std::sin(a0) * 0.075f};
+            Vector3 p1{std::cos(a1) * 0.075f, (float)(k + 1) / (turns * per), std::sin(a1) * 0.075f};
+            spr.Cylinder(p0, p1, 0.014f, 0.014f, 4, sc, false, false);
+        }
+        dmp.Cylinder({0, 0, 0}, {0, 0.55f, 0}, 0.032f, 0.032f, 8, Rgb(40, 40, 44), true, false);
+        dmp.Cylinder({0, 0.55f, 0}, {0, 1.0f, 0}, 0.014f, 0.014f, 6, Rgb(200, 200, 205), false, true);
     }
 
     // ----------------------------------------------------------------- interior (seen from the cockpit camera)
@@ -340,23 +527,92 @@ void CarModel::Build(const Livery& L, int variant) {
             sw.Cylinder({0, 0, 0}, {std::cos(a) * 0.16f, std::sin(a) * 0.16f, 0}, 0.014f, 0.014f, 6, Rgb(60, 60, 64), false, false);
         }
         sw.Cylinder({0, 0, 0}, {0, 0, 0.09f}, 0.045f, 0.03f, 10, Rgb(30, 30, 32), true, false);
+
+        // gauge needle (unit: points up from the dial centre)
+        ndl.Box({0, 0.022f, 0}, {0.003f, 0.024f, 0.002f}, Rgb(255, 60, 30));
+        // gloved hands at quarter to three and forearms running back towards the driver (turn with the wheel)
+        Color glove = Rgb(28, 28, 32), sleeve = ColorScale(L.body, 0.8f);
+        for (int s = -1; s <= 1; s += 2) {
+            Vector3 hp{s * 0.158f, 0.02f, 0.0f};
+            Sphere(hnd, hp, {0.035f, 0.04f, 0.035f}, glove, 4, 6);
+            hnd.Cylinder(Vector3Add(hp, {0, -0.02f, 0.01f}), {s * 0.2f, -0.14f, 0.3f}, 0.034f, 0.046f, 6, sleeve, false, true);
+        }
+        // crew: race suits, belts; heads are drawn separately (they move)
+        Color suit = ColorScale(L.body, 0.8f), suitCo = ColorScale(L.accent, 0.75f);
+        auto crewBody = [&](MeshBuilder& m, float x, Color sc, bool driver) {
+            m.Box({x, 0.32f, -0.5f}, {0.17f, 0.2f, 0.11f}, sc);                      // torso
+            m.Box({x, 0.13f, -0.32f}, {0.16f, 0.06f, 0.16f}, ColorScale(sc, 0.85f));  // thighs
+            m.Box({x, 0.0f, 0.02f}, {0.13f, 0.17f, 0.06f}, ColorScale(sc, 0.8f));     // shins
+            m.Cylinder({x, 0.52f, -0.5f}, {x, 0.6f, -0.49f}, 0.05f, 0.05f, 6, Rgb(30, 30, 30), false, false);  // neck / HANS
+            for (int s = -1; s <= 1; s += 2)
+                m.Box({x + s * 0.09f, 0.34f, -0.385f}, {0.022f, 0.2f, 0.006f}, Rgb(200, 30, 30));  // harness
+            if (driver) {
+                for (int s = -1; s <= 1; s += 2)  // upper arms towards the wheel
+                    m.Cylinder({x + s * 0.17f, 0.47f, -0.5f}, {x + s * 0.2f, 0.32f, -0.15f}, 0.045f, 0.04f, 6, sc, true, true);
+            } else {
+                for (int s = -1; s <= 1; s += 2)
+                    m.Cylinder({x + s * 0.17f, 0.47f, -0.5f}, {x + s * 0.11f, 0.24f, -0.2f}, 0.045f, 0.04f, 6, sc, true, true);
+                m.Box({x, 0.24f, -0.14f}, {0.11f, 0.008f, 0.08f}, Rgb(240, 238, 228));  // pace notes
+            }
+        };
+        crewBody(crD, 0.36f, suit, true);
+        crewBody(crC, -0.36f, suitCo, false);
+        // helmet (white, tinted per crew member when drawn) with a dark visor
+        Sphere(hel, {0, 0, 0}, {0.125f, 0.135f, 0.14f}, Rgb(250, 250, 250));
+        hel.Box({0, -0.005f, 0.1f}, {0.095f, 0.035f, 0.04f}, Rgb(20, 22, 28));
+        hel.Box({0, 0.135f, 0}, {0.03f, 0.008f, 0.12f}, Rgb(60, 60, 64));
+        helmetCol[0] = L.accent;
+        helmetCol[1] = ColorMix(L.stripe, Rgb(250, 250, 250), 0.5f);
     }
 
+    MeshBuilder* pb[kPartCount] = {&pF, &pR, &pB, &pW};
+    for (int i = 0; i < kPartCount; ++i) {
+        partCenter[i] = Centroid(*pb[i]);
+        parts[i] = pb[i]->Build();
+    }
+    partLamps = pL.Build();
     body = b.Build();
     dark = d.Build();
     glass = g.Build();
     lamps = lm.Build();
     tail = tl.Build();
     wheel = w.Build();
+    wheelBlur = wb.Build();
     interior = in.Build();
     steeringWheel = sw.Build();
+    disc = dsc.Build();
+    exhaustTip = ext.Build();
+    spring = spr.Build();
+    damper = dmp.Build();
+    crewD = crD.Build();
+    crewC = crC.Build();
+    helmet = hel.Build();
+    needle = ndl.Build();
+    hands = hnd.Build();
+    decals = dec.Build();
     built = true;
 }
 
 void CarModel::Unload() {
     if (!built) return;
-    for (Mesh* m : {&body, &dark, &glass, &lamps, &tail, &wheel, &interior, &steeringWheel}) UnloadMesh(*m);
+    for (Mesh* m : {&body, &dark, &glass, &lamps, &tail, &wheel, &wheelBlur, &interior, &steeringWheel, &partLamps, &disc, &exhaustTip,
+                    &spring, &damper, &crewD, &crewC, &helmet, &needle, &hands, &decals})
+        if (m->vertexCount > 0) UnloadMesh(*m);
+    for (Mesh& m : parts)
+        if (m.vertexCount > 0) UnloadMesh(m);
+    exhaustTips.clear();
     built = false;
+}
+
+void CarModel::DrawPart(Renderer& r, int part, Matrix xf, const CarLook* look) const {
+    if (!built || part < 0 || part >= kPartCount) return;
+    CarLook none;
+    const CarLook& lk = look ? *look : none;
+    bool shadow = r.InShadowPass();
+    if (!shadow) r.SetCarSurface(true, lk.dirt, lk.dirtColor, lk.damage);
+    r.Draw(parts[part], part == kPartBonnet || part == kPartWing ? MatKind::Paint : MatKind::Rubber, xf);
+    if (part == kPartBumperF) r.Draw(partLamps, MatKind::Rubber, xf, Rgb(150, 140, 120));  // smashed lamps, dark
+    if (!shadow) r.SetCarSurface(false);
 }
 
 void CarModel::Draw(Renderer& r, const CarPose& pose, Color tint, const CarLook* look, bool cockpit) const {
@@ -364,23 +620,56 @@ void CarModel::Draw(Renderer& r, const CarPose& pose, Color tint, const CarLook*
     CarLook none;
     const CarLook& lk = look ? *look : none;
     bool shadow = r.InShadowPass();
+    bool ghost = tint.a < 250;
     if (!shadow) r.SetCarSurface(true, lk.dirt, lk.dirtColor, lk.damage);
     r.Draw(body, MatKind::Paint, pose.xf, tint);
     r.Draw(dark, MatKind::Rubber, pose.xf, tint);
-    if (!cockpit) r.Draw(glass, MatKind::Glass, pose.xf, tint);
+    for (int i = 0; i < kPartCount; ++i)
+        if (!lk.lost[i]) r.Draw(parts[i], i == kPartBonnet || i == kPartWing ? MatKind::Paint : MatKind::Rubber, pose.xf, tint);
     // smashed lamps go dark
     float headOk = lk.damage[0] > 0.6f ? 0.12f : 1.0f - lk.damage[0] * 0.4f;
     float tailOk = lk.damage[1] > 0.6f ? 0.15f : 1.0f;
     r.Draw(lamps, MatKind::Glow, pose.xf, ColorScale(tint, headOk));
+    if (!lk.lost[kPartBumperF]) r.Draw(partLamps, MatKind::Glow, pose.xf, ColorScale(tint, headOk));
     Color tailTint = ColorMix(Rgb(120, 120, 120, tint.a), Rgb(255, 255, 255, tint.a), pose.brake);
     r.Draw(tail, MatKind::Glow, pose.xf, ColorScale(tailTint, tailOk));
-    if (!shadow) r.SetCarSurface(false);
-    if (cockpit && !r.InShadowPass()) {
-        r.Draw(interior, MatKind::Prop, pose.xf, tint);
-        // column tilted towards the driver, wheel turns several times the road wheel angle
-        Matrix m = MatrixMultiply(MatrixRotateZ(-pose.steer * 4.0f), MatrixRotateX(-0.42f));
-        m = MatrixMultiply(m, MatrixTranslate(0.36f, 0.40f, 0.28f));
-        r.Draw(steeringWheel, MatKind::Rubber, MatrixMultiply(m, pose.xf), tint);
+    if (shadow) {
+        r.Draw(glass, MatKind::Glass, pose.xf, tint);
+    } else {
+        r.SetCarSurface(false);
+        if (!ghost) {
+            // the cabin is seen through the glass: interior, crew, steering wheel and gauges
+            r.Draw(interior, MatKind::Prop, pose.xf, tint);
+            r.Draw(crewC, MatKind::Prop, pose.xf, tint);
+            if (!cockpit) r.Draw(crewD, MatKind::Prop, pose.xf, tint);
+            for (int k = cockpit ? 1 : 0; k < 2; ++k) {
+                Vector3 hp = k == 0 ? Vector3Add({0.36f, 0.68f, -0.49f}, pose.headDriver) : Vector3Add({-0.36f, 0.68f, -0.49f}, pose.headCo);
+                Matrix hm = k == 1 ? MatrixRotateX(0.45f * pose.coLook) : MatrixIdentity();
+                hm = MatrixMultiply(hm, MatrixTranslate(hp.x, hp.y, hp.z));
+                r.Draw(helmet, MatKind::Paint, MatrixMultiply(hm, pose.xf), helmetCol[k]);
+            }
+            // column tilted towards the driver, wheel turns several times the road wheel angle
+            Matrix m = MatrixMultiply(MatrixRotateZ(-pose.steer * 4.0f), MatrixRotateX(-0.42f));
+            m = MatrixMultiply(m, MatrixTranslate(0.36f, 0.40f, 0.28f));
+            r.Draw(steeringWheel, MatKind::Rubber, MatrixMultiply(m, pose.xf), tint);
+            r.Draw(hands, MatKind::Prop, MatrixMultiply(m, pose.xf), tint);
+            if (cockpit) {
+                // rev counter and speedometer needles sweep 270 degrees
+                const float gx[2] = {0.28f, 0.44f};
+                const float val[2] = {Sat(pose.rpm01), Sat(pose.speed01)};
+                for (int k = 0; k < 2; ++k) {
+                    Matrix nm = MatrixMultiply(MatrixRotateZ(2.36f - 4.71f * val[k]), MatrixTranslate(gx[k], 0.45f, 0.432f));
+                    r.Draw(needle, MatKind::Glow, MatrixMultiply(nm, pose.xf), WHITE);
+                }
+            }
+        }
+        // hot tailpipes glow orange after bangs
+        if (pose.exhaustGlow > 0.03f && !ghost)
+            for (const Vector3& e : exhaustTips) {
+                float gk = Sat(pose.exhaustGlow);
+                Color gc = ColorMix(Rgb(120, 30, 10), Rgb(255, 170, 70), gk);
+                r.Draw(exhaustTip, MatKind::Glow, MatrixMultiply(MatrixTranslate(e.x, e.y, e.z), pose.xf), ColorScale(gc, 0.3f + 0.7f * gk));
+            }
     }
     for (int i = 0; i < 4; ++i) {
         bool left = pose.wheelLocal[i].x > 0;
@@ -390,7 +679,36 @@ void CarModel::Draw(Renderer& r, const CarPose& pose, Color tint, const CarLook*
         if (front) m = MatrixMultiply(m, MatrixRotateY(-pose.steer));
         m = MatrixMultiply(m, MatrixTranslate(pose.wheelLocal[i].x, pose.wheelLocal[i].y, pose.wheelLocal[i].z));
         m = MatrixMultiply(m, pose.xf);
-        r.Draw(wheel, MatKind::Rubber, m, tint);
+        bool fast = std::fabs(pose.spinRate[i]) > 22.0f && !shadow;
+        if (!shadow) {
+            // brake disc: steel grey, glowing cherry to orange when hot
+            float h = Sat(pose.brakeHeat[i]);
+            if (h > 0.08f) {
+                Color hc = ColorMix(Rgb(110, 22, 8), Rgb(255, 150, 50), h);
+                r.Draw(disc, MatKind::Glow, m, ColorScale(hc, 0.25f + 0.75f * h));
+            } else {
+                r.Draw(disc, MatKind::Rubber, m, Rgb(112, 108, 102));
+            }
+        }
+        r.Draw(fast ? wheelBlur : wheel, MatKind::Rubber, m, tint);
+        if (!shadow && !ghost) {
+            // coil-over: from the hub up into the arch, compressing with the suspension
+            Vector3 wl = pose.wheelLocal[i];
+            float x = wl.x > 0 ? wl.x - 0.24f : wl.x + 0.24f;
+            Vector3 bot{x, wl.y + 0.06f, wl.z};
+            float top = 0.32f;
+            float len = std::max(0.15f, top - bot.y);
+            Matrix sm = MatrixMultiply(MatrixScale(1.0f, len, 1.0f), MatrixTranslate(bot.x, bot.y, bot.z));
+            sm = MatrixMultiply(sm, pose.xf);
+            r.Draw(spring, MatKind::Paint, sm, tint);
+            r.Draw(damper, MatKind::Rubber, sm, tint);
+        }
+    }
+    if (!shadow) {
+        r.SetCarSurface(true, lk.dirt, lk.dirtColor, lk.damage);
+        if (!cockpit) r.Draw(glass, MatKind::Glass, pose.xf, ghost ? tint : ColorAlpha(tint, 0.62f));
+        if (!ghost) r.Draw(decals, MatKind::Decal, pose.xf, tint);
+        r.SetCarSurface(false);
     }
 }
 

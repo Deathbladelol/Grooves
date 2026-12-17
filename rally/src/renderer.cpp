@@ -13,6 +13,7 @@
 namespace rally {
 
 static const int kShadowSlot = 14;
+static const int kSceneDepthSlot = 13;
 
 // --------------------------------------------------------------------------- procedural textures
 static Texture2D MakeTexture(Image img) {
@@ -149,6 +150,50 @@ static RenderTexture2D LoadShadowTarget(int size) {
     return target;
 }
 
+// colour + depth texture target: the post pass reads scene depth (depth of field, motion blur, heat haze)
+static RenderTexture2D LoadSceneTarget(int w, int h, bool& depthOk) {
+    RenderTexture2D t{};
+    depthOk = false;
+    t.id = rlLoadFramebuffer();
+    if (t.id == 0) return LoadRenderTexture(w, h);
+    rlEnableFramebuffer(t.id);
+    t.texture.id = rlLoadTexture(nullptr, w, h, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8, 1);
+    t.texture.width = w;
+    t.texture.height = h;
+    t.texture.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8;
+    t.texture.mipmaps = 1;
+#if defined(__EMSCRIPTEN__)
+    GLuint dt = 0;
+    glGenTextures(1, &dt);
+    glBindTexture(GL_TEXTURE_2D, dt);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, w, h, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    t.depth.id = dt;
+#else
+    t.depth.id = rlLoadTextureDepth(w, h, false);
+#endif
+    t.depth.width = w;
+    t.depth.height = h;
+    t.depth.format = 19;
+    t.depth.mipmaps = 1;
+    rlFramebufferAttach(t.id, t.texture.id, RL_ATTACHMENT_COLOR_CHANNEL0, RL_ATTACHMENT_TEXTURE2D, 0);
+    rlFramebufferAttach(t.id, t.depth.id, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0);
+    bool ok = rlFramebufferComplete(t.id);
+    rlDisableFramebuffer();
+    if (!ok) {
+        TraceLog(LOG_WARNING, "Dustline: scene depth texture unsupported, post effects without depth");
+        rlUnloadFramebuffer(t.id);
+        rlUnloadTexture(t.texture.id);
+        return LoadRenderTexture(w, h);
+    }
+    depthOk = true;
+    return t;
+}
+
 // --------------------------------------------------------------------------- setup
 bool Renderer::Init() {
     int ver = rlGetVersion();
@@ -194,6 +239,13 @@ bool Renderer::Init() {
     locSway = GetShaderLocation(lit, "swayTime");
     locRutOn = GetShaderLocation(lit, "rutOn");
     locMist = GetShaderLocation(lit, "mist");
+    locWTime = GetShaderLocation(lit, "wtime");
+    locCloudSh = GetShaderLocation(lit, "cloudSh");
+    locBolt = GetShaderLocation(lit, "bolt");
+    locRivPos = GetShaderLocation(lit, "rivPos");
+    locRivDir = GetShaderLocation(lit, "rivDir");
+    locDecal = GetShaderLocation(lit, "decal");
+    SetRivalLights(nullptr, nullptr, nullptr, 0);
     SetCarSurface(false);
     SetSway(0.0f);
     locSnapRes = GetShaderLocation(lit, "snapRes");
@@ -205,6 +257,12 @@ bool Renderer::Init() {
     locSkySunColor = GetShaderLocation(sky, "sunColor");
     locSkyCloud = GetShaderLocation(sky, "cloudCover");
     locSkyTime = GetShaderLocation(sky, "time");
+    locSkyPhys = GetShaderLocation(sky, "physical");
+    locSkyRidge = GetShaderLocation(sky, "ridgeCol");
+    locSkySnow = GetShaderLocation(sky, "ridgeSnow");
+    locSkyMesa = GetShaderLocation(sky, "mesa");
+    locSkyBolt = GetShaderLocation(sky, "bolt");
+    SetBolt(0.0f);
 
     locPostRes = GetShaderLocation(post, "resolution");
     locPostBlur = GetShaderLocation(post, "speedBlur");
@@ -218,6 +276,24 @@ bool Renderer::Init() {
     locPostLens = GetShaderLocation(post, "lensRain");
     locPostWiper = GetShaderLocation(post, "wiperOn");
     locPostRays = GetShaderLocation(post, "rays");
+    locPostDepth = GetShaderLocation(post, "depthTex");
+    locPostDepthOn = GetShaderLocation(post, "depthOn");
+    locPostInvVP = GetShaderLocation(post, "invVP");
+    locPostPrevVP = GetShaderLocation(post, "prevVP");
+    locPostCamPos = GetShaderLocation(post, "camPos");
+    locPostMotion = GetShaderLocation(post, "motionBlur");
+    locPostTrack = GetShaderLocation(post, "trackObj");
+    locPostTrackD = GetShaderLocation(post, "trackDelta");
+    locPostDof = GetShaderLocation(post, "dof");
+    locPostHaze = GetShaderLocation(post, "haze");
+    locPostExhaust = GetShaderLocation(post, "exhaust");
+    locPostDirt = GetShaderLocation(post, "lensDirt");
+    locPostExposure = GetShaderLocation(post, "exposure");
+    locPostFilter = GetShaderLocation(post, "filterMode");
+    {
+        int slot = kSceneDepthSlot;
+        SetShaderValue(post, locPostDepth, &slot, SHADER_UNIFORM_INT);
+    }
 
     Image detailImg = GenDetailImage();
     Image roadImg = GenRoadImage();
@@ -303,6 +379,39 @@ void Renderer::ApplyTheme(const Theme& t) {
     SetShaderValue(sky, locSkySun, &sunDir, SHADER_UNIFORM_VEC3);
     SetShaderValue(sky, locSkySunColor, &sc, SHADER_UNIFORM_VEC3);
     SetShaderValue(sky, locSkyCloud, &t.cloudCover, SHADER_UNIFORM_FLOAT);
+    // scattering sky on clear stages; storms and true night keep their painted skies
+    float phys = (t.rain > 0 || (t.night && !t.dusk)) ? 0.0f : 0.85f;
+    SetShaderValue(sky, locSkyPhys, &phys, SHADER_UNIFORM_FLOAT);
+    Vector3 ridge = Vector3Lerp(Vector3Scale(ColorVec(t.desert ? t.peak : t.rock), t.desert ? 0.75f : 0.5f), Vector3Scale(z, 0.7f), 0.35f);
+    if (t.night) ridge = Vector3Scale(ridge, t.dusk ? 0.45f : 0.2f);
+    if (t.rain > 0) ridge = Vector3Lerp(ridge, ColorVec(t.fog), 0.4f);
+    float snowCap = t.snowyTrees ? 1.0f : (t.desert ? 0.0f : 0.6f);
+    if (t.night && !t.dusk) snowCap *= 0.3f;
+    float mesaOn = t.desert ? 1.0f : 0.0f;
+    SetShaderValue(sky, locSkyRidge, &ridge, SHADER_UNIFORM_VEC3);
+    SetShaderValue(sky, locSkySnow, &snowCap, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(sky, locSkyMesa, &mesaOn, SHADER_UNIFORM_FLOAT);
+    // drifting cloud shadows on fair-weather stages
+    float cs = (t.rain > 0 || (t.night && !t.dusk)) ? 0.0f : t.cloudCover * (t.dusk ? 0.2f : 0.42f);
+    cloudShadow = {cs, 0.03f, 0.012f};
+    SetShaderValue(lit, locCloudSh, &cloudShadow, SHADER_UNIFORM_VEC3);
+    SetBolt(0.0f);
+    SetRivalLights(nullptr, nullptr, nullptr, 0);
+}
+
+void Renderer::SetBolt(float f) {
+    SetShaderValue(lit, locBolt, &f, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(sky, locSkyBolt, &f, SHADER_UNIFORM_FLOAT);
+}
+
+void Renderer::SetRivalLights(const Vector3* pos, const Vector3* dir, const float* on, int n) {
+    float p[16] = {}, d[16] = {};
+    for (int i = 0; i < 4 && i < n; ++i) {
+        p[i * 4 + 0] = pos[i].x; p[i * 4 + 1] = pos[i].y; p[i * 4 + 2] = pos[i].z;
+        d[i * 4 + 0] = dir[i].x; d[i * 4 + 1] = dir[i].y; d[i * 4 + 2] = dir[i].z; d[i * 4 + 3] = on[i];
+    }
+    SetShaderValueV(lit, locRivPos, p, SHADER_UNIFORM_VEC4, 4);
+    SetShaderValueV(lit, locRivDir, d, SHADER_UNIFORM_VEC4, 4);
 }
 
 void Renderer::EnsureTarget(int w, int h) {
@@ -317,7 +426,8 @@ void Renderer::EnsureTarget(int w, int h) {
     }
     if (scene.id && scene.texture.width == w && scene.texture.height == h && targetRetro == retro) return;
     if (scene.id) UnloadRenderTexture(scene);
-    scene = LoadRenderTexture(w, h);
+    scene = LoadSceneTarget(w, h, sceneDepth);
+    camCut = true;
     targetRetro = retro;
     SetTextureFilter(scene.texture, retro ? TEXTURE_FILTER_POINT : TEXTURE_FILTER_BILINEAR);
     SetTextureWrap(scene.texture, TEXTURE_WRAP_CLAMP);
@@ -368,6 +478,16 @@ void Renderer::BeginScenePass(const Camera3D& c, float time) {
     ClearBackground(fog);
     rlSetClipPlanes(0.08, 2400.0);
     BeginMode3D(cam);
+    {
+        // view-projection for the post pass; a jump of the camera (a cut) skips motion blur for a frame
+        prevVP = curVP;
+        curVP = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
+        Vector3 fwd = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
+        if (Vector3Distance(cam.position, prevCamPos) > 6.0f || Vector3DotProduct(fwd, prevCamFwd) < 0.9f) camCut = true;
+        prevCamPos = cam.position;
+        prevCamFwd = fwd;
+    }
+    SetShaderValue(lit, locWTime, &time, SHADER_UNIFORM_FLOAT);
 
     SetShaderValueMatrix(lit, locLightVP, lightVP);
     float on = UseShadowMap() ? 1.0f : 0.0f;
@@ -421,10 +541,41 @@ void Renderer::Present(float speedBlur, float flash, float desaturate, float tim
     float wo = wiperOn ? 1.0f : 0.0f;
     SetShaderValue(post, locPostWiper, &wo, SHADER_UNIFORM_FLOAT);
     SetShaderValue(post, locPostRays, &raysAmt, SHADER_UNIFORM_FLOAT);
+    {
+        float dOn = sceneDepth ? 1.0f : 0.0f;
+        SetShaderValue(post, locPostDepthOn, &dOn, SHADER_UNIFORM_FLOAT);
+        SetShaderValueMatrix(post, locPostInvVP, MatrixInvert(curVP));
+        SetShaderValueMatrix(post, locPostPrevVP, prevVP);
+        SetShaderValue(post, locPostCamPos, &cam.position, SHADER_UNIFORM_VEC3);
+        float mb = camCut ? 0.0f : pp.motionBlur;
+        SetShaderValue(post, locPostMotion, &mb, SHADER_UNIFORM_FLOAT);
+        float tr[4] = {pp.trackPos.x, pp.trackPos.y, pp.trackPos.z, pp.trackRadius};
+        SetShaderValue(post, locPostTrack, tr, SHADER_UNIFORM_VEC4);
+        SetShaderValue(post, locPostTrackD, &pp.trackDelta, SHADER_UNIFORM_VEC3);
+        Vector3 dofv{pp.dofFocus, pp.dofAperture, pp.dofMaxPx * scene.texture.height / 720.0f};
+        SetShaderValue(post, locPostDof, &dofv, SHADER_UNIFORM_VEC3);
+        SetShaderValue(post, locPostHaze, &pp.haze, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(post, locPostExhaust, &pp.exhaust, SHADER_UNIFORM_VEC4);
+        SetShaderValue(post, locPostDirt, &pp.lensDirt, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(post, locPostExposure, &pp.exposure, SHADER_UNIFORM_FLOAT);
+        float fm = (float)pp.filter;
+        SetShaderValue(post, locPostFilter, &fm, SHADER_UNIFORM_FLOAT);
+        camCut = false;
+    }
+    if (sceneDepth) {
+        rlActiveTextureSlot(kSceneDepthSlot);
+        rlEnableTexture(scene.depth.id);
+        rlActiveTextureSlot(0);
+    }
     BeginShaderMode(post);
     DrawTexturePro(scene.texture, Rectangle{0, 0, res.x, -res.y},
                    Rectangle{0, 0, (float)GetScreenWidth(), (float)GetScreenHeight()}, Vector2{0, 0}, 0.0f, WHITE);
     EndShaderMode();
+    if (sceneDepth) {
+        rlActiveTextureSlot(kSceneDepthSlot);
+        rlDisableTexture();
+        rlActiveTextureSlot(0);
+    }
 }
 
 // --------------------------------------------------------------------------- drawing
@@ -454,6 +605,7 @@ void Renderer::SetKindUniforms(MatKind k) {
     switch (k) {
         case MatKind::Paint: spec = 0.85f; break;
         case MatKind::Glass: spec = 1.0f; break;
+        case MatKind::Decal: spec = 0.7f; break;
         case MatKind::Glow: emis = 1.0f; break;
         case MatKind::Road: spec = 0.04f; break;
         case MatKind::Prop: spec = 0.05f; break;
@@ -465,6 +617,8 @@ void Renderer::SetKindUniforms(MatKind k) {
     SetShaderValue(lit, locEmissive, &emis, SHADER_UNIFORM_FLOAT);
     float rut = k == MatKind::Road ? 1.0f : 0.0f;
     SetShaderValue(lit, locRutOn, &rut, SHADER_UNIFORM_FLOAT);
+    float dec = k == MatKind::Decal ? 1.0f : 0.0f;
+    SetShaderValue(lit, locDecal, &dec, SHADER_UNIFORM_FLOAT);
     float wet = (k == MatKind::Terrain || k == MatKind::Road) ? wetLevel : 0.0f;  // only the ground glistens
     SetShaderValue(lit, locWet, &wet, SHADER_UNIFORM_FLOAT);
     lastKind = k;
@@ -474,13 +628,14 @@ void Renderer::SetKindUniforms(MatKind k) {
 void Renderer::Draw(const Mesh& m, MatKind kind, Matrix xf, Color tint) {
     if (m.vertexCount == 0) return;
     if (shadowPass) {
-        if (kind == MatKind::Road || kind == MatKind::Glow) return;
+        if (kind == MatKind::Road || kind == MatKind::Glow || kind == MatKind::Decal) return;
         DrawMesh(m, depthMat, xf);
         return;
     }
     SetKindUniforms(kind);
     if (kind == MatKind::Terrain) litMat.maps[MATERIAL_MAP_DIFFUSE].texture = retro ? detailRetro : detailTex;
     else if (kind == MatKind::Road) litMat.maps[MATERIAL_MAP_DIFFUSE].texture = retro ? roadRetro : roadTex;
+    else if (kind == MatKind::Decal) litMat.maps[MATERIAL_MAP_DIFFUSE].texture = decalTex.id ? decalTex : whiteTex;
     else litMat.maps[MATERIAL_MAP_DIFFUSE].texture = whiteTex;
     litMat.maps[MATERIAL_MAP_DIFFUSE].color = tint;
     DrawMesh(m, litMat, xf);
@@ -490,7 +645,7 @@ void Renderer::DrawWorld(const World& w, Vector3 focus) {
     Matrix id = MatrixIdentity();
     if (shadowPass) {
         for (const DrawChunk& c : w.chunks) {
-            if (c.kind == ChunkKind::Road) continue;
+            if (c.kind == ChunkKind::Road || c.kind == ChunkKind::Water || c.kind == ChunkKind::Glow) continue;
             float dx = c.center.x - focus.x, dz = c.center.z - focus.z;
             float d = std::sqrt(dx * dx + dz * dz);
             if (d - c.radius > shadowExtent * 0.75f) continue;
@@ -517,6 +672,89 @@ void Renderer::DrawWorld(const World& w, Vector3 focus) {
     SetSway(0.0f);
     for (const DrawChunk& c : w.chunks)
         if (c.kind == ChunkKind::Road && visible(c)) Draw(c.mesh, MatKind::Road, id);
+    for (const DrawChunk& c : w.chunks) {
+        if (!visible(c)) continue;
+        if (c.kind == ChunkKind::Water) Draw(c.mesh, MatKind::Glass, id);
+        else if (c.kind == ChunkKind::Glow) Draw(c.mesh, MatKind::Glow, id);
+    }
+}
+
+void Renderer::DrawBeam(Vector3 p, Vector3 d, float len, float rad, float strength, Color tint) {
+    if (strength <= 0.005f || retro) return;
+    const int N = 16;
+    const float ts[4] = {0.0f, 0.12f, 0.4f, 1.0f};
+    Vector3 u, v;
+    {
+        Vector3 ref = std::fabs(d.y) < 0.9f ? Vector3{0, 1, 0} : Vector3{1, 0, 0};
+        u = Vector3Normalize(Vector3CrossProduct(d, ref));
+        v = Vector3CrossProduct(d, u);
+    }
+    auto pt = [&](int ring, int k, float& a) {
+        float t = ts[ring];
+        float ang = kTwoPi * k / N;
+        Vector3 radial = Vector3Add(Vector3Scale(u, std::cos(ang)), Vector3Scale(v, std::sin(ang)));
+        Vector3 q = Vector3Add(Vector3Add(p, Vector3Scale(d, len * t)), Vector3Scale(radial, 0.1f + rad * t));
+        // glow fades along the beam and towards its silhouette, so the cone reads as lit air, not a solid
+        Vector3 toCam = Vector3Normalize(Vector3Subtract(cam.position, q));
+        float facing = std::fabs(Vector3DotProduct(radial, toCam));
+        a = strength * std::pow(1.0f - t, 1.6f) * std::pow(facing, 1.4f) * (t < 0.01f ? 0.4f : 1.0f);
+        return q;
+    };
+    rlDrawRenderBatchActive();
+    BeginBlendMode(BLEND_ADDITIVE);
+    rlDisableDepthMask();
+    rlDisableBackfaceCulling();
+    rlSetTexture(rlGetTextureIdDefault());
+    rlBegin(RL_TRIANGLES);
+    for (int ring = 0; ring < 3; ++ring)
+        for (int k = 0; k < N; ++k) {
+            float a00, a01, a10, a11;
+            Vector3 p00 = pt(ring, k, a00), p01 = pt(ring, k + 1, a01), p10 = pt(ring + 1, k, a10), p11 = pt(ring + 1, k + 1, a11);
+            auto vert = [&](Vector3 q, float a) {
+                rlColor4ub(tint.r, tint.g, tint.b, (unsigned char)Clampf(a * 255.0f, 0, 255));
+                rlVertex3f(q.x, q.y, q.z);
+            };
+            vert(p00, a00); vert(p10, a10); vert(p11, a11);
+            vert(p00, a00); vert(p11, a11); vert(p01, a01);
+        }
+    rlEnd();
+    rlSetTexture(0);
+    rlDrawRenderBatchActive();
+    EndBlendMode();
+    rlEnableBackfaceCulling();
+    rlEnableDepthMask();
+}
+
+void Renderer::DrawBolt(const std::vector<Vector3>& pts, float width, float intensity) {
+    if (pts.size() < 2 || intensity <= 0.01f) return;
+    rlDrawRenderBatchActive();
+    BeginBlendMode(BLEND_ADDITIVE);
+    rlDisableDepthMask();
+    rlDisableBackfaceCulling();
+    rlSetTexture(rlGetTextureIdDefault());
+    for (int pass = 0; pass < 2; ++pass) {
+        // wide faint glow, then the bright core
+        float w = pass == 0 ? width * 6.0f : width;
+        unsigned char a = (unsigned char)Clampf((pass == 0 ? 70.0f : 255.0f) * intensity, 0, 255);
+        rlBegin(RL_QUADS);
+        for (size_t i = 0; i + 1 < pts.size(); ++i) {
+            Vector3 a0 = pts[i], a1 = pts[i + 1];
+            Vector3 seg = Vector3Normalize(Vector3Subtract(a1, a0));
+            Vector3 toCam = Vector3Normalize(Vector3Subtract(cam.position, a0));
+            Vector3 side = Vector3Scale(Vector3Normalize(Vector3CrossProduct(seg, toCam)), w * 0.5f);
+            rlColor4ub(pass == 0 ? 150 : 235, pass == 0 ? 160 : 240, 255, a);
+            rlVertex3f(a0.x - side.x, a0.y - side.y, a0.z - side.z);
+            rlVertex3f(a1.x - side.x, a1.y - side.y, a1.z - side.z);
+            rlVertex3f(a1.x + side.x, a1.y + side.y, a1.z + side.z);
+            rlVertex3f(a0.x + side.x, a0.y + side.y, a0.z + side.z);
+        }
+        rlEnd();
+    }
+    rlSetTexture(0);
+    rlDrawRenderBatchActive();
+    EndBlendMode();
+    rlEnableBackfaceCulling();
+    rlEnableDepthMask();
 }
 
 void Renderer::SetHeadlights(Vector3 pos, Vector3 dir, float on) {
