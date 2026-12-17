@@ -7,6 +7,7 @@
 // random stream, so the physics world is identical with and without graphics (the self-test relies on it).
 #include "mesh_builder.hpp"
 #include "world.hpp"
+#include "facade.hpp"
 
 #include <functional>
 
@@ -410,7 +411,7 @@ void World::BuildCityDetail(Rng& rng, std::vector<MeshBuilder>& props, std::vect
     {
         static const Color walls[] = {Rgb(186, 176, 160), Rgb(140, 80, 62), Rgb(112, 122, 138), Rgb(204, 202, 196),
                                       Rgb(160, 140, 112), Rgb(92, 98, 108), Rgb(172, 104, 78)};
-        auto building = [&](Vector3 ctr, float yaw, float hw, float hd, float H, bool glassTower) {
+        auto building = [&](Vector3 ctr, float yaw, float hw, float hd, float H, bool glassTower, bool detailed) {
             float lo = 1e9f;
             for (int a = -1; a <= 1; a += 2)
                 for (int b = -1; b <= 1; b += 2) {
@@ -421,25 +422,10 @@ void World::BuildCityDetail(Rng& rng, std::vector<MeshBuilder>& props, std::vect
             Matrix xf = c.At(ctr, yaw);
             MeshBuilder& mb = c.P(ctr);
             Color wc = glassTower ? Rgb(70, 100, 130) : walls[rng.Int(0, 6)];
-            mb.Box({0, H * 0.5f, 0}, {hw, H * 0.5f, hd}, wc, &xf);
-            Color frame = glassTower ? Rgb(170, 186, 200) : ColorScale(wc, 0.82f);
-            Color glass = glassTower ? Rgb(110, 150, 180) : Rgb(54, 66, 84);
-            // floors: window bands, plus mullions on the long faces
-            for (float y = 3.0f; y < H - 1.5f; y += 3.3f) {
-                bool lit = t.night && rng.Chance(0.5f);
-                MeshBuilder& gb = glassOut ? (*glassOut)[region(ctr.x, ctr.z)] : mb;
-                MeshBuilder& wb = lit ? c.G(ctr) : gb;
-                Color wcol = lit ? Rgb(255, 214, 150) : glass;
-                wb.Box({0, y, hd + 0.03f}, {hw - 0.6f, 0.8f, 0.04f}, wcol, &xf);
-                wb.Box({0, y, -hd - 0.03f}, {hw - 0.6f, 0.8f, 0.04f}, wcol, &xf);
-                gb.Box({hw + 0.03f, y, 0}, {0.04f, 0.8f, hd - 0.6f}, glass, &xf);
-                gb.Box({-hw - 0.03f, y, 0}, {0.04f, 0.8f, hd - 0.6f}, glass, &xf);
-            }
-            for (float x = -hw + 2.0f; x < hw - 1.0f; x += 2.6f) {
-                mb.Box({x, H * 0.5f, hd + 0.07f}, {0.1f, H * 0.5f - 1.2f, 0.04f}, frame, &xf);
-                mb.Box({x, H * 0.5f, -hd - 0.07f}, {0.1f, H * 0.5f - 1.2f, 0.04f}, frame, &xf);
-            }
-            mb.Box({0, H + 0.25f, 0}, {hw + 0.3f, 0.25f, hd + 0.3f}, frame, &xf);  // cornice
+            bool brick = wc.r > wc.b + 30;
+            FacadeStyle fs = glassTower ? FacadeStyle::Curtain : (brick || (H < 30.0f && rng.Chance(0.4f)) ? FacadeStyle::Masonry : FacadeStyle::Office);
+            MeshBuilder& gb = glassOut ? (*glassOut)[region(ctr.x, ctr.z)] : mb;
+            BuildFacadeBuilding({mb, gb, c.G(ctr)}, xf, hw, hd, H, wc, fs, t.night, rng, detailed ? 1u : 0u, detailed);
             // roof clutter: plant rooms, AC units, a water tank on legs, a mast with a warning light
             mb.Box({rng.Range(-hw * 0.4f, hw * 0.4f), H + 1.6f, rng.Range(-hd * 0.4f, hd * 0.4f)}, {hw * 0.3f, 1.3f, hd * 0.3f},
                    ColorScale(wc, 0.9f), &xf);
@@ -491,7 +477,7 @@ void World::BuildCityDetail(Rng& rng, std::vector<MeshBuilder>& props, std::vect
                 if (!footprintFree(ctr, yaw, hw + 1.0f, hd + 1.0f, 20.0f)) continue;
                 bool tower = rng.Chance(0.22f);
                 float H = tower ? rng.Range(40.0f, 80.0f) : rng.Range(12.0f, 32.0f);
-                building(ctr, yaw, hw, hd, H, tower && rng.Chance(0.6f));
+                building(ctr, yaw, hw, hd, H, tower && rng.Chance(0.6f), true);
             }
         }
         // skyline: tall towers well away from the streets
@@ -501,7 +487,7 @@ void World::BuildCityDetail(Rng& rng, std::vector<MeshBuilder>& props, std::vect
             if (d < 110.0f) continue;
             float hw = rng.Range(10.0f, 18.0f), hd = rng.Range(10.0f, 18.0f), yaw = rng.Range(0.0f, kPi);
             if (!footprintFree({x, 0, z}, yaw, hw + 2.0f, hd + 2.0f, 60.0f)) continue;
-            building({x, 0, z}, yaw, hw, hd, rng.Range(45.0f, 130.0f), rng.Chance(0.55f));
+            building({x, 0, z}, yaw, hw, hd, rng.Range(45.0f, 130.0f), rng.Chance(0.55f), false);
         }
     }
 }
@@ -1049,7 +1035,23 @@ void World::BuildRallyDetail(Rng& rng, std::vector<MeshBuilder>& props, std::vec
                     Vector3 q = Vector3Add(p, {vr.Range(-0.3f, 0.3f), 0, vr.Range(-0.3f, 0.3f)});
                     float h = vr.Range(0.25f, 0.5f);
                     fb.TriOut(Vector3Add(q, {0.015f, 0, 0}), Vector3Add(q, {-0.015f, 0, 0}), Vector3Add(q, {0, h, 0}), Vector3Add(q, {0, 0, 1}), t.leafA);
-                    fb.Box(Vector3Add(q, {0, h, 0}), {0.04f, 0.03f, 0.04f}, fc);
+                    // the head: five petals splayed round a darker centre, tilted a little towards the light
+                    Vector3 hc = Vector3Add(q, {0, h, 0});
+                    float rot = vr.Range(0.0f, kTwoPi), tilt = vr.Range(-0.25f, 0.25f);
+                    Vector3 up = Vector3Normalize({tilt, 1.0f, tilt * 0.5f});
+                    Color pc = ColorScale(fc, vr.Range(0.9f, 1.05f));
+                    for (int pt = 0; pt < 5; ++pt) {
+                        float a0 = rot + pt * kTwoPi / 5.0f;
+                        Vector3 d0{std::cos(a0 - 0.32f), 0, std::sin(a0 - 0.32f)}, d1{std::cos(a0 + 0.32f), 0, std::sin(a0 + 0.32f)};
+                        Vector3 dm{std::cos(a0), 0.25f, std::sin(a0)};
+                        Vector3 e0 = Vector3Add(hc, Vector3Scale(d0, 0.035f)), e1 = Vector3Add(hc, Vector3Scale(d1, 0.035f));
+                        Vector3 tipP = Vector3Add(hc, Vector3Scale(dm, 0.06f));
+                        fb.TriN(hc, e0, tipP, up, up, up, ColorScale(pc, 0.8f), pc, pc);
+                        fb.TriN(hc, tipP, e1, up, up, up, ColorScale(pc, 0.8f), pc, pc);
+                    }
+                    Color cc = fc.r > 200 && fc.g > 200 ? Rgb(230, 180, 40) : Rgb(90, 70, 30);
+                    fb.TriN(Vector3Add(hc, {0.012f, 0.008f, 0}), Vector3Add(hc, {-0.008f, 0.008f, 0.01f}), Vector3Add(hc, {-0.008f, 0.008f, -0.01f}),
+                            up, up, up, cc, cc, cc);
                 }
             } else if (pick < 0.75f) {
                 // tall grass clump that leans in the wind (vertex alpha below 1 marks the swaying tips)

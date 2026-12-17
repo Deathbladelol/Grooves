@@ -1484,6 +1484,15 @@ void Game::TvCamera(Vector3 target, float targetProgress, float dt) {
                 if (o.h > 4.0f && dx * dx + dz * dz < 6.0f * 6.0f) blocked = true;
                 else if (dx * dx + dz * dz < (o.r + 1.0f) * (o.r + 1.0f)) blocked = true;
             });
+            // the view to the car must not pass through a tree crown either
+            Vector3 aim = world.PointAt(tvAnchor - 25.0f);
+            for (int k = 1; k <= 5 && !blocked; ++k) {
+                Vector3 q = Vector3Lerp(p, aim, k / 6.0f);
+                world.ForEachObstacleNear(q.x, q.z, 5.0f, [&](const Obstacle& o) {
+                    float dx = o.x - q.x, dz = o.z - q.z;
+                    if (o.h > 3.0f && q.y < world.Height(o.x, o.z) + o.h + 1.0f && dx * dx + dz * dz < 4.0f * 4.0f) blocked = true;
+                });
+            }
             tvPos = p;
             if (!blocked) { found = true; break; }
         }
@@ -2408,11 +2417,14 @@ void Game::SetupPost() {
     bool racing = view == Screen::Race || view == Screen::Countdown || view == Screen::Pause;
     Vector3 cpos = car.pos;
     if (screen == Screen::Garage) cpos = Vector3Add(kGaragePos, {0, 0.64f, 0});
-    pp.trackPos = Vector3Add(cpos, {0, 0.3f, 0});
-    pp.trackRadius = screen == Screen::Garage ? 0.0f : 2.9f;
-    pp.trackDelta = Vector3Subtract(car.pos, prevTrackPos);
+    // on foot the walker is what the camera follows: keep them sharp (no motion smear, no temporal ghosting)
+    bool walking = mode == Mode::Free && frOnFoot && (screen == Screen::FreeRoam || screen == Screen::Pause);
+    Vector3 followed = walking ? Vector3Add(fr.pos, {0, 0.6f, 0}) : car.pos;
+    pp.trackPos = walking ? followed : Vector3Add(cpos, {0, 0.3f, 0});
+    pp.trackRadius = screen == Screen::Garage ? 0.0f : (walking ? 1.3f : 2.9f);
+    pp.trackDelta = Vector3Subtract(followed, prevTrackPos);
     if (Vector3Length(pp.trackDelta) > 6.0f) pp.trackDelta = {0, 0, 0};
-    prevTrackPos = car.pos;
+    prevTrackPos = followed;
     float camToCar = Vector3Distance(cam.position, cpos);
     const Theme* th = loadedStage >= 0 ? world.theme : nullptr;
     switch (screen) {
@@ -2771,6 +2783,12 @@ void Game::RenderScene() {
             if (Vector3Distance({od.pose.xf.m12, od.pose.xf.m13, od.pose.xf.m14}, focus) < 60.0f) oppModel[od.i].Draw(rend, od.pose);
         DrawExtras(pose, replay);
         rend.EndShadowPass();
+        if (rend.WantFarShadows()) {
+            rend.BeginShadowPass(focus, 1);
+            rend.DrawWorld(world, focus);
+            if (StreetLoaded()) fr.DrawGarage(rend, true);
+            rend.EndShadowPass();
+        }
     }
     if (rend.Headlights() && !showPlayer) rend.SetHeadlights({0, -1000, 0}, {0, -1, 0}, 0.0f);
     if (rend.Headlights() && showPlayer) {
@@ -3000,7 +3018,7 @@ void Game::Render() {
             std::snprintf(path, sizeof(path), "%s_%d.png", opts.shots.c_str(), shotIndex);
             ExportImage(img, path);
             UnloadImage(img);
-            if (std::getenv("DL_DEBUG")) rend.DumpScene((std::string(path) + "_raw.png").c_str());
+            if (std::getenv("DL_DEBUG")) { rend.DumpScene((std::string(path) + "_raw.png").c_str()); printf("adapted lum %s = %.4f\n", path, rend.DebugAdaptedLum()); }
             std::printf("[autotest] wrote %s (t=%.1f progress=%.0f speed=%.0f km/h fps=%d crowd=%d people=%d)\n", path, raceTime, progress,
                         car.SpeedKmh(), GetFPS(), crowd.GetMesh().vertexCount, (int)world.people.size());
             std::fflush(stdout);

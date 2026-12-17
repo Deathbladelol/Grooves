@@ -3,6 +3,7 @@
 // each frame; far ones are not drawn (fog hides them).
 #pragma once
 
+#include "human.hpp"
 #include "mesh_builder.hpp"
 #include "world.hpp"
 
@@ -12,7 +13,7 @@ namespace rally {
 
 class Crowd {
 public:
-    static constexpr int kMaxVerts = 60000;
+    static constexpr int kMaxVerts = 160000;
 
     void Reset(const World& w) {
         state.assign(w.people.size(), State{});
@@ -69,7 +70,7 @@ public:
                     if (near) flashes.push_back(Vector3Add(p.pos, {0, 1.6f * p.scale, 0}));
                 }
             }
-            if (!near || (int)mb.Count() > kMaxVerts - 400) continue;
+            if (!near || (int)mb.Count() > kMaxVerts - 2400) continue;
             float t = time + s.phase;
             float hop = s.cheer * std::max(0.0f, std::sin(t * 9.0f)) * 0.12f + s.scare * std::fabs(std::sin(t * 6.0f)) * 0.25f;
             Vector3 base = Vector3Add(p.pos, Vector3Scale(p.away, s.back));
@@ -77,29 +78,43 @@ public:
             float lean = -s.scare * 0.25f;  // flinch away
             Matrix xf = MatrixMultiply(MatrixRotateX(lean), MatrixMultiply(MatrixRotateY(p.yaw + std::sin(t * 0.7f) * 0.15f), MatrixTranslate(base.x, base.y, base.z)));
             float sc = p.scale;
-            Color legs = Rgb(40, 44, 60);
-            mb.Box({-0.1f, 0.42f * sc, 0}, {0.08f, 0.42f * sc, 0.09f}, legs, &xf);
-            mb.Box({0.1f, 0.42f * sc, 0}, {0.08f, 0.42f * sc, 0.09f}, legs, &xf);
-            mb.Box({0, 1.12f * sc, 0}, {0.23f, 0.3f * sc, 0.13f}, p.jacket, &xf);
-            mb.Box({0, 1.56f * sc, 0}, {0.11f, 0.13f, 0.11f}, p.skin, &xf);
-            // arms: down when calm, up and waving when cheering, covering the face when scared
-            for (int side = -1; side <= 1; side += 2) {
-                float raise = std::max(s.cheer, s.scare) * (side > 0 || !p.hasFlag ? 1.0f : 0.6f);
-                float wave = std::sin(t * 10.0f + side) * 0.35f * s.cheer;
-                float ang = raise * 2.6f + wave;
-                Matrix arm = MatrixMultiply(MatrixTranslate(0, -0.28f * sc, 0), MatrixRotateZ(side * ang));
-                arm = MatrixMultiply(arm, MatrixTranslate(side * 0.29f, 1.38f * sc, 0));
-                arm = MatrixMultiply(arm, xf);
-                mb.Box({0, 0, 0}, {0.06f, 0.28f * sc, 0.06f}, p.jacket, &arm);
-                if (side > 0 && p.hasFlag) {
-                    Matrix fl = MatrixMultiply(MatrixTranslate(0, -0.55f * sc, 0), MatrixMultiply(MatrixRotateZ(side * ang), MatrixTranslate(side * 0.29f, 1.38f * sc, 0)));
-                    fl = MatrixMultiply(fl, xf);
-                    mb.Box({0, -0.9f, 0}, {0.02f, 0.9f, 0.02f}, Rgb(80, 80, 80), &fl);
-                    float flap = std::sin(t * 7.0f) * 0.4f;
-                    Matrix cloth = MatrixMultiply(MatrixRotateY(flap), MatrixTranslate(0, -1.65f, 0));
-                    cloth = MatrixMultiply(cloth, fl);
-                    mb.Box({0.32f, 0, 0}, {0.3f, 0.2f, 0.01f}, p.flag, &cloth);
-                }
+            bool detailed = dx * dx + dz * dz < 32.0f * 32.0f;
+            HumanLook look = HumanLookFrom((uint32_t)i, p.jacket, p.skin, sc);
+            HumanPose pose;
+            // weight shifts from foot to foot while idle; arms up and waving when cheering; covering up when scared
+            float shift = std::sin(t * 0.9f) * 0.06f * (1.0f - s.cheer);
+            pose.legPitch[0] = shift; pose.legPitch[1] = -shift;
+            pose.knee[0] = 0.05f + std::max(0.0f, shift) * 1.5f + s.scare * 0.5f;
+            pose.knee[1] = 0.05f + std::max(0.0f, -shift) * 1.5f + s.scare * 0.5f;
+            for (int side = 0; side < 2; ++side) {
+                float sgn = side == 0 ? -1.0f : 1.0f;
+                float raise = s.cheer * (side == 1 || !p.hasFlag ? 1.0f : 0.6f);
+                float wave = std::sin(t * 10.0f + sgn) * 0.35f * s.cheer;
+                pose.armRoll[side] = 0.1f + raise * 2.5f + wave;
+                pose.armPitch[side] = 0.05f + s.scare * 1.25f + 0.1f * std::sin(t * 0.8f + sgn);
+                pose.elbow[side] = 0.25f + s.scare * 1.7f + raise * 0.35f;
+            }
+            pose.headYaw = std::sin(t * 0.37f) * 0.35f * (1.0f - s.cheer);
+            HumanHands hh = BuildHuman(mb, xf, look, pose, detailed);
+            if (p.hasFlag) {
+                // a flag on a pole held in the right hand, flapping
+                Vector3 h0 = hh.hand[1];
+                Vector3 dir = Vector3Normalize(Vector3Add(hh.forearm[1], {0, 1.2f, 0}));
+                Vector3 top = Vector3Add(h0, Vector3Scale(dir, 1.6f));
+                mb.Cylinder(Vector3Subtract(h0, Vector3Scale(dir, 0.15f)), top, 0.015f, 0.012f, 4, Rgb(80, 80, 80), false, false);
+                float flap = std::sin(t * 7.0f) * 0.4f;
+                Vector3 side = Vector3Normalize(Vector3CrossProduct(dir, {std::cos(p.yaw + flap), 0, -std::sin(p.yaw + flap)}));
+                if (Vector3Length(side) < 0.5f) side = {1, 0, 0};
+                Vector3 across = Vector3Normalize(Vector3CrossProduct(side, dir));
+                Vector3 a = top, b = Vector3Subtract(top, Vector3Scale(dir, 0.4f));
+                Vector3 c2 = Vector3Add(b, Vector3Scale(across, 0.62f + 0.05f * std::sin(t * 9.0f)));
+                Vector3 d2 = Vector3Add(a, Vector3Scale(across, 0.62f));
+                Vector3 nn = side;
+                mb.TriN(a, b, c2, nn, nn, nn, p.flag, p.flag, p.flag);
+                mb.TriN(a, c2, d2, nn, nn, nn, p.flag, p.flag, p.flag);
+                Vector3 nb = Vector3Negate(nn);
+                mb.TriN(a, c2, b, nb, nb, nb, p.flag, p.flag, p.flag);
+                mb.TriN(a, d2, c2, nb, nb, nb, p.flag, p.flag, p.flag);
             }
         }
         int n = std::min((int)mb.Count(), kMaxVerts);

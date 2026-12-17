@@ -1,5 +1,6 @@
 // Dustline Rally - free roam: garage, walker, kiosk and event markers.
 #include "freeroam.hpp"
+#include "human.hpp"
 
 #include "mesh_builder.hpp"
 #include "rlgl.h"
@@ -36,9 +37,10 @@ bool FreeRoam::InsideGarage(Vector3 p, float margin) const {
 
 void FreeRoam::Unload() {
     if (!ready) return;
-    for (Mesh* m : {&shell, &roof, &lights, &props, &torso, &head, &leg, &arm})
+    for (Mesh* m : {&shell, &roof, &lights, &props})
         if (m->vertexCount > 0) UnloadMesh(*m);
-    shell = roof = lights = props = torso = head = leg = arm = Mesh{};
+    if (walker.vaoId || walker.vboId) UnloadMesh(walker);
+    shell = roof = lights = props = walker = Mesh{};
     markers.clear();
     wallA.clear();
     wallB.clear();
@@ -146,39 +148,6 @@ void FreeRoam::Build(World& w) {
     seg({-0.4f, 0, kKioskZ + 0.3f}, {0.4f, 0, kKioskZ + 0.3f});
     seg({-W + 1.05f, 0, -4.2f}, {-W + 1.05f, 0, 0.2f});
     seg({-W, 0, -D + 0.85f}, {W, 0, -D + 0.85f});
-
-    // the walker: torso, head, a leg and an arm (drawn twice), each built around its own pivot
-    {
-        MeshBuilder b;
-        Color jacket = Rgb(210, 60, 30), shirt = Rgb(30, 30, 34);
-        b.Box({0, 1.18f, 0}, {0.21f, 0.3f, 0.12f}, jacket);
-        b.Box({0, 1.44f, 0.122f}, {0.07f, 0.05f, 0.01f}, shirt);
-        b.Box({0, 0.92f, 0}, {0.2f, 0.06f, 0.115f}, Rgb(40, 44, 70));  // belt line
-        torso = b.Build();
-    }
-    {
-        MeshBuilder b;
-        Color skin = Rgb(214, 170, 136), hair = Rgb(40, 30, 24);
-        b.Box({0, 1.62f, 0}, {0.1f, 0.12f, 0.11f}, skin);
-        b.Box({0, 1.53f, 0}, {0.05f, 0.04f, 0.05f}, skin);  // neck
-        b.Box({0, 1.73f, -0.01f}, {0.112f, 0.035f, 0.122f}, hair);
-        b.Box({0, 1.66f, -0.1f}, {0.112f, 0.08f, 0.02f}, hair);
-        b.Box({0.045f, 1.645f, 0.111f}, {0.018f, 0.012f, 0.005f}, Rgb(30, 30, 30));
-        b.Box({-0.045f, 1.645f, 0.111f}, {0.018f, 0.012f, 0.005f}, Rgb(30, 30, 30));
-        head = b.Build();
-    }
-    {
-        MeshBuilder b;  // pivot at the hip
-        b.Box({0, -0.4f, 0}, {0.085f, 0.4f, 0.09f}, Rgb(44, 58, 96));
-        b.Box({0, -0.84f, 0.05f}, {0.09f, 0.055f, 0.15f}, Rgb(236, 236, 236));
-        leg = b.Build();
-    }
-    {
-        MeshBuilder b;  // pivot at the shoulder
-        b.Box({0, -0.27f, 0}, {0.06f, 0.27f, 0.07f}, Rgb(210, 60, 30));
-        b.Box({0, -0.58f, 0}, {0.05f, 0.06f, 0.055f}, Rgb(214, 170, 136));
-        arm = b.Build();
-    }
 
     // event markers: pull-offs at the roadside, spread round the city loop, the street race close to home
     markers.clear();
@@ -299,19 +268,55 @@ void FreeRoam::DrawGarage(Renderer& r, bool shadowPass) const {
 
 void FreeRoam::DrawWalker(Renderer& r) const {
     if (!ready) return;
-    Matrix base = MatrixMultiply(MatrixRotateY(yaw), MatrixTranslate(pos.x, pos.y, pos.z));
-    float amt = Sat(std::fabs(speed) / 2.0f);
-    float sw = std::sin(phase) * 0.65f * amt;
-    float bob = std::fabs(std::cos(phase)) * 0.04f * amt + 0.004f * std::sin(phase * 0.3f);
-    Matrix body = MatrixMultiply(MatrixTranslate(0, bob, 0), base);
-    r.Draw(torso, MatKind::Prop, body);
-    r.Draw(head, MatKind::Prop, body);
-    for (int s = -1; s <= 1; s += 2) {
-        Matrix legXf = MatrixMultiply(MatrixMultiply(MatrixRotateX(sw * s), MatrixTranslate(s * 0.1f, 0.9f, 0)), body);
-        r.Draw(leg, MatKind::Prop, legXf);
-        Matrix armXf = MatrixMultiply(MatrixMultiply(MatrixRotateX(-sw * s * 0.8f), MatrixTranslate(s * 0.28f, 1.45f, 0)), body);
-        r.Draw(arm, MatKind::Prop, armXf);
+    if (!walker.vboId) {
+        walker.vertexCount = kWalkerVerts;
+        walker.triangleCount = kWalkerVerts / 3;
+        walker.vertices = (float*)MemAlloc(sizeof(float) * 3 * kWalkerVerts);
+        walker.normals = (float*)MemAlloc(sizeof(float) * 3 * kWalkerVerts);
+        walker.texcoords = (float*)MemAlloc(sizeof(float) * 2 * kWalkerVerts);
+        walker.colors = (unsigned char*)MemAlloc(4 * kWalkerVerts);
+        for (int i = 0; i < kWalkerVerts * 4; ++i) walker.colors[i] = 255;
+        UploadMesh(&walker, true);
     }
+    // walk cycle: legs swing opposite each other with the knee folding through the swing, arms counter-swing
+    float amt = Sat(std::fabs(speed) / 2.0f);
+    float run = Sat((std::fabs(speed) - 2.5f) / 3.0f);
+    HumanPose pose;
+    for (int side = 0; side < 2; ++side) {
+        float ph = phase + (side == 0 ? 0.0f : kPi);
+        float sw = std::sin(ph);
+        pose.legPitch[side] = sw * (0.45f + 0.25f * run) * amt;
+        pose.knee[side] = (0.08f + (0.55f + 0.5f * run) * std::max(0.0f, std::sin(ph + 1.3f))) * amt + 0.04f;
+        pose.armPitch[side] = -sw * (0.42f + 0.3f * run) * amt + 0.04f;
+        pose.armRoll[side] = 0.1f;
+        pose.elbow[side] = 0.25f + (0.25f + 0.9f * run) * amt;
+    }
+    pose.lean = 0.04f * amt + 0.12f * run;
+    pose.bob = std::fabs(std::cos(phase)) * (0.035f + 0.04f * run) * amt + 0.004f * std::sin(phase * 0.3f);
+    HumanLook look;
+    look.skin = Rgb(214, 170, 136);
+    look.top = Rgb(176, 52, 32);
+    look.legs = Rgb(44, 58, 96);
+    look.shoes = Rgb(236, 236, 232);
+    look.hair = Rgb(40, 30, 24);
+    look.hairStyle = 0;
+    walkerMb.Clear();
+    Matrix base = MatrixMultiply(MatrixRotateY(yaw), MatrixTranslate(pos.x, pos.y, pos.z));
+    BuildHuman(walkerMb, base, look, pose, true);
+    int n = std::min((int)walkerMb.Count(), kWalkerVerts);
+    std::vector<float> v((size_t)n * 3), nr((size_t)n * 3);
+    std::vector<unsigned char> c((size_t)n * 4);
+    for (int i = 0; i < n; ++i) {
+        v[i * 3] = walkerMb.pos[i].x; v[i * 3 + 1] = walkerMb.pos[i].y; v[i * 3 + 2] = walkerMb.pos[i].z;
+        nr[i * 3] = walkerMb.nrm[i].x; nr[i * 3 + 1] = walkerMb.nrm[i].y; nr[i * 3 + 2] = walkerMb.nrm[i].z;
+        c[i * 4] = walkerMb.col[i].r; c[i * 4 + 1] = walkerMb.col[i].g; c[i * 4 + 2] = walkerMb.col[i].b; c[i * 4 + 3] = 255;
+    }
+    UpdateMeshBuffer(walker, 0, v.data(), n * 3 * (int)sizeof(float), 0);
+    UpdateMeshBuffer(walker, 2, nr.data(), n * 3 * (int)sizeof(float), 0);
+    UpdateMeshBuffer(walker, 3, c.data(), n * 4, 0);
+    walker.vertexCount = n;
+    walker.triangleCount = n / 3;
+    r.Draw(walker, MatKind::Prop, MatrixIdentity());
 }
 
 void FreeRoam::DrawMarkers(float time, Vector3 camPos) const {

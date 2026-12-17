@@ -22,6 +22,8 @@ struct PostParams {
     float lensDirt = 0;
     float exposure = 1;
     int filter = 0;
+    float autoExposure = 1;          // 0 = fixed exposure (photo mode), 1 = eye adaptation
+
 };
 
 class Renderer {
@@ -31,7 +33,9 @@ public:
     void ApplyTheme(const Theme& t);
     void EnsureTarget(int w, int h);
 
-    void BeginShadowPass(Vector3 focus);
+    void BeginShadowPass(Vector3 focus, int cascade = 0);
+    // far cascade: a second, coarse shadow map over ~1 km so distant hills and forests are shadowed too
+    bool WantFarShadows() const { return farShadows && UseShadowMap() && shadowFar.id != 0 && (frameIdx & 1u) == 0; }
     void EndShadowPass();
     void BeginScenePass(const Camera3D& cam, float time);
     void EndScenePass();
@@ -89,15 +93,37 @@ public:
     float renderScale = 1.0f;  // fraction of the window resolution used for the 3D scene
     int shadowRes = 2048;      // set before Init()
     bool ambientOcclusion = true;
+    bool temporalAA = true;
+#if defined(DUSTLINE_LIGHT)
+    bool farShadows = false;
+#else
+    bool farShadows = true;
+#endif    // jittered frames resolved over time (modern style only)
     float bloomStrength = 1.0f;  // screen-space AO (modern style only)
     bool retro = false;        // 32-bit console look: 240 lines, snapped vertices, affine textures, 15-bit dither
     static constexpr int kRetroLines = 240;
     bool UseShadowMap() const { return shadowsEnabled && !retro; }
+    bool TaaActive() const { return temporalAA && !retro && histRT[0].id != 0; }
+    float DebugAdaptedLum() const;
 
 private:
     void SetKindUniforms(MatKind k);
 
-    Shader lit{}, depth{}, sky{}, post{}, bloomDown{}, bloomUp{}, aoShader{};
+    Shader lit{}, depth{}, sky{}, post{}, bloomDown{}, bloomUp{}, aoShader{}, taaShader{}, lumShader{};
+    // temporal anti-aliasing: two history targets used in turn, sub-pixel jitter of the projection
+    RenderTexture2D histRT[2]{};
+    int histCur = 0;
+    bool histValid = false;
+    unsigned frameIdx = 0;
+    Vector2 jitter{0, 0};        // this frame's offset in NDC
+    Matrix curVPJ = MatrixIdentity();  // the jittered view-projection the depth buffer was drawn with
+    RenderTexture2D lumRT{};     // 1x1 adapted scene luminance (log encoded)
+    float lastPresent = -1.0f;
+    void RenderTaaAndExposure(float time);
+    int locTaaCur = -1, locTaaHist = -1, locTaaDepth = -1, locTaaInvVP = -1, locTaaPrevVP = -1, locTaaCurVP = -1, locTaaOut = -1,
+        locTaaTexel = -1, locTaaTrack = -1, locTaaTrackD = -1, locTaaReset = -1;
+    int locLumSrc = -1, locLumRate = -1, locPostLum = -1, locPostAuto = -1, locPostTaa = -1, locAoScene = -1, locAoSun = -1,
+        locLitFrame = -1, locShadowExt = -1, locPostSsr = -1, locPostCurVPJ = -1;
     // HDR scene (half float when the GPU can render to it), the bloom chain and the ambient occlusion target
     bool hdr = false;
     static constexpr int kMaxBloom = 6;
@@ -131,7 +157,12 @@ private:
     bool targetRetro = false;
     float FogDensity() const { return retro ? fogDensity * 1.4f : fogDensity; }
     RenderTexture2D scene{};
-    RenderTexture2D shadow{};
+    RenderTexture2D shadow{}, shadowFar{};
+    Matrix lightVPFar = MatrixIdentity();
+    int shadowCascade = 0;
+    bool farValid = false;
+    int locLightVPFar = -1, locShadowFarMap = -1, locShadowFarOn = -1, locShadowFarTexel = -1;
+    float farExtent = 900.0f;
     float shadowExtent = 170.0f;
     Matrix lightVP = MatrixIdentity();
     Camera3D cam{};

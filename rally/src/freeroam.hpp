@@ -2,6 +2,8 @@
 // and the event markers that start races from the open world.
 #pragma once
 
+#include "mesh_builder.hpp"
+
 #include "common.hpp"
 #include "renderer.hpp"
 #include "world.hpp"
@@ -69,7 +71,9 @@ private:
     World::Garage g;
     bool ready = false;
     Mesh shell{}, roof{}, lights{}, props{};
-    Mesh torso{}, head{}, leg{}, arm{};
+    mutable Mesh walker{};          // the player on foot, posed and rebuilt every frame
+    mutable MeshBuilder walkerMb;
+    static constexpr int kWalkerVerts = 8000;
     float camYaw = 0, camY = 0;
     std::vector<Vector2> wallA, wallB;  // wall segments (world XZ) the walker cannot pass
 };

@@ -19,6 +19,9 @@ static const int kSceneDepthSlot = 13;
 static const int kBloomSlot = 12;
 static const int kAoSlot = 11;
 static const int kPassSrcSlot = 10;
+static const int kHistSlot = 9;
+static const int kLumSlot = 8;
+static const int kShadowFarSlot = 7;
 
 // colour texture for a render target: RGBA16F (HDR) when asked, else RGBA8
 static unsigned int MakeColorTexture(int w, int h, bool half) {
@@ -390,6 +393,8 @@ bool Renderer::Init() {
     bloomDown = load(nullptr, shaders::kBloomDownFS);
     bloomUp = load(nullptr, shaders::kBloomUpFS);
     aoShader = load(nullptr, shaders::kAoFS);
+    taaShader = load(nullptr, shaders::kTaaFS);
+    lumShader = load(nullptr, shaders::kLumFS);
     if (!IsShaderValid(lit) || !IsShaderValid(sky) || !IsShaderValid(post)) return false;
 
     lit.locs[SHADER_LOC_MATRIX_MODEL] = GetShaderLocation(lit, "matModel");
@@ -431,6 +436,8 @@ bool Renderer::Init() {
     locLeafMode = GetShaderLocation(lit, "leafMode");
     locPropDetail = GetShaderLocation(lit, "propDetail");
     locDepthLeaf = GetShaderLocation(depth, "leafMode");
+    locLitFrame = GetShaderLocation(lit, "frameN");
+    locShadowExt = GetShaderLocation(lit, "shadowExt");
     SetRivalLights(nullptr, nullptr, nullptr, 0);
     SetCarSurface(false);
     SetSway(0.0f);
@@ -513,6 +520,34 @@ bool Renderer::Init() {
         int ns = 12;
 #endif
         SetShaderValue(aoShader, locAoSamples, &ns, SHADER_UNIFORM_INT);
+        locAoScene = GetShaderLocation(aoShader, "sceneTex");
+        locAoSun = GetShaderLocation(aoShader, "sunDir");
+        SetShaderValue(aoShader, locAoScene, &src, SHADER_UNIFORM_INT);
+
+        int hs = kHistSlot, ls = kLumSlot;
+        locTaaCur = GetShaderLocation(taaShader, "curTex");
+        locTaaHist = GetShaderLocation(taaShader, "histTex");
+        locTaaDepth = GetShaderLocation(taaShader, "depthTex");
+        locTaaInvVP = GetShaderLocation(taaShader, "invVP");
+        locTaaCurVP = GetShaderLocation(taaShader, "curVP");
+        locTaaPrevVP = GetShaderLocation(taaShader, "prevVP");
+        locTaaOut = GetShaderLocation(taaShader, "outSize");
+        locTaaTexel = GetShaderLocation(taaShader, "texel");
+        locTaaTrack = GetShaderLocation(taaShader, "trackObj");
+        locTaaTrackD = GetShaderLocation(taaShader, "trackDelta");
+        locTaaReset = GetShaderLocation(taaShader, "reset");
+        SetShaderValue(taaShader, locTaaCur, &src, SHADER_UNIFORM_INT);
+        SetShaderValue(taaShader, locTaaHist, &hs, SHADER_UNIFORM_INT);
+        SetShaderValue(taaShader, locTaaDepth, &dslot, SHADER_UNIFORM_INT);
+        locLumSrc = GetShaderLocation(lumShader, "src");
+        locLumRate = GetShaderLocation(lumShader, "rate");
+        SetShaderValue(lumShader, locLumSrc, &src, SHADER_UNIFORM_INT);
+        locPostLum = GetShaderLocation(post, "lumTex");
+        locPostAuto = GetShaderLocation(post, "autoExp");
+        locPostTaa = GetShaderLocation(post, "taaOn");
+        locPostSsr = GetShaderLocation(post, "ssrWet");
+        locPostCurVPJ = GetShaderLocation(post, "curVPJ");
+        SetShaderValue(post, locPostLum, &ls, SHADER_UNIFORM_INT);
     }
 
     Image detailImg = GenDetailImage();
@@ -536,9 +571,38 @@ bool Renderer::Init() {
     shadow = LoadShadowTarget(shadowRes);
     int slot = kShadowSlot;
     SetShaderValue(lit, locShadowMap, &slot, SHADER_UNIFORM_INT);
+    locLightVPFar = GetShaderLocation(lit, "lightVPFar");
+    locShadowFarMap = GetShaderLocation(lit, "shadowFarMap");
+    locShadowFarOn = GetShaderLocation(lit, "shadowFarOn");
+    locShadowFarTexel = GetShaderLocation(lit, "shadowFarTexel");
+    if (farShadows) {
+        shadowFar = LoadShadowTarget(2048);
+        int fs = kShadowFarSlot;
+        SetShaderValue(lit, locShadowFarMap, &fs, SHADER_UNIFORM_INT);
+        float ft = 1.0f / 2048.0f;
+        SetShaderValue(lit, locShadowFarTexel, &ft, SHADER_UNIFORM_FLOAT);
+    }
     float texel = 1.0f / shadowRes;
     SetShaderValue(lit, locShadowTexel, &texel, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(lit, locShadowExt, &shadowExtent, SHADER_UNIFORM_FLOAT);
     return true;
+}
+
+// the adapted brightness the eye adaptation works from (debug output only; reads back from the GPU)
+float Renderer::DebugAdaptedLum() const {
+    if (!lumRT.id) return -1.0f;
+    void* px = rlReadTexturePixels(lumRT.texture.id, 1, 1, lumRT.texture.format);
+    if (!px) return -1.0f;
+    float e;
+    if (lumRT.texture.format == PIXELFORMAT_UNCOMPRESSED_R16G16B16A16) {
+        unsigned short h = ((unsigned short*)px)[0];
+        int ex = (h >> 10) & 31, m = h & 1023;
+        e = ex == 0 ? m / 1024.0f / 16384.0f : std::ldexp(1.0f + m / 1024.0f, ex - 15);
+    } else {
+        e = ((unsigned char*)px)[0] / 255.0f;
+    }
+    MemFree(px);
+    return std::exp2(e * 16.0f - 9.0f);
 }
 
 void Renderer::Unload() {
@@ -549,6 +613,8 @@ void Renderer::Unload() {
     UnloadShader(bloomDown);
     UnloadShader(bloomUp);
     UnloadShader(aoShader);
+    UnloadShader(taaShader);
+    UnloadShader(lumShader);
     FreePostTargets();
     MemFree(litMat.maps);
     MemFree(depthMat.maps);
@@ -561,10 +627,11 @@ void Renderer::Unload() {
     UnloadTexture(smokeTex);
     UnloadTexture(leafTex);
     if (scene.id) UnloadRenderTexture(scene);
-    if (shadow.id) {
-        rlUnloadFramebuffer(shadow.id);
-        rlUnloadTexture(shadow.depth.id);
-    }
+    for (RenderTexture2D* sm : {&shadow, &shadowFar})
+        if (sm->id) {
+            rlUnloadFramebuffer(sm->id);
+            rlUnloadTexture(sm->depth.id);
+        }
 }
 
 void Renderer::ApplyTheme(const Theme& t) {
@@ -674,6 +741,14 @@ void Renderer::EnsureTarget(int w, int h) {
             bh /= 2;
         }
         if (sceneDepth) aoRT = LoadColorTarget(std::max(8, w / 2), std::max(8, h / 2), false);
+        if (sceneDepth) {
+            for (auto& hrt : histRT) hrt = LoadColorTarget(w, h, hdr);
+            if (!histRT[0].id || !histRT[1].id) {
+                for (auto& hrt : histRT) if (hrt.id) UnloadRenderTexture(hrt);
+                histRT[0] = histRT[1] = RenderTexture2D{};
+            }
+        }
+        lumRT = LoadColorTarget(1, 1, hdr);
     }
     targetRetro = retro;
     SetTextureFilter(scene.texture, retro ? TEXTURE_FILTER_POINT : TEXTURE_FILTER_BILINEAR);
@@ -681,34 +756,41 @@ void Renderer::EnsureTarget(int w, int h) {
 }
 
 // --------------------------------------------------------------------------- passes
-void Renderer::BeginShadowPass(Vector3 focus) {
+void Renderer::BeginShadowPass(Vector3 focus, int cascade) {
     shadowPass = true;
+    shadowCascade = cascade;
+    const float ext = cascade ? farExtent : shadowExtent;
+    const int res = cascade ? shadowFar.depth.width : shadowRes;
     Vector3 fwdL = Neg(sunDir);
     Vector3 rightL = Vector3Normalize(Vector3CrossProduct(fwdL, {0, 1, 0}));
     Vector3 upL = Vector3CrossProduct(rightL, fwdL);
-    float texel = shadowExtent / shadowRes;
+    float texel = ext / res;
     float x = Vector3DotProduct(focus, rightL), y = Vector3DotProduct(focus, upL);
     float sx = std::floor(x / texel) * texel, sy = std::floor(y / texel) * texel;
     focus = Vector3Add(focus, Vector3Add(Vector3Scale(rightL, sx - x), Vector3Scale(upL, sy - y)));
 
     Camera3D lc{};
     lc.target = focus;
-    lc.position = Vector3Add(focus, Vector3Scale(sunDir, 300.0f));
+    lc.position = Vector3Add(focus, Vector3Scale(sunDir, cascade ? 900.0f : 300.0f));
     lc.up = {0, 1, 0};
-    lc.fovy = shadowExtent;
+    lc.fovy = ext;
     lc.projection = CAMERA_ORTHOGRAPHIC;
 
     rlActiveTextureSlot(kShadowSlot);
     rlDisableTexture();
+    rlActiveTextureSlot(kShadowFarSlot);
+    rlDisableTexture();
     rlActiveTextureSlot(0);
 
-    BeginTextureMode(shadow);
+    BeginTextureMode(cascade ? shadowFar : shadow);
     ClearBackground(WHITE);
-    rlSetClipPlanes(100.0, 520.0);
+    if (cascade) rlSetClipPlanes(250.0, 1700.0);
+    else rlSetClipPlanes(100.0, 520.0);
     BeginMode3D(lc);
     Matrix v = rlGetMatrixModelview();
     Matrix p = rlGetMatrixProjection();
-    lightVP = MatrixMultiply(v, p);
+    (cascade ? lightVPFar : lightVP) = MatrixMultiply(v, p);
+    if (cascade) farValid = true;
 }
 
 void Renderer::EndShadowPass() {
@@ -728,7 +810,26 @@ void Renderer::BeginScenePass(const Camera3D& c, float time) {
     {
         // view-projection for the post pass; a jump of the camera (a cut) skips motion blur for a frame
         prevVP = curVP;
-        curVP = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
+        Matrix mv = rlGetMatrixModelview(), proj = rlGetMatrixProjection();
+        curVP = MatrixMultiply(mv, proj);
+        curVPJ = curVP;
+        jitter = {0, 0};
+        if (TaaActive()) {
+            // Halton (2, 3) sub-pixel offsets, eight per cycle
+            auto halton = [](unsigned i, unsigned b) {
+                float f = 1.0f, r = 0.0f;
+                while (i > 0) { f /= (float)b; r += f * (float)(i % b); i /= b; }
+                return r;
+            };
+            unsigned k = (frameIdx % 8) + 1;
+            jitter = {(halton(k, 2) - 0.5f) * 2.0f / scene.texture.width, (halton(k, 3) - 0.5f) * 2.0f / scene.texture.height};
+            Matrix pj = MatrixMultiply(proj, MatrixTranslate(jitter.x, jitter.y, 0.0f));
+            rlSetMatrixProjection(pj);
+            curVPJ = MatrixMultiply(mv, pj);
+        }
+        ++frameIdx;
+        float fn = (float)(frameIdx % 64);
+        SetShaderValue(lit, locLitFrame, &fn, SHADER_UNIFORM_FLOAT);
         Vector3 fwd = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
         if (Vector3Distance(cam.position, prevCamPos) > 6.0f || Vector3DotProduct(fwd, prevCamFwd) < 0.9f) camCut = true;
         prevCamPos = cam.position;
@@ -739,6 +840,12 @@ void Renderer::BeginScenePass(const Camera3D& c, float time) {
     SetShaderValueMatrix(lit, locLightVP, lightVP);
     float on = UseShadowMap() ? 1.0f : 0.0f;
     SetShaderValue(lit, locShadowOn, &on, SHADER_UNIFORM_FLOAT);
+    float farOn = (on > 0 && farShadows && shadowFar.id && farValid) ? 1.0f : 0.0f;
+    SetShaderValue(lit, locShadowFarOn, &farOn, SHADER_UNIFORM_FLOAT);
+    SetShaderValueMatrix(lit, locLightVPFar, lightVPFar);
+    rlActiveTextureSlot(kShadowFarSlot);
+    if (farOn > 0) rlEnableTexture(shadowFar.depth.id); else rlDisableTexture();
+    rlActiveTextureSlot(0);
     float rf = retro ? 1.0f : 0.0f;
     SetShaderValue(lit, locRetro, &rf, SHADER_UNIFORM_FLOAT);
     Vector2 snap{(float)scene.texture.width, (float)scene.texture.height};
@@ -775,6 +882,14 @@ void Renderer::FreePostTargets() {
     bloomLevels = 0;
     if (aoRT.id) UnloadRenderTexture(aoRT);
     aoRT = RenderTexture2D{};
+    for (auto& hrt : histRT) {
+        if (hrt.id) UnloadRenderTexture(hrt);
+        hrt = RenderTexture2D{};
+    }
+    histValid = false;
+    if (lumRT.id) UnloadRenderTexture(lumRT);
+    lumRT = RenderTexture2D{};
+    lastPresent = -1.0f;
 }
 
 // full-target pass: the active shader reads its source from kPassSrcSlot
@@ -803,8 +918,11 @@ void Renderer::RenderBloomAndAo() {
         rlActiveTextureSlot(kSceneDepthSlot);
         rlEnableTexture(scene.depth.id);
         rlActiveTextureSlot(0);
-        SetShaderValueMatrix(aoShader, locAoInvVP, MatrixInvert(curVP));
-        SetShaderValueMatrix(aoShader, locAoVP, curVP);
+        SetShaderValueMatrix(aoShader, locAoInvVP, MatrixInvert(curVPJ));
+        SetShaderValueMatrix(aoShader, locAoVP, curVPJ);
+        SetShaderValue(aoShader, locAoSun, &sunDir, SHADER_UNIFORM_VEC3);
+        rlActiveTextureSlot(kPassSrcSlot);
+        rlEnableTexture(scene.texture.id);
         SetShaderValue(aoShader, locAoCam, &cam.position, SHADER_UNIFORM_VEC3);
         Vector2 os{(float)aoRT.texture.width, (float)aoRT.texture.height};
         Vector2 dt{1.0f / scene.texture.width, 1.0f / scene.texture.height};
@@ -813,10 +931,16 @@ void Renderer::RenderBloomAndAo() {
         BeginTextureMode(aoRT);
         ClearBackground(WHITE);
         BeginShaderMode(aoShader);
+        rlDrawRenderBatchActive();
+        rlDisableColorBlend();
         DrawRectangle(0, 0, aoRT.texture.width, aoRT.texture.height, WHITE);
+        rlDrawRenderBatchActive();
+        rlEnableColorBlend();
         EndShaderMode();
         EndTextureMode();
         rlActiveTextureSlot(kSceneDepthSlot);
+        rlDisableTexture();
+        rlActiveTextureSlot(kPassSrcSlot);
         rlDisableTexture();
         rlActiveTextureSlot(0);
     }
@@ -847,8 +971,75 @@ void Renderer::RenderBloomAndAo() {
     }
 }
 
+void Renderer::RenderTaaAndExposure(float time) {
+    if (retro) return;
+    bool taa = TaaActive() && histRT[0].id;
+    if (taa) {
+        int nxt = 1 - histCur;
+        rlActiveTextureSlot(kPassSrcSlot);
+        rlEnableTexture(scene.texture.id);
+        rlActiveTextureSlot(kHistSlot);
+        rlEnableTexture(histRT[histCur].texture.id);
+        rlActiveTextureSlot(kSceneDepthSlot);
+        rlEnableTexture(scene.depth.id);
+        rlActiveTextureSlot(0);
+        SetShaderValueMatrix(taaShader, locTaaInvVP, MatrixInvert(curVPJ));
+        SetShaderValueMatrix(taaShader, locTaaCurVP, curVP);
+        SetShaderValueMatrix(taaShader, locTaaPrevVP, prevVP);
+        Vector2 os{(float)scene.texture.width, (float)scene.texture.height};
+        Vector2 tx{1.0f / os.x, 1.0f / os.y};
+        SetShaderValue(taaShader, locTaaOut, &os, SHADER_UNIFORM_VEC2);
+        SetShaderValue(taaShader, locTaaTexel, &tx, SHADER_UNIFORM_VEC2);
+        float tr[4] = {pp.trackPos.x, pp.trackPos.y, pp.trackPos.z, pp.trackRadius};
+        SetShaderValue(taaShader, locTaaTrack, tr, SHADER_UNIFORM_VEC4);
+        SetShaderValue(taaShader, locTaaTrackD, &pp.trackDelta, SHADER_UNIFORM_VEC3);
+        float rs = (!histValid || camCut) ? 1.0f : 0.0f;
+        SetShaderValue(taaShader, locTaaReset, &rs, SHADER_UNIFORM_FLOAT);
+        BeginTextureMode(histRT[nxt]);
+        BeginShaderMode(taaShader);
+        rlDrawRenderBatchActive();
+        rlDisableColorBlend();
+        DrawRectangle(0, 0, histRT[nxt].texture.width, histRT[nxt].texture.height, WHITE);
+        rlDrawRenderBatchActive();
+        rlEnableColorBlend();
+        EndShaderMode();
+        EndTextureMode();
+        rlActiveTextureSlot(kHistSlot);
+        rlDisableTexture();
+        rlActiveTextureSlot(kSceneDepthSlot);
+        rlDisableTexture();
+        rlActiveTextureSlot(kPassSrcSlot);
+        rlDisableTexture();
+        rlActiveTextureSlot(0);
+        histCur = nxt;
+        histValid = true;
+    } else {
+        histValid = false;
+    }
+    if (lumRT.id) {
+        float dt = lastPresent < 0.0f ? 1.0f : std::clamp(time - lastPresent, 0.0f, 0.5f);
+        float rate = (lastPresent < 0.0f || camCut) ? 1.0f : std::max(0.03f, 1.0f - std::exp(-dt * 1.8f));
+        lastPresent = time;
+        SetShaderValue(lumShader, locLumRate, &rate, SHADER_UNIFORM_FLOAT);
+        rlActiveTextureSlot(kPassSrcSlot);
+        rlEnableTexture(scene.texture.id);
+        rlActiveTextureSlot(0);
+        BeginTextureMode(lumRT);
+        BeginShaderMode(lumShader);
+        BeginBlendMode(BLEND_ALPHA);
+        DrawRectangle(0, 0, 1, 1, WHITE);
+        EndBlendMode();
+        EndShaderMode();
+        EndTextureMode();
+        rlActiveTextureSlot(kPassSrcSlot);
+        rlDisableTexture();
+        rlActiveTextureSlot(0);
+    }
+}
+
 void Renderer::Present(float speedBlur, float flash, float desaturate, float time) {
     RenderBloomAndAo();
+    RenderTaaAndExposure(time);
     Vector2 res{(float)scene.texture.width, (float)scene.texture.height};
     SetShaderValue(post, locPostRes, &res, SHADER_UNIFORM_VEC2);
     SetShaderValue(post, locPostBlur, &speedBlur, SHADER_UNIFORM_FLOAT);
@@ -873,7 +1064,10 @@ void Renderer::Present(float speedBlur, float flash, float desaturate, float tim
     {
         float dOn = sceneDepth ? 1.0f : 0.0f;
         SetShaderValue(post, locPostDepthOn, &dOn, SHADER_UNIFORM_FLOAT);
-        SetShaderValueMatrix(post, locPostInvVP, MatrixInvert(curVP));
+        SetShaderValueMatrix(post, locPostInvVP, MatrixInvert(curVPJ));
+        SetShaderValueMatrix(post, locPostCurVPJ, curVPJ);
+        float ssr = retro ? 0.0f : std::max(wetLevel, roadStyle > 0 && headlights ? 0.35f : 0.0f);
+        SetShaderValue(post, locPostSsr, &ssr, SHADER_UNIFORM_FLOAT);
         SetShaderValueMatrix(post, locPostPrevVP, prevVP);
         SetShaderValue(post, locPostCamPos, &cam.position, SHADER_UNIFORM_VEC3);
         static const bool noMb = std::getenv("DL_NOMB") != nullptr;
@@ -910,10 +1104,17 @@ void Renderer::Present(float speedBlur, float flash, float desaturate, float tim
         if (bOn > 0) rlEnableTexture(bloomRT[0].texture.id); else rlDisableTexture();
         rlActiveTextureSlot(kAoSlot);
         if (aOn > 0) rlEnableTexture(aoRT.texture.id); else rlDisableTexture();
+        float ae = (!retro && lumRT.id) ? pp.autoExposure : 0.0f;
+        SetShaderValue(post, locPostAuto, &ae, SHADER_UNIFORM_FLOAT);
+        rlActiveTextureSlot(kLumSlot);
+        if (ae > 0) rlEnableTexture(lumRT.texture.id); else rlDisableTexture();
+        float tOn = (!retro && histValid) ? 1.0f : 0.0f;
+        SetShaderValue(post, locPostTaa, &tOn, SHADER_UNIFORM_FLOAT);
         rlActiveTextureSlot(0);
     }
+    Texture2D shown = (!retro && histValid) ? histRT[histCur].texture : scene.texture;
     BeginShaderMode(post);
-    DrawTexturePro(scene.texture, Rectangle{0, 0, res.x, -res.y},
+    DrawTexturePro(shown, Rectangle{0, 0, res.x, -res.y},
                    Rectangle{0, 0, (float)GetScreenWidth(), (float)GetScreenHeight()}, Vector2{0, 0}, 0.0f, WHITE);
     EndShaderMode();
     if (sceneDepth) {
@@ -924,6 +1125,8 @@ void Renderer::Present(float speedBlur, float flash, float desaturate, float tim
     rlActiveTextureSlot(kBloomSlot);
     rlDisableTexture();
     rlActiveTextureSlot(kAoSlot);
+    rlDisableTexture();
+    rlActiveTextureSlot(kLumSlot);
     rlDisableTexture();
     rlActiveTextureSlot(0);
 }
@@ -1010,7 +1213,8 @@ void Renderer::DrawWorld(const World& w, Vector3 focus) {
             if (c.kind == ChunkKind::Road || c.kind == ChunkKind::Water || c.kind == ChunkKind::Glow) continue;
             float dx = c.center.x - focus.x, dz = c.center.z - focus.z;
             float d = std::sqrt(dx * dx + dz * dz);
-            if (d - c.radius > shadowExtent * 0.75f) continue;
+            if (d - c.radius > (shadowCascade ? farExtent : shadowExtent) * 0.75f) continue;
+            if (shadowCascade && c.kind == ChunkKind::Props && d - c.radius > farExtent * 0.45f) continue;
             if (c.kind == ChunkKind::Foliage) {
                 rlDisableBackfaceCulling();
                 Draw(c.mesh, MatKind::Foliage, id);
@@ -1153,7 +1357,7 @@ void Renderer::DrawWeather(float time) {
     };
     rlDisableDepthMask();
     rlDisableBackfaceCulling();
-    rlSetTexture(rlGetTextureIdDefault());
+    rlSetTexture(isRain ? rlGetTextureIdDefault() : smokeTex.id);  // snow: soft round flakes
     Vector3 lc = Vector3Add(ambient, Vector3Scale(sunLight, 0.5f));
     unsigned char lr = (unsigned char)Clampf(lc.x * 255 + 50, 0, 255), lg = (unsigned char)Clampf(lc.y * 255 + 50, 0, 255),
                   lb = (unsigned char)Clampf(lc.z * 255 + 60, 0, 255);
@@ -1186,15 +1390,15 @@ void Renderer::DrawWeather(float time) {
             rlColor4ub(lr, lg, lb, 0);
             rlVertex3f(p.x - 0.07f, p.y + 0.75f, p.z - 0.045f);
         } else {
-            float sz = 0.035f + hs * 0.045f;
+            float sz = (0.035f + hs * 0.045f) * 1.7f;
             Vector3 r = Vector3Scale(right, sz), u = Vector3Scale(up, sz);
             rlColor4ub(250, 252, 255, (unsigned char)(230 * fade));
             Vector3 a = Vector3Subtract(Vector3Subtract(p, r), u), b = Vector3Subtract(Vector3Add(p, r), u),
                     cc = Vector3Add(Vector3Add(p, r), u), d = Vector3Add(Vector3Subtract(p, r), u);
-            rlVertex3f(a.x, a.y, a.z);
-            rlVertex3f(b.x, b.y, b.z);
-            rlVertex3f(cc.x, cc.y, cc.z);
-            rlVertex3f(d.x, d.y, d.z);
+            rlTexCoord2f(0, 0); rlVertex3f(a.x, a.y, a.z);
+            rlTexCoord2f(1, 0); rlVertex3f(b.x, b.y, b.z);
+            rlTexCoord2f(1, 1); rlVertex3f(cc.x, cc.y, cc.z);
+            rlTexCoord2f(0, 1); rlVertex3f(d.x, d.y, d.z);
         }
     }
     rlEnd();

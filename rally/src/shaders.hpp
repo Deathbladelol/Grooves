@@ -141,7 +141,14 @@ uniform vec4 rivDir[4];    // direction, w = on
 uniform float decal;       // 1 = texture0 holds the decal atlas (car numbers, sponsor stickers)
 uniform float propDetail;  // 1 = world props: procedural grime, grain and bump so boxes read as real materials
 uniform float leafMode;    // 1 = foliage: texture0 holds the leaf / fir atlas, cards have coordinates offset by 2
+uniform float frameN;      // frame counter: rotates the soft-shadow and dither patterns (resolved by the temporal AA)
+uniform float shadowExt;   // metres covered by the shadow map
+uniform mat4 lightVPFar;   // far cascade
+uniform sampler2D shadowFarMap;
+uniform float shadowFarOn;
+uniform float shadowFarTexel;
 out vec4 finalColor;
+float IGN(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 
 float HashN(float p) { p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
 // one puddle per 14 m of road, lying in one of the two wheel ruts (mirrored on the CPU for splashes)
@@ -222,21 +229,62 @@ float ShadowBilinear(vec2 uv, float z) {
     return mix(mix(a, c, f.x), mix(d, e, f.x), f.y);
 }
 
+const vec2 PD[12] = vec2[12](vec2(-0.326, -0.406), vec2(-0.840, -0.074), vec2(-0.696, 0.457), vec2(-0.203, 0.621),
+                              vec2(0.962, -0.195), vec2(0.473, -0.480), vec2(0.519, 0.767), vec2(0.185, -0.893),
+                              vec2(0.507, 0.064), vec2(0.896, 0.412), vec2(-0.322, -0.933), vec2(-0.792, -0.598));
+// percentage-closer soft shadows: find how far the blockers are above the receiver, widen the filter with it.
+// A fence post's shadow is sharp at its foot and soft at the tip; a tree's crown casts a blurry pool.
+// the far cascade: four bilinear depth comparisons
+float ShadowFar(vec3 n, float ndl) {
+    if (shadowFarOn < 0.5) return 1.0;
+    vec4 lp = lightVPFar * vec4(fragPosition, 1.0);
+    vec3 c = lp.xyz / lp.w * 0.5 + 0.5;
+    if (c.x <= 0.0 || c.x >= 1.0 || c.y <= 0.0 || c.y >= 1.0 || c.z >= 1.0) return 1.0;
+    float z = c.z - max(0.0009 * (1.0 - ndl), 0.0003);
+    float s = 0.0;
+    for (int i = 0; i < 4; ++i) {
+        vec2 o = (vec2(float(i % 2), float(i / 2)) - 0.5) * shadowFarTexel * 1.5;
+        vec2 st = (c.xy + o) / shadowFarTexel - 0.5;
+        vec2 f = fract(st);
+        vec2 b = (floor(st) + 0.5) * shadowFarTexel;
+        float a0 = z > texture(shadowFarMap, b).r ? 0.0 : 1.0;
+        float a1 = z > texture(shadowFarMap, b + vec2(shadowFarTexel, 0.0)).r ? 0.0 : 1.0;
+        float a2 = z > texture(shadowFarMap, b + vec2(0.0, shadowFarTexel)).r ? 0.0 : 1.0;
+        float a3 = z > texture(shadowFarMap, b + vec2(shadowFarTexel)).r ? 0.0 : 1.0;
+        s += mix(mix(a0, a1, f.x), mix(a2, a3, f.x), f.y);
+    }
+    vec2 e = abs(c.xy - 0.5) * 2.0;
+    return mix(s * 0.25, 1.0, smoothstep(0.85, 1.0, max(e.x, e.y)));
+}
 float ShadowFactor(vec3 n, float ndl) {
     if (shadowOn < 0.5) return 1.0;
     vec4 lp = lightVP * vec4(fragPosition, 1.0);
     vec3 c = lp.xyz / lp.w * 0.5 + 0.5;
-    if (c.x <= 0.0 || c.x >= 1.0 || c.y <= 0.0 || c.y >= 1.0 || c.z >= 1.0) return 1.0;
+    if (c.x <= 0.0 || c.x >= 1.0 || c.y <= 0.0 || c.y >= 1.0 || c.z >= 1.0) return ShadowFar(n, ndl);
     float bias = max(0.0012 * (1.0 - ndl), 0.00025);
     float z = c.z - bias;
-    float s = 0.0;
-    for (int x = 0; x < 2; ++x)
-        for (int y = 0; y < 2; ++y)
-            s += ShadowBilinear(c.xy + (vec2(x, y) - 0.5) * shadowTexel * 1.5, z);
-    s *= 0.25;
+    float a = IGN(gl_FragCoord.xy + frameN * 5.588238) * 6.2832;
+    mat2 rot = mat2(cos(a), sin(a), -sin(a), cos(a));
+    float searchR = 9.0 * shadowTexel;
+    float bsum = 0.0, bcnt = 0.0;
+    for (int i = 0; i < 6; ++i) {
+        float d = texture(shadowMap, c.xy + rot * PD[i * 2] * searchR).r;
+        if (d < z) { bsum += d; bcnt += 1.0; }
+    }
+    float s;
+    if (bcnt < 0.5) {
+        s = ShadowBilinear(c.xy, z);
+    } else {
+        // the light camera spans 420 m of depth; the sun's disc and sky scatter give about 1.4 cm of blur per metre
+        float gap = (z - bsum / bcnt) * 420.0;
+        float rad = clamp((0.04 + gap * 0.014) / shadowExt, 1.2 * shadowTexel, 12.0 * shadowTexel);
+        s = 0.0;
+        for (int i = 0; i < 12; ++i) s += ShadowTap(c.xy + rot * PD[i] * rad, z);
+        s /= 12.0;
+    }
     vec2 e = abs(c.xy - 0.5) * 2.0;
     float fade = smoothstep(0.8, 1.0, max(e.x, e.y));
-    return mix(s, 1.0, fade);
+    return mix(s, fade > 0.0 ? ShadowFar(n, ndl) : 1.0, fade);
 }
 
 void main() {
@@ -274,14 +322,16 @@ void main() {
         // foliage: alpha-tested leaf clusters and fir branches; solid trunks, rocks and grass are untextured
         if (fragTexCoord.x > 1.5) {
             vec4 lt = texture(texture0, uv - 2.0);
-            if (lt.a < 0.5) discard;
+            // dithered cut-out: the edge threshold changes every frame, so the temporal AA turns hard leaf
+            // outlines into soft, anti-aliased ones (alpha to coverage without MSAA)
+            if (lt.a < 0.3 + 0.4 * IGN(gl_FragCoord.xy + frameN * 7.13)) discard;
             base *= lt.rgb * 1.3;
             card = true;
         }
     } else if (uvMode > 0.5) {
         float d = texture(texture0, wxz * (ps ? 0.11 : 0.21)).r;
         bumpH = d * 0.9 + texture(texture0, wxz * 0.9 + vec2(0.21, 0.63)).r * 0.35;
-        bumpK = 0.3;
+        bumpK = 0.15;
         float m = texture(texture0, wxz * 0.017 + vec2(0.37, 0.11)).r;
         base *= (0.6 + d * 0.8) * (0.78 + m * 0.44);
         // green ground only (snow, sand and rock keep their look): sun-dried patches, lusher hollows, grass clumps
@@ -310,7 +360,7 @@ void main() {
         float lum = dot(base, vec3(0.299, 0.587, 0.114));
         base = mix(vec3(lum), base, 0.8);
         bumpH = fine;
-        bumpK = 0.05;
+        bumpK = 0.014;
     } else if (card) {
         float lum = dot(base, vec3(0.299, 0.587, 0.114));
         base = mix(vec3(lum), base, 0.9);
@@ -403,6 +453,23 @@ void main() {
             float grit = Noise3(fragPosition * 1.7);
             base *= mix(1.0, (0.7 + 0.38 * bands) * (0.85 + 0.3 * grit), steep);
         }
+    }
+    // open water (flat reflective surfaces): wind-driven waves as a sum of travelling wave slopes plus fine
+    // ripples; the Fresnel reflection below then mirrors a moving, broken-up sky
+    bool waterS = specular > 0.95 && carMode < 0.5 && n.y > 0.85;
+    if (waterS) {
+        vec2 q = fragPosition.xz;
+        float t = wtime;
+        vec2 g = vec2(0.0);
+        g += 0.07 * cos(dot(q, vec2(0.8, 0.6)) * 1.7 + t * 2.1) * vec2(0.8, 0.6);
+        g += 0.05 * cos(dot(q, vec2(-0.5, 0.85)) * 2.6 + t * 2.7) * vec2(-0.5, 0.85);
+        g += 0.035 * cos(dot(q, vec2(0.95, -0.3)) * 4.3 + t * 3.6) * vec2(0.95, -0.3);
+        g += 0.022 * cos(dot(q, vec2(-0.2, -0.98)) * 7.9 + t * 4.9) * vec2(-0.2, -0.98);
+        g += (vec2(Noise3(vec3(q * 3.1, t * 0.9)), Noise3(vec3(q * 3.1 + 7.7, t * 0.9))) - 0.5) * 0.08;
+        float fadeW = 1.0 - smoothstep(30.0, 160.0, length(viewPos - fragPosition));
+        n = normalize(vec3(-g.x * fadeW, 1.0, -g.y * fadeW));
+        // deeper water is darker and greener; the shallow edge shows the stream bed
+        base = mix(base, vec3(0.05, 0.1, 0.09), 0.55);
     }
     float ndl = max(dot(n, sunDir), 0.0);
     float sh = ShadowFactor(n, ndl);
@@ -596,16 +663,40 @@ void main() {
     col += sunColor * (smoothstep(0.99955, 0.9999, sd) * 6.0 + pow(sd, 900.0) * 1.5);
     col = mix(col, vec3(1.0, 0.98, 0.92) * 1.6, smoothstep(0.9993, 0.9997, sd));
     if (h > 0.0) {
+        // a lit cloud layer: density from noise shaped by the cover, light marched towards the sun through it
+        // (thick cores go grey, thin edges glow), a forward-scattering silver lining and a layer of high cirrus
         vec2 uv = d.xz / (h + 0.12) * 1.6 + vec2(time * 0.004, time * 0.0015);
+        float thr = 1.0 - cloudCover * 0.75 - 0.05;
         float c = fbm(uv);
-        float cov = smoothstep(1.0 - cloudCover * 0.75 - 0.1, 1.0 - cloudCover * 0.75 + 0.25, c);
-        vec3 cloudCol = mix(vec3(0.82, 0.84, 0.88), vec3(1.0), clamp(fbm(uv + sunDir.xz * 0.08) - c + 0.6, 0.0, 1.0));
-        cloudCol += sunColor * pow(sd, 8.0) * 0.4;
-        // low sun: cloud undersides catch orange light
-        cloudCol = mix(cloudCol, cloudCol * sunColor * 1.3, smoothstep(0.35, 0.05, sunDir.y) * 0.6);
-        cloudCol *= clamp(dot(horizon, vec3(0.333)) * 1.4, 0.06, 1.0);
-        cloudCol += vec3(0.7, 0.74, 0.9) * bolt * (0.5 + c);
-        col = mix(col, cloudCol, cov * smoothstep(0.0, 0.18, h) * 0.9);
+        float dens = clamp((c - thr) * 3.2, 0.0, 1.0);
+        float fadeH = smoothstep(0.0, 0.18, h);
+        if (dens > 0.0) {
+            vec2 st = normalize(sunDir.xz + vec2(1e-4)) * 0.05 / max(sunDir.y + 0.25, 0.25);
+            float od = 0.0;
+            for (int k = 1; k <= 3; ++k) {
+                vec2 q = uv + st * float(k);
+                float s3 = 0.0, a3 = 0.5;
+                for (int o = 0; o < 3; ++o) { s3 += a3 * noise(q); q *= 2.03; a3 *= 0.5; }
+                od += clamp((s3 / 0.875 - thr) * 3.2, 0.0, 1.0);
+            }
+            float beer = exp(-od * 1.3);
+            float powder = 1.0 - exp(-dens * 3.0);
+            float mu = dot(d, sunDir);
+            float g1 = 0.65, g2 = -0.25;
+            float hg = 0.75 * (1.0 - g1 * g1) / pow(1.0 + g1 * g1 - 2.0 * g1 * mu, 1.5) + 0.25 * (1.0 - g2 * g2) / pow(1.0 + g2 * g2 - 2.0 * g2 * mu, 1.5);
+            vec3 ambC = mix(horizon, zenith, 0.35) * 0.75 + vec3(0.22, 0.23, 0.26);
+            vec3 cloudCol = ambC * (0.62 + 0.38 * (1.0 - dens)) + sunColor * beer * (0.55 + 0.45 * powder) * (0.55 + hg * 0.5);
+            // low sun: cloud undersides catch orange light
+            cloudCol = mix(cloudCol, cloudCol * sunColor * 1.3, smoothstep(0.35, 0.05, sunDir.y) * 0.6);
+            cloudCol *= clamp(dot(horizon, vec3(0.333)) * 1.4, 0.06, 1.0);
+            cloudCol += vec3(0.7, 0.74, 0.9) * bolt * (0.5 + c);
+            col = mix(col, cloudCol, smoothstep(0.0, 0.55, dens) * fadeH * 0.95);
+        }
+        // high, thin cirrus streaks stretched by the wind
+        vec2 cu = d.xz / (h + 0.25) * vec2(0.6, 2.4) + vec2(time * 0.002, 0.0);
+        float ci = smoothstep(0.55, 0.85, fbm(cu + 3.7)) * smoothstep(0.4, 0.75, noise(cu * 0.35 + 1.3));
+        col = mix(col, vec3(1.0) * clamp(dot(horizon, vec3(0.333)) * 1.5, 0.06, 1.0) + sunColor * pow(max(dot(d, sunDir), 0.0), 6.0) * 0.4,
+                  ci * 0.35 * fadeH * (0.4 + cloudCover * 0.6));
     }
     // stars on dark skies
     float dark = 1.0 - clamp(dot(zenith, vec3(0.333)) * 6.0, 0.0, 1.0);
@@ -670,6 +761,11 @@ uniform float bloomOn;      // its strength, 0 = no chain (falls back to a cheap
 uniform sampler2D aoTex;    // half-res ambient occlusion
 uniform vec2 aoTexel;
 uniform float aoOn;
+uniform sampler2D lumTex;   // adapted scene brightness (log encoded, 1x1)
+uniform float autoExp;      // eye adaptation strength
+uniform float taaOn;        // texture0 is the temporally resolved image: sharpen instead of FXAA
+uniform float ssrWet;       // wet ground: screen-space reflections of cars, lamps and buildings
+uniform mat4 curVPJ;        // world -> clip for this frame (as drawn)
 out vec4 finalColor;
 
 float H21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -817,7 +913,20 @@ void main() {
         vec2 q = uv * vec2(180.0, 120.0) + vec2(0.0, -time * 7.0);
         uv += (vec2(VN(q), VN(q + 3.7)) - 0.5) * 0.007 * m * exhaust.w;
     }
-    vec3 col = Fxaa(uv, px);
+    vec3 col;
+    if (taaOn > 0.5) {
+        // resolved image: a light unsharp mask restores crispness, and a touch of lateral chromatic aberration
+        // towards the corners, like a real lens
+        vec2 ca = (uv - 0.5) * dot(uv - 0.5, uv - 0.5) * 0.006;
+        col = vec3(texture(texture0, uv + ca).r, texture(texture0, uv).g, texture(texture0, uv - ca).b);
+        vec3 nb = texture(texture0, uv + vec2(px.x, 0.0)).rgb + texture(texture0, uv - vec2(px.x, 0.0)).rgb +
+                  texture(texture0, uv + vec2(0.0, px.y)).rgb + texture(texture0, uv - vec2(0.0, px.y)).rgb;
+        vec3 tc = col / (1.0 + col), tn = nb * 0.25 / (1.0 + nb * 0.25);
+        tc = clamp(tc + (tc - tn) * 0.2, 0.0, 0.999);
+        col = tc / (1.0 - tc);
+    } else {
+        col = Fxaa(uv, px);
+    }
     // camera motion blur and depth of field share one gather
     vec2 vel = vec2(0.0);
     if (motionBlur > 0.0 && useDepth) {
@@ -845,12 +954,50 @@ void main() {
         }
         col = acc / 13.0;
     }
+    if (ssrWet > 0.0 && useDepth && dist < 120.0) {
+        // screen-space reflections on wet, level ground: march the mirrored view ray through the depth buffer
+        vec3 pr = WorldAt(uv + vec2(px.x * 2.0, 0.0)), pu = WorldAt(uv + vec2(0.0, px.y * 2.0));
+        vec3 nrm = normalize(cross(pr - wp, pu - wp));
+        if (nrm.y < 0.0) nrm = -nrm;
+        if (nrm.y > 0.94) {
+            vec3 vd = normalize(rel);
+            vec3 rd = reflect(vd, vec3(0.0, 1.0, 0.0));
+            float jit = H21(uv * resolution);
+            vec3 hitC = vec3(0.0);
+            float hit = 0.0;
+            float stepL = 0.35 + dist * 0.02;
+            vec3 rp = wp + rd * stepL * jit;
+            for (int i = 0; i < 20; ++i) {
+                rp += rd * stepL;
+                stepL *= 1.18;
+                vec4 c = curVPJ * vec4(rp, 1.0);
+                if (c.w <= 0.01) break;
+                vec2 su = c.xy / c.w * 0.5 + 0.5;
+                if (su.x < 0.0 || su.x > 1.0 || su.y < 0.0 || su.y > 1.0) break;
+                vec3 sw = WorldAt(su);
+                float dr = distance(rp, camPos), ds = distance(sw, camPos);
+                if (dr > ds && dr - ds < stepL * 1.5 + 0.3) {
+                    hitC = texture(texture0, su).rgb;
+                    vec2 e = abs(su - 0.5) * 2.0;
+                    hit = (1.0 - smoothstep(0.75, 1.0, max(e.x, e.y))) * (1.0 - float(i) / 20.0);
+                    break;
+                }
+            }
+            float fres = 0.04 + 0.96 * pow(1.0 - max(-vd.y, 0.0), 5.0);
+            float k = ssrWet * hit * clamp(fres * 1.6 + 0.1, 0.0, 0.8) * (1.0 - smoothstep(60.0, 120.0, dist));
+            col = mix(col, hitC * 0.9, k);
+        }
+    }
     if (aoOn > 0.0) {
         // ambient occlusion, lightly blurred
         // four bilinear taps between texels cover a 4x4 block of the half-res AO
-        float ao = (texture(aoTex, uv + aoTexel * vec2(1.0, 1.0)).r + texture(aoTex, uv + aoTexel * vec2(-1.0, 1.0)).r +
-                    texture(aoTex, uv + aoTexel * vec2(1.0, -1.0)).r + texture(aoTex, uv + aoTexel * vec2(-1.0, -1.0)).r) * 0.25;
-        col *= mix(1.0, ao, aoOn);
+        vec4 aq = (texture(aoTex, uv + aoTexel * vec2(1.0, 1.0)) + texture(aoTex, uv + aoTexel * vec2(-1.0, 1.0)) +
+                   texture(aoTex, uv + aoTexel * vec2(1.0, -1.0)) + texture(aoTex, uv + aoTexel * vec2(-1.0, -1.0))) * 0.25;
+        col *= mix(1.0, aq.r, aoOn);
+        // bounced light: colour bleeding from sunlit surfaces nearby (a red car tints the road, grass greens a wall)
+        vec3 gi = aq.gba / max(1.0 - aq.gba, vec3(0.05));
+        float lc = dot(col, vec3(0.299, 0.587, 0.114));
+        col += gi * aoOn * 0.22 * (0.35 + 0.65 * clamp(1.0 - lc * 1.5, 0.0, 1.0));
     }
     // speed blur: radial streaks that grow towards the screen edges
     vec2 dc = uv - vec2(0.5, 0.42);
@@ -938,10 +1085,21 @@ void main() {
         col = mix(col, vec3(0.02), blade);
     }
     // grading: filmic curve, warm highlights and slightly cool shadows
-    col = col * 1.08 * exposure;
+    float adapt = 1.0;
+    if (autoExp > 0.0) {
+        // eye adaptation: dark forests open up, bright snow and sky stop down (only part of the way, like an eye)
+        float avgL = exp2(texture(lumTex, vec2(0.5)).r * 16.0 - 9.0);
+        adapt = mix(1.0, clamp(pow(0.30 / avgL, 0.45), 0.62, 1.7), autoExp);
+    }
+    col = col * 1.08 * exposure * adapt;
     float lum0 = dot(col, vec3(0.299, 0.587, 0.114));
     col *= mix(vec3(0.96, 0.99, 1.05), vec3(1.05, 1.0, 0.93), smoothstep(0.15, 0.8, lum0));
-    col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
+    // ACES filmic reference transform (fitted RRT + ODT): saturated highlights roll off to white the way film does
+    const mat3 acesIn = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
+    const mat3 acesOut = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
+    vec3 av = acesIn * (col * 2.0);
+    av = (av * (av + 0.0245786) - 0.000090537) / (av * (0.983729 * av + 0.4329510) + 0.238081);
+    col = clamp(acesOut * av, 0.0, 1.0);
     float l = dot(col, vec3(0.299, 0.587, 0.114));
     col = mix(vec3(l), col, 1.03 - desaturate);
     col = mix(col, col * vec3(1.03, 1.0, 0.96), 0.5);
@@ -1020,6 +1178,8 @@ uniform vec3 camPos;
 uniform vec2 outSize;
 uniform vec2 depthTexel;
 uniform int samples;
+uniform sampler2D sceneTex;   // lit scene colour: bounce light picks up the colour of nearby surfaces
+uniform vec3 sunDir;
 out vec4 finalColor;
 vec3 W(vec2 uv) {
     float z = texture(depthTex, uv).r;
@@ -1053,6 +1213,7 @@ void main() {
     vec3 t1 = normalize(cross(ref, n)), t2 = cross(n, t1);
     float ca = cos(ang), sa = sin(ang);
     float occ = 0.0, cnt = 0.0;
+    vec3 gi = vec3(0.0);
     for (int i = 0; i < 12; ++i) {
         if (i >= samples) break;
         vec3 k = K[i];
@@ -1070,10 +1231,144 @@ void main() {
         // the bias grows with distance: depth precision falls off with the square of it
         occ += (dq < ds - max(0.12 * R, dist * 0.008 + dist * dist * 0.0004)) ? range : 0.0;
         cnt += 1.0;
+        // one bounce of indirect light: the surface found at the sample lights this point by how much it faces it
+        vec3 dqp = q - p;
+        float lq = length(dqp);
+        if (lq > 0.05 && lq < R * 2.5) {
+            float wgi = max(dot(n, dqp / lq), 0.0) * (1.0 - lq / (R * 2.5));
+            gi += min(texture(sceneTex, su).rgb, vec3(4.0)) * wgi;
+        }
     }
     float ao = 1.0 - occ / max(cnt, 1.0);
+    // contact shadows: a short ray towards the sun through the depth buffer catches the small shadows the
+    // shadow map is too coarse for (stones, kerbs, grass clumps, the gap under a car, window frames)
+    float cs = 1.0;
+    if (dot(n, sunDir) > 0.05 && dist < 70.0) {
+        float len = clamp(0.25 + dist * 0.012, 0.25, 1.1);
+        float jit = (B[(ip.y * 4 + ip.x + 5) % 16] + 0.5) / 16.0;
+        for (int j = 0; j < 8; ++j) {
+            vec3 sp = p + n * 0.03 * (1.0 + dist * 0.05) + sunDir * len * (float(j) + jit) / 8.0;
+            vec4 c = vp * vec4(sp, 1.0);
+            if (c.w <= 0.01) break;
+            vec2 su = c.xy / c.w * 0.5 + 0.5;
+            if (su.x < 0.0 || su.x > 1.0 || su.y < 0.0 || su.y > 1.0) break;
+            vec3 q = W(su);
+            float ds = distance(sp, camPos), dq = distance(q, camPos);
+            float th = ds - dq;
+            if (th > 0.02 + dist * 0.002 && th < 0.6) { cs = 0.0; break; }
+        }
+        cs = mix(cs, 1.0, smoothstep(40.0, 70.0, dist));
+    }
     ao = mix(ao, 1.0, smoothstep(90.0, 160.0, dist));
-    finalColor = vec4(vec3(ao * ao), 1.0);
+    gi = gi / max(cnt, 1.0) * (1.0 - smoothstep(60.0, 120.0, dist));
+    finalColor = vec4(ao * ao * mix(1.0, cs, 0.55), gi / (1.0 + gi));
+}
+)";
+
+
+// ---- temporal anti-aliasing: every frame is drawn with a different sub-pixel offset; the previous result is
+// reprojected through the depth buffer, clamped to the colours around the pixel (no ghosts) and blended in.
+// Edges, leaves, fences and thin poles resolve to smooth, stable lines instead of crawling stair steps.
+inline const char* kTaaFS = R"(uniform sampler2D curTex;
+uniform sampler2D histTex;
+uniform sampler2D depthTex;
+uniform mat4 invVP;      // jittered, as the depth was drawn
+uniform mat4 curVP;      // without jitter
+uniform mat4 prevVP;     // previous frame, without jitter
+uniform vec2 outSize;
+uniform vec2 texel;
+uniform vec4 trackObj;
+uniform vec3 trackDelta;
+uniform float reset;
+out vec4 finalColor;
+vec3 Tm(vec3 c) { return c / (1.0 + max(c.r, max(c.g, c.b))); }       // tone-weighted: bright glints don't flicker
+vec3 ITm(vec3 c) { return c / max(1.0 - max(c.r, max(c.g, c.b)), 1e-3); }
+vec3 YCoCg(vec3 c) { return vec3(0.25 * c.r + 0.5 * c.g + 0.25 * c.b, 0.5 * c.r - 0.5 * c.b, -0.25 * c.r + 0.5 * c.g - 0.25 * c.b); }
+vec3 RGB(vec3 c) { return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
+vec3 S(vec2 uv) { vec3 c = texture(curTex, uv).rgb; if (any(isnan(c))) c = vec3(0.0); return YCoCg(Tm(max(c, vec3(0.0)))); }
+// 5-tap Catmull-Rom history sample: sharper than bilinear, so the image does not go soft over time
+vec3 Hist(vec2 uv) {
+    vec2 size = outSize;
+    vec2 sp = uv * size;
+    vec2 tc = floor(sp - 0.5) + 0.5;
+    vec2 f = sp - tc;
+    vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+    vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+    vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+    vec2 w3 = f * f * (-0.5 + 0.5 * f);
+    vec2 w12 = w1 + w2;
+    vec2 o12 = w2 / w12;
+    vec2 t0 = (tc - 1.0) / size, t3 = (tc + 2.0) / size, t12 = (tc + o12) / size;
+    vec3 r = texture(histTex, vec2(t12.x, t0.y)).rgb * w12.x * w0.y +
+             texture(histTex, vec2(t0.x, t12.y)).rgb * w0.x * w12.y +
+             texture(histTex, t12).rgb * w12.x * w12.y +
+             texture(histTex, vec2(t3.x, t12.y)).rgb * w3.x * w12.y +
+             texture(histTex, vec2(t12.x, t3.y)).rgb * w12.x * w3.y;
+    float wsum = w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y;
+    return max(r / wsum, vec3(0.0));
+}
+void main() {
+    vec2 uv = gl_FragCoord.xy / outSize;
+    vec3 c = S(uv);
+    if (reset > 0.5) { finalColor = vec4(ITm(RGB(c)), 1.0); return; }
+    // neighbourhood statistics, and the closest depth around the pixel (edges reproject with the front object)
+    vec3 m1 = c, m2 = c * c, mn = c, mx = c;
+    float zc = texture(depthTex, uv).r;
+    vec2 best = uv;
+    for (int i = 0; i < 8; ++i) {
+        vec2 o = vec2(float(i % 3) - 1.0, float(i / 3) - 1.0);
+        if (i >= 4) o = vec2(float((i + 1) % 3) - 1.0, float((i + 1) / 3) - 1.0);
+        vec2 q = uv + o * texel;
+        vec3 s = S(q);
+        m1 += s; m2 += s * s; mn = min(mn, s); mx = max(mx, s);
+        float z = texture(depthTex, q).r;
+        if (z < zc) { zc = z; best = q; }
+    }
+    m1 /= 9.0; m2 /= 9.0;
+    vec3 sd = sqrt(max(m2 - m1 * m1, vec3(0.0)));
+    vec4 w = invVP * vec4(best * 2.0 - 1.0, zc * 2.0 - 1.0, 1.0);
+    vec3 wp = w.xyz / w.w;
+    vec3 pw = wp;
+    if (trackObj.w > 0.0 && distance(wp, trackObj.xyz) < trackObj.w) pw -= trackDelta;
+    vec4 cc = curVP * vec4(wp, 1.0), pc = prevVP * vec4(pw, 1.0);
+    vec2 vel = (pc.w > 0.01 && cc.w > 0.01) ? (cc.xy / cc.w - pc.xy / pc.w) * 0.5 : vec2(0.0);
+    vec2 huv = uv - vel;
+    if (huv.x < 0.0 || huv.x > 1.0 || huv.y < 0.0 || huv.y > 1.0) { finalColor = vec4(ITm(RGB(c)), 1.0); return; }
+    vec3 h = YCoCg(Tm(Hist(huv)));
+    // variance clip towards the neighbourhood mean, then the hard min / max box
+    vec3 lo = max(mn, m1 - sd * 1.25), hi = min(mx, m1 + sd * 1.25);
+    vec3 dir = h - m1;
+    vec3 ext = (hi - lo) * 0.5 + 1e-4;
+    vec3 un = abs(dir / ext);
+    float mu = max(un.x, max(un.y, un.z));
+    if (mu > 1.0) h = m1 + dir / mu;
+    h = clamp(h, mn, mx);
+    // fast motion keeps more of the new frame (less smear); still pixels converge to a clean image
+    float speed = length(vel * outSize);
+    float a = mix(0.085, 0.3, clamp(speed / 24.0, 0.0, 1.0));
+    vec3 r = mix(h, c, a);
+    finalColor = vec4(ITm(RGB(r)), 1.0);
+}
+)";
+
+// ---- eye adaptation: the log-average brightness of the frame, blended into a 1x1 target over time
+inline const char* kLumFS = R"(uniform sampler2D src;
+uniform float rate;
+out vec4 finalColor;
+void main() {
+    float acc = 0.0, wsum = 0.0;
+    for (int y = 0; y < 8; ++y)
+        for (int x = 0; x < 12; ++x) {
+            vec2 uv = (vec2(float(x), float(y)) + 0.5) / vec2(12.0, 8.0);
+            // the centre of the picture counts more than the corners
+            float w = 1.0 - 0.6 * length((uv - vec2(0.5, 0.45)) * vec2(1.2, 1.6));
+            vec3 c = texture(src, uv).rgb;
+            float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+            acc += log2(clamp(l, 0.004, 64.0)) * w;
+            wsum += w;
+        }
+    float e = (acc / wsum + 9.0) / 16.0;   // log2 range -9..7 stored as 0..1
+    finalColor = vec4(vec3(e), rate);
 }
 )";
 

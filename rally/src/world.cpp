@@ -1597,20 +1597,23 @@ void World::BuildScenery(Rng& rng, bool meshes) {
                 } else if (kind < 0.88f && !t.desert && !t.snowyTrees) {
                     // fern: fronds rise and droop at the tip
                     int fronds = 6 + vr.Int(0, 3);
-                    float size = vr.Range(0.45f, 0.85f);
+                    float size = vr.Range(0.6f, 1.05f);
                     Color fc = ColorScale(ColorMix(gA, Rgb(70, 120, 40), 0.5f), vr.Range(0.85f, 1.1f));
                     for (int f = 0; f < fronds; ++f) {
                         float ang = (f + vr.F() * 0.5f) / fronds * kTwoPi;
                         Vector3 dir{std::cos(ang), 0, std::sin(ang)};
                         Vector3 sideV{-dir.z, 0, dir.x};
-                        Vector3 mid = Vector3Add(p, {dir.x * size * 0.5f, size * 0.45f, dir.z * size * 0.5f});
-                        Vector3 tip = Vector3Add(p, {dir.x * size, size * 0.2f, dir.z * size});
-                        Color cm = fc, ctp = ColorScale(fc, 1.15f);
-                        cm.a = 220; ctp.a = 175;
-                        Vector3 nrm{0, 1, 0};
-                        blade2(mb, Vector3Subtract(p, Vector3Scale(sideV, 0.03f)), Vector3Add(p, Vector3Scale(sideV, 0.03f)), Vector3Add(mid, Vector3Scale(sideV, 0.11f)), nrm, ColorScale(fc, 0.7f), cm);
-                        blade2(mb, Vector3Subtract(p, Vector3Scale(sideV, 0.03f)), Vector3Add(mid, Vector3Scale(sideV, 0.11f)), Vector3Subtract(mid, Vector3Scale(sideV, 0.11f)), nrm, ColorScale(fc, 0.7f), cm);
-                        blade2(mb, Vector3Subtract(mid, Vector3Scale(sideV, 0.11f)), Vector3Add(mid, Vector3Scale(sideV, 0.11f)), tip, nrm, cm, ctp);
+                        // one feathery frond card (the fir-branch half of the foliage atlas), arching up and out
+                        float rise = vr.Range(0.25f, 0.5f);
+                        Vector3 tip = Vector3Add(p, {dir.x * size, size * rise, dir.z * size});
+                        Vector3 mid = Vector3Scale(Vector3Add(p, tip), 0.5f);
+                        mid.y += size * 0.08f;
+                        Vector3 v = Vector3Scale(Vector3Subtract(tip, p), 0.5f);
+                        float tilt = vr.Range(0.2f, 0.6f);
+                        Vector3 w = Vector3Normalize(Vector3Add(Vector3Scale(sideV, std::cos(tilt)), {0, std::sin(tilt), 0}));
+                        Vector3 u = Vector3Scale(w, size * 0.34f);
+                        Vector3 nrm = Vector3Normalize(Vector3Add({0, 1, 0}, Vector3Scale(dir, 0.4f)));
+                        mb.Card(mid, u, v, nrm, MeshBuilder::kFirU0, MeshBuilder::kFirU1, ColorScale(fc, 1.15f), 0.5f);
                     }
                 } else {
                     // a few loose stones

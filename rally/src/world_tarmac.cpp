@@ -1,6 +1,7 @@
 // Dustline Rally - scenery for the tarmac maps: city streets, the race circuit and the drift park.
 #include "mesh_builder.hpp"
 #include "world.hpp"
+#include "facade.hpp"
 
 #include <functional>
 
@@ -130,28 +131,17 @@ void World::BuildTarmacScenery(Rng& rng, bool meshes, std::vector<MeshBuilder>& 
                 MeshBuilder& mb = props[region(c.x, c.z)];
                 Matrix xf = MatrixMultiply(MatrixRotateY(yaw), MatrixTranslate(c.x, c.y, c.z));
                 float H = tall + 0.5f;
-                mb.Box({0, H * 0.5f, 0}, {hw, H * 0.5f, hd}, wc, &xf);
-                // window bands on every floor, all four faces; some lit at night
-                Color glass = Rgb(54, 66, 84);
-                for (float y = 3.0f; y < H - 1.5f; y += 3.3f) {
-                    bool litFloor = t.night && rng.Chance(0.55f);
-                    MeshBuilder& gb = glassOut ? (*glassOut)[region(c.x, c.z)] : mb;
-                    MeshBuilder& wb = litFloor ? glow[region(c.x, c.z)] : gb;
-                    Color wcol = litFloor ? Rgb(255, 214, 150) : glass;
-                    wb.Box({0, y, hd + 0.03f}, {hw - 0.8f, 0.7f, 0.04f}, wcol, &xf);
-                    wb.Box({0, y, -hd - 0.03f}, {hw - 0.8f, 0.7f, 0.04f}, wcol, &xf);
-                    gb.Box({hw + 0.03f, y, 0}, {0.04f, 0.7f, hd - 0.8f}, glass, &xf);
-                    gb.Box({-hw - 0.03f, y, 0}, {0.04f, 0.7f, hd - 0.8f}, glass, &xf);
-                }
-                // street-level shop front facing the road and a parapet + roof boxes
-                float front = (float)-side;  // local +Z or -Z faces the road?
+                // street-level shop fronts on the face towards the road
+                float front = (float)-side;
                 Vector3 toRoad = Vector3Scale(s.right, front);
                 float fz = Vector3DotProduct(toRoad, {std::sin(yaw), 0, std::cos(yaw)}) > 0 ? 1.0f : -1.0f;
-                static const Color awnings[] = {Rgb(200, 40, 40), Rgb(30, 110, 60), Rgb(30, 70, 160), Rgb(230, 160, 30)};
-                mb.Box({0, 1.6f + 0.5f, fz * (hd + 0.6f)}, {hw * 0.7f, 0.08f, 0.6f}, awnings[rng.Int(0, 3)], &xf);
-                (t.night ? glow[region(c.x, c.z)] : mb).Box({0, 1.0f + 0.5f, fz * (hd + 0.04f)}, {hw * 0.65f, 0.9f, 0.05f},
-                                                            t.night ? Rgb(255, 230, 180) : Rgb(60, 74, 90), &xf);
-                mb.Box({0, H + 0.4f, 0}, {hw, 0.4f, hd}, ColorScale(wc, 0.8f), &xf);
+                unsigned shops = fz > 0 ? 1u : 2u;
+                if (rng.Chance(0.4f)) shops |= rng.Chance(0.5f) ? 4u : 8u;
+                bool brick = wc.r > wc.b + 30;
+                FacadeStyle fs = tall > 30.0f ? (rng.Chance(0.6f) ? FacadeStyle::Curtain : FacadeStyle::Office)
+                                              : (brick || rng.Chance(0.45f) ? FacadeStyle::Masonry : FacadeStyle::Office);
+                MeshBuilder& gb = glassOut ? (*glassOut)[region(c.x, c.z)] : mb;
+                BuildFacadeBuilding({mb, gb, glow[region(c.x, c.z)]}, xf, hw, hd, H, wc, fs, t.night, rng, shops, true);
                 if (rng.Chance(0.7f)) mb.Box({rng.Range(-hw * 0.5f, hw * 0.5f), H + 1.2f, rng.Range(-hd * 0.5f, hd * 0.5f)}, {1.2f, 0.8f, 1.0f}, Rgb(150, 152, 156), &xf);
                 if (tall > 30.0f && t.night) glow[region(c.x, c.z)].Box({0, H + 2.5f, 0}, {0.2f, 0.2f, 0.2f}, Rgb(255, 40, 40), &xf);
                 wallFootprint(c, yaw, hw, hd, H, ObsKind::Metal);
