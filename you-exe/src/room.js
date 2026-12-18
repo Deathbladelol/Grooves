@@ -298,7 +298,7 @@ export class Room {
     ];
     let done = 0;
     await Promise.all(items.map(async ([id, [x, y, z], rz, sc]) => {
-      const g = await loader.loadAsync(`./assets/${id}/${id}.gltf`);
+      const g = await loader.loadAsync(`./assets/${id}/${id}.json`);
       const o = g.scene; o.position.copy(P(x, y, z)); o.rotation.y = rz; o.scale.setScalar(sc);
       o.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
       this.scene.add(o); this[id] = o;
