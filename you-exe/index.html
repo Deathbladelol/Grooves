@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YOU.EXE</title>
+<link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="hud" aria-live="polite">
+  <div id="crosshair"></div>
+  <div id="prompt"></div>
+  <div id="subtitle"></div>
+  <div id="hint"></div>
+</div>
+
+<div id="phone" hidden>
+  <div class="phone-body">
+    <div class="phone-time" id="phone-time">1:00</div>
+    <div class="phone-date">Friday</div>
+    <div id="phone-msgs"></div>
+    <button id="phone-close" type="button">Put the phone down</button>
+  </div>
+</div>
+
+<div id="fade"></div>
+
+<div id="title" class="panel">
+  <h1>YOU.EXE</h1>
+  <p class="tag">don't let him get lonely.</p>
+  <div class="menu" id="menu"></div>
+  <p class="controls">Mouse to look around · Click to use things · Hold <b>Space</b> or right-click to lean in · Headphones recommended</p>
+</div>
+
+<div id="card" class="panel" hidden>
+  <h2 id="card-title"></h2>
+  <p id="card-text"></p>
+  <div class="menu" id="card-menu"></div>
+</div>
+
+<div id="loading" class="panel"><p>Loading<span class="dots">...</span></p></div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

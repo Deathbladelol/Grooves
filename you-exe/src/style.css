@@ -1,0 +1,44 @@
+@font-face { font-family: "VT323"; src: url("./fonts/VT323.woff2") format("woff2"); }
+@font-face { font-family: "Patrick Hand"; src: url("./fonts/PatrickHand.woff2") format("woff2"); }
+
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color: #e8ecf4; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+#hud { position: fixed; inset: 0; pointer-events: none; }
+#crosshair { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(255,255,255,.75); box-shadow: 0 0 0 1px rgba(0,0,0,.6); transition: transform .12s; }
+#crosshair.hot { transform: scale(2.2); background: #fff; }
+#prompt { position: absolute; left: 50%; top: calc(50% + 22px); transform: translateX(-50%); font-size: 15px; background: rgba(0,0,0,.55); padding: 4px 10px; border-radius: 6px; white-space: nowrap; opacity: 0; transition: opacity .15s; }
+#prompt.on { opacity: 1; }
+#subtitle { position: absolute; left: 50%; bottom: 9%; transform: translateX(-50%); max-width: 70ch; text-align: center; font-size: 19px; line-height: 1.4; text-shadow: 0 2px 6px #000, 0 0 2px #000; opacity: 0; transition: opacity .4s; }
+#subtitle.on { opacity: 1; }
+#hint { position: absolute; left: 18px; bottom: 16px; font-size: 13px; color: rgba(232,236,244,.6); }
+
+#fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 1.2s; }
+#fade.on { opacity: 1; }
+
+.panel { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: radial-gradient(ellipse at center, rgba(10,14,20,.88), rgba(0,0,0,.97)); text-align: center; padding: 24px; }
+.panel[hidden] { display: none; }
+.panel h1 { font-family: "VT323", monospace; font-size: clamp(64px, 12vw, 140px); margin: 0; color: #b8ffcf; letter-spacing: .06em; text-shadow: 0 0 18px rgba(120,255,170,.35); }
+.panel h2 { font-family: "VT323", monospace; font-size: clamp(40px, 7vw, 80px); margin: 0; color: #b8ffcf; }
+.panel p { max-width: 60ch; line-height: 1.5; margin: 0; color: #c9cfdc; }
+.panel .tag { font-family: "Patrick Hand", cursive; font-size: 26px; color: #ffd166; transform: rotate(-2deg); }
+.panel .controls { font-size: 14px; color: #8d95a8; }
+.menu { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+.menu button, #phone-close { font-family: "VT323", monospace; font-size: 28px; padding: 8px 22px; min-height: 44px; background: transparent; color: #b8ffcf; border: 2px solid #2f6b4a; cursor: pointer; }
+.menu button:hover, .menu button:focus-visible { background: #b8ffcf; color: #06100a; outline: none; }
+.menu button:disabled { opacity: .35; cursor: default; background: transparent; color: #b8ffcf; }
+#card-text { white-space: pre-line; font-size: 18px; }
+#loading { z-index: 5; }
+#loading .dots { display: inline-block; width: 2ch; text-align: left; }
+
+#phone { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.55); }
+#phone[hidden] { display: none; }
+.phone-body { width: min(340px, 86vw); height: min(640px, 82vh); border-radius: 38px; background: linear-gradient(#1d2b4a, #0b1020); border: 10px solid #0a0a0c; box-shadow: 0 30px 80px #000; display: flex; flex-direction: column; align-items: stretch; padding: 22px 18px; box-sizing: border-box; gap: 10px; }
+.phone-time { font-size: 72px; font-weight: 600; text-align: center; letter-spacing: -2px; margin-top: 18px; }
+.phone-date { text-align: center; opacity: .8; margin-bottom: 14px; }
+#phone-msgs { flex: 1; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
+.msg { background: rgba(240,240,245,.93); color: #111; border-radius: 18px; padding: 12px 14px; font-size: 15px; line-height: 1.35; }
+.msg b { display: block; font-size: 14px; margin-bottom: 2px; }
+.msg.bad { background: #2a0b0b; color: #ffb3b3; }
+#phone-close { align-self: center; font-size: 22px; color: #e8ecf4; border-color: rgba(255,255,255,.35); border-radius: 999px; }
+#phone-close:hover { background: #e8ecf4; color: #111; }
