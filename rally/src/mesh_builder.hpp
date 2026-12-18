@@ -13,6 +13,12 @@ public:
     std::vector<Color> col;
 
     size_t Count() const { return pos.size(); }
+    void Append(const MeshBuilder& o) {
+        pos.insert(pos.end(), o.pos.begin(), o.pos.end());
+        nrm.insert(nrm.end(), o.nrm.begin(), o.nrm.end());
+        uv.insert(uv.end(), o.uv.begin(), o.uv.end());
+        col.insert(col.end(), o.col.begin(), o.col.end());
+    }
     bool Empty() const { return pos.empty(); }
     void Clear() { pos.clear(); nrm.clear(); uv.clear(); col.clear(); }
 
@@ -146,8 +152,13 @@ public:
 
     // ---- foliage cards: alpha-tested quads that sample the foliage atlas. Their texture coordinates are offset
     // by +2 so the shader can tell them from solid triangles (whose coordinates stay within 0..1).
-    // Atlas regions: kLeafUV = a cluster of broad leaves, kFirUV = a drooping fir branch (stem along +v).
-    static constexpr float kLeafU0 = 0.0f, kLeafU1 = 0.5f, kFirU0 = 0.5f, kFirU1 = 1.0f;
+    // Atlas regions: kLeafUV = a cluster of broad leaves, kFirUV = a drooping fir branch (stem along +v), then
+    // four impostors: whole conifers rendered from the side at start-up (stand-ins for distant trees)
+    static constexpr float kLeafU0 = 0.0f, kLeafU1 = 0.25f, kFirU0 = 0.25f, kFirU1 = 0.5f;
+    static constexpr float kImpU0 = 0.5f, kImpW = 0.125f;
+    // the impostor's frame around a tree of height h standing at the origin: x within +-kImpHalfW * h, y from
+    // kImpBottom * h to kImpTop * h
+    static constexpr float kImpHalfW = 0.3f, kImpBottom = -0.02f, kImpTop = 1.02f;
     // Quad centred at c spanned by half-axes u and v, lit with normal n. `sway` (0..1) bends the top edge.
     void Card(Vector3 c, Vector3 u, Vector3 v, Vector3 n, float u0, float u1, Color color, float sway = 0.0f) {
         Color top = color;

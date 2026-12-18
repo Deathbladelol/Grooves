@@ -100,6 +100,10 @@ public:
     int hitKind = 0;             // ObsKind of the most recent hard hit (for the impact sound)
     float landing = 0;           // vertical speed of the last landing after air time (camera kick, rumble)
     void AddZoneDamage(Vector3 worldPoint, float amount);
+    // individual dents pressed into the body where it was struck: local point (on the body shell) and depth in metres
+    static constexpr int kDents = 8;
+    float dents[kDents * 4] = {};
+    int dentHead = 0;
     float impact = 0;            // most recent collision strength (decays outside)
     float scrape = 0;            // body scraping intensity
     int backfires = 0;           // monotonically increasing counter of big exhaust bangs (shifts, lift-off)

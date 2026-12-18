@@ -253,6 +253,26 @@ inline void HumanFace(MeshBuilder& mb, const Matrix& head, float s, const HumanL
     Ell({ml.x, ml.y, ml.z + 0.0016f}, {0.0205f, 0.0012f, 0.0048f}, 10, 3, Rgb(70, 34, 34));
 }
 
+// material marks in the vertex alpha, read by the lit shader when material tags are on (matId = 255 - alpha)
+constexpr unsigned char kMatSkin = 250, kMatHair = 249;
+namespace human_detail {
+inline void TagRange(MeshBuilder& mb, size_t from, unsigned char a) {
+    for (size_t i = from; i < mb.Count(); ++i) mb.col[i].a = a;
+}
+// in the face: skin where the colour is the skin's own hue and brightness (eyes, brows, lips and teeth stay plain)
+inline void TagSkinByColour(MeshBuilder& mb, size_t from, Color skin) {
+    float ss = (float)skin.r + skin.g + skin.b + 1.0f;
+    float sr = skin.r / ss, sg = skin.g / ss;
+    for (size_t i = from; i < mb.Count(); ++i) {
+        Color c = mb.col[i];
+        float cs = (float)c.r + c.g + c.b + 1.0f;
+        float dr = c.r / cs - sr, dg = c.g / cs - sg;
+        float k = cs / ss;
+        if (std::fabs(dr) + std::fabs(dg) < 0.045f && k > 0.6f && k < 1.12f) mb.col[i].a = kMatSkin;
+    }
+}
+}  // namespace human_detail
+
 // face: 0 simple head, 1 sculpted face (crowd close-ups), 2 dense sculpted face (the player's walker)
 inline HumanHands BuildHuman(MeshBuilder& mb, const Matrix& root, const HumanLook& L, const HumanPose& P, bool detailed, int face = 0) {
     const float s = L.scale;
@@ -283,11 +303,16 @@ inline HumanHands BuildHuman(MeshBuilder& mb, const Matrix& root, const HumanLoo
     HumanTorso(mb, body, s, detailed ? 10 : 6, L.top, L.legs);
     Matrix head = MatrixMultiply(MatrixRotateY(P.headYaw), MatrixTranslate(0, 0, 0));
     head = MatrixMultiply(head, body);
+    size_t mark = mb.Count();
     mb.Cylinder(Vector3Transform({0, 1.47f * s, 0}, body), Vector3Transform({0, 1.58f * s, 0.005f}, body), 0.052f * s, 0.048f * s, seg, L.skin,
                 false, false);
+    human_detail::TagRange(mb, mark, kMatSkin);
     int hs = detailed ? 10 : 6, hr = detailed ? 7 : 4;
     if (face > 0) {
+        mark = mb.Count();
         HumanFace(mb, head, s, L, face > 1);
+        human_detail::TagSkinByColour(mb, mark, L.skin);
+        mark = mb.Count();
         using human_detail::HairShell;
         int hsg = face > 1 ? 28 : 18, hrg = face > 1 ? 10 : 7;
         Vector3 hc{0, 1.672f * s, 0.004f * s}, hrr{0.092f * s, 0.121f * s, 0.109f * s};
@@ -297,6 +322,7 @@ inline HumanHands BuildHuman(MeshBuilder& mb, const Matrix& root, const HumanLoo
             HumanEllipsoid(mb, head, {0, 1.57f * s, -0.06f * s}, {0.085f * s, 0.11f * s, 0.06f * s}, hs, hr, L.hair);
         } else if (L.hairStyle == 2) {
             HairShell(mb, head, {0, 1.675f * s, 0.004f * s}, {0.09f * s, 0.118f * s, 0.107f * s}, hsg, hrg, L.hair, 0.3f, -0.3f);
+            human_detail::TagRange(mb, mark, kMatHair);
             HumanEllipsoid(mb, head, {0, 1.69f * s, 0.005f * s}, {0.097f * s, 0.1f * s, 0.11f * s}, hsg, hrg, L.cap, 0.3f);
             Vector3 c[8] = {{-0.075f, 1.72f, 0.085f}, {0.075f, 1.72f, 0.085f}, {0.07f, 1.712f, 0.2f}, {-0.07f, 1.712f, 0.2f},
                             {-0.075f, 1.733f, 0.085f}, {0.075f, 1.733f, 0.085f}, {0.07f, 1.722f, 0.2f}, {-0.07f, 1.722f, 0.2f}};
@@ -305,7 +331,9 @@ inline HumanHands BuildHuman(MeshBuilder& mb, const Matrix& root, const HumanLoo
         } else {
             HairShell(mb, head, {0, 1.667f * s, 0.006f * s}, {0.087f * s, 0.117f * s, 0.103f * s}, hsg, hrg, ColorMix(L.skin, L.hair, 0.55f), 0.5f, -0.2f);
         }
+        if (L.hairStyle != 2) human_detail::TagRange(mb, mark, kMatHair);
     } else {
+    mark = mb.Count();
     HumanEllipsoid(mb, head, {0, 1.665f * s, 0.012f * s}, {0.088f * s, 0.112f * s, 0.102f * s}, hs, hr, L.skin);
     if (detailed) {
         // nose, ears
@@ -313,6 +341,8 @@ inline HumanHands BuildHuman(MeshBuilder& mb, const Matrix& root, const HumanLoo
         HumanEllipsoid(mb, head, {0.088f * s, 1.66f * s, 0.0f}, {0.012f * s, 0.028f * s, 0.02f * s}, 5, 3, ColorScale(L.skin, 0.92f));
         HumanEllipsoid(mb, head, {-0.088f * s, 1.66f * s, 0.0f}, {0.012f * s, 0.028f * s, 0.02f * s}, 5, 3, ColorScale(L.skin, 0.92f));
     }
+    human_detail::TagRange(mb, mark, kMatSkin);
+    mark = mb.Count();
     if (L.hairStyle == 2) {
         HumanEllipsoid(mb, head, {0, 1.69f * s, 0.005f * s}, {0.096f * s, 0.1f * s, 0.108f * s}, hs, hr, L.cap, 0.15f);
         // peak
@@ -328,6 +358,7 @@ inline HumanHands BuildHuman(MeshBuilder& mb, const Matrix& root, const HumanLoo
     } else {
         HumanEllipsoid(mb, head, {0, 1.675f * s, -0.004f * s}, {0.09f * s, 0.11f * s, 0.104f * s}, hs, hr, ColorMix(L.skin, L.hair, 0.5f), 0.25f);
     }
+    if (L.hairStyle != 2) human_detail::TagRange(mb, mark, kMatHair);
     }
     // arms: upper arm, forearm bending at the elbow, hands
     for (int side = 0; side < 2; ++side) {
@@ -349,7 +380,9 @@ inline HumanHands BuildHuman(MeshBuilder& mb, const Matrix& root, const HumanLoo
         out.forearm[side] = Vector3Normalize(Vector3Subtract(wrW, elW));
         Matrix hm = MatrixTranslate(hd.x, hd.y, hd.z);
         hm = MatrixMultiply(hm, body);
+        mark = mb.Count();
         HumanEllipsoid(mb, hm, {0, 0, 0}, {0.032f * s, 0.06f * s, 0.045f * s}, detailed ? 6 : 4, detailed ? 4 : 3, L.skin);
+        human_detail::TagRange(mb, mark, kMatSkin);
     }
     return out;
 }

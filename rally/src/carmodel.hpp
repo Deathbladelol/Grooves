@@ -36,6 +36,8 @@ struct CarLook {
     Color dirtColor{110, 90, 70, 255};
     float damage[4] = {0, 0, 0, 0};  // front, rear, left, right
     bool lost[kPartCount] = {false, false, false, false};
+    float weather[4] = {0, 0, 0, 0};  // body wetness, fresh (wet) mud, settled dust, drying time
+    float dents[32] = {};             // 8 x (local x, y, z, depth): impact dents pressed into the body
 };
 
 class CarModel {

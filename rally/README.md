@@ -2,7 +2,8 @@
 
 A rally racing game written in C++17 on [raylib](https://www.raylib.com/) 5.5. Stages, meshes and the cars
 are generated in code. The asset files are the UI font, two engine loops cut from a real V8 recording, and
-eleven photo-scanned surface textures from Poly Haven (CC0, `assets/tex/`, about 0.9 MB).
+eleven photo-scanned surfaces with normal and occlusion maps and eight photo-scanned rocks, rock faces,
+stumps and logs, all from Poly Haven (CC0, `assets/tex/` and `assets/models/`, about 2.5 MB).
 
 ![Title screen](docs/title.png)
 
@@ -85,6 +86,34 @@ kiosk or under **Garage** on the title screen. Your cars, paint and bays are sav
     hooks and number plates. The gravel tyres have rounded sidewalls and staggered tread blocks. The rims
     have six split spokes, a deep barrel and lug nuts.
   - **Fallback:** on devices without float render targets the game switches to an 8-bit path automatically.
+  - **Quality presets:** Low, Medium, High and Ultra (Settings). Lower presets draw the 3D scene below screen
+    resolution and rebuild it with a sharp bicubic upscale and sharpening. Phones start on Medium, browsers on
+    High and desktops on Ultra.
+  - **Reflections and indirect light:** a reflection probe captured around the car (sky, terrain, trees and
+    buildings) lights reflections on paint, glass and wet roads, and gives every surface coloured fill light
+    from its surroundings.
+  - **Car materials:** paint has a clear coat over metallic flakes; chrome, carbon weave, satin metal and
+    tyre rubber each have their own response. Bodies get wet in the rain (beads, then drying patches), pick
+    up fresh mud in puddles and a film of dust on dry stages. Every hit presses a dent with a creased rim
+    into the panel it struck.
+  - **Surfaces:** the photo scans carry normal, roughness and occlusion maps, with parallax occlusion on
+    the ground and the road up close, so stones and ruts stand out.
+  - **Lights and fog:** a volumetric fog pass scatters the sun into light shafts and makes headlights,
+    rivals' lamps and street lights glow in mist, rain and night air.
+  - **Sky:** physically lit sky scattering (with ozone) and raymarched volumetric clouds that shade
+    themselves and glow at the edges (High and Ultra).
+  - **Nature:** dense grass blades grown from the terrain around the camera, distant forests drawn as
+    baked tree impostors, photo-scanned rocks, stumps and logs along the road, rock outcrops on steep
+    slopes, and gravel verges with ditches and cut banks.
+  - **Skin and hair:** faces and hands have soft, light-scattering skin; hair has strand highlights.
+  - **City windows:** every lit or dark window shows a room behind it (floor, walls, furniture, lamps)
+    that shifts with the view.
+  - **Cockpit:** bucket seats with five-point harnesses, a window net, pedal box, chequer-plate floor,
+    intercom, switch panel LEDs and the co-driver's pace-note book.
+  - **Particles:** stone chips that tumble, bounce and settle; sparks that streak, skip and cool; water drops
+    that fall out of the spray and splash; smoke and dust that are shaded by the sun.
+  - **Lens:** raindrops that sit still when stopped and stream along the airflow at speed, a six-bladed
+    starburst, a halo and ghosts from the sun and every bright lamp, and slight barrel distortion.
 - **Detailed maps.** The city has kerbed sidewalks, side streets with traffic lights and zebra
   crossings, parked cars, bus shelters, benches, hydrants, pedestrians, a second row of buildings
   and a skyline of towers. The circuit has gravel traps, catch fences, marshal posts, braking

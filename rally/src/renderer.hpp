@@ -3,6 +3,8 @@
 
 #include "common.hpp"
 #include "world.hpp"
+#include <functional>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -38,15 +40,27 @@ public:
     bool WantFarShadows() const { return farShadows && UseShadowMap() && shadowFar.id != 0 && (frameIdx & 1u) == 0; }
     void EndShadowPass();
     void BeginScenePass(const Camera3D& cam, float time);
+    // Reflection probe: a cube map of the surroundings seen from `center` (sky, land, buildings, lamps). A few faces are
+    // redrawn each frame (all six after a camera cut); paint, glass, chrome, wet roads and puddles reflect it and its
+    // blurred levels light every surface with the colour of what is around it. `draw` draws the scene (call before
+    // BeginScenePass, after the shadow pass).
+    void UpdateProbe(Vector3 center, float time, const std::function<void()>& draw);
+    bool InProbePass() const { return probePass; }
+    void InvalidateProbe() { probeFaces = 0; probeValid = false; }
     void EndScenePass();
     void Present(float speedBlur, float flash, float desaturate, float time);
 
     void Draw(const Mesh& m, MatKind kind, Matrix xf, Color tint = WHITE);
     void DrawWorld(const World& w, Vector3 focus);
+    // dense grass around the camera (planted on the terrain by the vertex shader; medium preset and up)
+    void DrawGrass(const World& w);
     void SetHeadlights(Vector3 pos, Vector3 dir, float on);
     // car body state for the next draws (dents, mud); call with on=false afterwards
-    void SetCarSurface(bool on, float dirt = 0.0f, Color dirtCol = BLANK, const float* damage4 = nullptr);
+    void SetCarSurface(bool on, float dirt = 0.0f, Color dirtCol = BLANK, const float* damage4 = nullptr, const float* weather4 = nullptr,
+                       const float* dents32 = nullptr);
     void SetSway(float t);
+    // car meshes mark chrome, carbon, satin metal and tyres in their vertex alpha (see kMat* in carmodel.cpp)
+    void SetMaterialTags(bool on);
     // world props get procedural weathering; cars and their interiors switch it off while they draw
     void SetPropDetail(bool on) { if (on != propDetailOn) { propDetailOn = on; kindValid = false; } }  // foliage wind animation, 0 = off
     // photographed materials (brick, plaster, concrete, rock) on the next prop draws: world geometry only, never people
@@ -56,6 +70,12 @@ public:
     void SetBolt(float flash);  // lightning lights up the land and sky
     // up to four other cars' headlights lighting the road (on = 0 to switch one off)
     void SetRivalLights(const Vector3* pos, const Vector3* dir, const float* on, int n);
+    // Local lights: the lamps, lit windows, signs and flood lights nearest the eye (by brightness and distance) light
+    // the scene per pixel, together with lights the game adds for this frame (brake lights, exhaust flames). Call
+    // once per frame before UpdateProbe / BeginScenePass; AddDynamicLight before it.
+    void SetLocalLights(const std::vector<LightSrc>& world, Vector3 eye);
+    void AddDynamicLight(Vector3 pos, Vector3 col, float power) { dynLights.push_back(LightSrc{pos, col, power}); }
+    static constexpr int kMaxLights = 24;
     void SetDecalAtlas(Texture2D t) { decalTex = t; }
     void DumpScene(const char* path) const {
         if (scene.texture.format == PIXELFORMAT_UNCOMPRESSED_R8G8B8A8) {
@@ -77,7 +97,8 @@ public:
     void DrawBolt(const std::vector<Vector3>& pts, float width, float intensity);
     PostParams pp;
     // lens: raindrops on the lens/windscreen (0..1), wiper blade (cockpit)
-    void SetLens(float rainDrops, bool wiper) { lensRain = rainDrops; wiperOn = wiper; }
+    // flow: x airflow (0 still .. 1 fast), y sideways drift (-1..1), z 1 = windscreen (water runs up), 0 = lens (runs outwards)
+    void SetLens(float rainDrops, bool wiper, Vector3 flow = {0, 0, 0}) { lensRain = rainDrops; wiperOn = wiper; dropFlow = flow; }
     // rain streaks / falling snow in a box that travels with the camera (call inside the scene pass)
     void DrawWeather(float time);
     bool Headlights() const { return headlights; }
@@ -91,6 +112,10 @@ public:
     Vector3 SunLight() const { return sunLight; }
     Vector3 Ambient() const { return ambient; }
 
+    // graphics preset: 0 low, 1 medium, 2 high, 3 ultra. Picks the probe size and refresh rate, volumetric steps,
+    // number of lamps, grass distance, parallax steps and sharpening.
+    int quality = 2;
+    void SetQuality(int q);
     bool shadowsEnabled = true;
     int roadStyle = 0;         // from the theme: 0 gravel, 1 street, 2 circuit, 3 drift park
     float renderScale = 1.0f;  // fraction of the window resolution used for the 3D scene
@@ -111,6 +136,47 @@ public:
 
 private:
     void SetKindUniforms(MatKind k);
+    void DrawSky(Vector3 at, float time, float radius);
+    void PrepareLit(float time);
+    // reflection probe: two cube maps used in turn (one is drawn while the other is read), six framebuffers each
+    unsigned int probeCube[2]{}, probeFbo[2][6]{}, probeDepth = 0;
+    int probeSize = 0, probeLevels = 1, probeRead = 0, probeFaces = 0;
+    bool probeValid = false, probePass = false, probeHdr = false;
+    unsigned probeTick = 0;
+    Vector3 probeCenter{};
+    float probeRange = 600.0f;
+    void FreeProbe();
+    bool MakeProbe(int size);
+    void BindProbe();
+    std::vector<LightSrc> dynLights;
+    // dense grass: one patch of tiles that follows the camera a tile at a time
+    Mesh grassMesh{};
+    int grassBuiltQ = -1, grassTiles = 0;
+    float grassTile = 8.0f;
+    void BuildGrass();
+    void BakeImpostors();
+    int locGrassMode = -1, locGrassInfo = -1, locGroundTex = -1, locGroundCol = -1, locGroundInfo = -1;
+    // volumetric light (reduced resolution, added onto the scene before bloom and TAA)
+    Shader volShader{}, volComp{};
+    RenderTexture2D volRT{};
+    Vector4 medium{0.002f, 0.01f, 0.0f, 0.6f};
+    void RenderVolumetrics(float time);
+    bool VolumetricOn() const {
+        static const bool off = std::getenv("DL_NOVOL") != nullptr;
+        return !off && !retro && quality >= 1 && sceneDepth && volRT.id != 0 && IsShaderValid(volShader);
+    }
+    int locVolDepth = -1, locVolShadow = -1, locVolInvVP = -1, locVolLightVP = -1, locVolCam = -1, locVolOut = -1, locVolSunDir = -1,
+        locVolSunCol = -1, locVolAmb = -1, locVolMedium = -1, locVolTime = -1, locVolFrame = -1, locVolSteps = -1, locVolMax = -1,
+        locVolShadowOn = -1, locVolLPos = -1, locVolLCol = -1, locVolLCount = -1, locVolHeadPos = -1, locVolHeadDir = -1,
+        locVolHeadOn = -1, locVolRivPos = -1, locVolRivDir = -1, locVcSrc = -1, locVcOut = -1, locVcStr = -1;
+    Vector3 headPosV{}, headDirV{0, 0, 1};
+    float headOnV = 0.0f;
+    float rivPosV[16]{}, rivDirV[16]{};
+    float lightK = 1.0f;     // how much the lamps matter: full at night, a little by day (tunnels)
+    int nLights = 0;
+    float lPos[kMaxLights * 4]{}, lCol[kMaxLights * 4]{};
+    int locLPos = -1, locLCol = -1, locLCount = -1;
+    int locEnvMap = -1, locEnvInfo = -1, locSkyProbe = -1, locSkyQuality = -1, locCarWx = -1, locCarDents = -1, locPostFlow = -1, locQuality = -1, locPostQuality = -1, locPostUpscale = -1, locMatTags = -1;
 
     Shader lit{}, depth{}, sky{}, post{}, bloomDown{}, bloomUp{}, aoShader{}, taaShader{}, lumShader{};
     // temporal anti-aliasing: two history targets used in turn, sub-pixel jitter of the projection
@@ -119,6 +185,7 @@ private:
     bool histValid = false;
     unsigned frameIdx = 0;
     Vector2 jitter{0, 0};        // this frame's offset in NDC
+    float lastDents[32] = {};
     Matrix curVPJ = MatrixIdentity();  // the jittered view-projection the depth buffer was drawn with
     RenderTexture2D lumRT{};     // 1x1 adapted scene luminance (log encoded)
     float lastPresent = -1.0f;
@@ -159,9 +226,10 @@ private:
     // CC0 photo-scanned surfaces (assets/tex): colour in rgb, height in alpha. Four are bound at once (slots 1-4),
     // picked per material kind and theme.
     enum Photo { PhGrass, PhSoil, PhRock, PhSnow, PhSand, PhGravel, PhAsphalt, PhConcrete, PhBrick, PhBark, PhPlaster, PhCount };
-    Texture2D photo[PhCount]{};
-    float photoTileM[PhCount]{};
-    bool photoOk = false, photoPropsOn = false;
+    Texture2D photo[PhCount]{}, photoN[PhCount]{};
+    float photoTileM[PhCount]{}, photoDepthM[PhCount]{};
+    bool photoOk = false, photoNOk = false, photoPropsOn = false;
+    int locPhotoDepth = -1, locPhotoN = -1;
     int groundA = PhGrass, groundB = PhSoil, roadPhoto = PhGravel;
     Vector3 rockTone{0.4f, 0.4f, 0.4f};
     int locPhotoOn = -1, locPhotoTile = -1, locRockTone = -1;
@@ -201,6 +269,7 @@ private:
     float swayClock = 0.0f;
     float lensRain = 0.0f, raysAmt = 0.0f;
     bool wiperOn = false;
+    Vector3 dropFlow{0, 0, 0};
     int locMist = -1, locPostLens = -1, locPostWiper = -1, locPostRays = -1;
     int locHeadPos = -1, locHeadDir = -1, locHeadOn = -1, locWet = -1;
     int locCarMode = -1, locCarDamage = -1, locCarDirt = -1, locDirtColor = -1, locSkyZen = -1, locSkyHor = -1, locSway = -1,

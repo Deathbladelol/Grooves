@@ -80,6 +80,36 @@ void Car::AddZoneDamage(Vector3 wp, float amount) {
     if (std::fabs(l.z) > std::fabs(l.x) * 1.6f) z = l.z > 0 ? 0 : 1;
     else z = l.x > 0 ? 2 : 3;
     zoneDamage[z] = Sat(zoneDamage[z] + amount);
+    // the dent field: pull the hit onto the body shell (an ellipsoid round the car), then deepen a nearby dent
+    // or press a new one, recycling the shallowest when all are used
+    Vector3 e{l.x / 0.92f, (l.y - 0.25f) / 0.7f, l.z / 2.15f};
+    float el = Vector3Length(e);
+    if (el < 1e-3f) return;
+    Vector3 s{l.x / el, 0.25f + (l.y - 0.25f) / el, l.z / el};
+    float depth = std::min(0.05f + amount * 0.6f, 0.16f);
+    int best = -1;
+    for (int i = 0; i < kDents; ++i) {
+        float* d = &dents[i * 4];
+        if (d[3] <= 0) continue;
+        float dx = d[0] - s.x, dy = d[1] - s.y, dz = d[2] - s.z;
+        if (dx * dx + dy * dy + dz * dz < 0.3f * 0.3f) { best = i; break; }
+    }
+    if (best >= 0) {
+        float* d = &dents[best * 4];
+        d[3] = std::min(0.2f, d[3] + depth * 0.5f);
+        return;
+    }
+    int slot = -1;
+    for (int i = 0; i < kDents && slot < 0; ++i)
+        if (dents[i * 4 + 3] <= 0) slot = i;
+    if (slot < 0) {
+        slot = 0;
+        for (int i = 1; i < kDents; ++i)
+            if (dents[i * 4 + 3] < dents[slot * 4 + 3]) slot = i;
+    }
+    float* d = &dents[slot * 4];
+    d[0] = s.x; d[1] = s.y; d[2] = s.z; d[3] = depth;
+    (void)dentHead;
 }
 
 float Car::CollideCars(Car& a, Car& b) {

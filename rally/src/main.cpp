@@ -107,6 +107,14 @@ struct Settings {
 #else
     float renderScale = 1.0f;
 #endif
+    // graphics preset: 0 low, 1 medium, 2 high, 3 ultra
+#if defined(__ANDROID__)
+    int quality = 1;
+#elif defined(DUSTLINE_LIGHT)
+    int quality = 2;
+#else
+    int quality = 3;
+#endif
 };
 
 // On-screen controls for touch devices (positions scale with screen height).
@@ -301,12 +309,19 @@ private:
         lost[kPartBumperR] = c.zoneDamage[1] > 0.55f;
         lost[kPartWing] = c.zoneDamage[1] > 0.72f;
     }
-    CarLook MakeLook(const Car& c, float dirt) const {
+    CarLook MakeLook(const Car& c, float dirt, int slot = -1) const {
         CarLook l;
+        if (slot >= 0 && slot < 8) {
+            l.weather[0] = carWx[slot].wet;
+            l.weather[1] = carWx[slot].mud;
+            l.weather[2] = carWx[slot].dust;
+            l.weather[3] = carWx[slot].dryT;
+        }
         const Theme& th = *world.theme;
         l.dirt = Sat(dirt);
         l.dirtColor = th.snowyTrees ? Rgb(222, 226, 234) : (th.desert ? ColorScale(th.dust, 0.85f) : ColorScale(th.dirt, th.rain > 0 ? 0.45f : 0.62f));
         for (int i = 0; i < 4; ++i) l.damage[i] = c.zoneDamage[i];
+        for (int i = 0; i < 32; ++i) l.dents[i] = c.dents[i];
         LostParts(c, l.lost);
         return l;
     }
@@ -471,6 +486,46 @@ private:
     float finalTime = 0, prevBest = 0;
     int lastBackfires = 0, lastCrackles = 0;
     float dustAcc[4] = {};
+    // weathering per car (0 = player, then rivals): water on the body, how fresh the mud is, dust settled on top
+    struct CarWx {
+        float wet = 0, mud = 0, dust = 0, dryT = 0;
+    };
+    CarWx carWx[8];
+    void ResetWeathering() {
+        const Theme& th = *world.theme;
+        for (CarWx& w : carWx) {
+            w.wet = th.rain > 0 ? 0.85f : 0.0f;
+            w.mud = th.rain > 0 ? 1.0f : (th.snowyTrees ? 0.7f : 0.25f);
+            w.dust = th.desert ? 0.25f : 0.0f;
+            w.dryT = 0;
+        }
+    }
+    void UpdateWeathering(int slot, const Car& c, float dt, bool puddle) {
+        if (slot < 0 || slot >= 8) return;
+        const Theme& th = *world.theme;
+        CarWx& w = carWx[slot];
+        float speed = Vector3Length(c.vel);
+        bool loose = !world.Tarmac() && !th.snowyTrees;
+        if (th.rain > 0) {
+            // rain wets the body and washes the dust off; the mud stays soaked
+            w.wet = std::min(1.0f, w.wet + dt * 0.35f);
+            w.mud = std::min(1.0f, w.mud + dt * 0.2f);
+            w.dust = std::max(0.0f, w.dust - dt * 0.08f);
+            w.dryT = 0;
+        } else {
+            // the airflow and the sun dry the body: slowly when parked, quickly at speed
+            w.wet = std::max(0.0f, w.wet - dt * (0.006f + speed * 0.0009f));
+            w.mud = std::max(th.snowyTrees ? 0.5f : 0.0f, w.mud - dt * (0.004f + speed * 0.0002f));
+            w.dryT += dt;
+            // dry gravel: fine dust settles out of the car's own cloud and the cloud of whoever is ahead
+            if (loose) w.dust = std::min(1.0f, w.dust + dt * (speed * 0.00009f + (th.desert ? 0.002f : 0.0006f)));
+        }
+        if (puddle) {
+            w.wet = 1.0f;
+            w.mud = 1.0f;
+            w.dryT = 0;
+        }
+    }
     float offMud = 0;  // extra mud from going off the road
     const PaceNote* lastNote = nullptr;
     int lastCountdownBeep = 99;
@@ -582,6 +637,8 @@ bool Game::Init(const LaunchOptions& o) {
     set.carClass = kCars[set.curCar].cls;
     set.livery = paint[set.curCar];
     rend.renderScale = set.renderScale;
+    if (const char* q = std::getenv("DL_QUALITY")) set.quality = std::clamp(std::atoi(q), 0, 3);
+    rend.SetQuality(set.quality);
     if (o.style >= 0) set.retro = o.style == 1;
     if (o.mode >= 0) raceMode = o.mode == 1;
     ApplyStyle();
@@ -646,6 +703,7 @@ void Game::LoadSave() {
         else if (!std::strcmp(key, "rumble")) { int v; if (std::fscanf(f, "%d", &v) == 1) set.rumble = v; }
         else if (!std::strcmp(key, "tod")) { int v; if (std::fscanf(f, "%d", &v) == 1) set.tod = std::clamp(v, 0, 2); }
         else if (!std::strcmp(key, "scale")) { float v; if (std::fscanf(f, "%f", &v) == 1) set.renderScale = Clampf(v, 0.5f, 1.0f); }
+        else if (!std::strcmp(key, "quality")) { int v; if (std::fscanf(f, "%d", &v) == 1) set.quality = std::clamp(v, 0, 3); }
         else if (!std::strcmp(key, "credits")) { int v; if (std::fscanf(f, "%d", &v) == 1) credits = std::max(0, v); }
         else if (!std::strcmp(key, "car")) { int v; if (std::fscanf(f, "%d", &v) == 1) set.curCar = v; }
         else if (!std::strcmp(key, "bays")) { int a, b; if (std::fscanf(f, "%d %d", &a, &b) == 2) { set.bay[0] = a; set.bay[1] = b; } }
@@ -678,7 +736,7 @@ void Game::SaveSave() {
         if (owned[i]) std::fprintf(f, "owned %d\n", i);
         std::fprintf(f, "paint %d %d\n", i, paint[i]);
     }
-    std::fprintf(f, "mph %d\n", set.mph);
+    std::fprintf(f, "mph %d\nquality %d\n", set.mph, set.quality);
     std::fprintf(f, "manual %d\nassists %d\nnotes %d\nshadows %d\nghost %d\nlivery %d\ncamera %d\nvolume %.2f\nscale %.2f\n", set.manual,
                  set.assists, set.notes, set.shadows, set.ghost, set.livery, set.camMode, set.volume, set.renderScale);
     std::fclose(f);
@@ -769,6 +827,7 @@ void Game::StartRace() {
         const Theme& th = *world.theme;
         lensDirtAmt = th.desert ? 0.3f : (th.rain > 0 ? 0.05f : 0.12f);
     }
+    ResetWeathering();
     driftScore = driftCombo = driftAngle = driftChainT = driftMultT = driftFlash = 0;
     driftMult = 1;
     driftActive = false;
@@ -798,6 +857,9 @@ void Game::StartRace() {
     if (opts.wreck) {
         float zd[4] = {0.85f, 0.5f, 0.6f, 0.3f};
         for (int i = 0; i < 4; ++i) car.zoneDamage[i] = zd[i];
+        // a wreck also carries its dents: the nose, a door, the rear quarter and the roof edge
+        const float wreckDents[16] = {0.45f, 0.35f, 2.0f, 0.13f, 0.9f, 0.3f, 0.2f, 0.1f, -0.85f, 0.4f, -1.3f, 0.08f, 0.5f, 0.85f, -0.4f, 0.06f};
+        for (int i = 0; i < 16; ++i) car.dents[i] = wreckDents[i];
         offMud = 0.75f;
     }
     recTimer = 0;
@@ -1208,6 +1270,7 @@ void Game::EmitCarFx(const Car& c, float dt, int slot, float* acc, int* bf, int*
     float speed = Vector3Length(c.vel);
     Color dust = th.dust;
     UpdateCarVis(c, slot, dt);
+    bool hitPuddle = false;
     int hint = slot == 0 ? lastIdx : (slot - 1 < (int)opps.size() ? opps[slot - 1].lastIdx : -1);
     for (int i = 0; i < 4; ++i) {
         const WheelState& w = c.wh[i];
@@ -1230,6 +1293,7 @@ void Game::EmitCarFx(const Car& c, float dt, int slot, float* acc, int* bf, int*
             float dd, lat;
             world.TrackCoords(w.contactPoint, hint, dd, lat);
             float pud = world.PuddleAt(dd, lat);
+            if (pud > 0.3f) hitPuddle = true;
             if (pud > 0.3f && r.Chance(std::min(1.0f, speed * 0.5f * dt * 4.0f))) {
                 float side = i % 2 == 0 ? 1.0f : -1.0f;
                 for (int k = 0; k < 5; ++k) {
@@ -1326,6 +1390,7 @@ void Game::EmitCarFx(const Car& c, float dt, int slot, float* acc, int* bf, int*
         if (popGain > 0.02f) for (int k = 0; k < std::min(2, cracks); ++k) audio.Pop((0.35f + 0.3f * FxRng().F()) * popGain);
         ExhaustFlame(c, 0.6f, 3);
     }
+    UpdateWeathering(slot, c, dt, hitPuddle);
 }
 
 void Game::EmitFrameFx(const Frame& f, float dt) {
@@ -1733,11 +1798,11 @@ void Game::UpdateTitle(float dt) {
     } else if (screen == Screen::Championship) {
         UpdateChampionship();
     } else if (screen == Screen::Options) {
-        const int items = 14;
+        const int items = 15;
         if (Up()) { optSel = (optSel + items - 1) % items; MenuBeep(); }
         if (Down()) { optSel = (optSel + 1) % items; MenuBeep(); }
         int dir = Left() ? -1 : (Right() ? 1 : 0);
-        menuRow = 50.0f;
+        menuRow = 46.0f;
         int tap = TapIndex(items, 80 * s, 140 * s, 620 * s);
         menuRow = 58.0f;
         bool tapBack = tap == items - 1;
@@ -1774,11 +1839,15 @@ void Game::UpdateTitle(float dt) {
                     break;
                 }
                 case 10:
+                    set.quality = ((set.quality + dir) % 4 + 4) % 4;
+                    rend.SetQuality(set.quality);
+                    break;
+                case 11:
                     set.rumble = !set.rumble;
                     if (set.rumble) haptics.Pulse(0.6f, 0.15f, PadOk(), touchMode);
                     break;
-                case 11: set.tod = ((set.tod + dir) % 3 + 3) % 3; break;
-                case 12: set.mph = !set.mph; break;
+                case 12: set.tod = ((set.tod + dir) % 3 + 3) % 3; break;
+                case 13: set.mph = !set.mph; break;
                 default: break;
             }
         }
@@ -2793,7 +2862,7 @@ void Game::RenderScene() {
     if (rend.UseShadowMap()) {
         rend.BeginShadowPass(focus);
         rend.DrawWorld(world, focus);
-        if (crowd.GetMesh().vertexCount > 0) rend.Draw(crowd.GetMesh(), MatKind::Prop, MatrixIdentity());
+        if (crowd.GetMesh().vertexCount > 0) { rend.SetMaterialTags(true); rend.Draw(crowd.GetMesh(), MatKind::Prop, MatrixIdentity()); rend.SetMaterialTags(false); }
         if (StreetLoaded()) {
             fr.DrawGarage(rend, true);
             DrawBayCars(true);
@@ -2844,16 +2913,38 @@ void Game::RenderScene() {
         }
         rend.SetRivalLights(rp, rd, ron, 4);
     }
+    {
+        // tail and brake lights glow red on the road behind the cars after dark (and whenever the brakes are on)
+        auto tailLights = [&](const CarPose& p, float brake) {
+            float k = (rend.Headlights() ? 0.35f : 0.0f) + brake * 0.5f;
+            if (k <= 0.01f) return;
+            rend.AddDynamicLight(Vector3Transform({0.0f, 0.15f, -2.35f}, p.xf), {1.0f, 0.08f, 0.05f}, k * k);
+        };
+        if (showPlayer) tailLights(pose, pose.brake);
+        for (const OppDraw& od : oppDraws) tailLights(od.pose, od.pose.brake);
+        rend.SetLocalLights(world.lights, cam.position);
+    }
+    {
+        // reflection probe around the player's car: the land, buildings, spectators and rivals (not the car itself)
+        Vector3 pc = showPlayer ? Vector3{pose.xf.m12, pose.xf.m13 + 0.9f, pose.xf.m14} : Vector3Add(cam.position, {0, 0.5f, 0});
+        rend.UpdateProbe(pc, time, [&]() {
+            rend.DrawWorld(world, focus);
+            if (crowd.GetMesh().vertexCount > 0) { rend.SetMaterialTags(true); rend.Draw(crowd.GetMesh(), MatKind::Prop, MatrixIdentity()); rend.SetMaterialTags(false); }
+            if (StreetLoaded()) fr.DrawGarage(rend, false);
+            for (const OppDraw& od : oppDraws)
+                if (Vector3DistanceSqr({od.pose.xf.m12, od.pose.xf.m13, od.pose.xf.m14}, pc) < 70.0f * 70.0f) oppModel[od.i].Draw(rend, od.pose);
+        });
+    }
     rend.BeginScenePass(cam, time);
     rend.DrawWorld(world, focus);
-    if (crowd.GetMesh().vertexCount > 0) rend.Draw(crowd.GetMesh(), MatKind::Prop, MatrixIdentity());
+    if (crowd.GetMesh().vertexCount > 0) { rend.SetMaterialTags(true); rend.Draw(crowd.GetMesh(), MatKind::Prop, MatrixIdentity()); rend.SetMaterialTags(false); }
     if (rend.retro && rend.shadowsEnabled) {
         rend.DrawBlobShadow(world, pose.xf);
         for (const OppDraw& od : oppDraws) rend.DrawBlobShadow(world, od.pose.xf);
         if (ghostVisible) rend.DrawBlobShadow(world, PoseFromFrame(gf, 0).xf, 0.4f);
     }
     bool cockpit = !replay && screen != Screen::Photo && set.camMode == 3 && (screen == Screen::Race || screen == Screen::Countdown || screen == Screen::Pause);
-    CarLook look = MakeLook(car, world.Tarmac() ? 0.0f : dirt + offMud);
+    CarLook look = MakeLook(car, world.Tarmac() ? 0.0f : dirt + offMud, 0);
     if (StreetLoaded()) {
         fr.DrawGarage(rend, false);
         DrawBayCars(false);
@@ -2862,7 +2953,7 @@ void Game::RenderScene() {
     if (inFree) cockpit = !frOnFoot && set.camMode == 3 && view == Screen::FreeRoam;
     if (showPlayer) model.Draw(rend, pose, WHITE, &look, cockpit);
     for (const OppDraw& od : oppDraws) {
-        CarLook ol = MakeLook(opps[od.i].car, Sat(opps[od.i].progress / 2200.0f));
+        CarLook ol = MakeLook(opps[od.i].car, Sat(opps[od.i].progress / 2200.0f), od.i + 1);
         oppModel[od.i].Draw(rend, od.pose, WHITE, &ol);
     }
     fx.DrawSkids(cam.position);
@@ -2909,7 +3000,11 @@ void Game::Render() {
         bool inCar = racing || screen == Screen::Pause;
         bool cockpit = inCar && set.camMode == 3;
         float drops = rainAmt <= 0 ? 0.0f : (cockpit ? 1.0f : (inCar && set.camMode == 2) ? 0.8f : 0.35f);
-        rend.SetLens(set.retro ? 0.0f : Sat(drops * (0.5f + rainAmt)), cockpit && rainAmt > 0);
+        // the airflow drives the water: still drops at a standstill, running streams at speed
+        float air = inCar ? Sat((speed - 4.0f) / 30.0f) : 0.0f;
+        float drift = inCar ? Clampf(-car.angVel.y * 0.6f + Vector3DotProduct(car.vel, car.Right()) * 0.08f, -1.0f, 1.0f) : 0.0f;
+        rend.SetLens(set.retro ? 0.0f : Sat(drops * (0.5f + rainAmt)), cockpit && rainAmt > 0,
+                     {air, drift, (inCar && set.camMode >= 2) ? 1.0f : 0.0f});
     }
     SetupPost();
     rend.Present(blur, screen == Screen::Photo ? 0.0f : flash, desat, time);
@@ -3396,11 +3491,12 @@ void Game::DrawOptions() {
         std::string("LIVERY            ") + Liveries()[set.livery % Liveries().size()].name,
         std::string("MASTER VOLUME     ") + vol,
         std::string("RENDER SCALE      ") + (set.retro ? std::string("240 LINES") : std::to_string((int)(set.renderScale * 100 + 0.5f)) + "%"),
+        std::string("GRAPHICS QUALITY  ") + (set.quality == 0 ? "LOW" : set.quality == 1 ? "MEDIUM" : set.quality == 2 ? "HIGH" : "ULTRA"),
         std::string(touchMode ? "VIBRATION         " : "RUMBLE            ") + (set.rumble ? "ON" : "OFF"),
         std::string("TIME OF DAY       ") + TimeOfDayName(set.tod),
         std::string("SPEED UNITS       ") + (set.mph ? "MPH" : "KM/H"),
         "BACK"};
-    menuRow = 50.0f;
+    menuRow = 46.0f;
     DrawMenuList(items, optSel, 80 * s, 140 * s, 620 * s);
     float y = 140 * s + items.size() * menuRow * s + 20 * s;
     menuRow = 58.0f;
@@ -4029,11 +4125,17 @@ void Game::RenderGarage() {
         rend.EndShadowPass();
     }
     rend.SetHeadlights({0, 0, 0}, {0, -1, 0}, 0.0f);
+    rend.SetLocalLights({}, cam.position);
+    rend.UpdateProbe(Vector3Add(G, {0, 1.0f, 0}), time, [&]() {
+        rend.Draw(studio, MatKind::Prop, base);
+        rend.Draw(turntable, MatKind::Prop, tt);
+        rend.Draw(studioGlow, MatKind::Glow, base);
+    });
     rend.BeginScenePass(cam, time);
     rend.Draw(studio, MatKind::Prop, base);
     rend.Draw(turntable, MatKind::Prop, tt);
     rend.Draw(studioGlow, MatKind::Glow, base);
-    if (portrait && portraitMesh.vertexCount > 0) rend.Draw(portraitMesh, MatKind::Prop, MatrixIdentity());
+    if (portrait && portraitMesh.vertexCount > 0) { rend.SetMaterialTags(true); rend.Draw(portraitMesh, MatKind::Prop, MatrixIdentity()); rend.SetMaterialTags(false); }
     if (rend.retro) rend.DrawBlobShadow(world, pose.xf);
     CarLook look;
     look.dirt = 0;

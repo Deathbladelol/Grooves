@@ -1,6 +1,8 @@
 // Dustline Rally - renderer implementation.
 #include "renderer.hpp"
+#include <cstring>
 #include "shaders.hpp"
+#include "mesh_builder.hpp"
 
 #include "rlgl.h"
 #if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
@@ -12,7 +14,74 @@
 #include <string>
 #include <vector>
 
+// The few GL entry points rlgl does not wrap (cube maps with half float faces, mipmaps of a cube map). OpenGL ES 3 and
+// WebGL 2 link them directly; desktop GL fetches them through GLFW, which raylib bundles.
+#if defined(DUSTLINE_GLES3_DIRECT)
+#define DL_GL(name) gl##name
+#else
+extern "C" void* glfwGetProcAddress(const char* procname);
+namespace {
+typedef unsigned int DlEnum;
+struct DlGlFns {
+    void (*GenTextures)(int, unsigned int*) = nullptr;
+    void (*DeleteTextures)(int, const unsigned int*) = nullptr;
+    void (*BindTexture)(DlEnum, unsigned int) = nullptr;
+    void (*TexImage2D)(DlEnum, int, int, int, int, int, DlEnum, DlEnum, const void*) = nullptr;
+    void (*TexParameteri)(DlEnum, DlEnum, int) = nullptr;
+    void (*GenerateMipmap)(DlEnum) = nullptr;
+    void (*Enable)(DlEnum) = nullptr;
+    bool ok = false;
+    void Load() {
+        if (ok) return;
+        GenTextures = (decltype(GenTextures))glfwGetProcAddress("glGenTextures");
+        DeleteTextures = (decltype(DeleteTextures))glfwGetProcAddress("glDeleteTextures");
+        BindTexture = (decltype(BindTexture))glfwGetProcAddress("glBindTexture");
+        TexImage2D = (decltype(TexImage2D))glfwGetProcAddress("glTexImage2D");
+        TexParameteri = (decltype(TexParameteri))glfwGetProcAddress("glTexParameteri");
+        GenerateMipmap = (decltype(GenerateMipmap))glfwGetProcAddress("glGenerateMipmap");
+        Enable = (decltype(Enable))glfwGetProcAddress("glEnable");
+        ok = GenTextures && DeleteTextures && BindTexture && TexImage2D && TexParameteri && GenerateMipmap && Enable;
+    }
+} dlgl;
+}  // namespace
+#define DL_GL(name) dlgl.name
+#endif
+#ifndef GL_TEXTURE_CUBE_MAP
+#define GL_TEXTURE_CUBE_MAP 0x8513
+#define GL_TEXTURE_CUBE_MAP_POSITIVE_X 0x8515
+#define GL_RGBA 0x1908
+#define GL_UNSIGNED_BYTE 0x1401
+#define GL_TEXTURE_MIN_FILTER 0x2801
+#define GL_TEXTURE_MAG_FILTER 0x2800
+#define GL_LINEAR 0x2601
+#define GL_LINEAR_MIPMAP_LINEAR 0x2703
+#define GL_TEXTURE_WRAP_S 0x2802
+#define GL_TEXTURE_WRAP_T 0x2803
+#define GL_CLAMP_TO_EDGE 0x812F
+#endif
+#ifndef GL_RGBA16F
+#define GL_RGBA16F 0x881A
+#define GL_HALF_FLOAT 0x140B
+#endif
+#ifndef GL_RGBA8
+#define GL_RGBA8 0x8058
+#endif
+#ifndef GL_TEXTURE_WRAP_R
+#define GL_TEXTURE_WRAP_R 0x8072
+#endif
+#ifndef GL_TEXTURE_MAX_LEVEL
+#define GL_TEXTURE_MAX_LEVEL 0x813D
+#endif
+#ifndef GL_TEXTURE_CUBE_MAP_SEAMLESS
+#define GL_TEXTURE_CUBE_MAP_SEAMLESS 0x884F
+#endif
+
 namespace rally {
+
+static const int kEnvSlot = 5;      // reflection probe cube map (lit shader)
+static const int kGroundSlot = 6;   // terrain grid for the grass (lit vertex shader)
+static const int kGroundColSlot = 12;
+static const int kPhotoNSlot = 8;   // photo normal / roughness / AO maps: slots 8-11 (lit shader)
 
 static const int kShadowSlot = 14;
 static const int kSceneDepthSlot = 13;
@@ -110,6 +179,38 @@ static Texture2D LoadPhotoTexture(const char* name) {
     return Texture2D{};
 }
 
+// The scan's surface detail: normal x / y and roughness from NAME_n.jpg, ambient occlusion (NAME_ao.jpg) in alpha.
+static Texture2D LoadPhotoNormal(const char* name) {
+    std::string base = std::string("tex/") + name;
+#if defined(__ANDROID__)
+    std::vector<std::string> dirs = {""};
+#else
+    std::vector<std::string> dirs = {std::string(GetApplicationDirectory()) + "assets/", "assets/"};
+#endif
+    for (const std::string& d : dirs) {
+        std::string np = d + base + "_n.jpg", ap = d + base + "_ao.jpg";
+#if !defined(__ANDROID__)
+        if (!FileExists(np.c_str())) continue;
+#endif
+        Image n = LoadImage(np.c_str());
+        if (!n.data) continue;
+        ImageFormat(&n, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+        Image a = LoadImage(ap.c_str());
+        Color* px = (Color*)n.data;
+        if (a.data) {
+            ImageFormat(&a, PIXELFORMAT_UNCOMPRESSED_GRAYSCALE);
+            ImageResize(&a, n.width, n.height);
+            const unsigned char* a8 = (const unsigned char*)a.data;
+            for (int i = 0; i < n.width * n.height; ++i) px[i].a = a8[i];
+            UnloadImage(a);
+        } else {
+            for (int i = 0; i < n.width * n.height; ++i) px[i].a = 255;
+        }
+        return MakeTexture(n);
+    }
+    return Texture2D{};
+}
+
 // Low resolution, point sampled copy for the retro style (chunky texels, no smoothing).
 static Texture2D MakeRetroTexture(const Image& src, int w, int h) {
     Image img = ImageCopy(src);
@@ -187,8 +288,10 @@ static Image GenRoadImage() {
 // from the bottom edge (base) to the top edge (tip). Grey levels are tinted by the vertex colour; the alpha is
 // cut at 0.5. Mip levels are rescaled in alpha so leaves keep their coverage in the distance instead of
 // thinning out, and transparent texels carry the leaf grey so no dark or white fringes bleed in.
-static Texture2D GenFoliageTexture() {
-    const int W = 512, H = 256;
+// The foliage atlas: a leaf cluster and a fir branch drawn here, then (in the right half) the impostors, four whole
+// conifers rendered at start-up and passed in as a 512 x 256 image.
+static Texture2D GenFoliageTexture(const Image* impostors = nullptr) {
+    const int W = 1024, H = 256;
     std::vector<float> lum(W * H, 0.0f), alpha(W * H, 0.0f);
     auto plot = [&](int x, int y, float l, float a) {
         if (x < 0 || y < 0 || x >= W || y >= H) return;
@@ -278,6 +381,12 @@ static Texture2D GenFoliageTexture() {
         unsigned char c = (unsigned char)Clampf(l * 255.0f, 0, 255);
         px[i] = Color{c, c, c, (unsigned char)Clampf(alpha[i] * 255.0f, 0, 255)};
     }
+    if (impostors && impostors->data && impostors->width == 512 && impostors->height == H &&
+        impostors->format == PIXELFORMAT_UNCOMPRESSED_R8G8B8A8) {
+        const Color* ip = (const Color*)impostors->data;
+        for (int y = 0; y < H; ++y)
+            for (int x = 0; x < 512; ++x) px[y * W + 512 + x] = ip[y * 512 + x];
+    }
     ImageMipmaps(&img);
     auto coverage = [](const Color* d, int n, float scale) {
         int c = 0;
@@ -327,6 +436,24 @@ static Texture2D GenSmokeTexture() {
     return t;
 }
 
+// a 24 bit depth texture (WebGL 2 only takes sized depth formats up to 24 bit with UNSIGNED_INT; raylib may ask for 32)
+static unsigned int MakeDepthTexture(int w, int h) {
+#if defined(DUSTLINE_GLES3_DIRECT)
+    GLuint dt = 0;
+    glGenTextures(1, &dt);
+    glBindTexture(GL_TEXTURE_2D, dt);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, w, h, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    return dt;
+#else
+    return rlLoadTextureDepth(w, h, false);
+#endif
+}
+
 static RenderTexture2D LoadShadowTarget(int size) {
     RenderTexture2D target{};
     target.id = rlLoadFramebuffer();
@@ -334,21 +461,7 @@ static RenderTexture2D LoadShadowTarget(int size) {
     target.texture.height = size;
     if (target.id > 0) {
         rlEnableFramebuffer(target.id);
-#if defined(DUSTLINE_GLES3_DIRECT)
-        // WebGL 2 only takes sized depth formats up to 24 bit with UNSIGNED_INT (raylib may ask for 32)
-        GLuint dt = 0;
-        glGenTextures(1, &dt);
-        glBindTexture(GL_TEXTURE_2D, dt);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, size, size, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        glBindTexture(GL_TEXTURE_2D, 0);
-        target.depth.id = dt;
-#else
-        target.depth.id = rlLoadTextureDepth(size, size, false);
-#endif
+        target.depth.id = MakeDepthTexture(size, size);
         target.depth.width = size;
         target.depth.height = size;
         target.depth.format = 19;  // DEPTH_COMPONENT_24BIT
@@ -427,6 +540,8 @@ bool Renderer::Init() {
     aoShader = load(nullptr, shaders::kAoFS);
     taaShader = load(nullptr, shaders::kTaaFS);
     lumShader = load(nullptr, shaders::kLumFS);
+    volShader = load(nullptr, shaders::kVolFS);
+    volComp = load(nullptr, shaders::kVolCompFS);
     if (!IsShaderValid(lit) || !IsShaderValid(sky) || !IsShaderValid(post)) return false;
 
     lit.locs[SHADER_LOC_MATRIX_MODEL] = GetShaderLocation(lit, "matModel");
@@ -453,6 +568,24 @@ bool Renderer::Init() {
     locCarMode = GetShaderLocation(lit, "carMode");
     locCarDamage = GetShaderLocation(lit, "carDamage");
     locCarDirt = GetShaderLocation(lit, "carDirt");
+    locCarWx = GetShaderLocation(lit, "carWx");
+    locCarDents = GetShaderLocation(lit, "carDents");
+    {
+        float dz[32] = {};
+        SetShaderValueV(lit, locCarDents, dz, SHADER_UNIFORM_VEC4, 8);
+    }
+    locGrassMode = GetShaderLocation(lit, "grassMode");
+    locGrassInfo = GetShaderLocation(lit, "grassInfo");
+    locGroundTex = GetShaderLocation(lit, "groundTex");
+    locGroundCol = GetShaderLocation(lit, "groundCol");
+    locGroundInfo = GetShaderLocation(lit, "groundInfo");
+    {
+        int gs = kGroundSlot, gc = kGroundColSlot;
+        SetShaderValue(lit, locGroundTex, &gs, SHADER_UNIFORM_INT);
+        SetShaderValue(lit, locGroundCol, &gc, SHADER_UNIFORM_INT);
+        float off = 0.0f;
+        SetShaderValue(lit, locGrassMode, &off, SHADER_UNIFORM_FLOAT);
+    }
     locDirtColor = GetShaderLocation(lit, "dirtColor");
     locSkyZen = GetShaderLocation(lit, "skyZen");
     locSkyHor = GetShaderLocation(lit, "skyHor");
@@ -474,6 +607,21 @@ bool Renderer::Init() {
     SetCarSurface(false);
     SetSway(0.0f);
     locSnapRes = GetShaderLocation(lit, "snapRes");
+    locEnvMap = GetShaderLocation(lit, "envMap");
+    locEnvInfo = GetShaderLocation(lit, "envInfo");
+    locQuality = GetShaderLocation(lit, "quality");
+    locMatTags = GetShaderLocation(lit, "matTags");
+    locLPos = GetShaderLocation(lit, "lPos");
+    locLCol = GetShaderLocation(lit, "lCol");
+    locLCount = GetShaderLocation(lit, "lCount");
+    SetShaderValue(lit, locLCount, &nLights, SHADER_UNIFORM_INT);
+    SetMaterialTags(false);
+    {
+        int es = kEnvSlot;
+        SetShaderValue(lit, locEnvMap, &es, SHADER_UNIFORM_INT);
+        Vector3 off{0, 0, 0};
+        SetShaderValue(lit, locEnvInfo, &off, SHADER_UNIFORM_VEC3);
+    }
 
     locSkyZenith = GetShaderLocation(sky, "zenith");
     locSkyHorizon = GetShaderLocation(sky, "horizon");
@@ -487,6 +635,8 @@ bool Renderer::Init() {
     locSkySnow = GetShaderLocation(sky, "ridgeSnow");
     locSkyMesa = GetShaderLocation(sky, "mesa");
     locSkyBolt = GetShaderLocation(sky, "bolt");
+    locSkyProbe = GetShaderLocation(sky, "probe");
+    locSkyQuality = GetShaderLocation(sky, "quality");
     SetBolt(0.0f);
 
     locPostRes = GetShaderLocation(post, "resolution");
@@ -500,6 +650,7 @@ bool Renderer::Init() {
     locPostGlare = GetShaderLocation(post, "glare");
     locPostLens = GetShaderLocation(post, "lensRain");
     locPostWiper = GetShaderLocation(post, "wiperOn");
+    locPostFlow = GetShaderLocation(post, "dropFlow");
     locPostRays = GetShaderLocation(post, "rays");
     locPostDepth = GetShaderLocation(post, "depthTex");
     locPostDepthOn = GetShaderLocation(post, "depthOn");
@@ -515,6 +666,8 @@ bool Renderer::Init() {
     locPostDirt = GetShaderLocation(post, "lensDirt");
     locPostExposure = GetShaderLocation(post, "exposure");
     locPostFilter = GetShaderLocation(post, "filterMode");
+    locPostQuality = GetShaderLocation(post, "quality");
+    locPostUpscale = GetShaderLocation(post, "upscale");
     {
         int slot = kSceneDepthSlot;
         SetShaderValue(post, locPostDepth, &slot, SHADER_UNIFORM_INT);
@@ -580,6 +733,37 @@ bool Renderer::Init() {
         locPostSsr = GetShaderLocation(post, "ssrWet");
         locPostCurVPJ = GetShaderLocation(post, "curVPJ");
         SetShaderValue(post, locPostLum, &ls, SHADER_UNIFORM_INT);
+        // volumetric light
+        locVolDepth = GetShaderLocation(volShader, "depthTex");
+        locVolShadow = GetShaderLocation(volShader, "shadowMap");
+        locVolInvVP = GetShaderLocation(volShader, "invVP");
+        locVolLightVP = GetShaderLocation(volShader, "lightVP");
+        locVolCam = GetShaderLocation(volShader, "camPos");
+        locVolOut = GetShaderLocation(volShader, "outSize");
+        locVolSunDir = GetShaderLocation(volShader, "sunDir");
+        locVolSunCol = GetShaderLocation(volShader, "sunColor");
+        locVolAmb = GetShaderLocation(volShader, "ambient");
+        locVolMedium = GetShaderLocation(volShader, "medium");
+        locVolTime = GetShaderLocation(volShader, "time");
+        locVolFrame = GetShaderLocation(volShader, "frameN");
+        locVolSteps = GetShaderLocation(volShader, "steps");
+        locVolMax = GetShaderLocation(volShader, "maxDist");
+        locVolShadowOn = GetShaderLocation(volShader, "shadowOn");
+        locVolLPos = GetShaderLocation(volShader, "lPos");
+        locVolLCol = GetShaderLocation(volShader, "lCol");
+        locVolLCount = GetShaderLocation(volShader, "lCount");
+        locVolHeadPos = GetShaderLocation(volShader, "headPos");
+        locVolHeadDir = GetShaderLocation(volShader, "headDir");
+        locVolHeadOn = GetShaderLocation(volShader, "headOn");
+        locVolRivPos = GetShaderLocation(volShader, "rivPos");
+        locVolRivDir = GetShaderLocation(volShader, "rivDir");
+        int shs = kShadowSlot;
+        SetShaderValue(volShader, locVolDepth, &dslot, SHADER_UNIFORM_INT);
+        SetShaderValue(volShader, locVolShadow, &shs, SHADER_UNIFORM_INT);
+        locVcSrc = GetShaderLocation(volComp, "src");
+        locVcOut = GetShaderLocation(volComp, "outSize");
+        locVcStr = GetShaderLocation(volComp, "strength");
+        SetShaderValue(volComp, locVcSrc, &src, SHADER_UNIFORM_INT);
     }
 
     Image detailImg = GenDetailImage();
@@ -590,6 +774,7 @@ bool Renderer::Init() {
     roadTex = MakeTexture(roadImg);
     smokeTex = GenSmokeTexture();
     leafTex = GenFoliageTexture();
+    BakeImpostors();
     whiteTex = Texture2D{rlGetTextureIdDefault(), 1, 1, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
     LoadPhotos();
 
@@ -648,6 +833,10 @@ void Renderer::Unload() {
     UnloadShader(aoShader);
     UnloadShader(taaShader);
     UnloadShader(lumShader);
+    if (grassMesh.vertexCount > 0) UnloadMesh(grassMesh);
+    grassMesh = Mesh{};
+    UnloadShader(volShader);
+    UnloadShader(volComp);
     FreePostTargets();
     MemFree(litMat.maps);
     MemFree(depthMat.maps);
@@ -661,7 +850,10 @@ void Renderer::Unload() {
     UnloadTexture(leafTex);
     for (Texture2D& t : photo)
         if (t.id) UnloadTexture(t);
+    for (Texture2D& t : photoN)
+        if (t.id) UnloadTexture(t);
     if (scene.id) UnloadRenderTexture(scene);
+    FreeProbe();
     for (RenderTexture2D* sm : {&shadow, &shadowFar})
         if (sm->id) {
             rlUnloadFramebuffer(sm->id);
@@ -670,25 +862,36 @@ void Renderer::Unload() {
 }
 
 void Renderer::LoadPhotos() {
-    struct Def { const char* name; float metres; };  // real-world size of one tile of the scan
-    static const Def defs[PhCount] = {{"grass", 2.0f}, {"soil", 2.0f}, {"rock", 4.0f}, {"snow", 3.0f}, {"sand", 2.5f},
-                                      {"gravel", 2.4f}, {"asphalt", 3.0f}, {"concrete", 2.7f}, {"brick", 2.0f},
-                                      {"bark", 1.0f}, {"plaster", 2.2f}};
+    // real-world size of one tile of the scan, and how deep its relief is (parallax)
+    struct Def { const char* name; float metres, depth; };
+    static const Def defs[PhCount] = {{"grass", 2.0f, 0.035f}, {"soil", 2.0f, 0.03f}, {"rock", 4.0f, 0.12f}, {"snow", 3.0f, 0.03f},
+                                      {"sand", 2.5f, 0.02f}, {"gravel", 2.4f, 0.05f}, {"asphalt", 3.0f, 0.008f},
+                                      {"concrete", 2.7f, 0.006f}, {"brick", 2.0f, 0.022f}, {"bark", 1.0f, 0.03f},
+                                      {"plaster", 2.2f, 0.006f}};
     photoOk = true;
+    photoNOk = true;
     for (int i = 0; i < PhCount; ++i) {
         photo[i] = LoadPhotoTexture(defs[i].name);
+        photoN[i] = LoadPhotoNormal(defs[i].name);
         photoTileM[i] = defs[i].metres;
+        photoDepthM[i] = defs[i].depth;
         if (!photo[i].id) photoOk = false;
+        if (!photoN[i].id) photoNOk = false;
     }
+    if (!photoNOk) TraceLog(LOG_WARNING, "DUSTLINE: photo normal maps missing, using height bumps");
     if (!photoOk) TraceLog(LOG_WARNING, "DUSTLINE: photo textures missing, using procedural surfaces");
     locPhotoOn = GetShaderLocation(lit, "photoOn");
     locPhotoTile = GetShaderLocation(lit, "photoTile");
     locRockTone = GetShaderLocation(lit, "rockTone");
     const char* names[4] = {"photo0", "photo1", "photo2", "photo3"};
+    const char* nnames[4] = {"photoN0", "photoN1", "photoN2", "photoN3"};
     for (int i = 0; i < 4; ++i) {
-        int slot = 1 + i;
+        int slot = 1 + i, nslot = kPhotoNSlot + i;
         SetShaderValue(lit, GetShaderLocation(lit, names[i]), &slot, SHADER_UNIFORM_INT);
+        SetShaderValue(lit, GetShaderLocation(lit, nnames[i]), &nslot, SHADER_UNIFORM_INT);
     }
+    locPhotoDepth = GetShaderLocation(lit, "photoDepth");
+    locPhotoN = GetShaderLocation(lit, "photoNOn");
 }
 
 // the four photo surfaces a material kind uses, in slots 1-4 (photo0..photo3 in the lit shader)
@@ -709,15 +912,24 @@ void Renderer::BindPhotos(MatKind k) {
     }
     SetShaderValue(lit, locPhotoOn, &on, SHADER_UNIFORM_FLOAT);
     if (on < 0.5f) return;
-    float tile[4] = {1, 1, 1, 1};
+    float tile[4] = {1, 1, 1, 1}, depthM[4] = {0, 0, 0, 0};
+    // normal maps from medium up; parallax depth from high up (the shader picks the step count from the preset)
+    float nOn = photoNOk && quality >= 1 ? 1.0f : 0.0f;
     for (int i = 0; i < 4; ++i) {
         if (set[i] < 0) continue;
         tile[i] = 1.0f / photoTileM[set[i]];
+        depthM[i] = photoDepthM[set[i]];
         rlActiveTextureSlot(1 + i);
         rlEnableTexture(photo[set[i]].id);
+        if (nOn > 0) {
+            rlActiveTextureSlot(kPhotoNSlot + i);
+            rlEnableTexture(photoN[set[i]].id);
+        }
     }
     rlActiveTextureSlot(0);
     SetShaderValue(lit, locPhotoTile, tile, SHADER_UNIFORM_VEC4);
+    SetShaderValue(lit, locPhotoDepth, depthM, SHADER_UNIFORM_VEC4);
+    SetShaderValue(lit, locPhotoN, &nOn, SHADER_UNIFORM_FLOAT);
 }
 
 void Renderer::ApplyTheme(const Theme& t) {
@@ -745,6 +957,11 @@ void Renderer::ApplyTheme(const Theme& t) {
     rain = t.rain;
     snowfall = t.snowfall;
     headlights = t.night;
+    lightK = t.night ? (t.dusk ? 0.75f : 1.0f) : 0.22f;
+    // the air the volumetric light lights up: some haze everywhere, thicker in rain, snow and at night
+    // (the stage fog already dims the scene with distance; this is only the light the air scatters on top)
+    medium = {0.0006f + t.fogDensity * 0.08f + t.rain * 0.0022f + t.snowfall * 0.0015f + (t.night ? 0.0016f : 0.0f), 0.012f, 0.0f,
+              t.rain > 0 ? 0.4f : 0.7f};
     wetLevel = t.rain;
     kindValid = false;
     SetHeadlights({0, -1000, 0}, {0, 0, 1}, 0.0f);
@@ -788,6 +1005,43 @@ void Renderer::ApplyTheme(const Theme& t) {
     SetRivalLights(nullptr, nullptr, nullptr, 0);
 }
 
+void Renderer::SetLocalLights(const std::vector<LightSrc>& world, Vector3 eye) {
+    int cap = retro ? 0 : quality >= 3 ? 24 : quality == 2 ? 16 : quality == 1 ? 8 : 4;
+    struct Cand { float score; const LightSrc* l; float k; };
+    static std::vector<Cand> cands;
+    cands.clear();
+    auto consider = [&](const LightSrc& l, float k) {
+        float I = 18.0f * std::sqrt(l.power) * k;
+        float d2 = Vector3DistanceSqr(l.pos, eye);
+        float r = std::sqrt(I / 0.015f);
+        if (d2 > (r + 60.0f) * (r + 60.0f)) return;
+        cands.push_back({I / (d2 + 100.0f), &l, k});
+    };
+    if (cap > 0) {
+        for (const LightSrc& l : world) consider(l, lightK);
+        for (const LightSrc& l : dynLights) consider(l, 1.0f);
+    }
+    int n = std::min<int>(cap, (int)cands.size());
+    std::partial_sort(cands.begin(), cands.begin() + n, cands.end(), [](const Cand& a, const Cand& b) { return a.score > b.score; });
+    for (int i = 0; i < n; ++i) {
+        const LightSrc& l = *cands[i].l;
+        float I = 18.0f * std::sqrt(l.power) * cands[i].k;
+        // the last few fade with their rank, so lights swapping in and out of the set do not pop
+        float fade = Sat((float)(n - i) / 4.0f + (n < cap ? 1.0f : 0.0f));
+        lPos[i * 4 + 0] = l.pos.x; lPos[i * 4 + 1] = l.pos.y; lPos[i * 4 + 2] = l.pos.z;
+        lPos[i * 4 + 3] = std::sqrt(I / 0.015f);
+        lCol[i * 4 + 0] = l.col.x * I * fade; lCol[i * 4 + 1] = l.col.y * I * fade; lCol[i * 4 + 2] = l.col.z * I * fade;
+        lCol[i * 4 + 3] = I * fade;
+    }
+    nLights = n;
+    dynLights.clear();
+    SetShaderValue(lit, locLCount, &nLights, SHADER_UNIFORM_INT);
+    if (n > 0) {
+        SetShaderValueV(lit, locLPos, lPos, SHADER_UNIFORM_VEC4, n);
+        SetShaderValueV(lit, locLCol, lCol, SHADER_UNIFORM_VEC4, n);
+    }
+}
+
 void Renderer::SetBolt(float f) {
     SetShaderValue(lit, locBolt, &f, SHADER_UNIFORM_FLOAT);
     SetShaderValue(sky, locSkyBolt, &f, SHADER_UNIFORM_FLOAT);
@@ -801,6 +1055,7 @@ void Renderer::SetRivalLights(const Vector3* pos, const Vector3* dir, const floa
     }
     SetShaderValueV(lit, locRivPos, p, SHADER_UNIFORM_VEC4, 4);
     SetShaderValueV(lit, locRivDir, d, SHADER_UNIFORM_VEC4, 4);
+    for (int i = 0; i < 16; ++i) { rivPosV[i] = p[i]; rivDirV[i] = d[i]; }
 }
 
 void Renderer::EnsureTarget(int w, int h) {
@@ -843,6 +1098,11 @@ void Renderer::EnsureTarget(int w, int h) {
             }
         }
         lumRT = LoadColorTarget(1, 1, hdr);
+        if (sceneDepth) {
+            // volumetric light at half size (quarter on the medium preset)
+            int dv = quality >= 2 ? 2 : 4;
+            volRT = LoadColorTarget(std::max(8, w / dv), std::max(8, h / dv), hdr);
+        }
     }
     targetRetro = retro;
     SetTextureFilter(scene.texture, retro ? TEXTURE_FILTER_POINT : TEXTURE_FILTER_BILINEAR);
@@ -894,6 +1154,42 @@ void Renderer::EndShadowPass() {
     kindValid = false;
 }
 
+// per-frame lit shader state shared by the probe faces and the main view: clock, shadow maps, style, fog
+void Renderer::PrepareLit(float time) {
+    SetShaderValue(lit, locWTime, &time, SHADER_UNIFORM_FLOAT);
+    SetShaderValueMatrix(lit, locLightVP, lightVP);
+    float on = UseShadowMap() ? 1.0f : 0.0f;
+    SetShaderValue(lit, locShadowOn, &on, SHADER_UNIFORM_FLOAT);
+    float farOn = (on > 0 && farShadows && shadowFar.id && farValid) ? 1.0f : 0.0f;
+    SetShaderValue(lit, locShadowFarOn, &farOn, SHADER_UNIFORM_FLOAT);
+    SetShaderValueMatrix(lit, locLightVPFar, lightVPFar);
+    rlActiveTextureSlot(kShadowFarSlot);
+    if (farOn > 0) rlEnableTexture(shadowFar.depth.id); else rlDisableTexture();
+    rlActiveTextureSlot(0);
+    float rf = retro ? 1.0f : 0.0f;
+    SetShaderValue(lit, locRetro, &rf, SHADER_UNIFORM_FLOAT);
+    Vector2 snap{(float)scene.texture.width, (float)scene.texture.height};
+    SetShaderValue(lit, locSnapRes, &snap, SHADER_UNIFORM_VEC2);
+    float fd = FogDensity();
+    SetShaderValue(lit, locFogDensity, &fd, SHADER_UNIFORM_FLOAT);
+    rlActiveTextureSlot(kShadowSlot);
+    rlEnableTexture(shadow.depth.id);
+    rlActiveTextureSlot(0);
+    kindValid = false;
+}
+
+void Renderer::DrawSky(Vector3 at, float time, float radius) {
+    SetShaderValue(sky, locSkyTime, &time, SHADER_UNIFORM_FLOAT);
+    float pr = probePass ? 1.0f : 0.0f;
+    SetShaderValue(sky, locSkyProbe, &pr, SHADER_UNIFORM_FLOAT);
+    rlDisableDepthMask();
+    rlDisableBackfaceCulling();
+    Matrix xf = MatrixMultiply(MatrixScale(radius, radius, radius), MatrixTranslate(at.x, at.y, at.z));
+    DrawMesh(skyMesh, skyMat, xf);
+    rlEnableBackfaceCulling();
+    rlEnableDepthMask();
+}
+
 void Renderer::BeginScenePass(const Camera3D& c, float time) {
     cam = c;
     swayClock = time;
@@ -929,37 +1225,176 @@ void Renderer::BeginScenePass(const Camera3D& c, float time) {
         prevCamPos = cam.position;
         prevCamFwd = fwd;
     }
-    SetShaderValue(lit, locWTime, &time, SHADER_UNIFORM_FLOAT);
-
-    SetShaderValueMatrix(lit, locLightVP, lightVP);
-    float on = UseShadowMap() ? 1.0f : 0.0f;
-    SetShaderValue(lit, locShadowOn, &on, SHADER_UNIFORM_FLOAT);
-    float farOn = (on > 0 && farShadows && shadowFar.id && farValid) ? 1.0f : 0.0f;
-    SetShaderValue(lit, locShadowFarOn, &farOn, SHADER_UNIFORM_FLOAT);
-    SetShaderValueMatrix(lit, locLightVPFar, lightVPFar);
-    rlActiveTextureSlot(kShadowFarSlot);
-    if (farOn > 0) rlEnableTexture(shadowFar.depth.id); else rlDisableTexture();
-    rlActiveTextureSlot(0);
-    float rf = retro ? 1.0f : 0.0f;
-    SetShaderValue(lit, locRetro, &rf, SHADER_UNIFORM_FLOAT);
-    Vector2 snap{(float)scene.texture.width, (float)scene.texture.height};
-    SetShaderValue(lit, locSnapRes, &snap, SHADER_UNIFORM_VEC2);
-    float fd = FogDensity();
-    SetShaderValue(lit, locFogDensity, &fd, SHADER_UNIFORM_FLOAT);
+    PrepareLit(time);
     SetShaderValue(lit, locViewPos, &cam.position, SHADER_UNIFORM_VEC3);
-    rlActiveTextureSlot(kShadowSlot);
-    rlEnableTexture(shadow.depth.id);
-    rlActiveTextureSlot(0);
-    kindValid = false;
+    BindProbe();
+    DrawSky(cam.position, time, 1500.0f);
+}
 
-    // sky dome
-    SetShaderValue(sky, locSkyTime, &time, SHADER_UNIFORM_FLOAT);
-    rlDisableDepthMask();
-    rlDisableBackfaceCulling();
-    Matrix xf = MatrixMultiply(MatrixScale(1500, 1500, 1500), MatrixTranslate(cam.position.x, cam.position.y, cam.position.z));
-    DrawMesh(skyMesh, skyMat, xf);
-    rlEnableBackfaceCulling();
-    rlEnableDepthMask();
+// --------------------------------------------------------------------------- reflection probe
+void Renderer::FreeProbe() {
+    for (int k = 0; k < 2; ++k) {
+        for (int f = 0; f < 6; ++f)
+            if (probeFbo[k][f]) {
+                // detach the shared depth first: rlUnloadFramebuffer deletes whatever depth it finds attached
+                rlFramebufferAttach(probeFbo[k][f], 0, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0);
+                rlUnloadFramebuffer(probeFbo[k][f]);
+            }
+        if (probeCube[k]) rlUnloadTexture(probeCube[k]);
+        probeCube[k] = 0;
+        for (int f = 0; f < 6; ++f) probeFbo[k][f] = 0;
+    }
+    if (probeDepth) rlUnloadTexture(probeDepth);
+    probeDepth = 0;
+    probeValid = false;
+    probeFaces = 0;
+}
+
+bool Renderer::MakeProbe(int size) {
+    FreeProbe();
+    probeSize = size;
+#if !defined(DUSTLINE_GLES3_DIRECT)
+    dlgl.Load();
+    if (!dlgl.ok) return false;
+    DL_GL(Enable)(GL_TEXTURE_CUBE_MAP_SEAMLESS);
+#endif
+    probeLevels = 1;
+    while ((size >> probeLevels) > 0) ++probeLevels;
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        probeHdr = attempt == 0 && hdr;
+        if (attempt == 1 && !hdr) break;
+        bool ok = true;
+        for (int k = 0; k < 2 && ok; ++k) {
+            unsigned int id = 0;
+            DL_GL(GenTextures)(1, &id);
+            DL_GL(BindTexture)(GL_TEXTURE_CUBE_MAP, id);
+            for (int f = 0; f < 6; ++f)
+                DL_GL(TexImage2D)(GL_TEXTURE_CUBE_MAP_POSITIVE_X + f, 0, probeHdr ? GL_RGBA16F : GL_RGBA8, size, size, 0, GL_RGBA,
+                                  probeHdr ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE, nullptr);
+            DL_GL(TexParameteri)(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+            DL_GL(TexParameteri)(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            DL_GL(TexParameteri)(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            DL_GL(TexParameteri)(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            DL_GL(TexParameteri)(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+            DL_GL(TexParameteri)(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAX_LEVEL, probeLevels - 1);
+            DL_GL(GenerateMipmap)(GL_TEXTURE_CUBE_MAP);
+            DL_GL(BindTexture)(GL_TEXTURE_CUBE_MAP, 0);
+            probeCube[k] = id;
+        }
+        if (!probeDepth) probeDepth = MakeDepthTexture(size, size);
+        for (int k = 0; k < 2 && ok; ++k)
+            for (int f = 0; f < 6 && ok; ++f) {
+                unsigned int fb = rlLoadFramebuffer();
+                rlEnableFramebuffer(fb);
+                rlFramebufferAttach(fb, probeCube[k], RL_ATTACHMENT_COLOR_CHANNEL0, RL_ATTACHMENT_CUBEMAP_POSITIVE_X + f, 0);
+                rlFramebufferAttach(fb, probeDepth, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0);
+                ok = rlFramebufferComplete(fb);
+                rlDisableFramebuffer();
+                probeFbo[k][f] = fb;
+            }
+        if (ok) {
+            TraceLog(LOG_INFO, "Dustline: reflection probe %dpx (%s)", size, probeHdr ? "half float" : "8 bit");
+            return true;
+        }
+        FreeProbe();
+        probeSize = size;
+    }
+    TraceLog(LOG_WARNING, "Dustline: reflection probe unavailable");
+    return false;
+}
+
+void Renderer::BindProbe() {
+    bool on = probeValid && !retro && probeCube[probeRead];
+    rlActiveTextureSlot(kEnvSlot);
+    rlEnableTextureCubemap(on ? probeCube[probeRead] : 0);
+    rlActiveTextureSlot(0);
+    Vector3 info{on ? 1.0f : 0.0f, (float)(probeLevels - 1), probePass ? 1.0f : 0.0f};
+    SetShaderValue(lit, locEnvInfo, &info, SHADER_UNIFORM_VEC3);
+}
+
+void Renderer::UpdateProbe(Vector3 center, float time, const std::function<void()>& draw) {
+    static const bool noProbe = std::getenv("DL_NOPROBE") != nullptr;
+    if (retro || noProbe) {
+        probeValid = false;
+        return;
+    }
+    int want = quality >= 3 ? 256 : quality == 2 ? 128 : 64;
+    if (probeSize != want && !MakeProbe(want)) return;
+    if (!probeCube[0]) return;
+    // a jump (new stage, replay cut, teleport) restarts the sweep and draws all six faces at once
+    if (probeValid && Vector3Distance(center, probeCenter) > 45.0f) {
+        probeValid = false;
+        probeFaces = 0;
+    }
+    int n = 6;
+    if (probeValid) {
+        unsigned t = probeTick++;
+        n = quality >= 3 ? 2 : quality == 2 ? 1 : quality == 1 ? (t % 2 == 0 ? 1 : 0) : (t % 8 == 0 ? 1 : 0);
+    }
+    if (n <= 0) return;
+    static const Vector3 dirs[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+    static const Vector3 ups[6] = {{0, -1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}, {0, -1, 0}, {0, -1, 0}};
+    Camera3D saved = cam;
+    probePass = true;
+    PrepareLit(time);
+    int w = 1 - probeRead;
+    for (int i = 0; i < n; ++i) {
+        if (probeFaces == 0) probeCenter = center;
+        int f = probeFaces;
+        Camera3D fc{};
+        fc.position = probeCenter;
+        fc.target = Vector3Add(probeCenter, dirs[f]);
+        fc.up = ups[f];
+        fc.fovy = 90.0f;
+        fc.projection = CAMERA_PERSPECTIVE;
+        cam = fc;
+        RenderTexture2D rt{};
+        rt.id = probeFbo[w][f];
+        rt.texture = Texture2D{probeCube[w], probeSize, probeSize, 1, probeHdr ? PIXELFORMAT_UNCOMPRESSED_R16G16B16A16 : PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
+        rt.depth = Texture2D{probeDepth, probeSize, probeSize, 1, 19};
+        BeginTextureMode(rt);
+        ClearBackground(fog);
+        rlSetClipPlanes(0.25, 2000.0);
+        BeginMode3D(fc);
+        SetShaderValue(lit, locViewPos, &probeCenter, SHADER_UNIFORM_VEC3);
+        BindProbe();
+        kindValid = false;
+        DrawSky(probeCenter, time, 1500.0f);
+        draw();
+        EndMode3D();
+        EndTextureMode();
+        if (++probeFaces == 6) {
+            // the sweep is complete: blur levels for rough reflections and ambient light, then read from it
+            rlActiveTextureSlot(0);
+            DL_GL(BindTexture)(GL_TEXTURE_CUBE_MAP, probeCube[w]);
+            DL_GL(GenerateMipmap)(GL_TEXTURE_CUBE_MAP);
+            DL_GL(BindTexture)(GL_TEXTURE_CUBE_MAP, 0);
+            probeRead = w;
+            w = 1 - w;
+            probeValid = true;
+            probeFaces = 0;
+        }
+    }
+    probePass = false;
+    cam = saved;
+    kindValid = false;
+}
+
+void Renderer::SetQuality(int q) {
+    quality = std::clamp(q, 0, 3);
+    int ns = quality >= 3 ? 16 : quality == 2 ? 12 : 8;
+    SetShaderValue(aoShader, locAoSamples, &ns, SHADER_UNIFORM_INT);
+    float qf = (float)quality;
+    SetShaderValue(lit, locQuality, &qf, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(post, locPostQuality, &qf, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(sky, locSkyQuality, &quality, SHADER_UNIFORM_INT);
+    grassBuiltQ = -1;
+    // the volumetric target's size follows the preset: rebuild the targets on the next frame
+    if (scene.id) {
+        UnloadRenderTexture(scene);
+        scene = RenderTexture2D{};
+        FreePostTargets();
+    }
 }
 
 void Renderer::EndScenePass() {
@@ -983,6 +1418,8 @@ void Renderer::FreePostTargets() {
     histValid = false;
     if (lumRT.id) UnloadRenderTexture(lumRT);
     lumRT = RenderTexture2D{};
+    if (volRT.id) UnloadRenderTexture(volRT);
+    volRT = RenderTexture2D{};
     lastPresent = -1.0f;
 }
 
@@ -1131,11 +1568,73 @@ void Renderer::RenderTaaAndExposure(float time) {
     }
 }
 
+void Renderer::RenderVolumetrics(float time) {
+    if (!VolumetricOn()) return;
+    rlActiveTextureSlot(kSceneDepthSlot);
+    rlEnableTexture(scene.depth.id);
+    rlActiveTextureSlot(kShadowSlot);
+    rlEnableTexture(shadow.depth.id);
+    rlActiveTextureSlot(0);
+    SetShaderValueMatrix(volShader, locVolInvVP, MatrixInvert(curVPJ));
+    SetShaderValueMatrix(volShader, locVolLightVP, lightVP);
+    SetShaderValue(volShader, locVolCam, &cam.position, SHADER_UNIFORM_VEC3);
+    Vector2 os{(float)volRT.texture.width, (float)volRT.texture.height};
+    SetShaderValue(volShader, locVolOut, &os, SHADER_UNIFORM_VEC2);
+    SetShaderValue(volShader, locVolSunDir, &sunDir, SHADER_UNIFORM_VEC3);
+    SetShaderValue(volShader, locVolSunCol, &sunLight, SHADER_UNIFORM_VEC3);
+    SetShaderValue(volShader, locVolAmb, &ambient, SHADER_UNIFORM_VEC3);
+    Vector4 md = medium;
+    md.z = cam.position.y - 12.0f;
+    SetShaderValue(volShader, locVolMedium, &md, SHADER_UNIFORM_VEC4);
+    SetShaderValue(volShader, locVolTime, &time, SHADER_UNIFORM_FLOAT);
+    float fn = (float)(frameIdx % 64);
+    SetShaderValue(volShader, locVolFrame, &fn, SHADER_UNIFORM_FLOAT);
+    int steps = quality >= 3 ? 24 : quality == 2 ? 16 : 10;
+    SetShaderValue(volShader, locVolSteps, &steps, SHADER_UNIFORM_INT);
+    float maxD = 160.0f;
+    SetShaderValue(volShader, locVolMax, &maxD, SHADER_UNIFORM_FLOAT);
+    float so = UseShadowMap() ? 1.0f : 0.0f;
+    SetShaderValue(volShader, locVolShadowOn, &so, SHADER_UNIFORM_FLOAT);
+    int nl = std::min(nLights, 8);
+    SetShaderValue(volShader, locVolLCount, &nl, SHADER_UNIFORM_INT);
+    if (nl > 0) {
+        SetShaderValueV(volShader, locVolLPos, lPos, SHADER_UNIFORM_VEC4, nl);
+        SetShaderValueV(volShader, locVolLCol, lCol, SHADER_UNIFORM_VEC4, nl);
+    }
+    SetShaderValue(volShader, locVolHeadPos, &headPosV, SHADER_UNIFORM_VEC3);
+    SetShaderValue(volShader, locVolHeadDir, &headDirV, SHADER_UNIFORM_VEC3);
+    SetShaderValue(volShader, locVolHeadOn, &headOnV, SHADER_UNIFORM_FLOAT);
+    SetShaderValueV(volShader, locVolRivPos, rivPosV, SHADER_UNIFORM_VEC4, 4);
+    SetShaderValueV(volShader, locVolRivDir, rivDirV, SHADER_UNIFORM_VEC4, 4);
+    BeginTextureMode(volRT);
+    ClearBackground(BLACK);
+    BeginShaderMode(volShader);
+    rlDrawRenderBatchActive();
+    rlDisableColorBlend();
+    DrawRectangle(0, 0, volRT.texture.width, volRT.texture.height, WHITE);
+    rlDrawRenderBatchActive();
+    rlEnableColorBlend();
+    EndShaderMode();
+    EndTextureMode();
+    rlActiveTextureSlot(kSceneDepthSlot);
+    rlDisableTexture();
+    rlActiveTextureSlot(0);
+    // add it onto the scene (bilinear upsample; the scene's depth is not read here, it is attached to the target)
+    Vector2 so2{(float)scene.texture.width, (float)scene.texture.height};
+    SetShaderValue(volComp, locVcOut, &so2, SHADER_UNIFORM_VEC2);
+    float str = 1.0f;
+    SetShaderValue(volComp, locVcStr, &str, SHADER_UNIFORM_FLOAT);
+    FullPass(scene, volComp, volRT.texture.id, true);
+}
+
 void Renderer::Present(float speedBlur, float flash, float desaturate, float time) {
+    RenderVolumetrics(time);
     RenderBloomAndAo();
     RenderTaaAndExposure(time);
     Vector2 res{(float)scene.texture.width, (float)scene.texture.height};
     SetShaderValue(post, locPostRes, &res, SHADER_UNIFORM_VEC2);
+    Vector2 ups{(float)GetScreenWidth() / res.x, (float)GetScreenHeight() / res.y};
+    SetShaderValue(post, locPostUpscale, &ups, SHADER_UNIFORM_VEC2);
     SetShaderValue(post, locPostBlur, &speedBlur, SHADER_UNIFORM_FLOAT);
     SetShaderValue(post, locPostFlash, &flash, SHADER_UNIFORM_FLOAT);
     SetShaderValue(post, locPostTime, &time, SHADER_UNIFORM_FLOAT);
@@ -1152,6 +1651,7 @@ void Renderer::Present(float speedBlur, float flash, float desaturate, float tim
     SetShaderValue(post, locPostSunTint, &tint, SHADER_UNIFORM_VEC3);
     SetShaderValue(post, locPostGlare, &glare, SHADER_UNIFORM_FLOAT);
     SetShaderValue(post, locPostLens, &lensRain, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(post, locPostFlow, &dropFlow, SHADER_UNIFORM_VEC3);
     float wo = wiperOn ? 1.0f : 0.0f;
     SetShaderValue(post, locPostWiper, &wo, SHADER_UNIFORM_FLOAT);
     SetShaderValue(post, locPostRays, &raysAmt, SHADER_UNIFORM_FLOAT);
@@ -1226,7 +1726,7 @@ void Renderer::Present(float speedBlur, float flash, float desaturate, float tim
 }
 
 // --------------------------------------------------------------------------- drawing
-void Renderer::SetCarSurface(bool on, float dirt, Color dirtCol, const float* damage4) {
+void Renderer::SetCarSurface(bool on, float dirt, Color dirtCol, const float* damage4, const float* weather4, const float* dents32) {
     float mode = on && !retro ? 1.0f : 0.0f;
     if (on && retro) mode = 1.0f;  // dents also show in the 32-bit style
     float d4[4] = {0, 0, 0, 0};
@@ -1236,6 +1736,21 @@ void Renderer::SetCarSurface(bool on, float dirt, Color dirtCol, const float* da
     SetShaderValue(lit, locCarDamage, d4, SHADER_UNIFORM_VEC4);
     SetShaderValue(lit, locCarDirt, &dirt, SHADER_UNIFORM_FLOAT);
     SetShaderValue(lit, locDirtColor, &dc, SHADER_UNIFORM_VEC3);
+    float w4[4] = {0, 0, 0, 0};
+    if (weather4 && on && !retro) for (int i = 0; i < 4; ++i) w4[i] = weather4[i];
+    SetShaderValue(lit, locCarWx, w4, SHADER_UNIFORM_VEC4);
+    // dents: only upload when they change (most cars carry none)
+    float dz[32] = {};
+    if (dents32 && on) for (int i = 0; i < 32; ++i) dz[i] = dents32[i];
+    if (std::memcmp(dz, lastDents, sizeof dz) != 0) {
+        std::memcpy(lastDents, dz, sizeof dz);
+        SetShaderValueV(lit, locCarDents, dz, SHADER_UNIFORM_VEC4, 8);
+    }
+}
+
+void Renderer::SetMaterialTags(bool on) {
+    float v = on ? 1.0f : 0.0f;
+    SetShaderValue(lit, locMatTags, &v, SHADER_UNIFORM_FLOAT);
 }
 
 void Renderer::SetSway(float t) { SetShaderValue(lit, locSway, &t, SHADER_UNIFORM_FLOAT); }
@@ -1322,11 +1837,21 @@ void Renderer::DrawWorld(const World& w, Vector3 focus) {
     }
     Vector3 camFwd = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
     float farDist = 2.3f / FogDensity();
+    Vector3 camRight = Vector3Normalize(Vector3CrossProduct(camFwd, cam.up)), camUp = Vector3CrossProduct(camRight, camFwd);
+    if (probePass) farDist = std::min(farDist, probeRange);
     auto visible = [&](const DrawChunk& c) {
         Vector3 to = Vector3Subtract(c.center, cam.position);
         float d = Vector3Length(to);
         if (d - c.radius > farDist) return false;
-        if (Vector3DotProduct(to, camFwd) < -c.radius) return false;
+        float f = Vector3DotProduct(to, camFwd);
+        if (f < -c.radius) return false;
+        if (probePass) {
+            // a probe face sees a 90 degree square: skip chunks wholly outside it, and small scenery far away
+            float lim = f + c.radius * 1.42f;
+            if (std::fabs(Vector3DotProduct(to, camRight)) > lim || std::fabs(Vector3DotProduct(to, camUp)) > lim) return false;
+            if (c.kind == ChunkKind::Foliage && d - c.radius > 220.0f) return false;
+            if (c.kind == ChunkKind::Props && d - c.radius > 320.0f) return false;
+        }
         return true;
     };
     for (const DrawChunk& c : w.chunks)
@@ -1341,6 +1866,7 @@ void Renderer::DrawWorld(const World& w, Vector3 focus) {
         if (c.kind == ChunkKind::Foliage && visible(c)) Draw(c.mesh, MatKind::Foliage, id);
     rlEnableBackfaceCulling();
     SetSway(0.0f);
+    if (!probePass) DrawGrass(w);
     for (const DrawChunk& c : w.chunks)
         if (c.kind == ChunkKind::Road && visible(c)) Draw(c.mesh, MatKind::Road, id);
     for (const DrawChunk& c : w.chunks) {
@@ -1350,8 +1876,202 @@ void Renderer::DrawWorld(const World& w, Vector3 focus) {
     }
 }
 
+// Impostors: four conifers built by the world's own tree code, in neutral grey (the distant trees' vertex colours
+// tint them), rendered from the side with soft baked shading into the right half of the foliage atlas.
+void Renderer::BakeImpostors() {
+    int ver = rlGetVersion();
+    bool es = ver == RL_OPENGL_ES_20 || ver == RL_OPENGL_ES_30;
+    Shader bake = LoadShaderFromMemory(shaders::Build(shaders::kBakeVS, es, false).c_str(),
+                                       shaders::Build(shaders::kBakeFS, es, true).c_str());
+    if (!IsShaderValid(bake)) return;
+    Material mat = LoadMaterialDefault();
+    mat.shader = bake;
+    mat.maps[MATERIAL_MAP_DIFFUSE].texture = leafTex;
+    const int SW = 128, SH = 256;
+    RenderTexture2D rt = LoadRenderTexture(SW * 4, SH);
+    if (rt.id == 0) {
+        UnloadShader(bake);
+        MemFree(mat.maps);
+        return;
+    }
+    Theme th{};
+    th.trunk = Rgb(150, 132, 112);
+    th.leafA = th.leafB = Rgb(200, 200, 200);
+    th.snowyTrees = false;
+    BeginTextureMode(rt);
+    ClearBackground(BLANK);
+    rlDrawRenderBatchActive();
+    rlDisableBackfaceCulling();
+    rlDisableColorBlend();
+    rlEnableDepthTest();
+    for (int slot = 0; slot < 4; ++slot) {
+        MeshBuilder mb;
+        Rng r(0x51a7u + (unsigned)slot * 977u);
+        float h = BuildConifer(mb, 0, 0, 0, 10.0f + slot * 0.6f, th, r);
+        Mesh m = mb.Build();
+        rlViewport(slot * SW, 0, SW, SH);
+        rlMatrixMode(RL_PROJECTION);
+        rlPushMatrix();
+        rlLoadIdentity();
+        rlOrtho(-MeshBuilder::kImpHalfW * h, MeshBuilder::kImpHalfW * h, MeshBuilder::kImpBottom * h, MeshBuilder::kImpTop * h, -60.0, 60.0);
+        rlMatrixMode(RL_MODELVIEW);
+        rlPushMatrix();
+        rlLoadIdentity();
+        DrawMesh(m, mat, MatrixIdentity());
+        rlMatrixMode(RL_PROJECTION);
+        rlPopMatrix();
+        rlMatrixMode(RL_MODELVIEW);
+        rlPopMatrix();
+        UnloadMesh(m);
+    }
+    rlEnableColorBlend();
+    rlEnableBackfaceCulling();
+    EndTextureMode();
+    Image img = LoadImageFromTexture(rt.texture);
+    UnloadRenderTexture(rt);
+    UnloadShader(bake);
+    MemFree(mat.maps);
+    if (!img.data) return;
+    ImageFormat(&img, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+    ImageFlipVertical(&img);  // the tree's top at the image's first row, as the cards expect
+    // spread the colour into the empty pixels around the silhouettes so the mips do not darken the edges
+    Color* p = (Color*)img.data;
+    const int W = img.width, H = img.height;
+    for (int pass = 0; pass < 6; ++pass) {
+        std::vector<Color> src(p, p + W * H);
+        for (int y = 0; y < H; ++y)
+            for (int x = 0; x < W; ++x) {
+                if (src[y * W + x].a > 0) continue;
+                int r = 0, g = 0, b = 0, n = 0;
+                for (int dy = -1; dy <= 1; ++dy)
+                    for (int dx = -1; dx <= 1; ++dx) {
+                        int xx = x + dx, yy = y + dy;
+                        if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+                        const Color& c = src[yy * W + xx];
+                        if (c.a == 0 && !(c.r | c.g | c.b)) continue;
+                        r += c.r; g += c.g; b += c.b; ++n;
+                    }
+                if (n) p[y * W + x] = Color{(unsigned char)(r / n), (unsigned char)(g / n), (unsigned char)(b / n), 0};
+            }
+    }
+    UnloadTexture(leafTex);
+    leafTex = GenFoliageTexture(&img);
+    UnloadImage(img);
+    TraceLog(LOG_INFO, "Dustline: tree impostors baked");
+}
+
+// The grass patch: N x N tiles of the same layout of clumps (so when the patch jumps a tile to follow the camera
+// no blade moves). The vertex shader plants each clump on the terrain, turns and sizes it from its world
+// position, and drops it on the road, dirt, rock and with distance.
+void Renderer::BuildGrass() {
+    if (grassMesh.vertexCount > 0) UnloadMesh(grassMesh);
+    grassMesh = Mesh{};
+    grassBuiltQ = quality;
+    if (quality < 1 || retro) return;
+    const int tiles = quality >= 3 ? 9 : quality == 2 ? 7 : 5;
+    const int perTile = quality >= 3 ? 160 : quality == 2 ? 110 : 64;
+    const int blades = quality >= 2 ? 5 : 4;
+    const float T = grassTile;
+    grassTiles = tiles;
+    Rng r(0x9a55u);
+    // a handful of clump shapes
+    struct Blade { Vector3 a, b, tip, n; float sway; };
+    const int kProto = 8;
+    std::vector<Blade> proto[kProto];
+    for (int k = 0; k < kProto; ++k)
+        for (int b = 0; b < blades; ++b) {
+            float ang = r.Range(0.0f, kTwoPi);
+            Vector3 dir{std::cos(ang), 0, std::sin(ang)};
+            Vector3 side{-dir.z, 0, dir.x};
+            float h = r.Range(0.18f, 0.5f);
+            float lean = r.Range(0.15f, 0.6f);
+            float w = r.Range(0.018f, 0.04f);
+            Vector3 base = Vector3Scale(dir, r.Range(0.0f, 0.09f));
+            Blade bl;
+            bl.a = Vector3Subtract(base, Vector3Scale(side, w));
+            bl.b = Vector3Add(base, Vector3Scale(side, w));
+            bl.tip = Vector3Add(base, {dir.x * h * lean, h, dir.z * h * lean});
+            bl.n = Vector3Normalize(Vector3Add({0, 1.4f, 0}, Vector3Scale(dir, 0.5f)));
+            bl.sway = Sat(h / 0.5f);
+            proto[k].push_back(bl);
+        }
+    int gn = (int)std::ceil(std::sqrt((float)perTile));
+    std::vector<Vector2> roots;
+    for (int k = 0; k < perTile; ++k) {
+        int gx = k % gn, gz = k / gn;
+        roots.push_back({(gx + r.Range(0.1f, 0.9f)) / gn * T, (gz + r.Range(0.1f, 0.9f)) / gn * T});
+    }
+    int nv = tiles * tiles * perTile * blades * 3;
+    Mesh m{};
+    m.vertexCount = nv;
+    m.triangleCount = nv / 3;
+    m.vertices = (float*)MemAlloc(sizeof(float) * 3 * nv);
+    m.normals = (float*)MemAlloc(sizeof(float) * 3 * nv);
+    m.texcoords = (float*)MemAlloc(sizeof(float) * 2 * nv);
+    m.colors = (unsigned char*)MemAlloc(4 * nv);
+    int v = 0;
+    for (int tz = 0; tz < tiles; ++tz)
+        for (int tx = 0; tx < tiles; ++tx)
+            for (int k = 0; k < perTile; ++k) {
+                Vector2 rt{tx * T + roots[k].x, tz * T + roots[k].y};
+                const std::vector<Blade>& pr = proto[(k * 7 + 3) % kProto];
+                unsigned char cr = (unsigned char)r.Int(0, 255), cg = (unsigned char)r.Int(0, 255), cb = (unsigned char)r.Int(0, 255);
+                for (const Blade& bl : pr) {
+                    const Vector3 ps[3] = {bl.a, bl.b, bl.tip};
+                    for (int q = 0; q < 3; ++q) {
+                        m.vertices[v * 3] = ps[q].x; m.vertices[v * 3 + 1] = ps[q].y; m.vertices[v * 3 + 2] = ps[q].z;
+                        m.normals[v * 3] = bl.n.x; m.normals[v * 3 + 1] = bl.n.y; m.normals[v * 3 + 2] = bl.n.z;
+                        m.texcoords[v * 2] = rt.x; m.texcoords[v * 2 + 1] = rt.y;
+                        m.colors[v * 4] = cr; m.colors[v * 4 + 1] = cg; m.colors[v * 4 + 2] = cb;
+                        m.colors[v * 4 + 3] = q == 2 ? (unsigned char)(255 - (int)(60 * bl.sway)) : 255;
+                        ++v;
+                    }
+                }
+            }
+    UploadMesh(&m, false);
+    grassMesh = m;
+    TraceLog(LOG_INFO, "Dustline: grass patch %d tiles, %d blades", tiles * tiles, nv / 3);
+}
+
+void Renderer::DrawGrass(const World& w) {
+    if (retro || shadowPass || probePass || quality < 1 || w.groundTex.id == 0 || w.Tarmac() || w.groundColTex.id == 0) return;
+    if (grassBuiltQ != quality) BuildGrass();
+    if (grassMesh.vertexCount == 0) return;
+    const float T = grassTile;
+    const int N = grassTiles;
+    float ox = (std::floor(cam.position.x / T) - (float)(N / 2)) * T;
+    float oz = (std::floor(cam.position.z / T) - (float)(N / 2)) * T;
+    float fadeR = (N * 0.5f - 0.6f) * T;
+    float dens = quality >= 3 ? 1.0f : quality == 2 ? 0.9f : 0.75f;
+    static const bool dbg = std::getenv("DL_GRASSDBG") != nullptr;
+    if (dbg) dens = -1.0f;
+    Vector4 gi{ox, oz, fadeR, dens};
+    Vector4 gnf{w.GridHalf(), w.GridCell(), (float)w.GridRes(), w.roadHalfWidth};
+    SetShaderValue(lit, locGrassInfo, &gi, SHADER_UNIFORM_VEC4);
+    SetShaderValue(lit, locGroundInfo, &gnf, SHADER_UNIFORM_VEC4);
+    rlActiveTextureSlot(kGroundSlot);
+    rlEnableTexture(w.groundTex.id);
+    rlActiveTextureSlot(kGroundColSlot);
+    rlEnableTexture(w.groundColTex.id);
+    rlActiveTextureSlot(0);
+    float on = 1.0f, off = 0.0f;
+    SetShaderValue(lit, locGrassMode, &on, SHADER_UNIFORM_FLOAT);
+    SetSway(std::max(swayClock, 0.001f));
+    rlDisableBackfaceCulling();
+    Draw(grassMesh, MatKind::Foliage, MatrixIdentity());
+    rlEnableBackfaceCulling();
+    SetSway(0.0f);
+    SetShaderValue(lit, locGrassMode, &off, SHADER_UNIFORM_FLOAT);
+    rlActiveTextureSlot(kGroundSlot);
+    rlDisableTexture();
+    rlActiveTextureSlot(kGroundColSlot);
+    rlDisableTexture();
+    rlActiveTextureSlot(0);
+}
+
 void Renderer::DrawBeam(Vector3 p, Vector3 d, float len, float rad, float strength, Color tint) {
     if (strength <= 0.005f || retro) return;
+    if (VolumetricOn()) return;  // the volumetric pass lights the air in the beam itself
     const int N = 16;
     const float ts[4] = {0.0f, 0.12f, 0.4f, 1.0f};
     Vector3 u, v;
@@ -1429,6 +2149,9 @@ void Renderer::DrawBolt(const std::vector<Vector3>& pts, float width, float inte
 }
 
 void Renderer::SetHeadlights(Vector3 pos, Vector3 dir, float on) {
+    headPosV = pos;
+    headDirV = dir;
+    headOnV = on;
     SetShaderValue(lit, locHeadPos, &pos, SHADER_UNIFORM_VEC3);
     SetShaderValue(lit, locHeadDir, &dir, SHADER_UNIFORM_VEC3);
     SetShaderValue(lit, locHeadOn, &on, SHADER_UNIFORM_FLOAT);

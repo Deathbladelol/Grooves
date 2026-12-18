@@ -46,6 +46,22 @@ inline void FacadeQuad(MeshBuilder& mb, const Matrix& xf, Vector3 t, Vector3 n, 
     mb.QuadOut(P(-1, -1), P(1, -1), P(1, 1), P(-1, 1), inside, c);
 }
 
+// a window pane with an interior behind it: texture coordinates run 0..1 across the pane, offset by 4 + 2 * id
+// (the lit shader traces a room behind it, see Interior())
+inline void FacadeWindow(MeshBuilder& mb, const Matrix& xf, Vector3 t, Vector3 n, float u, float y, float out, float hu, float hy, Color c, int id) {
+    Vector3 up{0, 1, 0};
+    Vector3 ctr = Vector3Add(Vector3Add(Vector3Scale(t, u), Vector3Scale(n, out)), Vector3Scale(up, y));
+    auto P = [&](float a, float b) { return Vector3Transform(Vector3Add(ctr, Vector3Add(Vector3Scale(t, a * hu), Vector3Scale(up, b * hy))), xf); };
+    Vector3 nw = Vector3Normalize(Vector3Subtract(Vector3Transform(n, xf), Vector3Transform({0, 0, 0}, xf)));
+    float u0 = 4.0f + 2.0f * (float)(id % 1000) + 0.002f, u1 = u0 + 0.996f;
+    Vector3 p00 = P(-1, -1), p10 = P(1, -1), p11 = P(1, 1), p01 = P(-1, 1);
+    Vector2 t00{u0, 4.002f}, t10{u1, 4.002f}, t11{u1, 4.998f}, t01{u0, 4.998f};
+    Vector3 fn = Vector3CrossProduct(Vector3Subtract(p10, p00), Vector3Subtract(p01, p00));
+    if (Vector3DotProduct(fn, nw) < 0) { std::swap(p10, p01); std::swap(t10, t01); }
+    mb.Vert(p00, nw, t00, c); mb.Vert(p10, nw, t10, c); mb.Vert(p11, nw, t11, c);
+    mb.Vert(p00, nw, t00, c); mb.Vert(p11, nw, t11, c); mb.Vert(p01, nw, t01, c);
+}
+
 // A complete building on a hw x hd footprint, H tall, local origin at the centre of its base.
 // shopFace: which faces get shop fronts at street level (bit 0 = +z, 1 = -z, 2 = +x, 3 = -x).
 inline void BuildFacadeBuilding(FacadeOut o, const Matrix& xf, float hw, float hd, float H, Color wc, FacadeStyle style, bool night,
@@ -110,6 +126,11 @@ inline void BuildFacadeBuilding(FacadeOut o, const Matrix& xf, float hw, float h
                     FacadeQuad(o.wall, xf, t, n, u, wy + gh - gh * drop, D, gw, gh * drop,
                                rng.Chance(0.5f) ? Rgb(214, 206, 186) : Rgb(150, 150, 146));
                     if (drop < 0.98f) FacadeQuad(o.glass, xf, t, n, u, wy - gh * drop, D, gw, gh * (1.0f - drop), glassC);
+                } else if (detailed) {
+                    // the room's look comes from the window's place (the random stream is left alone, so the
+                    // stage's layout never depends on how detailed its buildings are)
+                    int wid = (int)std::fabs(u * 13.7f + wy * 7.31f + f * 101.0f + xf.m12 * 3.17f + xf.m14 * 1.73f) % 1000;
+                    FacadeWindow(o.glass, xf, t, n, u, wy, D, gw, gh, glassC, wid);
                 } else {
                     FacadeQuad(o.glass, xf, t, n, u, wy, D, gw, gh, glassC);
                 }

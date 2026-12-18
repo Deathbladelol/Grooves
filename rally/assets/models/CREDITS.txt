@@ -1,0 +1,12 @@
+Photo-scanned models from Poly Haven (https://polyhaven.com), released under CC0 (public domain).
+Converted to the game's small DLM1 mesh format (positions, normals, vertex colours baked from the
+1k colour map), decimated for real-time use.
+
+boulder_01.dlm              Boulder 01               Rico Cilliers
+rock_07.dlm                 Rock 07                  Jenelle van Heerden
+rock_09.dlm                 Rock 09                  Jenelle van Heerden
+namaqualand_boulder_04.dlm  Namaqualand Boulder 04   Jenelle van Heerden
+rock_face_01.dlm            Rock Face 01             Dario Barresi
+rock_face_02.dlm            Rock Face 02             Dario Barresi, Rico Cilliers
+tree_stump_01.dlm           Tree Stump 01            Rob Tuytel
+dead_tree_trunk.dlm         Dead Tree Trunk          Rob Tuytel

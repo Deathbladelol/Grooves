@@ -1,5 +1,7 @@
 // Dustline Rally - procedural stage generation.
 #include "world.hpp"
+#include "scans.hpp"
+#include <unordered_map>
 #include "mesh_builder.hpp"
 
 #include <cstdio>
@@ -1358,6 +1360,18 @@ void World::BuildScenery(Rng& rng, bool meshes) {
                 mb.Cylinder(p0, p1, 0.06f, 0.015f, 4, ColorScale(bark, 0.9f), false, false);
             }
             AddObstacle(x, z, 0.3f, h);
+            // its fallen neighbour: a scanned trunk lying in the undergrowth, now and then a cut stump
+            if (meshes) {
+                float hv = HashF((int)(x * 5.0f), (int)(z * 5.0f), seed + 311u);
+                float ang = hv * 57.0f;
+                Vector3 lp{x + std::cos(ang) * 2.6f, 0, z + std::sin(ang) * 2.6f};
+                lp.y = Height(lp.x, lp.z);
+                if (roadD(lp.x, lp.z) > rhw + 4.0f) {
+                    Color wood = t.snowyTrees ? Rgb(120, 110, 100) : ColorScale(t.trunk, 0.95f);
+                    if (hv < 0.55f) AddScan(mb, ScanId::Log, lp, ang, 3.2f + hv * 2.5f, wood, 0.45f, 0.08f);
+                    else AddScan(mb, ScanId::Stump, lp, ang, 0.9f + hv * 0.5f, wood, 0.5f, 0.05f);
+                }
+            }
             continue;
         }
         if (t.desert) {
@@ -1400,49 +1414,19 @@ void World::BuildScenery(Rng& rng, bool meshes) {
                 mb.LeafCrown({x + o.x, y + o.y, z + o.z}, {r, r * 1.2f, r}, 11, rng, c);
             }
         } else {
-            // conifer: tall trunk with stacked drooping branch tiers, denser and darker towards the core
-            h *= rng.Range(1.0f, 1.35f);
-            Color trunk = ColorScale(t.trunk, rng.Range(0.75f, 1.1f));
-            mb.Cylinder({x, y - 0.3f, z}, {x, y + h * 0.92f, z}, 0.24f + h * 0.008f, 0.06f, 6, trunk, false, false);
-            Color leaf = ColorMix(t.leafA, t.leafB, rng.F());
-            leaf = ColorScale(leaf, rng.Range(0.8f, 1.05f));
-#if defined(DUSTLINE_LIGHT)
-            const int tiers = 5, spikes = 7;
-#else
-            const int tiers = 7, spikes = 8;
-#endif
-            float start = h * rng.Range(0.22f, 0.34f);
-            float rot = rng.Range(0.0f, kTwoPi);
-            for (int k = 0; k < tiers; ++k) {
-                float f = (float)k / (tiers - 1);  // 0 bottom .. 1 top
-                float by = y + start + (h - start) * f * 0.93f;
-                float r = (h * 0.23f) * (1.0f - f * 0.85f) * rng.Range(0.9f, 1.1f) + 0.25f;
-                float th = (h - start) / tiers * 1.35f;
-                Color inner = ColorScale(leaf, 0.45f + 0.2f * f);
-                Color tip = ColorScale(leaf, 1.0f + 0.15f * f);
-                if (t.snowyTrees) {
-                    tip = ColorMix(tip, Rgb(236, 240, 248), rng.Range(0.45f, 0.8f));
-                    inner = ColorMix(inner, Rgb(200, 208, 220), 0.35f);
-                }
-                Color under = ColorScale(leaf, 0.35f);
-                // a dense dark core, then needle-textured branch cards reaching out past it
-                mb.PineTier({x, by, z}, th, r * 0.62f, spikes, r * 0.2f, rot + k * 0.7f, ColorScale(inner, 0.8f),
-                            ColorScale(tip, 0.75f), under, rng);
-                for (int b = 0; b < spikes; ++b) {
-                    float a = rot + k * 0.7f + kTwoPi * (b + 0.5f) / spikes + rng.Range(-0.2f, 0.2f);
-                    Vector3 d{std::cos(a), 0, std::sin(a)};
-                    float len = r * rng.Range(0.95f, 1.18f);
-                    Vector3 base{x + d.x * 0.15f, by + th * 0.3f, z + d.z * 0.15f};
-                    Color bc = ColorScale(tip, rng.Range(0.8f, 1.05f));
-                    mb.FirBranch(base, d, len, len * rng.Range(0.25f, 0.45f), (b & 1) ? 0.75f : -0.75f, bc);
-                }
-            }
+            h = BuildConifer(mb, x, y, z, h, t, rng);
         }
         AddObstacle(x, z, 0.42f, h);
     }
 
     // --- Rocks
     int rockCount = t.desert ? 3500 : 1600;
+#if defined(DUSTLINE_LIGHT)
+    const int kMaxScans = 140;
+#else
+    const int kMaxScans = 520;
+#endif
+    int scanCount = 0;
     for (int a = 0; a < rockCount; ++a) {
         float x = rng.Range(-half + 30, half - 30), z = rng.Range(-half + 30, half - 30);
         if (CoarseTrackDist(x, z) > 240.0f) continue;
@@ -1454,7 +1438,22 @@ void World::BuildScenery(Rng& rng, bool meshes) {
         float y = Height(x, z);
         Color c = ColorScale(t.rock, rng.Range(0.8f, 1.15f));
         if (t.snowyTrees) c = ColorMix(c, Rgb(240, 242, 248), rng.Range(0.0f, 0.4f));
-        foliage[region(x, z)].Blob({x, y + r * 0.15f, z}, {r, r * rng.Range(0.5f, 0.9f), r * rng.Range(0.8f, 1.2f)}, 0.3f, rng, c);
+        // rocks within sight of the road are photo-scanned boulders and stones; the rest stay simple
+        // (decided by position, so the random stream, and with it every obstacle, is the same either way)
+        bool scanned = meshes && rd < 70.0f && scanCount < kMaxScans && HashF((int)(x * 7.0f), (int)(z * 7.0f), seed + 301u) < 0.85f;
+        if (scanned) {
+            MeshBuilder scratch;
+            scratch.Blob({x, y + r * 0.15f, z}, {r, r * rng.Range(0.5f, 0.9f), r * rng.Range(0.8f, 1.2f)}, 0.3f, rng, c);
+            float hv = HashF((int)(x * 3.0f), (int)(z * 3.0f), seed + 302u);
+            ScanId id = r < 0.75f ? (hv < 0.5f ? ScanId::RockA : ScanId::RockB) : (t.desert && hv < 0.6f ? ScanId::DesertBoulder : ScanId::Boulder);
+            float size = r * (id == ScanId::RockA || id == ScanId::RockB ? 2.2f : 2.0f);
+            if (AddScan(foliage[region(x, z)], id, {x, y, z}, hv * 40.0f, size, c, 0.3f, r * 0.12f, 0.75f + 0.5f * HashF((int)x, (int)z, seed + 303u)))
+                ++scanCount;
+            else
+                foliage[region(x, z)].Append(scratch);
+        } else {
+            foliage[region(x, z)].Blob({x, y + r * 0.15f, z}, {r, r * rng.Range(0.5f, 0.9f), r * rng.Range(0.8f, 1.2f)}, 0.3f, rng, c);
+        }
         if (r > 0.8f) AddObstacle(x, z, r * 0.85f, r * 0.7f, ObsKind::Rock);
     }
 
@@ -1522,9 +1521,11 @@ void World::BuildScenery(Rng& rng, bool meshes) {
             }
         }
     }
-    // --- Distant forest: simple low cones from the end of the detailed woods out towards the horizon
+    // --- Distant forest from the end of the detailed woods out towards the horizon: impostors (flat pictures of
+    // real trees, see Renderer::BakeImpostors) on crossed cards
     if (meshes && !t.desert) {
         Rng fr(seed * 23u + 9u);
+        const bool impostors = true;
 #if defined(DUSTLINE_LIGHT)
         const int tries = (int)(9000 * t.treeDensity);
         const int segs = 4;
@@ -1543,6 +1544,21 @@ void World::BuildScenery(Rng& rng, bool meshes) {
             if (!t.snowyTrees && y > 105.0f + fr.F() * 15.0f) continue;  // tree line
             float h = fr.Range(8.0f, 16.0f);
             Color leaf = ColorScale(ColorMix(t.leafA, t.leafB, fr.F()), fr.Range(0.7f, 0.95f));
+            if (impostors) {
+                // an impostor: one of the four conifers rendered into the foliage atlas, on two crossed cards
+                if (t.snowyTrees) leaf = ColorMix(leaf, Rgb(236, 240, 248), 0.45f);
+                float u0 = MeshBuilder::kImpU0 + MeshBuilder::kImpW * (float)fr.Int(0, 3);
+                float a = fr.Range(0.0f, kPi);
+                Vector3 c{x, y - 0.4f + h * (MeshBuilder::kImpBottom + MeshBuilder::kImpTop) * 0.5f, z};
+                Vector3 v{0, h * (MeshBuilder::kImpTop - MeshBuilder::kImpBottom) * 0.5f, 0};
+                for (int k = 0; k < 2; ++k) {
+                    float ak = a + k * kPi * 0.5f;
+                    Vector3 u{std::cos(ak) * h * MeshBuilder::kImpHalfW, 0, std::sin(ak) * h * MeshBuilder::kImpHalfW};
+                    Vector3 n = Vector3Normalize({-std::sin(ak) * 0.6f, 0.8f, std::cos(ak) * 0.6f});
+                    foliage[region(x, z)].Card(c, u, v, n, u0, u0 + MeshBuilder::kImpW, leaf, 0.0f);
+                }
+                continue;
+            }
             Color tip = ColorScale(leaf, 1.15f);
             if (t.snowyTrees) tip = ColorMix(tip, Rgb(236, 240, 248), 0.6f);
             foliage[region(x, z)].Cone({x, y - 0.5f, z}, {x, y + h, z}, h * 0.24f, segs, leaf, tip, false);
@@ -1578,6 +1594,10 @@ void World::BuildScenery(Rng& rng, bool meshes) {
                 p.y = Height(p.x, p.z);
                 MeshBuilder& mb = foliage[region(p.x, p.z)];
                 float kind = vr.F();
+                // dust thrown up by passing cars settles on the plants nearest a dry gravel road
+                float dustK = (t.rain > 0 || t.snowyTrees || t.roadStyle > 0) ? 0.0f
+                              : 0.6f * std::exp(-std::max(0.0f, std::fabs(lat) - rhw - 0.5f) / 2.2f);
+                auto dusty = [&](Color c) { return ColorMix(c, ColorMix(t.dust, c, 0.25f), dustK); };
                 if (kind < 0.72f) {
                     // tuft: blades fanning out and leaning
                     float hBase = t.desert ? 0.32f : 0.42f;
@@ -1589,10 +1609,10 @@ void World::BuildScenery(Rng& rng, bool meshes) {
                         float h = hBase * vr.Range(0.55f, 1.35f);
                         Vector3 root = Vector3Add(p, Vector3Scale(dir, vr.Range(0.0f, 0.12f)));
                         Vector3 tip = Vector3Add(root, {dir.x * h * 0.45f, h, dir.z * h * 0.45f});
-                        Color ct = ColorMix(gA, gB, vr.F());
+                        Color ct = dusty(ColorMix(gA, gB, vr.F()));
                         ct.a = (unsigned char)(255 - (int)(70 * Sat(h / 0.55f)));
                         Vector3 nrm = Vector3Normalize(Vector3Add({0, 1, 0}, Vector3Scale(dir, 0.6f)));
-                        blade2(mb, Vector3Subtract(root, Vector3Scale(sideV, 0.035f)), Vector3Add(root, Vector3Scale(sideV, 0.035f)), tip, nrm, base, ct);
+                        blade2(mb, Vector3Subtract(root, Vector3Scale(sideV, 0.035f)), Vector3Add(root, Vector3Scale(sideV, 0.035f)), tip, nrm, dusty(base), ct);
                     }
                 } else if (kind < 0.88f && !t.desert && !t.snowyTrees) {
                     // fern: fronds rise and droop at the tip
@@ -1613,7 +1633,7 @@ void World::BuildScenery(Rng& rng, bool meshes) {
                         Vector3 w = Vector3Normalize(Vector3Add(Vector3Scale(sideV, std::cos(tilt)), {0, std::sin(tilt), 0}));
                         Vector3 u = Vector3Scale(w, size * 0.34f);
                         Vector3 nrm = Vector3Normalize(Vector3Add({0, 1, 0}, Vector3Scale(dir, 0.4f)));
-                        mb.Card(mid, u, v, nrm, MeshBuilder::kFirU0, MeshBuilder::kFirU1, ColorScale(fc, 1.15f), 0.5f);
+                        mb.Card(mid, u, v, nrm, MeshBuilder::kFirU0, MeshBuilder::kFirU1, dusty(ColorScale(fc, 1.15f)), 0.5f);
                     }
                 } else {
                     // a few loose stones
@@ -1867,6 +1887,8 @@ void World::BuildScenery(Rng& rng, bool meshes) {
     FlushChunks(props, foliage, glow, water);
 }
 
+static void GatherLights(const MeshBuilder& g, std::vector<LightSrc>& out);
+
 void World::FlushChunks(std::vector<MeshBuilder>& props, std::vector<MeshBuilder>& foliage, std::vector<MeshBuilder>& glow,
                         std::vector<MeshBuilder>& water) {
     const int regionsPerSide = 8;
@@ -1875,7 +1897,10 @@ void World::FlushChunks(std::vector<MeshBuilder>& props, std::vector<MeshBuilder
         float cx0 = -half + (r % regionsPerSide + 0.5f) * regionSize;
         float cz0 = -half + (r / regionsPerSide + 0.5f) * regionSize;
         float rad0 = regionSize * 0.75f + 20.0f;
-        if (!glow[r].Empty()) chunks.push_back(DrawChunk{glow[r].Build(), ChunkKind::Glow, {cx0, Height(cx0, cz0), cz0}, rad0});
+        if (!glow[r].Empty()) {
+            GatherLights(glow[r], lights);
+            chunks.push_back(DrawChunk{glow[r].Build(), ChunkKind::Glow, {cx0, Height(cx0, cz0), cz0}, rad0});
+        }
         if (!water[r].Empty()) chunks.push_back(DrawChunk{water[r].Build(), ChunkKind::Water, {cx0, Height(cx0, cz0), cz0}, rad0});
     }
     for (int r = 0; r < regionsPerSide * regionsPerSide; ++r) {
@@ -1893,9 +1918,54 @@ void World::FlushChunks(std::vector<MeshBuilder>& props, std::vector<MeshBuilder
     }
 }
 
+// A conifer: tall trunk with stacked drooping branch tiers, denser and darker towards the core. h is the base
+// height (before its random stretch); returns the final height.
+float BuildConifer(MeshBuilder& mb, float x, float y, float z, float h, const Theme& t, Rng& rng) {
+    h *= rng.Range(1.0f, 1.35f);
+    Color trunk = ColorScale(t.trunk, rng.Range(0.75f, 1.1f));
+    mb.Cylinder({x, y - 0.3f, z}, {x, y + h * 0.92f, z}, 0.24f + h * 0.008f, 0.06f, 6, trunk, false, false);
+    Color leaf = ColorMix(t.leafA, t.leafB, rng.F());
+    leaf = ColorScale(leaf, rng.Range(0.8f, 1.05f));
+#if defined(DUSTLINE_LIGHT)
+    const int tiers = 5, spikes = 7;
+#else
+    const int tiers = 7, spikes = 8;
+#endif
+    float start = h * rng.Range(0.22f, 0.34f);
+    float rot = rng.Range(0.0f, kTwoPi);
+    for (int k = 0; k < tiers; ++k) {
+        float f = (float)k / (tiers - 1);  // 0 bottom .. 1 top
+        float by = y + start + (h - start) * f * 0.93f;
+        float r = (h * 0.23f) * (1.0f - f * 0.85f) * rng.Range(0.9f, 1.1f) + 0.25f;
+        float th = (h - start) / tiers * 1.35f;
+        Color inner = ColorScale(leaf, 0.45f + 0.2f * f);
+        Color tip = ColorScale(leaf, 1.0f + 0.15f * f);
+        if (t.snowyTrees) {
+            tip = ColorMix(tip, Rgb(236, 240, 248), rng.Range(0.45f, 0.8f));
+            inner = ColorMix(inner, Rgb(200, 208, 220), 0.35f);
+        }
+        Color under = ColorScale(leaf, 0.35f);
+        // a dense dark core, then needle-textured branch cards reaching out past it
+        mb.PineTier({x, by, z}, th, r * 0.62f, spikes, r * 0.2f, rot + k * 0.7f, ColorScale(inner, 0.8f),
+                    ColorScale(tip, 0.75f), under, rng);
+        for (int b = 0; b < spikes; ++b) {
+            float a = rot + k * 0.7f + kTwoPi * (b + 0.5f) / spikes + rng.Range(-0.2f, 0.2f);
+            Vector3 d{std::cos(a), 0, std::sin(a)};
+            float len = r * rng.Range(0.95f, 1.18f);
+            Vector3 base{x + d.x * 0.15f, by + th * 0.3f, z + d.z * 0.15f};
+            Color bc = ColorScale(tip, rng.Range(0.8f, 1.05f));
+            mb.FirBranch(base, d, len, len * rng.Range(0.25f, 0.45f), (b & 1) ? 0.75f : -0.75f, bc);
+        }
+    }
+    return h;
+}
+
 void World::BuildTerrainMeshes() {
     const Theme& t = *theme;
     const int Q = 64;
+    std::vector<float> grassAmt((size_t)res * res, 0.0f);
+    std::vector<Color> groundCols((size_t)res * res, Color{0, 0, 0, 255});
+    groundCol.assign((size_t)res * res, Color{0, 0, 0, 255});
     int chunksPerSide = (res - 1) / Q;
     float rhw = roadHalfWidth;
     float peakH = t.desert ? 1e9f : (t.snowyTrees ? 40.0f : 105.0f);
@@ -1936,6 +2006,18 @@ void World::BuildTerrainMeshes() {
                     float speck = HashF(gx, gz, seed + 5u);
                     c = ColorMix(c, ColorScale(rock, 0.75f + 0.5f * speck), SmoothStep(0.12f, 0.3f, slope) * (speck > 0.55f ? 0.45f : 0.12f));
                     c = ColorMix(c, t.peak, SmoothStep(peakH, peakH + 25.0f, h + nz * 10.0f) * (1.0f - SmoothStep(0.5f, 0.7f, slope)));
+                    {
+                        // where blades of grass grow: not on dirt patches, the road shoulders, rock or snow
+                        float g = 1.0f - 0.85f * SmoothStep(0.2f, 0.6f, Fbm(x * 0.011f, z * 0.011f, seed + 92, 3));
+                        g *= SmoothStep(rhw + 0.6f, rhw + 3.0f, d) * 0.85f + 0.15f * SmoothStep(rhw + 0.3f, rhw + 0.8f, d);
+                        g *= 1.0f - SmoothStep(0.22f, 0.4f, slope);
+                        g *= 1.0f - SmoothStep(peakH - 5.0f, peakH + 10.0f, h + nz * 10.0f);
+                        if (t.desert) g *= 0.22f;
+                        if (t.snowyTrees) g = 0.0f;
+                        grassAmt[k] = g;
+                        groundCols[k] = c;
+                        groundCol[k] = c;
+                    }
                     m.colors[v * 4 + 0] = c.r; m.colors[v * 4 + 1] = c.g; m.colors[v * 4 + 2] = c.b; m.colors[v * 4 + 3] = 255;
                 }
             int q = 0;
@@ -1953,6 +2035,179 @@ void World::BuildTerrainMeshes() {
                          std::sqrt(sz * sz * 0.5f + (maxY - minY) * (maxY - minY) * 0.25f)};
             chunks.push_back(ch);
         }
+    // upload the grid for the grass shader
+    if (groundTex.id) UnloadTexture(groundTex);
+    if (groundColTex.id) UnloadTexture(groundColTex);
+    groundTex = Texture2D{};
+    groundColTex = Texture2D{};
+    std::vector<float> px((size_t)res * res * 3);
+    for (size_t k = 0; k < (size_t)res * res; ++k) {
+        px[k * 3] = heights[k];
+        px[k * 3 + 1] = std::min(roadDist[k], 999.0f);
+        px[k * 3 + 2] = grassAmt[k];
+    }
+    Image im{px.data(), res, res, 1, PIXELFORMAT_UNCOMPRESSED_R32G32B32};
+    groundTex = LoadTextureFromImage(im);
+    Image ic{groundCols.data(), res, res, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
+    groundColTex = LoadTextureFromImage(ic);
+    if (groundColTex.id) {
+        SetTextureFilter(groundColTex, TEXTURE_FILTER_BILINEAR);
+        SetTextureWrap(groundColTex, TEXTURE_WRAP_CLAMP);
+    }
+}
+
+Color World::GroundColorAt(float x, float z) const {
+    if (groundCol.empty()) return theme->grassA;
+    float fx = Clampf((x + half) / cell, 0.0f, res - 1.001f);
+    float fz = Clampf((z + half) / cell, 0.0f, res - 1.001f);
+    int ix = (int)fx, iz = (int)fz;
+    float tx = fx - ix, tz = fz - iz;
+    const Color* r0 = &groundCol[iz * res + ix];
+    const Color* r1 = r0 + res;
+    return ColorMix(ColorMix(r0[0], r0[1], tx), ColorMix(r1[0], r1[1], tx), tz);
+}
+
+// The road's edges as graded on a real gravel stage: a ridge of loose stones swept off the driving line, a
+// shallow drainage ditch, then a bank of earth. Where the road cuts into a hillside the bank is bare and
+// furrowed by rain running down it. The strip only ever rises above the terrain (never into it, where the
+// coarse terrain grid would hide it); its outer edge meets the ground in the ground's own colour.
+void World::BuildVergeMesh() {
+    const Theme& t = *theme;
+    int n = (int)track.size();
+    float rhw = roadHalfWidth;
+    const int cols = 8;
+    const float off[cols] = {0.75f, 1.15f, 1.6f, 2.1f, 2.7f, 3.4f, 4.3f, 5.4f};
+    // height above the ground along the profile: ridge, ditch floor, bank, back to the ground
+    const float prof[cols] = {0.035f, 0.11f, 0.04f, 0.035f, 0.1f, 0.16f, 0.09f, 0.03f};
+    const int block = 200;
+    Color gravel = ColorMix(t.road, t.dirt, 0.25f);
+    Color ditch = ColorScale(ColorMix(t.dirt, t.road, 0.3f), t.rain > 0 ? 0.62f : 0.8f);
+    Color soil = t.snowyTrees ? Rgb(226, 230, 238) : ColorScale(t.dirt, 0.92f);
+    for (int side = -1; side <= 1; side += 2)
+        for (int start = 0; start < n; start += block) {
+            int rows = std::min(block, n - start) + 1;
+            Mesh m{};
+            m.vertexCount = rows * cols;
+            m.triangleCount = (rows - 1) * (cols - 1) * 2;
+            m.vertices = (float*)MemAlloc(sizeof(float) * 3 * m.vertexCount);
+            m.normals = (float*)MemAlloc(sizeof(float) * 3 * m.vertexCount);
+            m.texcoords = (float*)MemAlloc(sizeof(float) * 2 * m.vertexCount);
+            m.colors = (unsigned char*)MemAlloc(4 * m.vertexCount);
+            m.indices = (unsigned short*)MemAlloc(sizeof(unsigned short) * m.triangleCount * 3);
+            Vector3 bmin{1e9f, 1e9f, 1e9f}, bmax{-1e9f, -1e9f, -1e9f};
+            for (int r = 0; r < rows; ++r) {
+                int idx = start + r;
+                const TrackSample& s = Sample(idx);
+                float dist = (float)idx * ds;
+                // how much the ground climbs away from the road here (a cutting): the bank becomes bare and eroded
+                Vector3 far = Vector3Add(s.pos, Vector3Scale(s.right, side * (rhw + 6.0f)));
+                float rise = Height(far.x, far.z) - s.pos.y;
+                float cut = SmoothStep(0.6f, 2.5f, rise);
+                for (int c = 0; c < cols; ++c) {
+                    int v = r * cols + c;
+                    Vector3 p = Vector3Add(s.pos, Vector3Scale(s.right, side * (rhw + off[c])));
+                    float g = Height(p.x, p.z);
+                    // furrows down the bank: ridged noise that changes along the road, deeper on a cutting
+                    float fur = 0.0f;
+                    if (c >= 3 && c <= 6) {
+                        float q = std::fabs(std::sin(dist * 1.9f + std::sin(dist * 0.37f) * 2.0f + side));
+                        fur = (1.0f - q) * (0.1f + 0.28f * cut) * (c == 6 ? 0.5f : 1.0f);
+                    }
+                    p.y = g + prof[c] + fur + (c == 5 ? 0.12f * cut : 0.0f);
+                    Vector3 nn = Normal(p.x, p.z);
+                    // tilt the normal with the profile so ridge and bank catch the light
+                    float slopeL = (c > 0 && c < cols - 1) ? (prof[c + 1] - prof[c - 1]) / (off[c + 1] - off[c - 1]) : 0.0f;
+                    nn = Vector3Normalize(Vector3Subtract(nn, Vector3Scale(s.right, side * slopeL * 1.5f)));
+                    Color col;
+                    Color edge = GroundColorAt(p.x, p.z);
+                    if (c <= 1) col = ColorMix(gravel, edge, c == 0 ? 0.15f : 0.35f);
+                    else if (c <= 3) col = ColorMix(ditch, edge, c == 3 ? 0.45f : 0.2f);
+                    else if (c == cols - 1) col = edge;
+                    else col = ColorMix(edge, ColorMix(soil, t.rock, fur * 1.5f), cut * (c == 6 ? 0.5f : 0.85f) + 0.1f);
+                    bmin = Vector3Min(bmin, p);
+                    bmax = Vector3Max(bmax, p);
+                    m.vertices[v * 3 + 0] = p.x; m.vertices[v * 3 + 1] = p.y; m.vertices[v * 3 + 2] = p.z;
+                    m.normals[v * 3 + 0] = nn.x; m.normals[v * 3 + 1] = nn.y; m.normals[v * 3 + 2] = nn.z;
+                    m.texcoords[v * 2 + 0] = p.x * 0.1f; m.texcoords[v * 2 + 1] = p.z * 0.1f;
+                    m.colors[v * 4 + 0] = col.r; m.colors[v * 4 + 1] = col.g; m.colors[v * 4 + 2] = col.b; m.colors[v * 4 + 3] = 255;
+                }
+            }
+            int q = 0;
+            for (int r = 0; r + 1 < rows; ++r)
+                for (int c = 0; c + 1 < cols; ++c) {
+                    unsigned short a = (unsigned short)(r * cols + c), b = (unsigned short)(r * cols + c + 1);
+                    unsigned short cc = (unsigned short)((r + 1) * cols + c + 1), d = (unsigned short)((r + 1) * cols + c);
+                    if (side > 0) {
+                        m.indices[q++] = a; m.indices[q++] = b; m.indices[q++] = cc;
+                        m.indices[q++] = a; m.indices[q++] = cc; m.indices[q++] = d;
+                    } else {
+                        m.indices[q++] = a; m.indices[q++] = cc; m.indices[q++] = b;
+                        m.indices[q++] = a; m.indices[q++] = d; m.indices[q++] = cc;
+                    }
+                }
+            UploadMesh(&m, false);
+            Vector3 center = Vector3Scale(Vector3Add(bmin, bmax), 0.5f);
+            chunks.push_back(DrawChunk{m, ChunkKind::Terrain, center, Vector3Distance(bmin, bmax) * 0.5f});
+        }
+}
+
+// Rock outcrops on the steep ground near the stage: photo-scanned rock faces turned to face down the slope,
+// sunk into it so they read as bedrock breaking through (their tops overhang the slope below).
+void World::BuildOutcrops(bool meshes) {
+    const Theme& t = *theme;
+    Rng orng(seed * 131u + 17u);
+#if defined(DUSTLINE_LIGHT)
+    const int maxN = 26;
+#else
+    const int maxN = 70;
+#endif
+    const int regionsPerSide = 8;
+    const float regionSize = size / regionsPerSide;
+    auto region = [&](float x, float z) {
+        int rx = (int)Clampf((x + half) / regionSize, 0, regionsPerSide - 1);
+        int rz = (int)Clampf((z + half) / regionSize, 0, regionsPerSide - 1);
+        return rz * regionsPerSide + rx;
+    };
+    std::vector<MeshBuilder> mbs(regionsPerSide * regionsPerSide);
+    int placed = 0;
+    for (int a = 0; a < 5000 && placed < maxN; ++a) {
+        float x = orng.Range(-half + 40, half - 40), z = orng.Range(-half + 40, half - 40);
+        float rd = roadD(x, z);
+        if (rd < roadHalfWidth + 9.0f || rd > 130.0f) continue;
+        Vector3 nn = Normal(x, z);
+        if (nn.y > 0.86f || nn.y < 0.45f) continue;
+        float size = orng.Range(4.5f, 11.0f) * (rd < 30.0f ? 0.7f : 1.0f);
+        if (Blocked(x, z, size * 0.4f)) continue;
+        Vector2 down = {nn.x, nn.z};
+        float dl = std::sqrt(down.x * down.x + down.y * down.y);
+        if (dl < 1e-3f) continue;
+        float yaw = std::atan2(down.x / dl, down.y / dl) + orng.Range(-0.35f, 0.35f);
+        ScanId id = orng.Chance(0.55f) ? ScanId::RockFaceA : ScanId::RockFaceB;
+        float y = Height(x, z);
+        AddObstacle(x, z, size * 0.32f, size * 0.5f, ObsKind::Rock);
+        ++placed;
+        if (!meshes) continue;
+        Color c = ColorScale(t.rock, orng.Range(0.85f, 1.1f));
+        if (t.snowyTrees) c = ColorMix(c, Rgb(236, 240, 248), 0.25f);
+        MeshBuilder& mb = mbs[region(x, z)];
+        AddScan(mb, id, {x, y, z}, yaw, size, c, 0.3f, size * 0.12f, orng.Range(0.8f, 1.15f));
+        // loose blocks fallen from it at its foot
+        int fallen = orng.Int(1, 3);
+        for (int k = 0; k < fallen; ++k) {
+            float fa = yaw + orng.Range(-0.8f, 0.8f), fd = size * orng.Range(0.45f, 0.8f);
+            Vector3 fp{x + std::sin(fa) * fd, 0, z + std::cos(fa) * fd};
+            fp.y = Height(fp.x, fp.z);
+            AddScan(mb, ScanId::Boulder, fp, orng.Range(0.0f, kTwoPi), orng.Range(0.6f, 1.6f), c, 0.3f, 0.1f);
+        }
+    }
+    if (!meshes) return;
+    for (size_t i = 0; i < mbs.size(); ++i) {
+        if (mbs[i].Empty()) continue;
+        Mesh m = mbs[i].Build();
+        Vector3 bmin{1e9f, 1e9f, 1e9f}, bmax{-1e9f, -1e9f, -1e9f};
+        for (const Vector3& p : mbs[i].pos) { bmin = Vector3Min(bmin, p); bmax = Vector3Max(bmax, p); }
+        chunks.push_back(DrawChunk{m, ChunkKind::Props, Vector3Scale(Vector3Add(bmin, bmax), 0.5f), Vector3Distance(bmin, bmax) * 0.5f});
+    }
 }
 
 void World::BuildRoadMesh() {
@@ -2068,14 +2323,54 @@ void World::Generate(const StageDef& d, bool buildMeshes) {
     if (buildMeshes) {
         BuildTerrainMeshes();
         BuildRoadMesh();
+        if (!Tarmac()) BuildVergeMesh();
     }
     BuildScenery(rng, buildMeshes);
+    if (!Tarmac()) BuildOutcrops(buildMeshes);
     if (std::getenv("DL_DEBUG")) std::printf("  %s: bridge at %.0f m, tunnel at %.0f-%.0f m\n", d.name, bridgeIdx * ds, tunnelIdx * ds, (tunnelIdx + tunnelLen) * ds);
 }
 
 void World::Unload() {
+    if (groundTex.id) UnloadTexture(groundTex);
+    if (groundColTex.id) UnloadTexture(groundColTex);
+    groundTex = Texture2D{};
+    groundColTex = Texture2D{};
     for (auto& c : chunks) UnloadMesh(c.mesh);
     chunks.clear();
+    lights.clear();
+}
+
+// Turns glowing geometry into point lights: emissive triangles are gathered into 4 m cells; each cell becomes one
+// light at the area-weighted centre, with the average colour and a brightness that grows with the glowing area.
+static void GatherLights(const MeshBuilder& g, std::vector<LightSrc>& out) {
+    struct Acc { double x = 0, y = 0, z = 0, r = 0, gg = 0, b = 0, area = 0, power = 0; };
+    std::unordered_map<long long, Acc> cells;
+    const float cell = 4.0f;
+    for (size_t i = 0; i + 2 < g.pos.size(); i += 3) {
+        Vector3 a = g.pos[i], b = g.pos[i + 1], c = g.pos[i + 2];
+        float area = 0.5f * Vector3Length(Vector3CrossProduct(Vector3Subtract(b, a), Vector3Subtract(c, a)));
+        if (area <= 1e-5f) continue;
+        Color k = g.col[i];
+        float lum = (0.3f * k.r + 0.59f * k.g + 0.11f * k.b) / 255.0f;
+        if (lum < 0.18f) continue;
+        Vector3 m = Vector3Scale(Vector3Add(Vector3Add(a, b), c), 1.0f / 3.0f);
+        long long key = ((long long)std::floor(m.x / cell) + 100000) * 400000000LL + ((long long)std::floor(m.z / cell) + 100000) * 2000LL +
+                        ((long long)std::floor(m.y / cell) + 1000);
+        Acc& q = cells[key];
+        q.x += m.x * area; q.y += m.y * area; q.z += m.z * area;
+        q.r += k.r / 255.0 * area; q.gg += k.g / 255.0 * area; q.b += k.b / 255.0 * area;
+        q.area += area;
+        q.power += area * lum;
+    }
+    for (const auto& kv : cells) {
+        const Acc& q = kv.second;
+        if (q.power < 0.02 || q.area <= 0) continue;
+        Vector3 col{(float)(q.r / q.area), (float)(q.gg / q.area), (float)(q.b / q.area)};
+        float mx = std::max(col.x, std::max(col.y, col.z));
+        if (mx <= 0) continue;
+        out.push_back(LightSrc{{(float)(q.x / q.area), (float)(q.y / q.area), (float)(q.z / q.area)}, Vector3Scale(col, 1.0f / mx),
+                               (float)q.power});
+    }
 }
 
 }  // namespace rally

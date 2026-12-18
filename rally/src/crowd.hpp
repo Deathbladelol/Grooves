@@ -124,7 +124,7 @@ public:
         for (int i = 0; i < n; ++i) {
             verts[i * 3] = mb.pos[i].x; verts[i * 3 + 1] = mb.pos[i].y; verts[i * 3 + 2] = mb.pos[i].z;
             norms[i * 3] = mb.nrm[i].x; norms[i * 3 + 1] = mb.nrm[i].y; norms[i * 3 + 2] = mb.nrm[i].z;
-            cols[i * 4] = mb.col[i].r; cols[i * 4 + 1] = mb.col[i].g; cols[i * 4 + 2] = mb.col[i].b; cols[i * 4 + 3] = 255;
+            cols[i * 4] = mb.col[i].r; cols[i * 4 + 1] = mb.col[i].g; cols[i * 4 + 2] = mb.col[i].b; cols[i * 4 + 3] = mb.col[i].a;
         }
         if (n > 0) {
             UpdateMeshBuffer(mesh, 0, verts.data(), n * 3 * (int)sizeof(float), 0);

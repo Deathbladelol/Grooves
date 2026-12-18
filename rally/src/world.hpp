@@ -81,6 +81,13 @@ struct Obstacle {
 
 enum class ChunkKind { Terrain, Road, Props, Foliage, Water, Glow };
 
+// a light source found in the stage's glowing geometry (lamp heads, lit windows, signs, flood lights)
+struct LightSrc {
+    Vector3 pos;
+    Vector3 col;      // colour, brightest channel 1
+    float power;      // brightness (scaled emissive area)
+};
+
 struct DrawChunk {
     Mesh mesh{};
     ChunkKind kind;
@@ -141,6 +148,13 @@ public:
     std::vector<TrackSample> track;
     std::vector<PaceNote> notes;
     std::vector<DrawChunk> chunks;
+    std::vector<LightSrc> lights;     // every lamp, lit window and sign, as point lights (built with the meshes)
+    // the terrain grid on the GPU, for scenery drawn by the shaders themselves (the dense grass around the camera):
+    // groundTex = height, distance to the road, grass amount; groundColTex = the terrain's colour
+    Texture2D groundTex{}, groundColTex{};
+    float GridHalf() const { return half; }
+    float GridCell() const { return cell; }
+    int GridRes() const { return res; }
     std::vector<Vector3> spectators;  // positions of spectator groups (for camera / audio flavour)
     struct Person {
         Vector3 pos;
@@ -199,6 +213,10 @@ private:
     void BuildScenery(Rng& rng, bool meshes);
     void BuildTerrainMeshes();
     void BuildRoadMesh();
+    void BuildVergeMesh();
+    void BuildOutcrops(bool meshes);
+    std::vector<Color> groundCol;  // the terrain's colour at each grid point (kept for the verge strips)
+    Color GroundColorAt(float x, float z) const;
     void FindShortcuts();
     void PlaceGarage();
     void FlattenGarage(std::vector<float>& h);
@@ -247,5 +265,10 @@ private:
     int obsN = 0;
     float obsCell = 20.0f;
 };
+
+class MeshBuilder;
+// A conifer standing at (x, y, z), h its base height before a random stretch; returns the final height. Shared
+// with the renderer, which renders a few into the impostors that stand in for the distant forest.
+float BuildConifer(MeshBuilder& mb, float x, float y, float z, float h, const Theme& t, Rng& rng);
 
 }  // namespace rally

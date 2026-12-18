@@ -1,5 +1,6 @@
 Photographic surface textures from Poly Haven (https://polyhaven.com), released under CC0
-(public domain). Downscaled to 512 px colour + 256 px height for the game.
+(public domain). Downscaled to 512 px colour + 256 px height for the game, plus a detail map
+(*_n.jpg: normal x/y and roughness) and an ambient-occlusion map (*_ao.jpg) for each surface.
 
 grass     forrest_ground_01   Rob Tuytel
 soil      sparse_grass        Amal Kumar

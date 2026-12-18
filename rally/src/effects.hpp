@@ -8,8 +8,10 @@ namespace rally {
 
 class World;
 
-// Spray: water thrown up by tyres. Flash: brief additive glare (camera flashes). Ember: firework sparks (no ground bounce).
-enum class PType : unsigned char { Dust, Debris, Spark, Flame, Spray, Flash, Ember };
+// Spray: water mist thrown up by tyres. Flash: brief additive glare (camera flashes). Ember: firework sparks (no ground bounce).
+// Drop: a heavy water droplet (falls, streaks, splashes). Debris is drawn as tumbling, sun-lit stone chips that bounce
+// and come to rest; sparks are drawn as hot streaks that cool from white to red.
+enum class PType : unsigned char { Dust, Debris, Spark, Flame, Spray, Flash, Ember, Drop };
 
 struct Particle {
     Vector3 p, v;
@@ -18,6 +20,7 @@ struct Particle {
     float rot, rotVel;
     Color col;
     PType type;
+    bool resting = false;
 };
 
 class Effects {
@@ -52,6 +55,7 @@ private:
     size_t skidHead = 0;
     Trail trails[kSkidTrails];
     std::vector<int> order;
+    std::vector<Particle> spawned;  // splashes made during Update (added after the loop)
     Vector3 wind{0, 0, 0}, sunDir{0, 1, 0}, sunColor{1, 1, 1};
     float linger = 1.0f;
 };

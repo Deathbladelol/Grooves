@@ -9,6 +9,10 @@
 
 namespace rally {
 
+// materials marked in the vertex alpha (255 - id); the lit shader decodes them while matTags / carMode is on
+constexpr int kMatChrome = 254, kMatCarbon = 253, kMatSatin = 252, kMatTyre = 251;
+static Color Metal(Color c) { c.a = kMatSatin; return c; }
+
 const std::vector<Livery>& Liveries() {
     static const std::vector<Livery> l = {
         {"Nordic Blue", Rgb(22, 58, 150), Rgb(250, 196, 20), Rgb(240, 240, 240), Rgb(214, 170, 60)},
@@ -398,7 +402,7 @@ void CarModel::Build(const Livery& L, int variant, int number) {
 
     // ----------------------------------------------------------------- details
     const float noseY = 0.02f;
-    const Color chrome = Rgb(196, 198, 204);
+    const Color chrome = Rgb(196, 198, 204, kMatChrome);
     Color trim = Rgb(24, 24, 28);
     // front bumper / splitter, grille, light pod
     // wrap-around bumpers: a rounded section swept along the plan shape of the nose / tail, curling back at the
@@ -443,7 +447,7 @@ void CarModel::Build(const Livery& L, int variant, int number) {
         }
     };
     bumper(pF, kFrontZ + 0.01f, 1.0f, -0.29f, 0.075f, 0.065f, trim);
-    pF.Box({0, -0.37f, kFrontZ + 0.02f}, {0.74f, 0.01f, 0.07f}, Rgb(14, 14, 16));  // splitter
+    pF.Box({0, -0.37f, kFrontZ + 0.02f}, {0.74f, 0.01f, 0.07f}, Rgb(14, 14, 16, kMatCarbon));  // splitter
     d.Box({0, noseY - 0.03f, kFrontZ + 0.005f}, {0.38f, 0.06f, 0.012f}, Rgb(10, 10, 12));
     bumper(pR, kRearZ - 0.0f, -1.0f, -0.29f, 0.07f, 0.06f, trim);
     pR.Box({0, -0.24f, kRearZ - 0.03f}, {0.50f, 0.012f, 0.02f}, Rgb(200, 30, 30));  // reflector strip
@@ -495,7 +499,7 @@ void CarModel::Build(const Livery& L, int variant, int number) {
         float bz = 1.25f;
         pB.Box({0, BodyTop(bz) + 0.045f, bz}, {0.30f, 0.045f, 0.36f}, ColorScale(L.body, 0.9f));
         pB.Box({0, BodyTop(bz) + 0.07f, bz + 0.30f}, {0.22f, 0.03f, 0.012f}, Rgb(10, 10, 12));
-        d.Cylinder({-0.48f, -0.32f, kRearZ + 0.05f}, {-0.48f, -0.32f, kRearZ - 0.10f}, 0.05f, 0.055f, 10, Rgb(80, 80, 84), false, false);
+        d.Cylinder({-0.48f, -0.32f, kRearZ + 0.05f}, {-0.48f, -0.32f, kRearZ - 0.10f}, 0.05f, 0.055f, 10, Rgb(80, 80, 84, kMatSatin), false, false);
         exhaustTips.push_back({-0.48f, -0.32f, kRearZ - 0.105f});
     }
     // windscreen wipers parked along the base of the glass
@@ -541,7 +545,7 @@ void CarModel::Build(const Livery& L, int variant, int number) {
         d.Box({s * 0.62f, -0.40f, kWheelZ[1] - 0.47f}, {0.20f, 0.14f, 0.012f}, L.accent);
         // exhaust
         if (s > 0) {
-            d.Cylinder({0.48f, -0.32f, kRearZ + 0.05f}, {0.48f, -0.32f, kRearZ - 0.10f}, 0.05f, 0.055f, 10, Rgb(80, 80, 84), false, false);
+            d.Cylinder({0.48f, -0.32f, kRearZ + 0.05f}, {0.48f, -0.32f, kRearZ - 0.10f}, 0.05f, 0.055f, 10, Rgb(80, 80, 84, kMatSatin), false, false);
             exhaustTips.push_back({0.48f, -0.32f, kRearZ - 0.105f});
         }
         // door handle line / shut lines
@@ -647,7 +651,7 @@ void CarModel::Build(const Livery& L, int variant, int number) {
 
     // ----------------------------------------------------------------- wheel (rim on +X side)
     {
-        Color tyre = Rgb(26, 26, 28);
+        Color tyre = Rgb(26, 26, 28, kMatTyre);
         // tyre carcass: rounded shoulders, bulging sidewalls running into the rim bead
         std::vector<Vector2> prof = {{0.24f, -0.118f}, {0.27f, -0.128f}, {0.30f, -0.134f}, {0.322f, -0.13f}, {0.336f, -0.118f},
                                      {0.336f, 0.118f}, {0.322f, 0.13f}, {0.30f, 0.134f}, {0.27f, 0.128f}, {0.24f, 0.118f}};
@@ -659,19 +663,20 @@ void CarModel::Build(const Livery& L, int variant, int number) {
             for (int k = 0; k < N; ++k) {
                 float a = kTwoPi * (k + (row & 1) * 0.5f) / N;
                 Matrix xf = MatrixRotateX(a);
-                w.Box({bx, 0.341f, 0}, {0.022f, 0.008f, 0.022f}, Rgb(30, 30, 32), &xf);
+                w.Box({bx, 0.341f, 0}, {0.022f, 0.008f, 0.022f}, Rgb(30, 30, 32, kMatTyre), &xf);
             }
         }
         // rim: outer lip, deep barrel, face with a raised centre and lug nuts
-        w.Cylinder({0.118f, 0, 0}, {0.126f, 0, 0}, 0.245f, 0.238f, 28, ColorScale(L.rim, 1.1f), false, false);  // lip
-        w.Cylinder({-0.10f, 0, 0}, {0.118f, 0, 0}, 0.232f, 0.232f, 24, ColorScale(L.rim, 0.45f), false, false);  // barrel
-        w.Cylinder({0.07f, 0, 0}, {0.09f, 0, 0}, 0.232f, 0.232f, 24, ColorScale(L.rim, 0.35f), true, false);   // back of the face
-        w.Cylinder({0.09f, 0, 0}, {0.13f, 0, 0}, 0.075f, 0.06f, 16, L.rim, false, true);                     // hub
-        w.Cylinder({0.13f, 0, 0}, {0.14f, 0, 0}, 0.035f, 0.03f, 12, ColorScale(L.rim, 0.6f), false, true);   // centre nut
+        const Color rim = Metal(L.rim);
+        w.Cylinder({0.118f, 0, 0}, {0.126f, 0, 0}, 0.245f, 0.238f, 28, Metal(ColorScale(L.rim, 1.1f)), false, false);  // lip
+        w.Cylinder({-0.10f, 0, 0}, {0.118f, 0, 0}, 0.232f, 0.232f, 24, Metal(ColorScale(L.rim, 0.45f)), false, false);  // barrel
+        w.Cylinder({0.07f, 0, 0}, {0.09f, 0, 0}, 0.232f, 0.232f, 24, Metal(ColorScale(L.rim, 0.35f)), true, false);   // back of the face
+        w.Cylinder({0.09f, 0, 0}, {0.13f, 0, 0}, 0.075f, 0.06f, 16, rim, false, true);                     // hub
+        w.Cylinder({0.13f, 0, 0}, {0.14f, 0, 0}, 0.035f, 0.03f, 12, Metal(ColorScale(L.rim, 0.6f)), false, true);   // centre nut
         for (int k = 0; k < 5; ++k) {
             float a = kTwoPi * k / 5 + 0.3f;
             Vector3 c{0.132f, std::cos(a) * 0.048f, std::sin(a) * 0.048f};
-            w.Cylinder(c, Vector3Add(c, {0.014f, 0, 0}), 0.009f, 0.008f, 6, Rgb(180, 180, 186), false, true);
+            w.Cylinder(c, Vector3Add(c, {0.014f, 0, 0}), 0.009f, 0.008f, 6, Rgb(180, 180, 186, kMatChrome), false, true);
         }
         w.Cylinder({0.10f, 0, 0}, {0.12f, 0, 0}, 0.24f, 0.24f, 18, ColorScale(L.rim, 0.25f), false, false);  // shadowed well
         wb = w;  // the blurred wheel shares the tyre and rim, without separate spokes
@@ -683,7 +688,7 @@ void CarModel::Build(const Livery& L, int variant, int number) {
                 Vector3 c[8] = {{-0.012f, 0.06f, -0.013f}, {0.012f, 0.06f, -0.013f}, {0.012f, 0.06f, 0.013f}, {-0.012f, 0.06f, 0.013f},
                                 {-0.012f, 0.232f, -0.008f}, {0.006f, 0.232f, -0.008f}, {0.006f, 0.232f, 0.008f}, {-0.012f, 0.232f, 0.008f}};
                 for (Vector3& v : c) v = Vector3Transform(v, xf);
-                w.Hexa(c, L.rim);
+                w.Hexa(c, rim);
             }
         }
         // spokes smeared into a translucent disc at speed
@@ -708,12 +713,12 @@ void CarModel::Build(const Livery& L, int variant, int number) {
             spr.Cylinder(p0, p1, 0.014f, 0.014f, 4, sc, false, false);
         }
         dmp.Cylinder({0, 0, 0}, {0, 0.55f, 0}, 0.032f, 0.032f, 8, Rgb(40, 40, 44), true, false);
-        dmp.Cylinder({0, 0.55f, 0}, {0, 1.0f, 0}, 0.014f, 0.014f, 6, Rgb(200, 200, 205), false, true);
+        dmp.Cylinder({0, 0.55f, 0}, {0, 1.0f, 0}, 0.014f, 0.014f, 6, Rgb(200, 200, 205, kMatChrome), false, true);
     }
 
     // ----------------------------------------------------------------- interior (seen from the cockpit camera)
     {
-        Color dash = Rgb(30, 30, 33), cage = Rgb(205, 205, 210), cloth = Rgb(40, 40, 44);
+        Color dash = Rgb(30, 30, 33), cage = Rgb(205, 205, 210, kMatSatin), cloth = Rgb(40, 40, 44);
         float roofY = BodyTop(-0.3f) + CabinHeight(-0.3f);
         // dashboard
         {
@@ -778,6 +783,100 @@ void CarModel::Build(const Livery& L, int variant, int number) {
             in.Box({s * 0.36f, 0.42f, -0.66f}, {0.22f, 0.34f, 0.05f}, cloth);   // seat back
         }
         in.Box({0, -0.18f, -0.3f}, {0.76f, 0.02f, 1.05f}, Rgb(36, 36, 38));      // floor
+        // bucket seats: side bolsters at the hips and shoulders, a head-restraint wing and the harness slots
+        for (int s = -1; s <= 1; s += 2) {
+            float sx = s * 0.36f;
+            for (int w = -1; w <= 1; w += 2) {
+                in.Box({sx + w * 0.205f, 0.13f, -0.44f}, {0.03f, 0.09f, 0.22f}, ColorScale(cloth, 1.15f));   // hip bolster
+                in.Box({sx + w * 0.215f, 0.48f, -0.6f}, {0.035f, 0.26f, 0.07f}, ColorScale(cloth, 1.15f));   // shoulder wing
+                in.Box({sx + w * 0.14f, 0.83f, -0.62f}, {0.03f, 0.09f, 0.08f}, ColorScale(cloth, 1.1f));     // head wing
+            }
+            in.Box({sx, 0.88f, -0.66f}, {0.14f, 0.05f, 0.05f}, cloth);                                       // seat top
+            in.Box({sx, 0.70f, -0.62f}, {0.12f, 0.012f, 0.012f}, Rgb(12, 12, 14));                            // harness slots
+            in.Box({sx + s * 0.002f, 0.62f, -0.612f}, {0.06f, 0.05f, 0.002f}, ColorScale(L.accent, 0.7f));     // seat logo panel
+            // five-point harness: shoulder straps up over the seat back to the harness bar, a cam-lock buckle,
+            // lap belts and the crotch strap (all red webbing with satin hardware)
+            Color web = Rgb(190, 26, 26);
+            for (int w = -1; w <= 1; w += 2) {
+                in.Box({sx + w * 0.07f, 0.78f, -0.74f}, {0.022f, 0.12f, 0.005f}, web);
+                in.Box({sx + w * 0.07f, 0.88f, -0.84f}, {0.022f, 0.005f, 0.1f}, web);
+                in.Box({sx + w * 0.11f, 0.14f, -0.36f}, {0.022f, 0.005f, 0.1f}, web);
+                in.Box({sx + w * 0.07f, 0.66f, -0.72f}, {0.03f, 0.016f, 0.008f}, Rgb(190, 190, 196, kMatSatin));  // adjusters
+            }
+            in.Cylinder({sx, 0.19f, -0.30f}, {sx, 0.19f, -0.29f}, 0.04f, 0.04f, 14, Rgb(200, 200, 206, kMatChrome), true, true);  // cam buckle
+            in.Box({sx, 0.10f, -0.32f}, {0.022f, 0.08f, 0.005f}, web);
+        }
+        // harness bar across the main hoop with padding on the bars by the crew's heads
+        in.Cylinder({-0.6f, 0.86f, -0.95f}, {0.6f, 0.86f, -0.95f}, 0.02f, 0.02f, 8, cage, false, false);
+        for (int s = -1; s <= 1; s += 2) {
+            in.Cylinder({s * 0.56f, roofY - 0.06f, -0.1f}, {s * 0.56f, roofY - 0.06f, -0.6f}, 0.034f, 0.034f, 10, Rgb(20, 20, 22), true, true);
+            in.Cylinder({s * 0.70f, 0.08f, 0.1f}, {s * 0.70f, 0.14f, -0.5f}, 0.032f, 0.032f, 10, Rgb(20, 20, 22), true, true);
+        }
+        // driver's door: a window net in a frame (mesh of thin straps) and a pull strap on each door card
+        {
+            const float nx = 0.70f, z0 = -0.55f, z1 = 0.05f, y0 = 0.32f, y1 = roofY - 0.14f;
+            Color net = Rgb(28, 28, 30);
+            for (int k = 0; k <= 7; ++k) {
+                float z = z0 + (z1 - z0) * k / 7.0f;
+                in.Box({nx, (y0 + y1) * 0.5f, z}, {0.004f, (y1 - y0) * 0.5f, 0.006f}, net);
+            }
+            for (int k = 0; k <= 4; ++k) {
+                float y = y0 + (y1 - y0) * k / 4.0f;
+                in.Box({nx, y, (z0 + z1) * 0.5f}, {0.004f, 0.006f, (z1 - z0) * 0.5f}, net);
+            }
+            in.Cylinder({nx, y1, z0}, {nx, y1, z1}, 0.01f, 0.01f, 6, cage, false, false);  // net rod
+        }
+        for (int s = -1; s <= 1; s += 2) {
+            in.Box({s * 0.735f, 0.24f, -0.1f}, {0.006f, 0.012f, 0.16f}, Rgb(200, 30, 26));                    // door pull strap
+            in.Box({s * 0.735f, 0.02f, -0.3f}, {0.006f, 0.1f, 0.3f}, ColorScale(Rgb(46, 46, 50), 0.8f));      // card recess
+        }
+        // footwells: a chequer-plate floor (ribbed aluminium) and a pedal box with an organ-hinged throttle
+        for (int s = -1; s <= 1; s += 2) {
+            float fx = s * 0.34f;
+            in.Box({fx, -0.158f, 0.18f}, {0.2f, 0.003f, 0.2f}, Rgb(150, 152, 156, kMatSatin));
+            for (int k = 0; k < 9; ++k) {
+                float z = 0.02f + k * 0.04f;
+                for (int j = 0; j < 5; ++j)
+                    in.Box({fx - 0.16f + j * 0.08f + (k & 1) * 0.04f, -0.152f, z}, {0.016f, 0.004f, 0.004f},
+                           Rgb(176, 178, 182, kMatSatin));
+            }
+        }
+        {
+            Color ped = Rgb(170, 170, 176, kMatSatin);
+            in.Box({0.36f, 0.08f, 0.38f}, {0.16f, 0.03f, 0.04f}, Rgb(30, 30, 32));                   // pedal box housing
+            const float px[3] = {0.25f, 0.36f, 0.46f};
+            for (int k = 0; k < 3; ++k) {
+                float top = k == 2 ? -0.02f : 0.06f;
+                in.Cylinder({px[k], 0.08f, 0.36f}, {px[k], top - 0.06f, 0.30f}, 0.008f, 0.008f, 6, Rgb(40, 40, 44), false, false);
+                Vector3 pc{px[k], top - 0.08f, 0.29f};
+                in.Box(pc, {k == 1 ? 0.045f : 0.035f, 0.045f, 0.008f}, ped);
+                for (int r = -1; r <= 1; ++r) in.Box(Vector3Add(pc, {0, r * 0.025f, -0.009f}), {0.03f, 0.004f, 0.003f}, Rgb(30, 30, 32));
+            }
+            in.Box({0.52f, -0.12f, 0.24f}, {0.04f, 0.03f, 0.09f}, Rgb(60, 60, 64));  // dead pedal
+        }
+        // co-driver's footrest plate, intercom box with coiled cables, and a pace-note book clipped to the dash
+        in.Box({-0.36f, -0.08f, 0.32f}, {0.14f, 0.07f, 0.008f}, Rgb(150, 152, 156, kMatSatin));
+        in.Box({0.0f, 0.12f, 0.30f}, {0.05f, 0.03f, 0.04f}, Rgb(24, 24, 26));
+        for (int s = -1; s <= 1; s += 2)
+            for (int k = 0; k < 6; ++k) {
+                float a0 = k * 1.2f, a1 = (k + 1) * 1.2f;
+                Vector3 p0{s * (0.05f + k * 0.035f), 0.12f + std::sin(a0) * 0.015f, 0.28f - k * 0.05f + std::cos(a0) * 0.015f};
+                Vector3 p1{s * (0.05f + (k + 1) * 0.035f), 0.12f + std::sin(a1) * 0.015f, 0.28f - (k + 1) * 0.05f + std::cos(a1) * 0.015f};
+                in.Cylinder(p0, p1, 0.005f, 0.005f, 4, Rgb(16, 16, 18), false, false);
+            }
+        in.Box({-0.5f, 0.535f, 0.53f}, {0.09f, 0.01f, 0.06f}, Rgb(240, 236, 220));   // pace-note book
+        in.Box({-0.5f, 0.547f, 0.53f}, {0.03f, 0.004f, 0.05f}, Rgb(200, 40, 30));    // clip
+        // switch panel: lit LED rings beside each toggle, a big rotary for the lights and a fuse-box cover
+        for (int k = 0; k < 6; ++k) {
+            float x = -0.09f + k * 0.036f;
+            in.Box({x, 0.255f, 0.414f}, {0.004f, 0.004f, 0.002f}, k < 2 ? Rgb(255, 60, 40) : Rgb(60, 230, 90));
+        }
+        in.Cylinder({0.12f, 0.27f, 0.42f}, {0.12f, 0.27f, 0.405f}, 0.02f, 0.016f, 12, Rgb(36, 36, 40), true, true);
+        in.Box({-0.2f, 0.22f, 0.43f}, {0.07f, 0.05f, 0.006f}, Rgb(54, 54, 58));
+        // roof: a scoop vent and the extinguisher pull handle
+        in.Box({0.0f, roofY - 0.052f, -0.25f}, {0.12f, 0.008f, 0.1f}, Rgb(28, 28, 30));
+        for (int k = 0; k < 5; ++k) in.Box({0.0f, roofY - 0.06f, -0.33f + k * 0.04f}, {0.11f, 0.003f, 0.004f}, Rgb(14, 14, 16));
+        in.Cylinder({-0.05f, roofY - 0.06f, 0.05f}, {-0.05f, roofY - 0.1f, 0.05f}, 0.012f, 0.012f, 6, Rgb(200, 30, 26), false, true);
         // headliner (faces inwards: a thin box seen from below)
         in.Box({0, roofY - 0.035f, -0.4f}, {0.62f, 0.012f, 0.5f}, Rgb(70, 70, 74));
         // roll cage: A-pillar bars, roof hoop, door bars, X brace
@@ -911,10 +1010,12 @@ void CarModel::DrawPart(Renderer& r, int part, Matrix xf, const CarLook* look) c
     CarLook none;
     const CarLook& lk = look ? *look : none;
     bool shadow = r.InShadowPass();
-    if (!shadow) r.SetCarSurface(true, lk.dirt, lk.dirtColor, lk.damage);
+    if (!shadow) r.SetCarSurface(true, lk.dirt, lk.dirtColor, lk.damage, lk.weather, lk.dents);
+    if (!shadow) r.SetMaterialTags(true);
     r.Draw(parts[part], part == kPartBonnet || part == kPartWing ? MatKind::Paint : MatKind::Rubber, xf);
     if (part == kPartBumperF) r.Draw(partLamps, MatKind::Rubber, xf, Rgb(150, 140, 120));  // smashed lamps, dark
     if (!shadow) r.SetCarSurface(false);
+    if (!shadow) r.SetMaterialTags(false);
 }
 
 void CarModel::Draw(Renderer& r, const CarPose& pose, Color tint, const CarLook* look, bool cockpit) const {
@@ -924,7 +1025,8 @@ void CarModel::Draw(Renderer& r, const CarPose& pose, Color tint, const CarLook*
     bool shadow = r.InShadowPass();
     bool ghost = tint.a < 250;
     r.SetPropDetail(false);
-    if (!shadow) r.SetCarSurface(true, lk.dirt, lk.dirtColor, lk.damage);
+    if (!shadow) r.SetMaterialTags(!ghost);
+    if (!shadow) r.SetCarSurface(true, lk.dirt, lk.dirtColor, lk.damage, lk.weather, lk.dents);
     r.Draw(body, MatKind::Paint, pose.xf, tint);
     r.Draw(dark, MatKind::Rubber, pose.xf, tint);
     for (int i = 0; i < kPartCount; ++i)
@@ -1040,10 +1142,11 @@ void CarModel::Draw(Renderer& r, const CarPose& pose, Color tint, const CarLook*
         }
     }
     if (!shadow) {
-        r.SetCarSurface(true, lk.dirt, lk.dirtColor, lk.damage);
+        r.SetCarSurface(true, lk.dirt, lk.dirtColor, lk.damage, lk.weather, lk.dents);
         if (!cockpit) r.Draw(glass, MatKind::Glass, pose.xf, ghost ? tint : ColorAlpha(tint, 0.8f));
         if (!ghost) r.Draw(decals, MatKind::Decal, pose.xf, tint);
         r.SetCarSurface(false);
+        r.SetMaterialTags(false);
     }
     r.SetPropDetail(true);
 }

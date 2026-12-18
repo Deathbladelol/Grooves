@@ -56,7 +56,7 @@ done
 STAGE="$OUT/apk"
 rm -rf "$STAGE"; mkdir -p "$STAGE/assets" "$STAGE/res"
 cp "$ROOT/assets/font.ttf" "$ROOT"/assets/engine_*.wav "$STAGE/assets/"
-mkdir -p "$STAGE/assets/tex"; cp "$ROOT"/assets/tex/*.jpg "$STAGE/assets/tex/"
+mkdir -p "$STAGE/assets/tex" "$STAGE/assets/models"; cp "$ROOT"/assets/tex/*.jpg "$STAGE/assets/tex/"; cp "$ROOT"/assets/models/*.dlm "$STAGE/assets/models/"
 "$BT/aapt2" compile --dir "$HERE/res" -o "$STAGE/res.zip"
 "$BT/aapt2" link -o "$STAGE/unsigned.apk" -I "$PLATFORM_JAR" \
   --manifest "$HERE/AndroidManifest.xml" -A "$STAGE/assets" \

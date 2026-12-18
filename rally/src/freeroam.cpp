@@ -311,14 +311,16 @@ void FreeRoam::DrawWalker(Renderer& r) const {
     for (int i = 0; i < n; ++i) {
         v[i * 3] = walkerMb.pos[i].x; v[i * 3 + 1] = walkerMb.pos[i].y; v[i * 3 + 2] = walkerMb.pos[i].z;
         nr[i * 3] = walkerMb.nrm[i].x; nr[i * 3 + 1] = walkerMb.nrm[i].y; nr[i * 3 + 2] = walkerMb.nrm[i].z;
-        c[i * 4] = walkerMb.col[i].r; c[i * 4 + 1] = walkerMb.col[i].g; c[i * 4 + 2] = walkerMb.col[i].b; c[i * 4 + 3] = 255;
+        c[i * 4] = walkerMb.col[i].r; c[i * 4 + 1] = walkerMb.col[i].g; c[i * 4 + 2] = walkerMb.col[i].b; c[i * 4 + 3] = walkerMb.col[i].a;
     }
     UpdateMeshBuffer(walker, 0, v.data(), n * 3 * (int)sizeof(float), 0);
     UpdateMeshBuffer(walker, 2, nr.data(), n * 3 * (int)sizeof(float), 0);
     UpdateMeshBuffer(walker, 3, c.data(), n * 4, 0);
     walker.vertexCount = n;
     walker.triangleCount = n / 3;
+    r.SetMaterialTags(true);   // skin and hair marks
     r.Draw(walker, MatKind::Prop, MatrixIdentity());
+    r.SetMaterialTags(false);
 }
 
 void FreeRoam::DrawMarkers(float time, Vector3 camPos) const {
