@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Grooves Skate Session</title>
-<meta name="claude:search" content="A retro 3D skateboarding arcade game in a low-poly, pixelated late-90s console style. Skate a sunny concrete park with quarter pipes, a funbox, rails, stairs and kickers, chaining flips, grabs, grinds and manuals into big combos during a two-minute session. Collect the G-R-O-O-V-E letters, find gaps and a hidden tape, and chase a high score to a chiptune soundtrack.">
+<meta name="claude:search" content="A retro 3D skateboarding arcade game in a low-poly, pixelated late-90s console style. Skate a sunny concrete park with quarter pipes, a funbox, rails, stairs and kickers, chaining flips, grabs, grinds and manuals into big combos during a two-minute session. Every trick is done with flick gestures on the right stick, with on-screen joysticks on phones. Collect the G-R-O-O-V-E letters, find gaps and a hidden tape, and chase a high score to a chiptune soundtrack.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Press+Start+2P&display=swap" rel="stylesheet">
@@ -39,7 +39,7 @@ html,body{margin:0;height:100%;background:#2a1d14;overflow:hidden;color:#fff;fon
 #bal{position:absolute;left:50%;top:58%;width:230px;height:16px;margin-left:-115px;border:3px solid #000;background:linear-gradient(90deg,var(--r),var(--y) 28%,var(--g) 44% 56%,var(--y) 72%,var(--r));display:none}
 #bal.v{transform:rotate(-90deg);left:auto;right:40px;top:45%;margin:0}
 #bal i{position:absolute;top:-8px;left:50%;width:8px;height:26px;margin-left:-4px;background:#fff;border:3px solid #000}
-#mute{position:fixed;right:12px;bottom:12px;pointer-events:auto;z-index:5}
+#mute{position:fixed;right:12px;top:64px;pointer-events:auto;z-index:5}
 .screen{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:16px;overflow:auto;background:linear-gradient(180deg,rgba(30,12,4,.25),rgba(30,12,4,.75))}
 .screen.on{display:flex}
 .card{width:min(680px,100%);margin:auto;text-align:center}
@@ -65,8 +65,15 @@ button.alt{background:#f3e9da}
 #load{font-size:10px;color:#cbb9a4;margin-top:16px}
 #touch{display:none;position:fixed;inset:auto 0 0 0;height:200px;pointer-events:none}
 body.touch.playing #touch{display:block}
-#touch button{position:absolute;pointer-events:auto;padding:0;min-height:0;font-size:9px;background:rgba(255,210,63,.78);touch-action:none}
-#touch .d{width:58px;height:58px;font-size:16px}
+#touch button{position:absolute;pointer-events:auto;padding:0;min-height:0;font-size:8px;background:rgba(255,210,63,.78);touch-action:none}
+.joy{position:absolute;bottom:22px;width:140px;height:140px;border-radius:50%;border:3px solid #000;background:rgba(255,210,63,.22);pointer-events:auto;touch-action:none}
+.joy i{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px 0 0 -31px;border-radius:50%;background:rgba(255,210,63,.9);border:3px solid #000;box-shadow:3px 3px 0 #000}
+.joy b{position:absolute;left:0;right:0;top:-18px;text-align:center;font-size:8px;font-weight:400;color:#fff}
+#joyL{left:22px}#joyR{right:22px}
+#joyR{background:rgba(57,230,255,.2)}#joyR i{background:rgba(57,230,255,.9)}
+#rsv{position:absolute;right:16px;bottom:16px;width:64px;height:64px;border-radius:50%;border:3px solid rgba(0,0,0,.6);background:rgba(0,0,0,.25)}
+#rsv i{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--c);border:2px solid #000}
+body.touch #rsv{display:none}
 @keyframes flash{50%{filter:brightness(1.6)}}
 @keyframes pop{0%{opacity:0;transform:scale(.6)}15%{opacity:1;transform:scale(1.15)}30%{transform:scale(1)}80%{opacity:1}100%{opacity:0;transform:translateY(-30px)}}
 @media (prefers-reduced-motion:reduce){#pop.go{animation:none;opacity:1}#spec.full i{animation:none}}
@@ -87,6 +94,7 @@ body.touch.playing #touch{display:block}
   <div id="toast" class="o"></div>
   <div id="pop" class="o"></div>
   <div id="bal"><i></i></div>
+  <div id="rsv" title="Right stick"><i></i></div>
   <div id="combo"><div id="tricks" class="o"></div><div id="cpts" class="o"></div></div>
 </div>
 
@@ -135,16 +143,9 @@ body.touch.playing #touch{display:block}
 <button id="mute">MUSIC ON</button>
 
 <div id="touch">
-  <button class="d" data-k="up" style="left:76px;bottom:128px">&#9650;</button>
-  <button class="d" data-k="down" style="left:76px;bottom:12px">&#9660;</button>
-  <button class="d" data-k="left" style="left:16px;bottom:70px">&#9664;</button>
-  <button class="d" data-k="right" style="left:136px;bottom:70px">&#9654;</button>
-  <button data-k="grind" style="right:84px;bottom:132px;width:62px;height:52px">GRIND</button>
-  <button data-k="flip" style="right:150px;bottom:72px;width:62px;height:52px">FLIP</button>
-  <button data-k="grab" style="right:18px;bottom:72px;width:62px;height:52px">GRAB</button>
-  <button data-k="ollie" style="right:84px;bottom:12px;width:62px;height:52px">OLLIE</button>
-  <button data-k="manual" style="right:18px;bottom:144px;width:56px;height:40px;font-size:7px">MANUAL</button>
-  <button data-k="pause" style="left:50%;margin-left:-28px;bottom:12px;width:56px;height:36px;font-size:7px">PAUSE</button>
+  <div class="joy" id="joyL"><b class="o">MOVE</b><i></i></div>
+  <div class="joy" id="joyR"><b class="o">TRICKS</b><i></i></div>
+  <button data-k="pause" style="left:50%;margin-left:-28px;bottom:16px;width:56px;height:36px">PAUSE</button>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -153,16 +154,19 @@ body.touch.playing #touch{display:block}
 const $ = id => document.getElementById(id);
 
 const KEYS = [
-  ['Arrows / WASD', 'roll, steer, spin in the air'],
-  ['Up (hold)', 'push for speed'],
-  ['Space', 'hold to crouch, release to ollie'],
-  ['J + direction', 'flip tricks'],
-  ['K + direction', 'grab tricks (hold for points)'],
-  ['L near a rail or ledge', 'grind, then left/right to balance'],
-  ['Up, Down (quick)', 'manual (M also works)'],
-  ['Special full', 'K + J in the air, or J + L on a rail'],
-  ['Esc / P', 'pause and see goals'],
-  ['Gamepad', 'A ollie, X flip, B grab, Y grind']
+  ['Left stick / WASD / arrows', 'steer, push (up), brake (down), spin in the air'],
+  ['Right stick / I J K L', 'every trick: I up, K down, J left, L right'],
+  ['Pull back, flick forward', 'ollie'],
+  ['Pull back, flick up-left / up-right', 'kickflip / heelflip'],
+  ['Pull back, flick left / right', 'pop shove-it / FS shove-it'],
+  ['Pull back, half circle', '360 flip (clockwise) / laser flip (counter)'],
+  ['Pull back, full circle', 'double kickflip / double heelflip'],
+  ['Push forward, flick back', 'nollie, nollie kickflip / heelflip'],
+  ['In the air: flick', 'late flips; hold a direction to grab'],
+  ['Land on a rail or ledge', 'auto grind; right stick sets the grind, hold it to lock the coping'],
+  ['Right stick half back / forward', 'manual / nose manual (keys: Up then Down, or M)'],
+  ['Special full', 'full circle in the air'],
+  ['Space', 'quick ollie'], ['Esc / P', 'pause and see goals']
 ];
 const keysHtml = KEYS.map(([k, v]) => `<div><b>${k}</b> ${v}</div>`).join('');
 $('keysList').innerHTML = keysHtml;
@@ -243,8 +247,14 @@ seg([-LP, QPH, LP], [LP, QPH, LP], 'coping', [0, 0, -1]);
 seg([-LP, QPH, -LP], [LP, QPH, -LP], 'coping', [0, 0, 1]);
 
 /* ================= TRICKS & GOALS ================= */
-const FLIPS = { '': ['Kickflip', 100, [0, 0, 1]], L: ['Heelflip', 100, [0, 0, -1]], R: ['Pop Shove-It', 100, [0, .5, 0]], U: ['Impossible', 200, [1, 0, 0]], D: ['360 Flip', 250, [0, 1, 1]], UL: ['Varial Kickflip', 300, [0, .5, 1]], UR: ['Hardflip', 300, [.5, 0, 1]], DL: ['Inward Heelflip', 300, [0, -.5, -1]], DR: ['Double Kickflip', 400, [0, 0, 2], .55] };
-const GRABS = { '': ['Indy', 150], L: ['Melon', 150], R: ['Stalefish', 200], U: ['Nosegrab', 150], D: ['Tailgrab', 150], UL: ['Japan', 250], UR: ['Crossbone', 250], DL: ['Method', 250], DR: ['Rocket Air', 300] };
+const FT = {
+  'Kickflip': [100, [0, 0, 1]], 'Heelflip': [100, [0, 0, -1]], 'Pop Shove-It': [100, [0, .5, 0]], 'FS Shove-It': [100, [0, -.5, 0]],
+  '360 Flip': [250, [0, 1, 1]], 'Laser Flip': [300, [0, -1, -1]], 'Double Kickflip': [400, [0, 0, 2], .55], 'Double Heelflip': [400, [0, 0, -2], .55],
+  'Nollie Kickflip': [150, [0, 0, 1]], 'Nollie Heelflip': [150, [0, 0, -1]], 'Nollie Shove-It': [150, [0, .5, 0]], 'Nollie 360 Flip': [300, [0, 1, 1]],
+  'Late Kickflip': [200, [0, 0, 1]], 'Late Heelflip': [200, [0, 0, -1]], 'Late Shove-It': [150, [0, .5, 0]], 'Impossible': [200, [1, 0, 0]], 'Late 360 Flip': [350, [0, 1, 1]],
+  'Starburst Flip': [2000, [1, 1, 2], .8]
+};
+const GRABS = { L: ['Melon', 150], R: ['Indy', 150], U: ['Nosegrab', 150], D: ['Tailgrab', 150], UL: ['Japan', 250], UR: ['Crossbone', 250], DL: ['Method', 250], DR: ['Stalefish', 250] };
 const GRINDS = { '': ['50-50', 100], U: ['Nosegrind', 150], D: ['5-0', 150], L: ['Boardslide', 150, 1], R: ['Lipslide', 200, 1], UL: ['Crooked', 250], UR: ['Smith', 250], DL: ['Feeble', 250], DR: ['Bluntslide', 300, 1] };
 const GAPS = [
   ['Funbox Gap', 500, (a, s, p) => (a.tag === 'fbW' && p.x > 4.3) || (a.tag === 'fbE' && p.x < -4.3)],
@@ -502,12 +512,12 @@ const shadow = new THREE.Mesh(new THREE.CircleGeometry(.55, 12), new THREE.MeshB
 scene.add(shadow);
 
 /* ================= GAME STATE ================= */
-const S = { p: new V3(-18, 0, 0), v: new V3(), n: new V3(0, 1, 0), heading: Math.PI / 2, state: 'ground', fakie: false, fakieT: 0, air: null, grind: null, manual: null, bailT: 0, charging: false, charge: 0, landGrace: 0, flipBuf: 0, grabBuf: 0, grindBuf: 0, manualBuf: 0, manualNose: false, lastTag: 'ground', lastQ: null, lastSafe: new V3(-18, 0, 0) };
+const S = { p: new V3(-18, 0, 0), v: new V3(), n: new V3(0, 1, 0), heading: Math.PI / 2, state: 'ground', fakie: false, fakieT: 0, air: null, grind: null, manual: null, bailT: 0, charging: false, charge: 0, landGrace: 0, manualBuf: 0, manualNose: false, lastTag: 'ground', lastQ: null, lastSafe: new V3(-18, 0, 0) };
 let combo = [], score = 0, special = 0, specialOn = false, mode = 'title', timed = true, timeLeft = SESSION, paused = false;
 let gapsFound = new Set(), comboVer = 0;
 
 function resetSkater() {
-  Object.assign(S, { state: 'ground', fakie: false, fakieT: 0, air: null, grind: null, manual: null, bailT: 0, charging: false, landGrace: 0, flipBuf: 0, grabBuf: 0, grindBuf: 0, manualBuf: 0, heading: Math.PI / 2 });
+  Object.assign(S, { state: 'ground', fakie: false, fakieT: 0, air: null, grind: null, manual: null, bailT: 0, charging: false, landGrace: 0, manualBuf: 0, heading: Math.PI / 2 });
   S.p.set(-18, 0, 0); S.v.set(0, 0, 0); S.lastSafe.copy(S.p);
   sk.body.rotation.set(0, 0, 0); sk.board.position.set(0, .1, 0); sk.board.rotation.set(0, 0, 0);
 }
@@ -516,30 +526,97 @@ function resetSkater() {
 const down = new Set(), pressed = new Set(), released = new Set();
 const kd = k => { if (!down.has(k)) { down.add(k); pressed.add(k); } };
 const ku = k => { if (down.has(k)) { down.delete(k); released.add(k); } };
-const KEYMAP = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'ollie', KeyJ: 'flip', KeyK: 'grab', KeyL: 'grind', KeyM: 'manual', Escape: 'pause', KeyP: 'pause', KeyN: 'music' };
-addEventListener('keydown', e => { const k = KEYMAP[e.code]; if (!k) return; e.preventDefault(); audioInit(); kd(k); });
+const KEYMAP = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', KeyI: 'rU', KeyK: 'rD', KeyJ: 'rL', KeyL: 'rR', Space: 'ollie', KeyM: 'manual', Escape: 'pause', KeyP: 'pause', KeyN: 'music' };
+const keyT = {};
+addEventListener('keydown', e => { const k = KEYMAP[e.code]; if (!k) return; e.preventDefault(); audioInit(); if (!down.has(k)) keyT[k] = performance.now(); kd(k); });
 addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) { e.preventDefault(); ku(k); } });
-addEventListener('blur', () => { [...down].forEach(ku); if (mode === 'play' && !paused) setPause(true); });
-const ix = () => (down.has('right') ? 1 : 0) - (down.has('left') ? 1 : 0);
-const iy = () => (down.has('up') ? 1 : 0) - (down.has('down') ? 1 : 0);
-const dirKey = () => (down.has('up') ? 'U' : down.has('down') ? 'D' : '') + (down.has('left') ? 'L' : down.has('right') ? 'R' : '');
+addEventListener('blur', () => { [...down].forEach(ku); TS.L.x = TS.L.y = TS.R.x = TS.R.y = 0; if (mode === 'play' && !paused) setPause(true); });
+const TS = { L: { x: 0, y: 0 }, R: { x: 0, y: 0 } }, GP = { L: { x: 0, y: 0 }, R: { x: 0, y: 0 } };
+const LS = { x: 0, y: 0 }, RV = { x: 0, y: 0 };
+const ix = () => LS.x, iy = () => LS.y;
+function axisKeys(neg, pos) { const a = down.has(neg), b = down.has(pos); if (a && b) return (keyT[pos] || 0) > (keyT[neg] || 0) ? 1 : -1; return a ? -1 : b ? 1 : 0; }
+function readSticks() {
+  let x = axisKeys('left', 'right') + TS.L.x + GP.L.x, y = axisKeys('down', 'up') + TS.L.y + GP.L.y;
+  LS.x = clamp(x, -1, 1); LS.y = clamp(y, -1, 1);
+  x = axisKeys('rL', 'rR') + TS.R.x + GP.R.x; y = axisKeys('rD', 'rU') + TS.R.y + GP.R.y;
+  const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; } RV.x = x; RV.y = y;
+}
 if (matchMedia('(pointer:coarse)').matches) document.body.classList.add('touch');
+function joy(el, st) {
+  const knob = el.querySelector('i'); let id = null, cx = 0, cy = 0; const R = 52;
+  const move = e => { if (e.pointerId !== id) return; let dx = (e.clientX - cx) / R, dy = -(e.clientY - cy) / R; const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; } st.x = dx; st.y = dy; knob.style.transform = `translate(${dx * R}px,${-dy * R}px)`; };
+  el.addEventListener('pointerdown', e => { e.preventDefault(); audioInit(); id = e.pointerId; try { el.setPointerCapture(id); } catch (_) {} const b = el.getBoundingClientRect(); cx = b.left + b.width / 2; cy = b.top + b.height / 2; move(e); });
+  el.addEventListener('pointermove', move);
+  const end = e => { if (e.pointerId !== id) return; id = null; st.x = st.y = 0; knob.style.transform = ''; };
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, end);
+}
+joy($('joyL'), TS.L); joy($('joyR'), TS.R);
 document.querySelectorAll('#touch button').forEach(b => {
   const k = b.dataset.k;
-  b.addEventListener('pointerdown', e => { e.preventDefault(); audioInit(); try { b.setPointerCapture(e.pointerId); } catch (_) {} kd(k); });
-  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => ku(k));
+  b.addEventListener('pointerdown', e => { e.preventDefault(); audioInit(); kd(k); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => ku(k));
 });
-const PAD = { 0: 'ollie', 2: 'flip', 1: 'grab', 3: 'grind', 9: 'pause', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
+const PAD = { 0: 'ollie', 9: 'pause', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
 const padPrev = new Set();
+const dz = v => Math.abs(v) < .18 ? 0 : v;
 function pollPad() {
-  const gp = navigator.getGamepads ? [...navigator.getGamepads()].find(Boolean) : null; if (!gp) return;
+  const gp = navigator.getGamepads ? [...navigator.getGamepads()].find(Boolean) : null;
+  if (!gp) { GP.L.x = GP.L.y = GP.R.x = GP.R.y = 0; return; }
   const now = new Set();
   for (const [i, k] of Object.entries(PAD)) if (gp.buttons[i] && gp.buttons[i].pressed) now.add(k);
-  const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
-  if (ax < -.5) now.add('left'); if (ax > .5) now.add('right'); if (ay < -.5) now.add('up'); if (ay > .5) now.add('down');
+  GP.L.x = dz(gp.axes[0] || 0); GP.L.y = -dz(gp.axes[1] || 0); GP.R.x = dz(gp.axes[2] || 0); GP.R.y = -dz(gp.axes[3] || 0);
   for (const k of now) if (!padPrev.has(k)) { audioInit(); kd(k); }
   for (const k of padPrev) if (!now.has(k)) ku(k);
   padPrev.clear(); now.forEach(k => padPrev.add(k));
+}
+
+/* ---- right stick gesture reader (flick tricks) ---- */
+const DIRS = ['U', 'UR', 'R', 'DR', 'D', 'DL', 'L', 'UL'];
+const dir8 = (x, y) => DIRS[Math.round(((Math.atan2(x, y) * 180 / Math.PI) + 360) % 360 / 45) % 8];
+const upH = d => d[0] === 'U', dnH = d => d[0] === 'D';
+const RS = { st: 'idle', start: '', last: '', rot: 0, prev: 0, t: 0, ct: 0, stable: 0, gap: false, grabbed: false, manT: 0 };
+function rsDir() { return Math.hypot(RV.x, RV.y) > .5 ? dir8(RV.x, RV.y) : ''; }
+function rsUpdate(dt) {
+  const x = RV.x, y = RV.y, m = Math.hypot(x, y), a = Math.atan2(x, y);
+  if (S.state === 'ground' && !S.manual && RS.st === 'idle' && m > .25 && m < .6 && Math.abs(y) > Math.abs(x)) { RS.manT += dt; if (RS.manT > .2) { startManual(y > 0); RS.manT = 0; } } else RS.manT = 0;
+  if (RS.st === 'wait') { if (m < .3) RS.st = 'idle'; return; }
+  if (RS.st === 'idle') { if (m < .6) return; const d = dir8(x, y); Object.assign(RS, { st: 'on', start: d, last: d, rot: 0, prev: a, t: 0, ct: 0, stable: 0, gap: false, grabbed: false }); }
+  RS.t += dt;
+  if (m > .6) {
+    let d = a - RS.prev; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU;
+    if (!RS.gap && Math.abs(d) < 2.4) RS.rot += d;
+    RS.gap = false; RS.prev = a; RS.ct = 0;
+    const nd = dir8(x, y); RS.stable = nd === RS.last ? RS.stable + dt : 0; RS.last = nd;
+    if (RS.grabbed) return;
+    if (dnH(RS.start) && dnH(RS.last) && S.state !== 'air') { S.charging = true; S.charge += dt; }
+    if (S.state === 'air' && RS.t > .2 && Math.abs(RS.rot) < .8 && RS.last === RS.start && !S.air.flip) { RS.grabbed = true; startGrab(RS.last); return; }
+    if (S.state !== 'air' && RS.stable > .08 && Math.abs(RS.rot) < 2.4 && ((dnH(RS.start) && upH(RS.last)) || (upH(RS.start) && dnH(RS.last)))) fire();
+  } else { RS.gap = true; RS.ct += dt; if (RS.ct > .07) fire(); }
+}
+function fire() {
+  const st = RS.start, last = RS.last, rot = RS.rot, deg = Math.abs(rot) * 180 / Math.PI, dur = RS.t, grabbed = RS.grabbed;
+  RS.st = Math.hypot(RV.x, RV.y) > .3 ? 'wait' : 'idle'; RS.grabbed = false;
+  const charge = S.charge; S.charging = false; S.charge = 0;
+  if (grabbed || S.state === 'bail') return;
+  const power = clamp(1.2 - dur * .5, .85, 1.12) * (.92 + .22 * Math.min(1, charge / .3));
+  if (S.state === 'air') {
+    if (deg >= 300 && specialOn) return startFlip('Starburst Flip');
+    if (deg >= 160) return startFlip('Late 360 Flip');
+    return startFlip({ L: 'Late Kickflip', UL: 'Late Kickflip', DL: 'Late Kickflip', R: 'Late Heelflip', UR: 'Late Heelflip', DR: 'Late Heelflip', U: 'Late Shove-It', D: 'Impossible' }[last]);
+  }
+  let t = null;
+  if (dnH(st)) {
+    if (deg >= 300) t = specialOn ? 'Starburst Flip' : rot > 0 ? 'Double Kickflip' : 'Double Heelflip';
+    else if (deg >= 160) t = rot > 0 ? '360 Flip' : 'Laser Flip';
+    else t = { U: '', UL: 'Kickflip', UR: 'Heelflip', L: 'Pop Shove-It', R: 'FS Shove-It' }[last];
+    if (t === undefined) return;
+    doPop(power, t, false);
+  } else if (upH(st)) {
+    if (deg >= 160) t = 'Nollie 360 Flip';
+    else t = { D: '', DL: 'Nollie Kickflip', DR: 'Nollie Heelflip', L: 'Nollie Shove-It', R: 'Nollie Shove-It' }[last];
+    if (t === undefined) return;
+    doPop(power, t, true);
+  }
 }
 
 /* ================= COMBO & SCORING ================= */
@@ -555,7 +632,7 @@ function commit() {
   const mult = combo.length, tot = comboBase() * mult;
   score += tot; special = Math.min(1, special + tot / 8000);
   if (special >= 1 && !specialOn) { specialOn = true; toast('SPECIAL READY'); }
-  pop('+' + fmt(tot), '#4cd964'); sfx.ding(mult);
+  banner('+' + fmt(tot), '#4cd964'); sfx.ding(mult);
   if (tot >= 10000) goal('combo');
   combo = []; comboVer++; checkScore();
 }
@@ -563,7 +640,7 @@ function addGap(name, pts) { addTrick(name, pts, true); if (!gapsFound.has(name)
 function checkScore() { if (score >= 15000) goal('s1'); if (score >= 40000) goal('s2'); if (score >= 100000) goal('s3'); }
 function goal(id) { if (done.has(id)) return; done.add(id); save(); const g = GOALS.find(x => x[0] === id); toast('GOAL! ' + g[1]); sfx.goal(); }
 let popT = 0;
-function pop(text, color) { const el = $('pop'); el.textContent = text; el.style.color = color; el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); }
+function banner(text, color) { const el = $('pop'); el.textContent = text; el.style.color = color; el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); }
 let toastQ = [], toastT = 0;
 function toast(t) { toastQ.push(t); }
 
@@ -571,13 +648,11 @@ function toast(t) { toastQ.push(t); }
 let lastUp = -9, lastDown = -9;
 function actions(dt) {
   const now = performance.now() / 1000;
-  for (const b of ['flipBuf', 'grabBuf', 'grindBuf', 'manualBuf']) S[b] = Math.max(0, S[b] - dt);
+  S.manualBuf = Math.max(0, S.manualBuf - dt);
   if (pressed.has('ollie')) { S.charging = true; S.charge = 0; }
   if (down.has('ollie')) S.charge += dt;
-  if (released.has('ollie') && S.charging) { S.charging = false; ollie(); }
-  if (pressed.has('flip')) { if (S.state === 'air') startFlip(); else S.flipBuf = .22; }
-  if (pressed.has('grab')) { if (S.state === 'air') startGrab(); else S.grabBuf = .22; }
-  if (pressed.has('grind')) S.grindBuf = .45;
+  if (released.has('ollie') && S.charging) { const c = S.charge; S.charging = false; S.charge = 0; doPop(.85 + .3 * Math.min(1, c / .35), '', false); }
+  rsUpdate(dt);
   if (pressed.has('down') && now - lastUp < .3) manualInput(false);
   if (pressed.has('up') && now - lastDown < .3) manualInput(true);
   if (pressed.has('manual')) manualInput(down.has('up'));
@@ -594,12 +669,14 @@ function startManual(nose) {
   S.manual = { nose, bal: (rnd() - .5) * .1, bv: 0, t: 0, base: nose ? 150 : 100, entry: addTrick(nose ? 'Nose Manual' : 'Manual', nose ? 150 : 100) };
   S.manualBuf = 0;
 }
-function ollie() {
+function doPop(power, trick, nollie) {
   if (S.state === 'ground') {
-    const pw = 6.3 * (.85 + .3 * Math.min(1, S.charge / .35));
+    const pw = 6.3 * power;
     S.v.addScaledVector(S.n, pw); if (S.n.y < .6) S.v.y += pw * .3;
     sfx.pop(); launchAir('ollie');
   } else if (S.state === 'grind') { sfx.pop(); exitGrind(true); }
+  else return;
+  if (S.air) { S.air.nollie = nollie; if (trick) startFlip(trick); }
 }
 function launchAir(kind) {
   if (S.landGrace > 0) { S.landGrace = 0; commit(); }
@@ -611,21 +688,16 @@ function launchAir(kind) {
     S.v.addScaledVector(ax, -S.v.dot(ax));
     S.v.y = clamp(S.v.y * 1.2, 6.5, 12);
     const T = 2 * S.v.y / G; S.v.addScaledVector(ax, -.4 / T);
-    a.vert = true; a.auto = Math.PI; a.autoRate = Math.PI / (T * .5); a.autoDir = ix() ? -ix() : 1;
+    a.vert = true; a.auto = Math.PI; a.autoRate = Math.PI / (T * .5); a.autoDir = ix() ? -Math.sign(ix()) : 1;
   }
-  if (S.flipBuf > 0) { S.flipBuf = 0; startFlip(); }
-  if (S.grabBuf > 0 && down.has('grab')) { S.grabBuf = 0; startGrab(); }
 }
-function startFlip() {
-  const a = S.air; if (!a || a.flip) return;
-  let def;
-  if (specialOn && (down.has('grab') || a.grab)) { def = ['Starburst Flip', 2000, [1, 1, 2], .8]; a.grab = null; }
-  else def = FLIPS[dirKey()];
-  a.flip = { def, t: 0, dur: def[3] || .42 }; a.tricks++; addTrick(def[0], def[1]); sfx.flick();
+function startFlip(name) {
+  const a = S.air, d = FT[name]; if (!a || a.flip || !d) return;
+  a.grab = null; a.flip = { def: [name, d[0], d[1]], t: 0, dur: d[2] || .42 }; a.tricks++; addTrick(name, d[0]); sfx.flick();
 }
-function startGrab() {
-  const a = S.air; if (!a || a.grab || a.flip) return;
-  const def = GRABS[dirKey()]; a.grab = { def, t: 0, entry: addTrick(def[0], def[1]) }; a.tricks++;
+function startGrab(dir) {
+  const a = S.air, def = GRABS[dir]; if (!a || a.grab || a.flip || !def) return;
+  a.grab = { def, t: 0, entry: addTrick(def[0], def[1]) }; a.tricks++;
 }
 
 /* ================= PHYSICS ================= */
@@ -652,8 +724,8 @@ function ground(dt) {
   fwd.set(Math.sin(S.heading), 0, Math.cos(S.heading)); fwd.addScaledVector(n, -fwd.dot(n)).normalize();
   if (S.fakie) fwd.negate();
   if (!man) {
-    if (down.has('up') && !S.charging && S.v.dot(fwd) < (specialOn ? 11 : 9.5)) S.v.addScaledVector(fwd, 7 * dt);
-    if (down.has('down')) S.v.multiplyScalar(Math.exp(-2.4 * dt));
+    if (iy() > .35 && !S.charging && S.v.dot(fwd) < (specialOn ? 11 : 9.5)) S.v.addScaledVector(fwd, 7 * dt);
+    if (iy() < -.35) S.v.multiplyScalar(Math.exp(-2.4 * dt * -iy()));
   }
   S.v.multiplyScalar(Math.exp(-.05 * dt));
   const ox = S.p.x, oy = S.p.y, oz = S.p.z;
@@ -686,11 +758,11 @@ function air(dt) {
   const turn = -ix() * 7 * dt; S.heading += turn; a.spin += turn;
   if (a.auto > 0) { const d = Math.min(a.auto, a.autoRate * dt); S.heading += d * a.autoDir; a.auto -= d; }
   if (a.flip) { a.flip.t += dt; if (a.flip.t >= a.flip.dur) a.flip = null; }
-  if (a.grab) { a.grab.t += dt; const e = a.grab.entry; e.pts = Math.round(e.f * (a.grab.def[1] + a.grab.t * 300)); if (!down.has('grab') && a.grab.t > .18) a.grab = null; }
+  if (a.grab) { a.grab.t += dt; const e = a.grab.entry; e.pts = Math.round(e.f * (a.grab.def[1] + a.grab.t * 300)); if (!RS.grabbed && a.grab.t > .18) a.grab = null; }
   S.v.y -= G * dt;
   const ox = S.p.x, oy = S.p.y, oz = S.p.z;
   S.p.addScaledVector(S.v, dt); a.maxY = Math.max(a.maxY, S.p.y);
-  if ((S.grindBuf > 0 || down.has('grind')) && a.t > .06 && tryGrind()) return;
+  if (a.t > .06 && tryGrind()) return;
   let s = surf(S.p.x, S.p.z);
   if (s.h > oy + .35 && s.h > S.p.y) { blockMove(ox, oy, oz, dt); s = surf(S.p.x, S.p.z); }
   if (S.p.y <= s.h) land(s);
@@ -709,32 +781,33 @@ function land(s) {
   if (deg >= 180) { addTrick(deg + ' Spin', deg / 180 * 100); a.tricks++; }
   let gapped = false;
   for (const [nm, pts, fn] of GAPS) if (fn(a, s, S.p)) { addGap(nm, pts); gapped = true; }
-  if (!a.tricks && !gapped && a.t > .45 && (a.ollie || a.vert)) addTrick(a.vert ? 'Air' : 'Ollie', 50);
+  if (!a.tricks && !gapped && a.t > .45 && (a.ollie || a.vert)) addTrick(a.vert ? 'Air' : a.nollie ? 'Nollie' : 'Ollie', 50);
   sfx.land(clamp(a.t, .3, 1));
   if (combo.length) { if (S.manualBuf > 0) startManual(S.manualNose); else S.landGrace = .25; }
 }
 function tryGrind() {
   let bestR = null, bd = 1e9, bt = 0;
   for (const r of rails) {
-    if (r.tag === 'coping' ? S.v.y > 0 : S.v.y > 2.5) continue;
+    if (r.tag === 'coping' ? (S.v.y > 0 || !rsDir()) : S.v.y > .5) continue;
     const t = clamp(tA.subVectors(S.p, r.a).dot(r.d) / r.len, 0, 1);
     if (t <= 0 || t >= 1) continue;
     tB.copy(r.a).addScaledVector(r.d, t * r.len);
-    const dy = S.p.y - tB.y; if (dy < -.5 || dy > 1.1) continue;
-    const dh = Math.hypot(S.p.x - tB.x, S.p.z - tB.z); if (dh > .85) continue;
+    const dy = S.p.y - tB.y; if (dy < -.35 || dy > .55) continue;
+    const dh = Math.hypot(S.p.x - tB.x, S.p.z - tB.z); if (dh > .75) continue;
+    const vh = Math.hypot(S.v.x, S.v.z); if (r.tag !== 'coping' && vh > 1 && Math.abs(S.v.dot(r.d)) < .45 * vh) continue;
     const sc = dh + Math.abs(dy) * .5; if (sc < bd) { bd = sc; bestR = r; bt = t; }
   }
   if (!bestR) return false;
   const r = bestR, along = S.v.dot(r.d);
   const dir = Math.abs(along) > .5 ? Math.sign(along) : (Math.sign(Math.sin(S.heading) * r.d.x + Math.cos(S.heading) * r.d.z) || 1);
-  const sp = specialOn && down.has('flip');
-  const def = sp ? ['Thunder Slide', 1500, 1] : GRINDS[dirKey()];
+  const sp = false;
+  const def = GRINDS[rsDir()];
   const a = S.air, deg = a ? Math.round(Math.abs(a.spin) / Math.PI) * 180 : 0;
   if (deg >= 180) addTrick(deg + ' Spin', deg / 180 * 100);
   S.grind = { r, t: bt, dir, spd: Math.max(Math.abs(along), 4), bal: (rnd() - .5) * .2, bv: 0, slide: def[2] || 0, name: def[0], base: def[1], rate: sp ? 400 : 200, T: 0, entry: addTrick(def[0], def[1]) };
   if (r.tag === 'handrail') { addGap('Handrail', 300); goal('rail'); }
   if (S.landGrace > 0) S.landGrace = 0;
-  S.state = 'grind'; S.air = null; S.grindBuf = 0; sfx.land(.5);
+  S.state = 'grind'; S.air = null; if (RS.grabbed) { RS.grabbed = false; RS.st = 'wait'; } sfx.land(.5);
   return true;
 }
 function grind(dt) {
@@ -763,7 +836,7 @@ function exitGrind(ol) {
 function bail() {
   S.state = 'bail'; S.bailT = 0; S.air = null; S.grind = null; S.manual = null; S.landGrace = 0; S.charging = false;
   S.v.y = 0; combo = []; comboVer++; special = 0; specialOn = false;
-  pop('BAIL!', '#e4002b'); sfx.bail();
+  banner('BAIL!', '#e4002b'); sfx.bail();
 }
 function bailStep(dt) {
   S.bailT += dt; S.v.multiplyScalar(Math.exp(-2.5 * dt)); S.v.y = 0;
@@ -843,7 +916,9 @@ function updateCam(dt, t) {
 const hudEls = { score: $('score'), timer: $('timer'), spec: $('spec'), specI: $('spec').firstElementChild, tricks: $('tricks'), cpts: $('cpts'), bal: $('bal'), balI: $('bal').firstElementChild, letters: [...$('letters').children], toast: $('toast'), tape: $('tape') };
 let lastHud = {};
 function setText(el, key, v) { if (lastHud[key] !== v) { lastHud[key] = v; el.textContent = v; } }
+const rsvI = $('rsv').firstElementChild;
 function hud(dt) {
+  rsvI.style.transform = `translate(${RV.x * 22}px,${-RV.y * 22}px)`;
   setText(hudEls.score, 'score', fmt(score));
   if (timed) { const tl = Math.max(0, Math.ceil(timeLeft)); setText(hudEls.timer, 'timer', Math.floor(tl / 60) + ':' + String(tl % 60).padStart(2, '0')); hudEls.timer.classList.toggle('low', tl <= 10); }
   else setText(hudEls.timer, 'timer', 'FREE');
@@ -905,13 +980,13 @@ $('mute').onclick = () => { audioInit(); setMusic(!AU.music); };
 let last = performance.now(), acc = 0;
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now; const t = now / 1000;
-  pollPad();
+  pollPad(); readSticks();
   if (pressed.has('music')) setMusic(!AU.music);
   if (pressed.has('pause') && mode === 'play') setPause(!paused);
   if (mode === 'play' && !paused) {
-    actions(dt);
+    readSticks(); actions(dt);
     acc += dt; while (acc >= STEP) { step(STEP); acc -= STEP; }
-    if (timed && timeLeft > 0) { timeLeft -= dt; if (timeLeft <= 0) { timeLeft = 0; pop('TIME!', '#ffd23f'); } }
+    if (timed && timeLeft > 0) { timeLeft -= dt; if (timeLeft <= 0) { timeLeft = 0; banner('TIME!', '#ffd23f'); } }
     const c = tA.copy(S.p); c.y += .9;
     for (const it of items) if (!it.got && it.m.position.distanceTo(c) < 1.5) {
       it.got = true; it.m.visible = false; sfx.pick();
