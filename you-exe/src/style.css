@@ -1,8 +1,8 @@
 @font-face { font-family: "VT323"; src: url("./fonts/VT323.woff2") format("woff2"); }
 @font-face { font-family: "Patrick Hand"; src: url("./fonts/PatrickHand.woff2") format("woff2"); }
 
-html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color: #e8ecf4; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
-#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+html, body { margin: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; height: 100%; background: #000; overflow: hidden; color: #e8ecf4; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 
 #hud { position: fixed; inset: 0; pointer-events: none; }
 #crosshair { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(255,255,255,.75); box-shadow: 0 0 0 1px rgba(0,0,0,.6); transition: transform .12s; }
@@ -42,3 +42,28 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color:
 .msg.bad { background: #2a0b0b; color: #ffb3b3; }
 #phone-close { align-self: center; font-size: 22px; color: #e8ecf4; border-color: rgba(255,255,255,.35); border-radius: 999px; }
 #phone-close:hover { background: #e8ecf4; color: #111; }
+
+/* touch controls */
+#touch { position: fixed; inset: 0; pointer-events: none; }
+#touch[hidden] { display: none; }
+#touch button { position: absolute; pointer-events: auto; touch-action: none; font-family: "VT323", monospace; color: #b8ffcf; background: rgba(6,16,10,.55); border: 2px solid #2f6b4a; }
+#t-lean { right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); width: 84px; height: 84px; border-radius: 50%; font-size: 24px; }
+#t-lean.on { background: #b8ffcf; color: #06100a; }
+#t-mute { right: max(14px, env(safe-area-inset-right)); top: max(14px, env(safe-area-inset-top)); min-height: 44px; padding: 4px 12px; font-size: 20px; border-radius: 8px; }
+#t-mute.on { color: #ff8a8a; border-color: #6b2f2f; }
+body.touch #crosshair { width: 8px; height: 8px; margin: -4px 0 0 -4px; }
+body.touch #hint { display: none; }
+body.touch #prompt { font-size: 14px; }
+#rotate { display: none; z-index: 20; }
+#rotate .rot-icon { font-size: 64px; color: #b8ffcf; }
+@media (orientation: portrait) { body.touch #rotate { display: flex; } }
+@media (max-height: 500px) {
+  .panel { gap: 10px; padding: 12px; }
+  .panel h1 { font-size: clamp(48px, 14vh, 90px); }
+  .panel h2 { font-size: clamp(32px, 10vh, 56px); }
+  .menu button, #phone-close { font-size: 22px; padding: 6px 16px; }
+  #card-text { font-size: 15px; }
+  .panel .tag { font-size: 20px; }
+  .phone-body { height: 92vh; }
+  .phone-time { font-size: 44px; margin-top: 4px; }
+}

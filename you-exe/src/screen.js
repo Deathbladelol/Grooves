@@ -195,9 +195,16 @@ export class Screen {
   clearDialog() { this.dialog = null; }
   showDiary(title, text, onClose) { this.diary = { title, text, onClose }; }
 
-  click(u, v) {
+  click(u, v, slop = 0) {
     const x = u * UW, y = (1 - v) * UH;
-    for (const b of this.buttons) if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h && !b.disabled) { b.fn(); this.blip?.(); return true; }
+    // with slop (touch), take the nearest button within that many UI pixels
+    let best = null, bd = Infinity;
+    for (const b of this.buttons) {
+      if (b.disabled) continue;
+      const dx = Math.max(b.x - x, 0, x - (b.x + b.w)), dy = Math.max(b.y - y, 0, y - (b.y + b.h)), d = Math.hypot(dx, dy);
+      if (d <= slop && d < bd) { best = b; bd = d; }
+    }
+    if (best) { best.fn(); this.blip?.(); return true; }
     return false;
   }
   hover(u, v) {

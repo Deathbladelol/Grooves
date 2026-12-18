@@ -145,14 +145,62 @@ feedCam.position.copy(P(-1.45, -2.5, 2.45)); feedCam.lookAt(P(0.05, -0.55, 0.85)
 // ---------------------------------------------------------------- input
 let locked = false, mouseMode = 'lock';
 const cursor = { x: innerWidth / 2, y: innerHeight / 2 };
-function lock() { if (!app.playing || app.phoneOpen || !$('card').hidden) return; try { const p = canvas.requestPointerLock?.(); p?.catch?.(() => { mouseMode = 'free'; }); } catch { mouseMode = 'free'; } }
+function lock() { if (mouseMode === 'touch' || !app.playing || app.phoneOpen || !$('card').hidden) return; try { const p = canvas.requestPointerLock?.(); p?.catch?.(() => { mouseMode = 'free'; }); } catch { mouseMode = 'free'; } }
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; if (locked) mouseMode = 'lock'; });
 document.addEventListener('pointerlockerror', () => { mouseMode = 'free'; });
 addEventListener('mousemove', (e) => {
   cursor.x = e.clientX; cursor.y = e.clientY;
   if (locked && app.playing && !view.cine) { view.yaw -= e.movementX * 0.0022; view.pitch -= e.movementY * 0.0022; view.pitch = THREE.MathUtils.clamp(view.pitch, -1.2, 0.9); }
 });
+// ---- touch: drag to look, tap to use, on-screen lean + mute buttons
+let lastTouch = 0, tapAt = null;
+const touchUI = $('touch');
+function enterTouch() {
+  if (mouseMode === 'touch') return;
+  mouseMode = 'touch'; document.body.classList.add('touch');
+  document.exitPointerLock?.(); setHints();
+}
+const drag = { id: null, x: 0, y: 0, sx: 0, sy: 0, t: 0, moved: 0 };
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'touch') return;
+  lastTouch = performance.now(); enterTouch(); audio.start();
+  if (drag.id !== null) return;
+  Object.assign(drag, { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: e.timeStamp, moved: 0 });
+  canvas.setPointerCapture?.(e.pointerId);
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+  drag.moved = Math.max(drag.moved, Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy));
+  if (app.playing && !view.cine && !app.phoneOpen && drag.moved > 8) {
+    const k = 0.0055 * (1 - view.lean * 0.45);
+    view.yaw += dx * k; view.pitch += dy * k; view.pitch = THREE.MathUtils.clamp(view.pitch, -1.2, 0.9);
+  }
+});
+const endDrag = (e) => {
+  if (e.pointerId !== drag.id) return;
+  drag.id = null; lastTouch = performance.now();
+  if (e.type === 'pointerup' && drag.moved <= 12 && app.playing && !app.phoneOpen) {
+    tapAt = new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+    clickAt(tapAt, 14); tapAt = null;
+  }
+};
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
+const leanBtn = $('t-lean'), muteBtn = $('t-mute');
+leanBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); audio.start(); view.leanTarget = view.leanTarget > 0.5 ? 0 : 1; leanBtn.classList.toggle('on', view.leanTarget > 0.5); });
+muteBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); toggleMute(); });
+function toggleMute() { audio.muted = !audio.muted; audio.setSilence(audio.muted); muteBtn.classList.toggle('on', audio.muted); muteBtn.textContent = audio.muted ? 'SOUND OFF' : 'SOUND'; }
+function setHints() {
+  const touch = mouseMode === 'touch';
+  $('hint').textContent = touch ? '' : 'Click to look around · Space / right-click: lean in · M: mute';
+  const c = $('title').querySelector('.controls');
+  if (c && touch) c.textContent = c.textContent.replace(/^Mouse.*?recommended/, 'Drag to look around · Tap to use things · LEAN to get closer to the screen · Headphones recommended');
+}
+if (matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches) enterTouch();
+
 canvas.addEventListener('mousedown', (e) => {
+  if (mouseMode === 'touch' && performance.now() - lastTouch < 1000) return;
   audio.start();
   if (!app.playing) return;
   if (e.button === 2) { view.leanTarget = 1; return; }
@@ -163,7 +211,7 @@ addEventListener('mouseup', (e) => { if (e.button === 2) view.leanTarget = 0; })
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('keydown', (e) => {
   if (e.code === 'Space' && app.playing) { view.leanTarget = 1; e.preventDefault(); }
-  if (e.code === 'KeyM') { audio.muted = !audio.muted; audio.setSilence(audio.muted); }
+  if (e.code === 'KeyM') toggleMute();
   if (e.code === 'Escape' && app.phoneOpen) app.closePhone();
 });
 addEventListener('keyup', (e) => { if (e.code === 'Space') view.leanTarget = 0; });
@@ -173,8 +221,8 @@ function pointerNDC() {
   if (mouseMode === 'free' && !locked) return new THREE.Vector2(cursor.x / innerWidth * 2 - 1, -(cursor.y / innerHeight) * 2 + 1);
   return new THREE.Vector2(0, 0);
 }
-function pick() {
-  ray.setFromCamera(pointerNDC(), camera);
+function pick(at) {
+  ray.setFromCamera(at || pointerNDC(), camera);
   const hits = ray.intersectObjects(room.interactables, true);
   for (const h of hits) {
     let o = h.object; let id = o.userData.interact;
@@ -183,9 +231,9 @@ function pick() {
   }
   return null;
 }
-function clickAt() {
-  const h = pick(); if (!h) return;
-  if (h.id === 'screen') { screen.click(h.uv.x, h.uv.y); return; }
+function clickAt(at, slop = 0) {
+  const h = pick(at); if (!h) return;
+  if (h.id === 'screen') { screen.click(h.uv.x, h.uv.y, slop); return; }
   game.interact(h.id);
 }
 
@@ -200,7 +248,7 @@ function showTitle() {
   if (best > 1) add(`Continue (Night ${Math.min(best, 5)})`, () => startNight(Math.min(best, 5)));
   for (let n = 2; n <= 5; n++) if (best >= n && n !== Math.min(best, 5)) add(`Night ${n}`, () => startNight(n));
   const ends = saved.endings || {}; const found = ['dawn', 'swap', 'unplug'].filter(k => ends[k]);
-  $('title').querySelector('.controls').textContent = 'Mouse to look around · Click to use things · Hold Space or right-click to lean in · M to mute · Headphones recommended' + (found.length ? ` · Endings found: ${found.length}/3` : '');
+  $('title').querySelector('.controls').textContent = (mouseMode === 'touch' ? 'Drag to look around · Tap to use things · LEAN to get closer to the screen · Headphones recommended' : 'Mouse to look around · Click to use things · Hold Space or right-click to lean in · M to mute · Headphones recommended') + (found.length ? ` · Endings found: ${found.length}/3` : '');
   $('title').hidden = false;
 }
 function startNight(n) {
@@ -211,7 +259,8 @@ function startNight(n) {
     game.startNight(n); app.playing = true; app.phoneOpen = false; $('phone').hidden = true;
     room.screenBrightness = 1;
     setTimeout(() => ui.fade(false), 200);
-    $('hint').textContent = 'Click to look around · Space / right-click: lean in · M: mute';
+    view.leanTarget = 0; leanBtn.classList.remove('on');
+    setHints();
     lock();
   }]]);
 }
@@ -270,6 +319,7 @@ function frame() {
   if (mouseMode === 'free' && !locked) { ch.style.left = cursor.x + 'px'; ch.style.top = cursor.y + 'px'; ch.style.margin = '-3px 0 0 -3px'; }
   else { ch.style.left = '50%'; ch.style.top = '50%'; }
   ch.style.display = app.playing ? 'block' : 'none';
+  touchUI.hidden = !(mouseMode === 'touch' && app.playing && !view.cine);
   if (prompt !== lastHover) { $('prompt').textContent = prompt; $('prompt').classList.toggle('on', !!prompt); lastHover = prompt; }
   // simulate + render
   screen.update(dt, t);
@@ -299,5 +349,5 @@ function frame() {
   $('loading').hidden = true;
   requestAnimationFrame(frame);
   showTitle();
-  window.__youexe = { app, game, room, screen, view, camera };
+  window.__youexe = { app, game, room, screen, view, camera, pick, drag };
 })();

@@ -2,9 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>YOU.EXE</title>
-<meta name="claude:search" content="YOU.EXE is a first-person psychological horror game played in the browser. You sit at a desk in a dark bedroom at night, looking after a tiny person who lives in a life-sim game on your monitor, while things happen in your own room. Five nights, four endings, with mouse look, a phone and a door behind you.">
+<meta name="claude:search" content="YOU.EXE is a first-person psychological horror game played in the browser. You sit at a desk in a dark bedroom at night, looking after a tiny person who lives in a life-sim game on your monitor, while things happen in your own room. Five nights, four endings, with mouse or touch look, a phone and a door behind you.">
 <link rel="stylesheet" href="./src/style.css">
 </head>
 <body>
@@ -25,6 +25,13 @@
     <button id="phone-close" type="button">Put the phone down</button>
   </div>
 </div>
+
+<div id="touch" hidden>
+  <button id="t-mute" type="button">SOUND</button>
+  <button id="t-lean" type="button">LEAN</button>
+</div>
+
+<div id="rotate" class="panel"><p class="rot-icon">⟳</p><p>Turn your phone sideways to play.</p></div>
 
 <div id="fade"></div>
 
