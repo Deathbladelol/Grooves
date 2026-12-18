@@ -147,7 +147,7 @@ void main(){
     float mu = dot(e, uSun);
     float dayf = smoothstep(-.1, .1, mu);
     float lam = max(mu, 0.);
-    vec3 sunC = mix(vec3(1., .5, .25), vec3(1.), smoothstep(0., .3, mu));
+    vec3 sunC = mix(vec3(1., .62, .42), vec3(1.), smoothstep(0., .15, mu));
     float water = smoothstep(.02, .08, dayRaw.b - dayRaw.r);
     vec3 surf = day * lam * 1.7 * sunC;
     vec3 hv = normalize(sunV - rd);
