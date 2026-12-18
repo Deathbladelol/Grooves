@@ -613,6 +613,7 @@ bool Renderer::Init() {
     locMatTags = GetShaderLocation(lit, "matTags");
     locLPos = GetShaderLocation(lit, "lPos");
     locLCol = GetShaderLocation(lit, "lCol");
+    locLDir = GetShaderLocation(lit, "lDir");
     locLCount = GetShaderLocation(lit, "lCount");
     SetShaderValue(lit, locLCount, &nLights, SHADER_UNIFORM_INT);
     SetMaterialTags(false);
@@ -659,7 +660,7 @@ bool Renderer::Init() {
     locPostCamPos = GetShaderLocation(post, "camPos");
     locPostMotion = GetShaderLocation(post, "motionBlur");
     locPostTrack = GetShaderLocation(post, "trackObj");
-    locPostTrackD = GetShaderLocation(post, "trackDelta");
+    locPostTrackD = GetShaderLocation(post, "trackPrev");
     locPostDof = GetShaderLocation(post, "dof");
     locPostHaze = GetShaderLocation(post, "haze");
     locPostExhaust = GetShaderLocation(post, "exhaust");
@@ -719,7 +720,7 @@ bool Renderer::Init() {
         locTaaOut = GetShaderLocation(taaShader, "outSize");
         locTaaTexel = GetShaderLocation(taaShader, "texel");
         locTaaTrack = GetShaderLocation(taaShader, "trackObj");
-        locTaaTrackD = GetShaderLocation(taaShader, "trackDelta");
+        locTaaTrackD = GetShaderLocation(taaShader, "trackPrev");
         locTaaReset = GetShaderLocation(taaShader, "reset");
         SetShaderValue(taaShader, locTaaCur, &src, SHADER_UNIFORM_INT);
         SetShaderValue(taaShader, locTaaHist, &hs, SHADER_UNIFORM_INT);
@@ -752,6 +753,7 @@ bool Renderer::Init() {
         locVolLPos = GetShaderLocation(volShader, "lPos");
         locVolLCol = GetShaderLocation(volShader, "lCol");
         locVolLCount = GetShaderLocation(volShader, "lCount");
+        locVolLDir = GetShaderLocation(volShader, "lDir");
         locVolHeadPos = GetShaderLocation(volShader, "headPos");
         locVolHeadDir = GetShaderLocation(volShader, "headDir");
         locVolHeadOn = GetShaderLocation(volShader, "headOn");
@@ -1032,6 +1034,9 @@ void Renderer::SetLocalLights(const std::vector<LightSrc>& world, Vector3 eye) {
         lPos[i * 4 + 3] = std::sqrt(I / 0.015f);
         lCol[i * 4 + 0] = l.col.x * I * fade; lCol[i * 4 + 1] = l.col.y * I * fade; lCol[i * 4 + 2] = l.col.z * I * fade;
         lCol[i * 4 + 3] = I * fade;
+        float dl = Vector3Length(l.dir);
+        lDir[i * 4 + 0] = dl > 0 ? l.dir.x / dl : 0; lDir[i * 4 + 1] = dl > 0 ? l.dir.y / dl : 0; lDir[i * 4 + 2] = dl > 0 ? l.dir.z / dl : 0;
+        lDir[i * 4 + 3] = dl > 0 ? 1.0f : 0.0f;
     }
     nLights = n;
     dynLights.clear();
@@ -1039,6 +1044,7 @@ void Renderer::SetLocalLights(const std::vector<LightSrc>& world, Vector3 eye) {
     if (n > 0) {
         SetShaderValueV(lit, locLPos, lPos, SHADER_UNIFORM_VEC4, n);
         SetShaderValueV(lit, locLCol, lCol, SHADER_UNIFORM_VEC4, n);
+        SetShaderValueV(lit, locLDir, lDir, SHADER_UNIFORM_VEC4, n);
     }
 }
 
@@ -1523,7 +1529,7 @@ void Renderer::RenderTaaAndExposure(float time) {
         SetShaderValue(taaShader, locTaaTexel, &tx, SHADER_UNIFORM_VEC2);
         float tr[4] = {pp.trackPos.x, pp.trackPos.y, pp.trackPos.z, pp.trackRadius};
         SetShaderValue(taaShader, locTaaTrack, tr, SHADER_UNIFORM_VEC4);
-        SetShaderValue(taaShader, locTaaTrackD, &pp.trackDelta, SHADER_UNIFORM_VEC3);
+        SetShaderValueMatrix(taaShader, locTaaTrackD, pp.trackPrev);
         float rs = (!histValid || camCut) ? 1.0f : 0.0f;
         SetShaderValue(taaShader, locTaaReset, &rs, SHADER_UNIFORM_FLOAT);
         BeginTextureMode(histRT[nxt]);
@@ -1600,6 +1606,7 @@ void Renderer::RenderVolumetrics(float time) {
     if (nl > 0) {
         SetShaderValueV(volShader, locVolLPos, lPos, SHADER_UNIFORM_VEC4, nl);
         SetShaderValueV(volShader, locVolLCol, lCol, SHADER_UNIFORM_VEC4, nl);
+        SetShaderValueV(volShader, locVolLDir, lDir, SHADER_UNIFORM_VEC4, nl);
     }
     SetShaderValue(volShader, locVolHeadPos, &headPosV, SHADER_UNIFORM_VEC3);
     SetShaderValue(volShader, locVolHeadDir, &headDirV, SHADER_UNIFORM_VEC3);
@@ -1669,7 +1676,7 @@ void Renderer::Present(float speedBlur, float flash, float desaturate, float tim
         SetShaderValue(post, locPostMotion, &mb, SHADER_UNIFORM_FLOAT);
         float tr[4] = {pp.trackPos.x, pp.trackPos.y, pp.trackPos.z, pp.trackRadius};
         SetShaderValue(post, locPostTrack, tr, SHADER_UNIFORM_VEC4);
-        SetShaderValue(post, locPostTrackD, &pp.trackDelta, SHADER_UNIFORM_VEC3);
+        SetShaderValueMatrix(post, locPostTrackD, pp.trackPrev);
         Vector3 dofv{pp.dofFocus, pp.dofAperture, pp.dofMaxPx * scene.texture.height / 720.0f};
         SetShaderValue(post, locPostDof, &dofv, SHADER_UNIFORM_VEC3);
         SetShaderValue(post, locPostHaze, &pp.haze, SHADER_UNIFORM_FLOAT);
@@ -2197,6 +2204,7 @@ void Renderer::DrawWeather(float time) {
         p.y = wrap(p.y, c.y - boxY * 0.45f, boxY);
         p.z = wrap(p.z, c.z - box * 0.5f, box);
         float dist = Vector3Distance(p, c);
+        if (dist < weatherClear) continue;  // the cockpit camera sits under a roof: no rain or snow inside the cabin
         float fade = Sat(1.0f - dist / (box * 0.55f));
         if (fade <= 0.02f) continue;
         if (i % 400 == 399) {  // stay inside the GLES batch limit

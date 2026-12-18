@@ -321,7 +321,8 @@ private:
         l.dirt = Sat(dirt);
         l.dirtColor = th.snowyTrees ? Rgb(222, 226, 234) : (th.desert ? ColorScale(th.dust, 0.85f) : ColorScale(th.dirt, th.rain > 0 ? 0.45f : 0.62f));
         for (int i = 0; i < 4; ++i) l.damage[i] = c.zoneDamage[i];
-        for (int i = 0; i < 32; ++i) l.dents[i] = c.dents[i];
+        static const bool noDents = std::getenv("DL_NODENT") != nullptr;  // test captures: compare without dents
+        if (!noDents) for (int i = 0; i < 32; ++i) l.dents[i] = c.dents[i];
         LostParts(c, l.lost);
         return l;
     }
@@ -453,6 +454,8 @@ private:
     float heliYaw = 0, rotorAng = 0;
     float lensDirtAmt = 0.1f;
     Vector3 prevTrackPos{};
+    Matrix prevTrackXf = MatrixIdentity();
+    bool prevTrackWalking = false;
     Texture2D decalAtlas{};
     // photo mode
     Screen photoReturn = Screen::Pause;
@@ -1514,7 +1517,8 @@ void Game::ChaseCamera(float dt) {
         cam.fovy = fov;
     } else {
         // bonnet: low on the hood looking over it; cockpit: driver's eye point (left-hand drive)
-        Vector3 local = mode == 2 ? Vector3{0, 0.58f, 1.12f} : Vector3{0.36f, 0.68f, -0.30f};
+        // (the eye sits low in the bucket seat, under the roof rails, looking just over the dash)
+        Vector3 local = mode == 2 ? Vector3{0, 0.58f, 1.12f} : Vector3{0.36f, 0.64f, -0.30f};
         Vector3 cp = car.LocalToWorld(local);
         cam.position = Vector3Add(cp, Vector3Scale(jitter, mode == 3 ? 0.3f : 0.5f));
         Vector3 look = Vector3Add(fwd, Vector3Scale(car.Up(), mode == 2 ? -0.03f : -0.06f));
@@ -2512,9 +2516,17 @@ void Game::SetupPost() {
     Vector3 followed = walking ? Vector3Add(fr.pos, {0, 0.6f, 0}) : car.pos;
     pp.trackPos = walking ? followed : Vector3Add(cpos, {0, 0.3f, 0});
     pp.trackRadius = screen == Screen::Garage ? 0.0f : (walking ? 1.3f : 2.9f);
-    pp.trackDelta = Vector3Subtract(followed, prevTrackPos);
-    if (Vector3Length(pp.trackDelta) > 6.0f) pp.trackDelta = {0, 0, 0};
-    prevTrackPos = followed;
+    {
+        // the followed car's own motion this frame, turn included: its cabin and crew stay put relative to it
+        Vector3 delta = Vector3Subtract(followed, prevTrackPos);
+        Matrix curXf = walking ? MatrixTranslate(followed.x, followed.y, followed.z) : car.Transform();
+        if (Vector3Length(delta) > 6.0f || walking != prevTrackWalking) pp.trackPrev = MatrixIdentity();  // a reset, a teleport or getting in/out
+        else if (walking) pp.trackPrev = MatrixTranslate(-delta.x, -delta.y, -delta.z);
+        else pp.trackPrev = MatrixMultiply(MatrixInvert(curXf), prevTrackXf);
+        prevTrackXf = curXf;
+        prevTrackWalking = walking;
+        prevTrackPos = followed;
+    }
     float camToCar = Vector3Distance(cam.position, cpos);
     const Theme* th = loadedStage >= 0 ? world.theme : nullptr;
     switch (screen) {
@@ -2918,7 +2930,7 @@ void Game::RenderScene() {
         auto tailLights = [&](const CarPose& p, float brake) {
             float k = (rend.Headlights() ? 0.35f : 0.0f) + brake * 0.5f;
             if (k <= 0.01f) return;
-            rend.AddDynamicLight(Vector3Transform({0.0f, 0.15f, -2.35f}, p.xf), {1.0f, 0.08f, 0.05f}, k * k);
+            rend.AddDynamicLight(Vector3Transform({0.0f, 0.15f, -2.35f}, p.xf), {1.0f, 0.08f, 0.05f}, k * k, {-p.xf.m8, -p.xf.m9, -p.xf.m10});
         };
         if (showPlayer) tailLights(pose, pose.brake);
         for (const OppDraw& od : oppDraws) tailLights(od.pose, od.pose.brake);
@@ -3003,6 +3015,7 @@ void Game::Render() {
         // the airflow drives the water: still drops at a standstill, running streams at speed
         float air = inCar ? Sat((speed - 4.0f) / 30.0f) : 0.0f;
         float drift = inCar ? Clampf(-car.angVel.y * 0.6f + Vector3DotProduct(car.vel, car.Right()) * 0.08f, -1.0f, 1.0f) : 0.0f;
+        rend.SetWeatherClearance(cockpit ? 1.7f : 0.0f);
         rend.SetLens(set.retro ? 0.0f : Sat(drops * (0.5f + rainAmt)), cockpit && rainAmt > 0,
                      {air, drift, (inCar && set.camMode >= 2) ? 1.0f : 0.0f});
     }

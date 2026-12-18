@@ -75,6 +75,31 @@ float CabinHeight(float z) {
     float down = SmoothStep(kCabRear, -0.95f, z);          // rear window
     return 0.50f * std::min(up, down);
 }
+// The greenhouse (the cabin loft) is a rounded section that narrows towards the roof. CabinHalfWidthAt gives
+// how far out from the centre line a point at height y can sit at z while staying `margin` inside the glass;
+// FitCabin moves a point sideways (and only if it is above the roof, down) so cage tubes and trim never poke out.
+float CabinHalfWidthAt(float y, float z, float margin) {
+    float base = BodyTop(z) - 0.03f, h = std::max(CabinHeight(z) - margin, 0.01f), hwBase = BodyHalfWidth(z) - 0.07f - margin;
+    float yy = Clampf((y - base) / h, 0.0f, 1.0f);
+    float hw = std::max(hwBase - 0.16f * yy, 0.0f);
+    return hw * std::pow(std::max(0.0f, 1.0f - std::pow(yy, 3.5f)), 1.0f / 3.5f);
+}
+Vector3 FitCabin(Vector3 p, float margin) {
+    float top = BodyTop(p.z) - 0.03f + std::max(CabinHeight(p.z) - margin, 0.01f);
+    p.y = std::min(p.y, top - 0.005f);
+    float w = CabinHalfWidthAt(p.y, p.z, margin);
+    p.x = Clampf(p.x, -w, w);
+    return p;
+}
+// the highest point a tube can run at, `x` out from the centre line at z (following the curve of the roof)
+float RoofYAt(float x, float z, float margin) {
+    float lo = BodyTop(z) - 0.03f, hi = lo + std::max(CabinHeight(z) - margin, 0.01f);
+    for (int it = 0; it < 24; ++it) {
+        float mid = 0.5f * (lo + hi);
+        if (CabinHalfWidthAt(mid, z, margin) >= std::fabs(x)) lo = mid; else hi = mid;
+    }
+    return lo;
+}
 
 Vector3 Super(float theta, float hw, float hh, float n) {
     float c = std::cos(theta), s = std::sin(theta);
@@ -719,7 +744,16 @@ void CarModel::Build(const Livery& L, int variant, int number) {
     // ----------------------------------------------------------------- interior (seen from the cockpit camera)
     {
         Color dash = Rgb(30, 30, 33), cage = Rgb(205, 205, 210, kMatSatin), cloth = Rgb(40, 40, 44);
-        float roofY = BodyTop(-0.3f) + CabinHeight(-0.3f);
+        float roofY = BodyTop(-0.3f) - 0.03f + CabinHeight(-0.3f);  // the inside of the roof skin
+        // a tube following the cabin's shape from a to b, kept inside the glass and roof
+        auto tube = [&](Vector3 a, Vector3 b, float r, Color c, int n, float margin, int sides = 8) {
+            Vector3 prev = FitCabin(a, margin);
+            for (int k = 1; k <= n; ++k) {
+                Vector3 q = FitCabin(Vector3Lerp(a, b, (float)k / n), margin);
+                in.Cylinder(prev, q, r, r, sides, c, false, false);
+                prev = q;
+            }
+        };
         // dashboard
         {
             // tall enough that the bonnet only shows above it in the distance, as from a real driver's seat
@@ -770,10 +804,10 @@ void CarModel::Build(const Livery& L, int variant, int number) {
         in.Box({-0.36f, 0.53f, 0.389f}, {0.09f, 0.022f, 0.002f}, Rgb(200, 110, 30));
         in.Cylinder({-0.2f, 0.52f, 0.43f}, {-0.16f, 0.62f, 0.34f}, 0.008f, 0.008f, 6, Rgb(60, 60, 64), false, false);
         // interior mirror
-        float mirY = BodyTop(-0.3f) + CabinHeight(-0.3f) - 0.12f;
+        float mirY = FitCabin({0.0f, 0.75f, 0.30f}, 0.05f).y;  // just under the top of the windscreen
         in.Box({0.0f, mirY, 0.32f}, {0.095f, 0.026f, 0.01f}, Rgb(20, 20, 22));
         in.Box({0.0f, mirY, 0.308f}, {0.087f, 0.019f, 0.002f}, Rgb(72, 84, 98));
-        in.Cylinder({0.0f, mirY + 0.02f, 0.32f}, {0.0f, mirY + 0.08f, 0.33f}, 0.008f, 0.008f, 6, Rgb(30, 30, 32), false, false);
+        in.Cylinder({0.0f, mirY + 0.02f, 0.32f}, FitCabin({0.0f, mirY + 0.08f, 0.33f}, 0.01f), 0.008f, 0.008f, 6, Rgb(30, 30, 32), false, false);
         // fire extinguisher by the co-driver's seat
         in.Cylinder({-0.12f, -0.12f, -0.05f}, {-0.12f, -0.12f, 0.32f}, 0.05f, 0.05f, 10, Rgb(200, 30, 26), true, true);
         // door cards, floor, seats
@@ -788,43 +822,45 @@ void CarModel::Build(const Livery& L, int variant, int number) {
             float sx = s * 0.36f;
             for (int w = -1; w <= 1; w += 2) {
                 in.Box({sx + w * 0.205f, 0.13f, -0.44f}, {0.03f, 0.09f, 0.22f}, ColorScale(cloth, 1.15f));   // hip bolster
-                in.Box({sx + w * 0.215f, 0.48f, -0.6f}, {0.035f, 0.26f, 0.07f}, ColorScale(cloth, 1.15f));   // shoulder wing
-                in.Box({sx + w * 0.14f, 0.83f, -0.62f}, {0.03f, 0.09f, 0.08f}, ColorScale(cloth, 1.1f));     // head wing
+                in.Box({sx + w * 0.215f, 0.36f, -0.6f}, {0.035f, 0.18f, 0.07f}, ColorScale(cloth, 1.15f));   // shoulder wing
+                in.Box({sx + w * 0.14f, 0.62f, -0.62f}, {0.03f, 0.07f, 0.08f}, ColorScale(cloth, 1.1f));     // head wing
             }
-            in.Box({sx, 0.88f, -0.66f}, {0.14f, 0.05f, 0.05f}, cloth);                                       // seat top
-            in.Box({sx, 0.70f, -0.62f}, {0.12f, 0.012f, 0.012f}, Rgb(12, 12, 14));                            // harness slots
-            in.Box({sx + s * 0.002f, 0.62f, -0.612f}, {0.06f, 0.05f, 0.002f}, ColorScale(L.accent, 0.7f));     // seat logo panel
-            // five-point harness: shoulder straps up over the seat back to the harness bar, a cam-lock buckle,
+            in.Box({sx, 0.73f, -0.66f}, {0.12f, 0.02f, 0.05f}, cloth);                                       // seat top
+            in.Box({sx, 0.60f, -0.612f}, {0.12f, 0.012f, 0.012f}, Rgb(12, 12, 14));                           // harness slots
+            in.Box({sx + s * 0.002f, 0.50f, -0.608f}, {0.06f, 0.05f, 0.002f}, ColorScale(L.accent, 0.7f));     // seat logo panel
+            // five-point harness: shoulder straps through the seat back to the harness bar, a cam-lock buckle,
             // lap belts and the crotch strap (all red webbing with satin hardware)
             Color web = Rgb(190, 26, 26);
             for (int w = -1; w <= 1; w += 2) {
-                in.Box({sx + w * 0.07f, 0.78f, -0.74f}, {0.022f, 0.12f, 0.005f}, web);
-                in.Box({sx + w * 0.07f, 0.88f, -0.84f}, {0.022f, 0.005f, 0.1f}, web);
+                in.Box({sx + w * 0.07f, 0.60f, -0.83f}, {0.022f, 0.005f, 0.12f}, web);
                 in.Box({sx + w * 0.11f, 0.14f, -0.36f}, {0.022f, 0.005f, 0.1f}, web);
-                in.Box({sx + w * 0.07f, 0.66f, -0.72f}, {0.03f, 0.016f, 0.008f}, Rgb(190, 190, 196, kMatSatin));  // adjusters
+                in.Box({sx + w * 0.07f, 0.60f, -0.74f}, {0.03f, 0.016f, 0.008f}, Rgb(190, 190, 196, kMatSatin));  // adjusters
             }
             in.Cylinder({sx, 0.19f, -0.30f}, {sx, 0.19f, -0.29f}, 0.04f, 0.04f, 14, Rgb(200, 200, 206, kMatChrome), true, true);  // cam buckle
             in.Box({sx, 0.10f, -0.32f}, {0.022f, 0.08f, 0.005f}, web);
         }
         // harness bar across the main hoop with padding on the bars by the crew's heads
-        in.Cylinder({-0.6f, 0.86f, -0.95f}, {0.6f, 0.86f, -0.95f}, 0.02f, 0.02f, 8, cage, false, false);
+        in.Cylinder(FitCabin({-0.62f, 0.60f, -0.95f}, 0.05f), FitCabin({0.62f, 0.60f, -0.95f}, 0.05f), 0.02f, 0.02f, 8, cage, false, false);
         for (int s = -1; s <= 1; s += 2) {
-            in.Cylinder({s * 0.56f, roofY - 0.06f, -0.1f}, {s * 0.56f, roofY - 0.06f, -0.6f}, 0.034f, 0.034f, 10, Rgb(20, 20, 22), true, true);
+            tube({s * 0.5f, RoofYAt(0.5f, -0.1f, 0.035f), -0.1f}, {s * 0.5f, RoofYAt(0.5f, -0.6f, 0.035f), -0.6f}, 0.034f, Rgb(20, 20, 22), 2,
+                 0.02f, 10);
             in.Cylinder({s * 0.70f, 0.08f, 0.1f}, {s * 0.70f, 0.14f, -0.5f}, 0.032f, 0.032f, 10, Rgb(20, 20, 22), true, true);
         }
         // driver's door: a window net in a frame (mesh of thin straps) and a pull strap on each door card
         {
-            const float nx = 0.70f, z0 = -0.55f, z1 = 0.05f, y0 = 0.32f, y1 = roofY - 0.14f;
+            // a fine mesh of narrow straps just inside the side glass (which leans in towards the roof)
+            const float nx = 0.76f, z0 = -0.6f, z1 = -0.12f, y0 = 0.34f, y1 = roofY - 0.16f;
             Color net = Rgb(28, 28, 30);
+            for (int k = 0; k <= 11; ++k) {
+                float z = z0 + (z1 - z0) * k / 11.0f;
+                tube({nx, y0, z}, {nx, y1, z}, 0.003f, net, 3, 0.035f, 4);
+            }
             for (int k = 0; k <= 7; ++k) {
-                float z = z0 + (z1 - z0) * k / 7.0f;
-                in.Box({nx, (y0 + y1) * 0.5f, z}, {0.004f, (y1 - y0) * 0.5f, 0.006f}, net);
+                float y = y0 + (y1 - y0) * k / 7.0f;
+                tube({nx, y, z0}, {nx, y, z1}, 0.003f, net, 1, 0.035f, 4);
             }
-            for (int k = 0; k <= 4; ++k) {
-                float y = y0 + (y1 - y0) * k / 4.0f;
-                in.Box({nx, y, (z0 + z1) * 0.5f}, {0.004f, 0.006f, (z1 - z0) * 0.5f}, net);
-            }
-            in.Cylinder({nx, y1, z0}, {nx, y1, z1}, 0.01f, 0.01f, 6, cage, false, false);  // net rod
+            tube({nx, y0, z0}, {nx, y0, z1}, 0.01f, net, 1, 0.035f, 6);    // hem
+            tube({nx, y1, z0}, {nx, y1, z1}, 0.01f, cage, 1, 0.035f, 6);   // net rod
         }
         for (int s = -1; s <= 1; s += 2) {
             in.Box({s * 0.735f, 0.24f, -0.1f}, {0.006f, 0.012f, 0.16f}, Rgb(200, 30, 26));                    // door pull strap
@@ -878,22 +914,56 @@ void CarModel::Build(const Livery& L, int variant, int number) {
         for (int k = 0; k < 5; ++k) in.Box({0.0f, roofY - 0.06f, -0.33f + k * 0.04f}, {0.11f, 0.003f, 0.004f}, Rgb(14, 14, 16));
         in.Cylinder({-0.05f, roofY - 0.06f, 0.05f}, {-0.05f, roofY - 0.1f, 0.05f}, 0.012f, 0.012f, 6, Rgb(200, 30, 26), false, true);
         // headliner (faces inwards: a thin box seen from below)
-        in.Box({0, roofY - 0.035f, -0.4f}, {0.62f, 0.012f, 0.5f}, Rgb(70, 70, 74));
+        {
+            // the inside of the roof skin, following its curve (the roof itself is only drawn from outside)
+            const int S = 12, C = 12;
+            const float z0 = -0.96f, z1 = 0.14f;
+            auto P = [&](int ii, int jj, Vector3& n) {
+                float z = z0 + (z1 - z0) * ii / S;
+                float th = kPi * (0.16f + 0.68f * jj / C);
+                float base = BodyTop(z) - 0.03f, h = CabinHeight(z) - 0.014f, hwBase = BodyHalfWidth(z) - 0.07f - 0.014f;
+                float c = std::cos(th), sn = std::sin(th);
+                float yy = std::pow(sn, 2.0f / 3.5f);
+                float hw = hwBase - 0.16f * yy;
+                Vector3 q{Sign(c) * std::pow(std::fabs(c), 2.0f / 3.5f) * hw, base + yy * h, z};
+                n = Vector3Normalize({-q.x / std::max(hw, 0.1f), -(q.y - base) / std::max(h, 0.1f), 0.0f});
+                return q;
+            };
+            Color hl = Rgb(70, 70, 74);
+            for (int i = 0; i < S; ++i)
+                for (int j = 0; j < C; ++j) {
+                    Vector3 na, nb, nc, nd;
+                    Vector3 a = P(i, j, na), bq = P(i, j + 1, nb), c = P(i + 1, j + 1, nc), d = P(i + 1, j, nd);
+                    in.TriN(a, bq, c, na, nb, nc, hl, hl, hl);
+                    in.TriN(a, c, d, na, nc, nd, hl, hl, hl);
+                }
+        }
         // roll cage: A-pillar bars, roof hoop, door bars, X brace
         float aTopZ = 0.12f, aBotZ = 0.78f;
+        const float railX = 0.5f;  // the roof rails run along the roof edges, beside the crew's helmets
         for (int s = -1; s <= 1; s += 2) {
-            in.Cylinder({s * 0.66f, 0.30f, aBotZ}, {s * 0.56f, roofY - 0.06f, aTopZ}, 0.022f, 0.022f, 8, cage, false, false);
-            in.Cylinder({s * 0.56f, roofY - 0.06f, aTopZ}, {s * 0.56f, roofY - 0.06f, -0.95f}, 0.022f, 0.022f, 8, cage, false, false);
-            in.Cylinder({s * 0.60f, -0.15f, -0.95f}, {s * 0.56f, roofY - 0.06f, -0.95f}, 0.024f, 0.024f, 8, cage, false, false);
+            // the cage follows the shell: A-pillar bars up the windscreen pillars, rails along the roof edges
+            tube({s * 0.66f, 0.30f, aBotZ}, {s * railX, RoofYAt(railX, aTopZ, 0.035f), aTopZ}, 0.022f, cage, 8, 0.035f);
+            tube({s * railX, RoofYAt(railX, aTopZ, 0.035f), aTopZ}, {s * railX, RoofYAt(railX, -0.95f, 0.035f), -0.95f}, 0.022f, cage, 3, 0.035f);
+            tube({s * 0.60f, -0.15f, -0.95f}, {s * railX, RoofYAt(railX, -0.95f, 0.035f), -0.95f}, 0.024f, cage, 6, 0.035f);
             in.Cylinder({s * 0.70f, 0.05f, 0.60f}, {s * 0.70f, 0.18f, -0.90f}, 0.02f, 0.02f, 8, cage, false, false);
             // A-pillar trim inside the glass so the windscreen has visible edges from inside
-            in.Cylinder({s * 0.70f, 0.34f, aBotZ + 0.04f}, {s * 0.60f, roofY - 0.02f, aTopZ - 0.02f}, 0.045f, 0.045f, 6,
-                        ColorScale(L.body, 0.5f), false, false);
+            tube({s * 0.70f, 0.34f, aBotZ + 0.04f}, {s * 0.50f, RoofYAt(0.5f, 0.24f, 0.05f), 0.24f}, 0.045f, ColorScale(L.body, 0.5f), 8,
+                 0.05f, 6);
         }
-        in.Cylinder({-0.56f, roofY - 0.06f, -0.95f}, {0.56f, roofY - 0.06f, -0.95f}, 0.024f, 0.024f, 8, cage, false, false);
-        in.Cylinder({-0.56f, roofY - 0.06f, aTopZ}, {0.56f, roofY - 0.06f, aTopZ}, 0.022f, 0.022f, 8, cage, false, false);
-        in.Cylinder({-0.58f, -0.1f, -0.98f}, {0.56f, roofY - 0.08f, -0.98f}, 0.02f, 0.02f, 8, cage, false, false);
-        in.Cylinder({0.58f, -0.1f, -0.98f}, {-0.56f, roofY - 0.08f, -0.98f}, 0.02f, 0.02f, 8, cage, false, false);
+        // front and rear roof bars arch with the roof between the rails
+        for (float bz : {aTopZ, -0.95f}) {
+            const int n = 8;
+            Vector3 prev{-railX, RoofYAt(railX, bz, 0.035f), bz};
+            for (int k = 1; k <= n; ++k) {
+                float x = -railX + 2.0f * railX * k / n;
+                Vector3 q{x, RoofYAt(x, bz, 0.035f), bz};
+                in.Cylinder(prev, q, 0.022f, 0.022f, 8, cage, false, false);
+                prev = q;
+            }
+        }
+        in.Cylinder(FitCabin({-0.58f, -0.1f, -0.98f}, 0.035f), {railX, RoofYAt(railX, -0.98f, 0.035f), -0.98f}, 0.02f, 0.02f, 8, cage, false, false);
+        in.Cylinder(FitCabin({0.58f, -0.1f, -0.98f}, 0.035f), {-railX, RoofYAt(railX, -0.98f, 0.035f), -0.98f}, 0.02f, 0.02f, 8, cage, false, false);
         // gear lever and handbrake
         // sequential shifter: a tall lever leaning back towards the driver, with a gaiter and a knob
         in.Cylinder({0.10f, -0.02f, 0.16f}, {0.10f, 0.06f, 0.14f}, 0.05f, 0.03f, 10, Rgb(26, 26, 28), true, true);

@@ -233,6 +233,7 @@ uniform float quality;     // graphics preset 0..3
 uniform float matTags;     // 1 = vertex alpha marks a material (car parts: chrome, carbon, metal, tyres)
 uniform vec4 lPos[24];     // local lights near the eye: position, range
 uniform vec4 lCol[24];     // colour * intensity
+uniform vec4 lDir[24];     // facing of a one-sided light (w = 1), e.g. tail lamps light the road behind, not the cabin
 uniform int lCount;
 out vec4 finalColor;
 const mat2 kRot = mat2(0.8, -0.6, 0.6, 0.8);
@@ -942,6 +943,7 @@ void main() {
             L /= max(d, 1e-3);
             float att = (1.0 - smoothstep(r * 0.5, r, d)) / (d2 + 0.6);
             float dirK = mix(0.5, 1.0, clamp(L.y * 1.5, 0.0, 1.0));
+            if (lDir[i].w > 0.5) dirK *= smoothstep(0.05, 0.5, dot(-L, lDir[i].xyz));
             float nl = max(dot(n, L), 0.0);
             llD += lCol[i].rgb * att * dirK * (card ? nl * 0.6 + 0.4 : nl);
             vec3 hh = normalize(L + v);
@@ -1413,7 +1415,7 @@ uniform mat4 prevVP;     // world -> clip for the previous frame (camera motion 
 uniform vec3 camPos;
 uniform float motionBlur;   // shutter: fraction of the frame-to-frame motion smeared
 uniform vec4 trackObj;      // the car the camera follows (xyz, radius): moves with it, so it stays sharp
-uniform vec3 trackDelta;    // how far that car moved since the previous frame
+uniform mat4 trackPrev;     // a point on that car now -> where it was a frame ago (move and turn)
 uniform vec3 dof;           // depth of field: x focus distance (m), y aperture 0..1, z max blur radius (px)
 uniform float haze;         // desert heat shimmer
 uniform vec4 exhaust;       // exhaust shimmer: xy uv, z radius (uv), w strength
@@ -1634,7 +1636,12 @@ void main() {
         uv = 0.5 + (uv - 0.5) * (1.0 + 0.03 * dot(dc0, dc0)) / (1.0 + 0.03 * rmax);
     }
     vec4 drop = vec4(0.0);
-    if (lensRain > 0.0) { drop = Drops(uv); uv += drop.xy; }
+    if (lensRain > 0.0) {
+        drop = Drops(uv);
+        // from the driver's seat the drops sit on the glass: none over the roof lining, pillars or dash
+        if (dropFlow.z > 0.5 && depthOn > 0.5) drop *= smoothstep(0.95, 1.15, length(WorldAt(uv) - camPos));
+        uv += drop.xy;
+    }
     bool useDepth = depthOn > 0.5;
     vec3 wp = useDepth ? WorldAt(uv) : camPos + vec3(0.0, 0.0, 1e4);
     vec3 rel = wp - camPos;
@@ -1680,7 +1687,7 @@ void main() {
     vec2 vel = vec2(0.0);
     if (motionBlur > 0.0 && useDepth) {
         vec3 pw = wp;
-        if (trackObj.w > 0.0 && distance(wp, trackObj.xyz) < trackObj.w) pw -= trackDelta;
+        if (trackObj.w > 0.0 && distance(wp, trackObj.xyz) < trackObj.w) pw = (trackPrev * vec4(wp, 1.0)).xyz;
         vec4 pp = prevVP * vec4(pw, 1.0);
         if (pp.w > 0.01) {
             vec2 puv = pp.xy / pp.w * 0.5 + 0.5;
@@ -1703,11 +1710,12 @@ void main() {
         }
         col = acc / 13.0;
     }
-    if (ssrWet > 0.0 && useDepth && dist < 120.0) {
+    if (ssrWet > 0.0 && useDepth && dist < 120.0 && dist > 1.2) {
         // screen-space reflections on wet, level ground: march the mirrored view ray through the depth buffer
+        // (not the cabin around a cockpit camera, and only surfaces facing up: a roof lining seen from below is not a puddle)
         vec3 pr = WorldAt(uv + vec2(px.x * 2.0, 0.0)), pu = WorldAt(uv + vec2(0.0, px.y * 2.0));
         vec3 nrm = normalize(cross(pr - wp, pu - wp));
-        if (nrm.y < 0.0) nrm = -nrm;
+        if (dot(nrm, camPos - wp) < 0.0) nrm = -nrm;
         if (nrm.y > 0.94) {
             vec3 vd = normalize(rel);
             vec3 rd = reflect(vd, vec3(0.0, 1.0, 0.0));
@@ -2074,6 +2082,7 @@ uniform float frameN;
 uniform int steps;
 uniform float maxDist;
 uniform float shadowOn;
+uniform vec4 lDir[8];
 uniform vec4 lPos[8];
 uniform vec4 lCol[8];
 uniform int lCount;
@@ -2139,7 +2148,8 @@ void main() {
             float d2 = dot(L, L);
             float r = lPos[k].w * 0.7;
             if (d2 > r * r) continue;
-            Ls += lCol[k].rgb * 0.6 / (d2 + 1.5) * (1.0 - smoothstep(r * 0.4, r, sqrt(d2)));
+            float side = lDir[k].w > 0.5 ? smoothstep(-0.1, 0.5, dot(-L, lDir[k].xyz) / max(sqrt(d2), 1e-3)) : 1.0;
+            Ls += lCol[k].rgb * 0.6 / (d2 + 1.5) * (1.0 - smoothstep(r * 0.4, r, sqrt(d2))) * side;
         }
         if (headOn > 0.0) Ls += Spot(p, headPos, headDir, headOn) * 0.9;
         for (int k = 0; k < 4; ++k)
@@ -2174,7 +2184,7 @@ uniform mat4 prevVP;     // previous frame, without jitter
 uniform vec2 outSize;
 uniform vec2 texel;
 uniform vec4 trackObj;
-uniform vec3 trackDelta;
+uniform mat4 trackPrev;
 uniform float reset;
 out vec4 finalColor;
 vec3 Tm(vec3 c) { return c / (1.0 + max(c.r, max(c.g, c.b))); }       // tone-weighted: bright glints don't flicker
@@ -2225,7 +2235,7 @@ void main() {
     vec4 w = invVP * vec4(best * 2.0 - 1.0, zc * 2.0 - 1.0, 1.0);
     vec3 wp = w.xyz / w.w;
     vec3 pw = wp;
-    if (trackObj.w > 0.0 && distance(wp, trackObj.xyz) < trackObj.w) pw -= trackDelta;
+    if (trackObj.w > 0.0 && distance(wp, trackObj.xyz) < trackObj.w) pw = (trackPrev * vec4(wp, 1.0)).xyz;
     vec4 cc = curVP * vec4(wp, 1.0), pc = prevVP * vec4(pw, 1.0);
     vec2 vel = (pc.w > 0.01 && cc.w > 0.01) ? (cc.xy / cc.w - pc.xy / pc.w) * 0.5 : vec2(0.0);
     vec2 huv = uv - vel;

@@ -86,6 +86,7 @@ struct LightSrc {
     Vector3 pos;
     Vector3 col;      // colour, brightest channel 1
     float power;      // brightness (scaled emissive area)
+    Vector3 dir{0, 0, 0};  // facing for a one-sided light (tail lamps shine backwards only); zero = all round
 };
 
 struct DrawChunk {

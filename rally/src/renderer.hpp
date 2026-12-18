@@ -17,7 +17,9 @@ struct PostParams {
     float motionBlur = 0;            // camera motion blur (shutter fraction)
     Vector3 trackPos{};              // the followed car stays sharp
     float trackRadius = 0;
-    Vector3 trackDelta{};
+    // carries a point on that car from where it is now to where it was a frame ago (its move and its turn),
+    // so the car, its cabin and the crew reproject exactly even when the camera rides inside it
+    Matrix trackPrev{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
     float dofFocus = 10, dofAperture = 0, dofMaxPx = 9;
     float haze = 0;                  // desert heat shimmer
     Vector4 exhaust{0, 0, 0, 0};     // exhaust shimmer (uv x, uv y, radius, strength)
@@ -74,7 +76,7 @@ public:
     // the scene per pixel, together with lights the game adds for this frame (brake lights, exhaust flames). Call
     // once per frame before UpdateProbe / BeginScenePass; AddDynamicLight before it.
     void SetLocalLights(const std::vector<LightSrc>& world, Vector3 eye);
-    void AddDynamicLight(Vector3 pos, Vector3 col, float power) { dynLights.push_back(LightSrc{pos, col, power}); }
+    void AddDynamicLight(Vector3 pos, Vector3 col, float power, Vector3 dir = {0, 0, 0}) { dynLights.push_back(LightSrc{pos, col, power, dir}); }
     static constexpr int kMaxLights = 24;
     void SetDecalAtlas(Texture2D t) { decalTex = t; }
     void DumpScene(const char* path) const {
@@ -99,6 +101,8 @@ public:
     // lens: raindrops on the lens/windscreen (0..1), wiper blade (cockpit)
     // flow: x airflow (0 still .. 1 fast), y sideways drift (-1..1), z 1 = windscreen (water runs up), 0 = lens (runs outwards)
     void SetLens(float rainDrops, bool wiper, Vector3 flow = {0, 0, 0}) { lensRain = rainDrops; wiperOn = wiper; dropFlow = flow; }
+    // radius round the camera kept clear of falling rain and snow (inside the car)
+    void SetWeatherClearance(float r) { weatherClear = r; }
     // rain streaks / falling snow in a box that travels with the camera (call inside the scene pass)
     void DrawWeather(float time);
     bool Headlights() const { return headlights; }
@@ -167,15 +171,15 @@ private:
     }
     int locVolDepth = -1, locVolShadow = -1, locVolInvVP = -1, locVolLightVP = -1, locVolCam = -1, locVolOut = -1, locVolSunDir = -1,
         locVolSunCol = -1, locVolAmb = -1, locVolMedium = -1, locVolTime = -1, locVolFrame = -1, locVolSteps = -1, locVolMax = -1,
-        locVolShadowOn = -1, locVolLPos = -1, locVolLCol = -1, locVolLCount = -1, locVolHeadPos = -1, locVolHeadDir = -1,
+        locVolShadowOn = -1, locVolLPos = -1, locVolLCol = -1, locVolLCount = -1, locVolLDir = -1, locVolHeadPos = -1, locVolHeadDir = -1,
         locVolHeadOn = -1, locVolRivPos = -1, locVolRivDir = -1, locVcSrc = -1, locVcOut = -1, locVcStr = -1;
     Vector3 headPosV{}, headDirV{0, 0, 1};
     float headOnV = 0.0f;
     float rivPosV[16]{}, rivDirV[16]{};
     float lightK = 1.0f;     // how much the lamps matter: full at night, a little by day (tunnels)
     int nLights = 0;
-    float lPos[kMaxLights * 4]{}, lCol[kMaxLights * 4]{};
-    int locLPos = -1, locLCol = -1, locLCount = -1;
+    float lPos[kMaxLights * 4]{}, lCol[kMaxLights * 4]{}, lDir[kMaxLights * 4]{};
+    int locLPos = -1, locLCol = -1, locLCount = -1, locLDir = -1;
     int locEnvMap = -1, locEnvInfo = -1, locSkyProbe = -1, locSkyQuality = -1, locCarWx = -1, locCarDents = -1, locPostFlow = -1, locQuality = -1, locPostQuality = -1, locPostUpscale = -1, locMatTags = -1;
 
     Shader lit{}, depth{}, sky{}, post{}, bloomDown{}, bloomUp{}, aoShader{}, taaShader{}, lumShader{};
@@ -270,6 +274,7 @@ private:
     float lensRain = 0.0f, raysAmt = 0.0f;
     bool wiperOn = false;
     Vector3 dropFlow{0, 0, 0};
+    float weatherClear = 0.0f;
     int locMist = -1, locPostLens = -1, locPostWiper = -1, locPostRays = -1;
     int locHeadPos = -1, locHeadDir = -1, locHeadOn = -1, locWet = -1;
     int locCarMode = -1, locCarDamage = -1, locCarDirt = -1, locDirtColor = -1, locSkyZen = -1, locSkyHor = -1, locSway = -1,
