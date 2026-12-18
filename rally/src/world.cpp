@@ -1413,7 +1413,11 @@ void World::BuildScenery(Rng& rng, bool meshes) {
 
     // --- Trees / cacti / bushes
     int attempts = (int)(70000 * t.treeDensity);
+    // the forest's memory budget: the attempts are scattered at random, so stopping early thins it evenly
+    const int treeBudget = 16000;
+    int treesPlaced = 0;
     for (int a = 0; a < attempts; ++a) {
+        if (design && treesPlaced >= treeBudget) break;
         float x = rng.Range(-half + 30, half - 30), z = rng.Range(-half + 30, half - 30);
         float cd = CoarseTrackDist(x, z);
         if (cd > 280.0f) continue;
@@ -1454,6 +1458,7 @@ void World::BuildScenery(Rng& rng, bool meshes) {
                 mb.Cylinder(p0, p1, 0.06f, 0.015f, 4, ColorScale(bark, 0.9f), false, false);
             }
             AddObstacle(x, z, 0.3f, h);
+            ++treesPlaced;
             // its fallen neighbour: a scanned trunk lying in the undergrowth, now and then a cut stump
             if (meshes) {
                 float hv = HashF((int)(x * 5.0f), (int)(z * 5.0f), seed + 311u);
@@ -1484,6 +1489,7 @@ void World::BuildScenery(Rng& rng, bool meshes) {
                     mb.Cylinder(p1, Vector3Add(p1, {0, h * 0.35f, 0}), 0.16f, 0.13f, 6, c, true, true);
                 }
                 AddObstacle(x, z, 0.35f, h);
+                ++treesPlaced;
             } else {
                 Color c = ColorMix(t.leafA, t.leafB, rng.F());
                 float s = rng.Range(0.6f, 1.4f);
@@ -1512,6 +1518,7 @@ void World::BuildScenery(Rng& rng, bool meshes) {
             h = BuildConifer(mb, x, y, z, h, t, rng);
         }
         AddObstacle(x, z, 0.42f, h);
+        ++treesPlaced;
     }
 
     // --- Rocks
@@ -1984,6 +1991,15 @@ void World::BuildScenery(Rng& rng, bool meshes) {
         BuildRallyDetail(dr, props, foliage, glow, region);
     }
     if (!meshes) return;
+    {
+        size_t vp = 0, vf = 0, vg = 0, vw = 0, nt = 0;
+        for (auto& m : props) vp += m.Count();
+        for (auto& m : foliage) vf += m.Count();
+        for (auto& m : glow) vg += m.Count();
+        for (auto& m : water) vw += m.Count();
+        for (auto& o : obstacles) nt += o.kind == ObsKind::Tree;
+        TraceLog(LOG_INFO, "Dustline: verts props %zu foliage %zu glow %zu water %zu, trees %zu obstacles %zu", vp, vf, vg, vw, nt, obstacles.size());
+    }
     FlushChunks(props, foliage, glow, water);
 }
 
