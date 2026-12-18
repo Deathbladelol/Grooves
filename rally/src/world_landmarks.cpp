@@ -93,11 +93,47 @@ void Window(MeshBuilder& mb, MeshBuilder* glow, const Frame& f, float x, float y
 
 }  // namespace
 
+// how far a landmark reaches from its centre (m, at scale 1), to keep it off the roads
+float FootprintRadius(PlaceKind k) {
+    switch (k) {
+        case PlaceKind::Farm: return 22.0f;
+        case PlaceKind::Church: return 14.0f;
+        case PlaceKind::Sawmill: return 20.0f;
+        case PlaceKind::ServicePark: return 22.0f;
+        case PlaceKind::Camp: return 14.0f;
+        case PlaceKind::Mine: return 18.0f;
+        case PlaceKind::GasStation: return 13.0f;
+        case PlaceKind::Ruin: return 15.0f;
+        case PlaceKind::Arch: return 12.0f;
+        case PlaceKind::Silo: return 9.0f;
+        case PlaceKind::RadioMast: return 5.0f;
+        case PlaceKind::Windmill:
+        case PlaceKind::WindTurbine:
+        case PlaceKind::Lighthouse: return 5.0f;
+        case PlaceKind::TimberStack: return 3.5f;
+        default: return 6.0f;
+    }
+}
+
 // ------------------------------------------------------------------------------------------------ places
 void World::BuildDesignPlaces(Rng& rng, bool meshes, std::vector<MeshBuilder>& props, std::vector<MeshBuilder>& foliage,
                               std::vector<MeshBuilder>& glow, const std::function<int(float, float)>& region) {
     if (!design) return;
-    for (const MapPlace& p : design->places) BuildPlace(p, rng, meshes, props, foliage, glow, region);
+    for (MapPlace p : design->places) {
+        if (p.kind != PlaceKind::Trestle && p.kind != PlaceKind::Dam && p.kind != PlaceKind::SkiLift) {
+            // a landmark never sits on a road: slide it straight off, away from the nearest road, until it clears
+            float clear = roadHalfWidth + FootprintRadius(p.kind) * p.scale + 3.0f;
+            for (int step = 0; step < 80 && RoadDistance(p.x, p.z) < clear; ++step) {
+                float gx = RoadDistance(p.x + 1.5f, p.z) - RoadDistance(p.x - 1.5f, p.z);
+                float gz = RoadDistance(p.x, p.z + 1.5f) - RoadDistance(p.x, p.z - 1.5f);
+                float gl = std::sqrt(gx * gx + gz * gz);
+                if (gl < 1e-4f) { gx = 1.0f; gz = 0.0f; gl = 1.0f; }
+                p.x += gx / gl * 1.0f;
+                p.z += gz / gl * 1.0f;
+            }
+        }
+        BuildPlace(p, rng, meshes, props, foliage, glow, region);
+    }
 
     // villages: houses lining the roads, each facing the nearest one, with gardens, fences and sheds
     const Theme& t = *theme;

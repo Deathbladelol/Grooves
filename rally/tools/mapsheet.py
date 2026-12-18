@@ -356,7 +356,7 @@ def render(m, out):
         sd.text((gx_, y + gh + 6), f"{km} km", font=f_small, fill=(170, 176, 186), anchor="ma")
     for i in m["bridges"]:
         gx_ = px0 + gw * i / len(heights)
-        sd.text((gx_, y + 12), "≡", font=f_lab, fill=(150, 200, 255), anchor="mm")
+        sd.rectangle([gx_ - 7, y + 6, gx_ + 7, y + 12], fill=(150, 200, 255))
     sd.text((px0 + gw - 6, y + 6), f"{hi:.0f} m", font=f_small, fill=(170, 176, 186), anchor="ra")
     sd.text((px0 + gw - 6, y + gh - 22), f"{lo:.0f} m", font=f_small, fill=(170, 176, 186), anchor="ra")
     y += gh + 60
