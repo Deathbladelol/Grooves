@@ -2,6 +2,7 @@
 #pragma once
 
 #include "common.hpp"
+#include "maps.hpp"
 #include <functional>
 #include <string>
 #include <vector>
@@ -204,8 +205,67 @@ public:
     int ShortcutAt(Vector3 p, float* frac = nullptr) const;
     float ShortcutHeight(const Shortcut& sc, float t) const;
 
+    // --- hand-designed maps (maps.hpp)
+    const MapDesign* design = nullptr;
+    // side roads, resampled every 2 m with their road heights
+    struct SideRoad {
+        std::vector<Vector3> pts;
+        float half = 2.8f;
+        rally::Surface surface = rally::Surface::Gravel;
+        const char* name = nullptr;
+    };
+    std::vector<SideRoad> sideRoads;
+    // rivers resampled every 4 m with the height of their water surface (falling along the flow)
+    struct RiverRun {
+        std::vector<V2> pts;
+        std::vector<float> surf;
+        float w = 12, depth = 2.6f;
+        const char* name = nullptr;
+    };
+    std::vector<RiverRun> riverRuns;
+    std::vector<float> lakeLevel;      // per design lake
+    std::vector<int> bridges;          // track samples at the middle of each bridge
+    std::vector<float> bridgeHalf;     // half length of each bridge (samples)
+    // a building's footprint for the map sheet
+    struct PlanBox {
+        float x, z, yaw, hw, hd, h;
+        Color roof;
+    };
+    std::vector<PlanBox> planBoxes;
+    // the water surface height on the terrain grid (-1e9 where dry)
+    std::vector<float> waterLevel;
+    float WaterAt(float x, float z) const;  // water surface height at a point (-1e9 where dry)
+    const MapZone* ZoneAt(float x, float z) const;
+    float TreeDensityAt(float x, float z) const;
+    // writes the built map for the map sheet renderer (tools/mapsheet.py)
+    bool ExportPlan(const char* dir) const;
+    float Res() const { return (float)res; }
+    const std::vector<float>& HeightGrid() const { return heights; }
+
 private:
     float NaturalHeight(float x, float z) const;
+    float DesignBase(float x, float z) const;     // design terrain before lakes and rivers
+    float DesignNatural(float x, float z) const;  // with the lake basins
+    float LakeShape(int i, float x, float z) const;  // 0 at the centre, 1 on the shore
+    void PrepareDesign();
+    void BuildSideRoads();
+    void CarveRivers();
+    void FindBridges();
+    void FlattenPads();
+    void ComputeWaterLevel();
+    void ComputeGroundColors();
+    void BuildWaterMeshes(std::vector<MeshBuilder>& water, const std::function<int(float, float)>& region);
+    void BuildSideRoadMeshes();
+    void BuildDesignPlaces(Rng& rng, bool meshes, std::vector<MeshBuilder>& props, std::vector<MeshBuilder>& foliage,
+                           std::vector<MeshBuilder>& glow, const std::function<int(float, float)>& region);
+    void BuildPlace(const MapPlace& p, Rng& rng, bool meshes, std::vector<MeshBuilder>& props, std::vector<MeshBuilder>& foliage,
+                    std::vector<MeshBuilder>& glow, const std::function<int(float, float)>& region);
+    void AddPlanBox(float x, float z, float yaw, float hw, float hd, float h, Color roof) {
+        planBoxes.push_back({x, z, yaw, hw, hd, h, roof});
+    }
+    std::vector<unsigned char> zoneGrid;  // design zone index + 1 every 5 m (0 = none)
+    int zoneRes = 0;
+    std::vector<float> grassAmt;          // where blades of grass grow (0..1) on the terrain grid
     float CoarseTrackDist(float x, float z) const;
     float GridSample(const std::vector<float>& g, float x, float z) const;
     void BuildTrack(Rng& rng);

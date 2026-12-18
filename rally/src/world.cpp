@@ -243,6 +243,7 @@ float World::CoarseTrackDist(float x, float z) const {
 }
 
 float World::NaturalHeight(float x, float z) const {
+    if (design) return DesignNatural(x, z);
     const Theme& t = *theme;
     float amp = t.terrainAmp;
     float h = Fbm(x * 0.0024f, z * 0.0024f, seed, 5) * 34.0f * amp;
@@ -328,6 +329,12 @@ void World::BuildTrack(Rng& rng) {
     std::vector<Vector2> cp(N);
     std::vector<float> rad(N);
     float rot = rng.Range(0, kTwoPi);
+    if (design) {
+        // the designed route, waypoint by waypoint (the random draws above keep the stream as before)
+        N = (int)design->route.size();
+        cp.resize(N);
+        for (int i = 0; i < N; ++i) cp[i] = {design->route[i].x, design->route[i].z};
+    } else {
     for (int i = 0; i < N; ++i) {
         float n = ValueNoise(i * 0.55f, 3.7f, seed);
         rad[i] = d.radius * (1.0f + d.wiggle * (0.6f * n + 0.4f * rng.Range(-1, 1)));
@@ -339,6 +346,7 @@ void World::BuildTrack(Rng& rng) {
     for (int i = 0; i < N; ++i) {
         float a = rot + kTwoPi * i / N + rng.Range(-0.25f, 0.25f) * kTwoPi / N;
         cp[i] = {std::cos(a) * rad[i] * 1.1f, std::sin(a) * rad[i] * 0.9f};
+    }
     }
 
     std::vector<Vector2> dense;
@@ -414,6 +422,36 @@ void World::BuildHeightfield() {
         }
         rh.swap(tmp);
     }
+    if (design) {
+        // a designed stage is a real road, graded to at most ~11%: it cuts through crests and rides embankments
+        // over hollows, the terrain blend below then makes the cuttings and fills
+        const float lim = 0.11f * ds;
+        // the cut envelope (crests lowered) and the fill envelope (hollows raised), each held to the grade by
+        // sweeping both ways round the loop; their average keeps the grade and splits the earthworks between them
+        std::vector<float> cut = rh, fill = rh;
+        for (int round = 0; round < 2; ++round) {
+            for (int i = 0; i < 2 * n; ++i) {
+                int a = i % n, b = (i + 1) % n;
+                cut[b] = std::min(cut[b], cut[a] + lim);
+                fill[b] = std::max(fill[b], fill[a] - lim);
+            }
+            for (int i = 2 * n; i > 0; --i) {
+                int a = i % n, b = (i - 1) % n;
+                cut[b] = std::min(cut[b], cut[a] + lim);
+                fill[b] = std::max(fill[b], fill[a] - lim);
+            }
+        }
+        for (int i = 0; i < n; ++i) rh[i] = 0.5f * (cut[i] + fill[i]);
+        for (int pass = 0; pass < 2; ++pass) {
+            const int R = 4;
+            for (int i = 0; i < n; ++i) {
+                float s = 0;
+                for (int k = -R; k <= R; ++k) s += rh[((i + k) % n + n) % n];
+                tmp[i] = s / (2 * R + 1);
+            }
+            rh.swap(tmp);
+        }
+    }
     // Kickers: a few jumps on straight sections.
     Rng jr(seed * 31u + 7u);
     std::vector<char> bumped(n, 0);
@@ -437,7 +475,23 @@ void World::BuildHeightfield() {
         ++jumps;
     }
     for (int i = 0; i < n; ++i) track[i].pos.y = rh[i];
-    if (Tarmac()) shortcuts.clear();
+    if (design) {
+        BuildSideRoads();
+        // the side roads count as roads for the scenery too
+        for (const SideRoad& sr : sideRoads)
+            for (size_t i = 0; i < sr.pts.size(); i += 2) {
+                float px = sr.pts[i].x, pz = sr.pts[i].z;
+                int cx = (int)((px + half) / coarseCell), cz = (int)((pz + half) / coarseCell);
+                for (int gz = std::max(0, cz - cr); gz <= std::min(coarseRes - 1, cz + cr); ++gz)
+                    for (int gx = std::max(0, cx - cr); gx <= std::min(coarseRes - 1, cx + cr); ++gx) {
+                        float x = -half + gx * coarseCell, z = -half + gz * coarseCell;
+                        float dd = std::sqrt((x - px) * (x - px) + (z - pz) * (z - pz));
+                        float& slot = coarseDist[gz * coarseRes + gx];
+                        if (dd < slot) slot = dd;
+                    }
+            }
+    }
+    if (Tarmac() || design) shortcuts.clear();
     else FindShortcuts();
     garage = Garage();
     if (def->kind == kStreetStage) PlaceGarage();
@@ -493,6 +547,27 @@ void World::BuildHeightfield() {
                 }
         }
     }
+    for (const SideRoad& sr : sideRoads) {
+        const float extra = roadHalfWidth - sr.half;
+        for (size_t i = 0; i + 1 < sr.pts.size(); ++i) {
+            Vector3 a = sr.pts[i], b = sr.pts[i + 1];
+            float minx = std::min(a.x, b.x) - influence, maxx = std::max(a.x, b.x) + influence;
+            float minz = std::min(a.z, b.z) - influence, maxz = std::max(a.z, b.z) + influence;
+            int gx0 = std::max(0, (int)((minx + half) / cell)), gx1 = std::min(res - 1, (int)((maxx + half) / cell) + 1);
+            int gz0 = std::max(0, (int)((minz + half) / cell)), gz1 = std::min(res - 1, (int)((maxz + half) / cell) + 1);
+            float abx = b.x - a.x, abz = b.z - a.z;
+            float len2 = abx * abx + abz * abz + 1e-6f;
+            for (int gz = gz0; gz <= gz1; ++gz)
+                for (int gx = gx0; gx <= gx1; ++gx) {
+                    float x = -half + gx * cell, z = -half + gz * cell;
+                    float t = Clampf(((x - a.x) * abx + (z - a.z) * abz) / len2, 0.0f, 1.0f);
+                    float px = a.x + abx * t - x, pz = a.z + abz * t - z;
+                    float dd = std::sqrt(px * px + pz * pz) + extra;
+                    int k = gz * res + gx;
+                    if (dd < roadDist[k]) { roadDist[k] = dd; roadH[k] = a.y + (b.y - a.y) * t; }
+                }
+        }
+    }
     for (int gz = 0; gz < res; ++gz)
         for (int gx = 0; gx < res; ++gx) {
             int k = gz * res + gx;
@@ -505,12 +580,17 @@ void World::BuildHeightfield() {
             if (onShort[k]) roadAmt[k] *= 0.45f;  // loose, rutted surface: less grip than the stage itself
         }
     if (garage.on) FlattenGarage(heights);
-    if (Tarmac()) {
+    if (design) {
+        FlattenPads();
+        CarveRivers();
+        FindBridges();
+    } else if (Tarmac()) {
         busy.assign(n, 0);
         bridgeIdx = -1;
     } else {
         CarveBridge();
     }
+    ComputeWaterLevel();
 }
 
 // The garage sits on a straight, a short driveway away from the road, with nothing else of the road close by.
@@ -692,8 +772,10 @@ void World::PickTunnel() {
     tunnelIdx = -1;
     tunnelLen = 15;
     float best = -1e9f;
+    if (design && design->tunnelAt < 0) return;
     for (int c = n / 5; c < n - n / 6; c += 2) {
         int mid = c + tunnelLen / 2;
+        if (design && std::abs(c - (int)(design->tunnelAt * n)) > 60) continue;
         if (!SmoothRoadAt(*this, mid, tunnelLen / 2 + 6, 1.0f / 230.0f)) continue;
         bool clash = false;
         for (int k = -30; k <= tunnelLen + 30 && !clash; ++k)
@@ -1000,11 +1082,13 @@ void World::BuildStructures(Rng& rng, bool meshes, std::vector<MeshBuilder>& pro
     }
 
     // --- wooden bridge over the gully carved by CarveBridge
-    if (bridgeIdx >= 0) {
+    for (size_t bi = 0; bi < (bridges.empty() ? (bridgeIdx >= 0 ? 1u : 0u) : bridges.size()); ++bi) {
+        const int bIdx = bridges.empty() ? bridgeIdx : bridges[bi];
+        const int bh = bridges.empty() ? 5 : (int)bridgeHalf[bi];
         Color wood = Rgb(122, 96, 70), woodDark = Rgb(84, 64, 46);
-        for (int k = -5; k < 5; ++k) {
-            const TrackSample& a = Sample(bridgeIdx + k);
-            const TrackSample& b = Sample(bridgeIdx + k + 1);
+        for (int k = -bh; k < bh; ++k) {
+            const TrackSample& a = Sample(bIdx + k);
+            const TrackSample& b = Sample(bIdx + k + 1);
             auto P = [&](const TrackSample& s, float lat, float y) {
                 Vector3 p = Vector3Add(s.pos, Vector3Scale(s.right, lat));
                 return Vector3{p.x, s.pos.y + y, p.z};
@@ -1038,7 +1122,7 @@ void World::BuildStructures(Rng& rng, bool meshes, std::vector<MeshBuilder>& pro
                     mb.Hexa(rr, wood);
                 }
                 Vector3 post = P(a, sd * (rhw + 0.77f), 0.0f);
-                Matrix px = MatrixMultiply(MatrixRotateY(yawAt(bridgeIdx + k)), MatrixTranslate(post.x, post.y, post.z));
+                Matrix px = MatrixMultiply(MatrixRotateY(yawAt(bIdx + k)), MatrixTranslate(post.x, post.y, post.z));
                 mb.Box({0, 0.6f, 0}, {0.09f, 0.66f, 0.09f}, woodDark, &px);
                 // trestle legs down into the gully
                 if ((k & 1) == 0) {
@@ -1056,8 +1140,8 @@ void World::BuildStructures(Rng& rng, bool meshes, std::vector<MeshBuilder>& pro
             }
         }
         // the stream (or a dry sandy wash in the desert) along the gully floor on both sides
-        if (meshes) {
-            const TrackSample& s = track[bridgeIdx];
+        if (meshes && !design) {
+            const TrackSample& s = track[bIdx];
             for (int sd = -1; sd <= 1; sd += 2) {
                 const int steps = 26;
                 for (int k = 0; k < steps; ++k) {
@@ -1086,7 +1170,7 @@ void World::BuildStructures(Rng& rng, bool meshes, std::vector<MeshBuilder>& pro
 
     // --- farms: a barn and a house on flat ground near the road (a chalet in the Alps, an adobe ranch in the desert)
     {
-        int farms = t.desert ? 2 : 3, built = 0;
+        int farms = design ? 0 : (t.desert ? 2 : 3), built = 0;
         for (int attempt = 0; attempt < 500 && built < farms; ++attempt) {
             int i = rng.Int(0, n - 1);
             if (busy[i]) continue;
@@ -1320,6 +1404,12 @@ void World::BuildScenery(Rng& rng, bool meshes) {
         Rng sr(seed * 3u + 11u);
         BuildStructures(sr, meshes, props, foliage, glow, water, region);
     }
+    if (design) {
+        // the designed villages and landmarks, then the lakes and rivers
+        Rng pr(seed * 13u + 5u);
+        BuildDesignPlaces(pr, meshes, props, foliage, glow, region);
+        if (meshes) BuildWaterMeshes(water, region);
+    }
 
     // --- Trees / cacti / bushes
     int attempts = (int)(70000 * t.treeDensity);
@@ -1330,7 +1420,11 @@ void World::BuildScenery(Rng& rng, bool meshes) {
         float rd = roadD(x, z);
         if (rd < rhw + 4.5f + rng.F() * 3.0f) continue;
         float dens = Fbm(x * 0.008f, z * 0.008f, seed + 55, 3);
-        if (dens < -0.12f + rng.F() * 0.35f) continue;
+        if (design) {
+            if (rng.F() > TreeDensityAt(x, z) * (0.8f + 0.5f * dens)) continue;
+        } else if (dens < -0.12f + rng.F() * 0.35f) {
+            continue;
+        }
         Vector3 nn = Normal(x, z);
         if (nn.y < 0.78f) continue;
         if (Blocked(x, z, 2.5f)) continue;
@@ -1397,7 +1491,8 @@ void World::BuildScenery(Rng& rng, bool meshes) {
             }
             continue;
         }
-        bool birch = !t.snowyTrees && rng.Chance(0.13f);
+        const MapZone* tz = design ? ZoneAt(x, z) : nullptr;
+        bool birch = !t.snowyTrees && rng.Chance(tz && tz->kind == ZoneKind::Birch ? 0.75f : 0.13f);
         float h = rng.Range(7.0f, 15.0f);
         if (birch) {
             h *= 0.8f;
@@ -1432,6 +1527,7 @@ void World::BuildScenery(Rng& rng, bool meshes) {
         if (CoarseTrackDist(x, z) > 240.0f) continue;
         float rd = roadD(x, z);
         if (rd < rhw + 2.5f) continue;
+        if (design && WaterAt(x, z) > -1e8f) continue;
         float r = rng.Range(0.4f, t.desert ? 3.6f : 2.4f);
         if (rd < rhw + 6.0f) r = std::min(r, 0.9f);
         if (Blocked(x, z, r)) continue;
@@ -1538,7 +1634,11 @@ void World::BuildScenery(Rng& rng, bool meshes) {
             float cd = CoarseTrackDist(x, z);
             if (cd < 270.0f || cd > 720.0f) continue;
             float dens = Fbm(x * 0.008f, z * 0.008f, seed + 55, 3);
-            if (dens < -0.05f + fr.F() * 0.3f) continue;
+            if (design) {
+                if (fr.F() > TreeDensityAt(x, z) * (0.8f + 0.5f * dens)) continue;
+            } else if (dens < -0.05f + fr.F() * 0.3f) {
+                continue;
+            }
             if (Normal(x, z).y < 0.75f) continue;
             float y = Height(x, z);
             if (!t.snowyTrees && y > 105.0f + fr.F() * 15.0f) continue;  // tree line
@@ -1963,12 +2063,9 @@ float BuildConifer(MeshBuilder& mb, float x, float y, float z, float h, const Th
 void World::BuildTerrainMeshes() {
     const Theme& t = *theme;
     const int Q = 64;
-    std::vector<float> grassAmt((size_t)res * res, 0.0f);
     std::vector<Color> groundCols((size_t)res * res, Color{0, 0, 0, 255});
-    groundCol.assign((size_t)res * res, Color{0, 0, 0, 255});
     int chunksPerSide = (res - 1) / Q;
-    float rhw = roadHalfWidth;
-    float peakH = t.desert ? 1e9f : (t.snowyTrees ? 40.0f : 105.0f);
+    (void)t;
     for (int cz = 0; cz < chunksPerSide; ++cz)
         for (int cx = 0; cx < chunksPerSide; ++cx) {
             int V = Q + 1;
@@ -1993,31 +2090,8 @@ void World::BuildTerrainMeshes() {
                     m.vertices[v * 3 + 0] = x; m.vertices[v * 3 + 1] = h; m.vertices[v * 3 + 2] = z;
                     m.normals[v * 3 + 0] = n.x; m.normals[v * 3 + 1] = n.y; m.normals[v * 3 + 2] = n.z;
                     m.texcoords[v * 2 + 0] = x * 0.1f; m.texcoords[v * 2 + 1] = z * 0.1f;
-                    float slope = 1.0f - n.y;
-                    float nz = Fbm(x * 0.02f, z * 0.02f, seed + 91, 3);
-                    Color c = ColorMix(t.grassA, t.grassB, nz * 0.5f + 0.5f);
-                    c = ColorMix(c, t.dirt, SmoothStep(0.2f, 0.6f, Fbm(x * 0.011f, z * 0.011f, seed + 92, 3)) * 0.55f);
-                    float d = roadDist[k];
-                    c = ColorMix(c, t.dirt, 1.0f - SmoothStep(rhw + 0.5f, rhw + 5.0f, d));
-                    Color rock = t.rock;
-                    if (t.desert) rock = ColorMix(t.rock, t.peak, 0.5f + 0.5f * std::sin(h * 0.75f));
-                    c = ColorMix(c, rock, SmoothStep(0.26f, 0.48f, slope));
-                    // loose scree speckles on moderate slopes
-                    float speck = HashF(gx, gz, seed + 5u);
-                    c = ColorMix(c, ColorScale(rock, 0.75f + 0.5f * speck), SmoothStep(0.12f, 0.3f, slope) * (speck > 0.55f ? 0.45f : 0.12f));
-                    c = ColorMix(c, t.peak, SmoothStep(peakH, peakH + 25.0f, h + nz * 10.0f) * (1.0f - SmoothStep(0.5f, 0.7f, slope)));
-                    {
-                        // where blades of grass grow: not on dirt patches, the road shoulders, rock or snow
-                        float g = 1.0f - 0.85f * SmoothStep(0.2f, 0.6f, Fbm(x * 0.011f, z * 0.011f, seed + 92, 3));
-                        g *= SmoothStep(rhw + 0.6f, rhw + 3.0f, d) * 0.85f + 0.15f * SmoothStep(rhw + 0.3f, rhw + 0.8f, d);
-                        g *= 1.0f - SmoothStep(0.22f, 0.4f, slope);
-                        g *= 1.0f - SmoothStep(peakH - 5.0f, peakH + 10.0f, h + nz * 10.0f);
-                        if (t.desert) g *= 0.22f;
-                        if (t.snowyTrees) g = 0.0f;
-                        grassAmt[k] = g;
-                        groundCols[k] = c;
-                        groundCol[k] = c;
-                    }
+                    Color c = groundCol[k];
+                    groundCols[k] = c;
                     m.colors[v * 4 + 0] = c.r; m.colors[v * 4 + 1] = c.g; m.colors[v * 4 + 2] = c.b; m.colors[v * 4 + 3] = 255;
                 }
             int q = 0;
@@ -2316,13 +2390,22 @@ void World::Generate(const StageDef& d, bool buildMeshes) {
     seed = d.seed;
     half = size * 0.5f;
     ds = 2.0f;
+    design = FindDesign(d.name);
+    sideRoads.clear();
+    riverRuns.clear();
+    bridges.clear();
+    bridgeHalf.clear();
+    planBoxes.clear();
+    if (design) PrepareDesign();
     Rng rng(d.seed);
     BuildTrack(rng);
     BuildHeightfield();
     BuildNotes();
+    ComputeGroundColors();
     if (buildMeshes) {
         BuildTerrainMeshes();
         BuildRoadMesh();
+        BuildSideRoadMeshes();
         if (!Tarmac()) BuildVergeMesh();
     }
     BuildScenery(rng, buildMeshes);

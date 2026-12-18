@@ -17,6 +17,7 @@
 
 #include "rlgl.h"
 
+#include <filesystem>
 #include <cstdio>
 #include <cstdlib>
 #if defined(__ANDROID__)
@@ -176,6 +177,7 @@ struct LaunchOptions {
     bool demo = false;
     bool selftest = false;
     bool handling = false;
+    std::string mapdump;
     float autotest = 0;
     std::string shots = "shot";
     int stage = 0;
@@ -4877,6 +4879,8 @@ int RunSelfTest() {
             t += kPhysDt;
             stuckT = Vector3Length(c.vel) < 1.5f && t > 3 ? stuckT + kPhysDt : 0.0f;
             if (c.upsideTimer > 2 || stuckT > 3.5f || !std::isfinite(c.pos.y)) {
+                if (std::getenv("DL_DEBUG") && resets < 6)
+                    std::printf("  solo reset t=%.1f prog=%.0f pos=(%.0f,%.0f) upside=%.1f h=%.1f\n", t, prog, c.pos.x, c.pos.z, c.upsideTimer, c.pos.y - w.Height(c.pos.x, c.pos.z));
                 stuckT = 0;
                 ++resets;
                 Vector3 q = w.PointAt(prog);
@@ -4977,6 +4981,7 @@ int main(int argc, char** argv) {
         auto next = [&](const char* def) { return i + 1 < argc ? argv[++i] : def; };
         if (a == "--demo") o.demo = true;
         else if (a == "--selftest") o.selftest = true;
+        else if (a == "--mapdump") o.mapdump = next("maps");
         else if (a == "--handling") o.handling = true;
         else if (a == "--autotest") o.autotest = (float)std::atof(next("50"));
         else if (a == "--shots") o.shots = next("shot");
@@ -5004,6 +5009,22 @@ int main(int argc, char** argv) {
         }
     }
     if (o.selftest) return RunSelfTest();
+    if (!o.mapdump.empty()) {
+        // writes the plan of every hand-designed stage (heights, water, ground colours, roads, buildings) for tools/mapsheet.py
+        SetTraceLogLevel(LOG_WARNING);
+        int n = 0;
+        for (size_t s = 0; s < Stages().size(); ++s) {
+            if (!FindDesign(Stages()[s].name)) continue;
+            World w;
+            w.Generate(Stages()[s], false);
+            std::string dir = o.mapdump + "/" + std::to_string(s + 1);
+            std::filesystem::create_directories(dir);
+            bool ok = w.ExportPlan(dir.c_str());
+            std::printf("%-18s %s  %s\n", Stages()[s].name, ok ? "OK  " : "FAIL", dir.c_str());
+            n += ok;
+        }
+        return n > 0 ? 0 : 1;
+    }
     if (o.handling) return RunHandlingTest();
     if (!o.engineWav.empty()) {
         // writes an engine sweep (idle, full throttle run to the limiter, lift off, idle) as 16-bit mono WAV

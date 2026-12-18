@@ -14,6 +14,9 @@ set(DUSTLINE_SOURCES
   src/world.cpp
   src/world_tarmac.cpp
   src/world_detail.cpp
+  src/world_design.cpp
+  src/world_landmarks.cpp
+  src/maps.cpp
   src/freeroam.cpp
   src/car.cpp
   src/carmodel.cpp
