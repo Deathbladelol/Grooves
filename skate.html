@@ -353,13 +353,24 @@ LM.onProgress = (u, a, b) => { $('load').textContent = `Loading the park ${Math.
 LM.onLoad = () => { $('load').textContent = ''; };
 LM.onError = u => { $('load').textContent = 'Could not load ' + u.split('/').pop(); };
 const TL = new THREE.TextureLoader(LM);
+/* binary assets ship as base64 scripts so any static host can serve them */
+function loadPacked(url, key, cb) {
+  LM.itemStart(url); const el = document.createElement('script'); el.src = url;
+  el.onload = () => { const s = atob(window[key]), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); delete window[key]; try { cb(u.buffer); } catch (e) { console.error(e); } LM.itemEnd(url); };
+  el.onerror = () => { LM.itemError(url); LM.itemEnd(url); }; document.head.appendChild(el);
+}
 const ANI = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
 /* ---- sky & image-based light: a real HDR capture of an outdoor skate spot ---- */
 const SUN = new V3(-.74, .62, -.3).normalize(); // lined up with the sun in the capture
 {
   const pmrem = new THREE.PMREMGenerator(renderer);
-  new THREE.RGBELoader(LM).setDataType(THREE.UnsignedByteType).load('assets/env/sky.hdr', t => { scene.environment = pmrem.fromEquirectangular(t).texture; t.dispose(); pmrem.dispose(); });
+  loadPacked('assets/env/sky-hdr.js', '__SKY_HDR', buf => {
+    const d = new THREE.RGBELoader().setDataType(THREE.UnsignedByteType).parse(buf);
+    const t = new THREE.DataTexture(d.data, d.width, d.height, THREE.RGBAFormat, THREE.UnsignedByteType);
+    t.encoding = THREE.RGBEEncoding; t.flipY = true; t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true;
+    scene.environment = pmrem.fromEquirectangular(t).texture; t.dispose(); pmrem.dispose();
+  });
 }
 const skyTex = TL.load('assets/env/sky.jpg'); skyTex.encoding = THREE.sRGBEncoding; skyTex.minFilter = THREE.LinearFilter; skyTex.generateMipmaps = false;
 /* sky dome from the photo; real scanned lawn runs out to it */
@@ -634,7 +645,7 @@ sk.board = new THREE.Group(); sk.root.add(sk.board); sk.board.position.y = BOARD
 }
 sk.body = new THREE.Group(); sk.root.add(sk.body);
 const RIG = { ok: false, b: {}, rest: new Map() };
-new THREE.GLTFLoader(LM).load('assets/skater.glb', gl => {
+loadPacked('assets/skater-glb.js', '__SKATER_GLB', buf => new THREE.GLTFLoader().parse(buf, '', gl => {
   const m = gl.scene;
   m.traverse(o => {
     if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; }
@@ -646,7 +657,7 @@ new THREE.GLTFLoader(LM).load('assets/skater.glb', gl => {
   const d = (x, y) => x.getWorldPosition(new V3()).distanceTo(y.getWorldPosition(new V3()));
   RIG.leg = [d(b.LeftUpLeg, b.LeftLeg), d(b.LeftLeg, b.LeftFoot)]; RIG.arm = [d(b.LeftArm, b.LeftForeArm), d(b.LeftForeArm, b.LeftHand)];
   RIG.ok = true;
-});
+}, e => console.error(e)));
 const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: ctex(128, 128, (g, w, h) => { const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(.55, 'rgba(0,0,0,.2)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, toneMapped: false }));
 scene.add(shadow);
 
