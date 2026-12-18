@@ -183,7 +183,8 @@ const KIND = {
   diplomacy: ['#7cc4ff', 'Diplomacy', '<circle cx="10" cy="10" r="8"/><path d="M2 10h16M10 2c3 3 3 13 0 16M10 2c-3 3-3 13 0 16" />'],
   security: ['#ff6b6b', 'Security', '<path d="M10 2l7 3v5c0 4-3 7-7 8-4-1-7-4-7-8V5z" />'],
   science: ['#5eead4', 'Science', '<path d="M8 2v6l-5 8c-1 1 0 2 1 2h12c1 0 2-1 1-2l-5-8V2M7 2h6" />'],
-  call: ['#ffb547', 'Phone call', '<path d="M4 3h3l2 4-2 1c1 2 3 4 5 5l1-2 4 2v3c0 1-1 2-2 2C8 18 2 12 2 5c0-1 1-2 2-2z" />'],
+  rival: ['#ffb547', 'Campaign', '<path d="M3 8v4h3l8 4V4L6 8zM16.5 7.5c1 1 1 4 0 5" />'],
+  call: ['#ffd9a0', 'Phone call', '<path d="M4 3h3l2 4-2 1c1 2 3 4 5 5l1-2 4 2v3c0 1-1 2-2 2C8 18 2 12 2 5c0-1 1-2 2-2z" />'],
 };
 const icon = (k, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" stroke="${(KIND[k] || KIND.diplomacy)[0]}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${(KIND[k] || KIND.diplomacy)[2]}</svg>`;
 
@@ -201,6 +202,7 @@ function fresh() {
   return {
     v: 2, stats: { a: 55, e: 55, s: 55, d: 55 }, money: 150, month: 0, term: 1,
     active: [], used: [], flags: {}, queue: [], news: [], rel: {}, local: {}, lean,
+    rival: newRival(), swing: 0, fund: 0, cp: 3, debate: null,
     cool: {}, trip: null, tripNext: 0, billNext: 0, laws: [], gen: {}, genN: 0,
     recapFrom: 0, snap: { a: 55, e: 55, s: 55, d: 55, money: 150 }, over: null, spawnIn: 3, tut: SET.tips ? 0 : 99,
   };
@@ -227,6 +229,7 @@ function renderStats() {
   const m = Math.round(S.money);
   $('moneyTxt').textContent = (m < 0 ? '−$' : '$') + Math.abs(m) + 'B' + (m < 0 ? ' debt' : '');
   $('moneyTxt').className = m < 0 ? 'neg' : '';
+  renderRace();
 }
 function hud(date, sun) {
   const v = G.view, d = describe(v.lat, v.lon);
@@ -387,12 +390,15 @@ ACTS.choose = d => {
     if (st) S.local[st.abbr] = clamp((S.local[st.abbr] || 0) + (o.fx.a || 0) * 1.3 + (ev.kind === 'money' ? (o.fx.e || 0) * 0.6 : 0), -25, 25);
   }
   if (o.ch.set) S.flags[o.ch.set] = 1;
+  for (const k in o.ch.local || {}) bumpState(k, o.ch.local[k]);
+  if (o.ch.swing) S.swing += o.ch.swing;
   for (const [fid, inM, p] of o.ch.then || []) if (Math.random() < (p ?? 1)) S.queue.push({ id: fid, at: S.month + inM });
   S.active = S.active.filter(a => a.id !== id);
   S.used.push(id);
   const good = Object.values(o.fx).reduce((s, v) => s + v, 0) >= 0;
   S.news.push({ m: S.month, t: ev.title, r: o.r, good, kind: ev.kind });
   Snd.play(good ? 'good' : 'bad');
+  if (!good && ev.kind !== 'rival') rivalJab(ev.title);
   if (o.ch.trip) startTrip(placeOf(ev), 'event');
   const html = `
     <div class="kick">${icon(ev.kind)}<span style="color:${KIND[ev.kind][0]}">${KIND[ev.kind][1]}</span></div>
@@ -410,7 +416,9 @@ ACTS.choose = d => {
 function ignore(a) {
   const ev = EV(a.id);
   const key = { security: 's', money: 'e', diplomacy: 'd', call: 'd' }[ev.kind] || 'a';
-  const fx = key === 'a' ? { a: -7 } : { a: -4, [key]: -4 };
+  const fx = ev.kind === 'rival' ? { a: -2 } : key === 'a' ? { a: -7 } : { a: -4, [key]: -4 };
+  if (ev.st) bumpState(ev.st, -3);
+  if (ev.kind !== 'rival') rivalJab(ev.title);
   applyFx(fx, 0);
   const pl = placeOf(ev), ctry = countryAt(pl.lat, pl.lon);
   if (ctry && ctry.name !== US) changeRel(ctry.name, -8);
@@ -428,7 +436,7 @@ function applyFx(fx, c) {
   for (const k in fx) S.stats[k] = clamp(S.stats[k] + fx[k], 0, 100);
   S.money -= c || 0;
 }
-let pendingRecap = false;
+let pendingRecap = false, pendingCampaign = false;
 function advance() {
   S.month++;
   const income = 16 + (S.stats.e - 50) * 0.6, upkeep = 14;
@@ -440,10 +448,22 @@ function advance() {
     if (!S.active.some(a => a.id === q.id)) setTimeout(() => !S.over && spawn(q.id), 2500);
   }
   if (S.month % 3 === 0) pendingRecap = true;
+  if (S.term === 1 && S.month === CAMPAIGN_FROM && S.rival) { S.fund = 100; S.cp = 3; pendingCampaign = true; }
+  rivalMonth();
 }
 function afterTurn() {
   if (checkEnd()) return;
-  if (pendingRecap && !sheet) { pendingRecap = false; showRecap(); }
+  renderRace();
+  if (sheet) return;
+  const R = S.rival;
+  if (R && S.term === 1 && !R.known && S.month >= RIVAL_AT) announceRival();
+  else if (R && R.known && S.term === 1 && S.month >= DEBATE_AT && !S.debate) startDebate();
+  else if (pendingCampaign) {
+    pendingCampaign = false;
+    toast('Campaign season has begun! Congress has gone home to campaign.');
+    openRace();
+  }
+  else if (pendingRecap) { pendingRecap = false; showRecap(); }
   else if (S.tut === 3 && !sheet) coach();
 }
 
@@ -569,6 +589,7 @@ function tripStep(dt) {
     if (t.phase === 'out') {
       t.phase = 'there'; t.t = 0;
       if (t.purpose === 'visit') arriveVisit();
+      else if (t.purpose === 'rally') arriveRally(t);
       else { toast(`Air Force One landed in ${t.to.name}.`); setTimeout(() => { if (S.trip === t) { t.phase = 'back'; t.t = 0; Snd.play('plane'); } }, 3000); }
     } else {
       S.trip = null; S.tripNext = S.month + 2;
@@ -627,7 +648,7 @@ function drawTrip() {
 }
 
 // ================================================================== Congress
-$('agenda').onclick = () => { Snd.play('click'); openBills(); };
+$('agenda').onclick = () => { Snd.play('click'); if (S && inCampaign()) openRace(); else openBills(); };
 ACTS.bills = () => openBills();
 function openBills() {
   if (!S || S.elec) return;
@@ -678,7 +699,7 @@ ACTS.propose = d => {
 
 // ================================================================== election night
 function stateSupport(st) {
-  return 50 + (S.stats.a - 50) * 0.45 + (S.lean[st.abbr] || 0) + (S.local[st.abbr] || 0) + (S.stats.e - 50) * 0.1;
+  return 50 + (S.stats.a - 50) * 0.45 + (S.lean[st.abbr] || 0) + (S.local[st.abbr] || 0) + (S.stats.e - 50) * 0.1 + (S.swing || 0) - (S.rival && S.rival.st === st.abbr ? 6 : 0) - (S.rival ? 2.5 : 0);
 }
 function startElection() {
   S.active = []; renderAlerts(); closeSheetForce();
@@ -696,6 +717,7 @@ function startElection() {
   G.setStatePalette(STATES.map(() => [150, 160, 180, 70]).reduce((arr, c, i) => (arr[i + 1] = c, arr), []));
   G.follow = null; G.flyTo(39, -97, 1.95, 2500);
   $('elec').classList.add('on');
+  $('evThem').textContent = surname() + ' 0'; $('evYou').textContent = 'You 0';
   $('coach').classList.remove('on');
   $('alerts').style.display = 'none';
   Snd.play('alert');
@@ -710,7 +732,7 @@ function elecStep(dt) {
   while (E.shown < E.order.length && E.order[E.shown].at <= E.t) {
     const o = E.order[E.shown++]; changed = true;
     if (o.win) E.you += o.ev; else E.them += o.ev;
-    $('elecLast').textContent = `${o.name} (${o.ev}) — called for ${o.win ? 'you' : 'the challenger'}`;
+    $('elecLast').textContent = `${o.name} (${o.ev}) — called for ${o.win ? 'you' : surname()}`;
     Snd.play('state');
   }
   if (changed) {
@@ -720,13 +742,13 @@ function elecStep(dt) {
     G.setStatePalette(cols);
     $('tally').querySelector('.you').style.width = (E.you / 538 * 100) + '%';
     $('tally').querySelector('.them').style.width = (E.them / 538 * 100) + '%';
-    $('evYou').textContent = 'You ' + E.you; $('evThem').textContent = 'Challenger ' + E.them;
+    $('evYou').textContent = 'You ' + E.you; $('evThem').textContent = surname() + ' ' + E.them;
   }
   if (E.shown >= E.order.length && E.t > E.order[E.order.length - 1].at + 2.5) {
     E.done = true;
     const won = E.you >= 270;
     Snd.play(won ? 'win' : 'bad');
-    setTimeout(() => endGame(won ? ['Re-elected!', `You won ${E.you} electoral votes to ${E.them}.`, 'term2'] : ['Voted out', `The challenger won ${E.them} electoral votes to your ${E.you}.`]), 1500);
+    setTimeout(() => endGame(won ? ['Re-elected!', `You beat ${S.rival.n}, ${E.you} electoral votes to ${E.them}.`, 'term2'] : ['Voted out', `${S.rival.t} ${S.rival.n} won ${E.them} electoral votes to your ${E.you}.`]), 1500);
   }
 }
 function closeSheetForce() { if (sheet) { sheet.noClose = false; closeSheet(); } }
@@ -759,10 +781,290 @@ function endGame(end) {
   $('end').classList.add('open');
   $('again').onclick = () => { $('end').classList.remove('open'); newGame(); };
   if (end[2]) $('t2').onclick = () => {
-    Object.assign(S, { term: 2, month: 0, over: null, active: [], elec: null, recapFrom: 0, billNext: 0 });
+    Object.assign(S, { term: 2, month: 0, over: null, active: [], elec: null, recapFrom: 0, billNext: 0, rival: null, swing: 0 });
+    if (SET.layer === 3) SET.layer = 0;
     G.target.states = 0; G.setStatePalette([]); applyLayer();
     $('end').classList.remove('open'); startGame();
   };
+}
+
+// ================================================================== the rival & the campaign
+const RIVALS = [
+  { n: 'Laura Whitfield', t: 'Governor', st: 'OH', slogan: 'A New Direction' },
+  { n: 'Tom Reyes', t: 'Senator', st: 'AZ', slogan: 'Promises Kept, Finally' },
+  { n: 'Mark Delaney', t: 'Governor', st: 'GA', slogan: 'Back to Basics' },
+  { n: 'Diane Kessler', t: 'Senator', st: 'PA', slogan: 'Stronger Together, For Real' },
+  { n: 'Carl Brandt', t: 'Governor', st: 'WI', slogan: 'Common Sense Now' },
+  { n: 'Elena Ruiz', t: 'Governor', st: 'NV', slogan: 'The Future Starts Here' },
+];
+const CAMPAIGN_FROM = 42, DEBATE_AT = 39, RIVAL_AT = 9;
+const surname = () => S.rival.n.split(' ').pop();
+const rivalDot = () => `<span class="adv" style="background:var(--them)" title="${esc(S.rival.t + ' ' + S.rival.n)}">${initials(S.rival.n)}</span>`;
+const stByAbbr = a => STATES.find(s => s.abbr === a);
+const inCampaign = () => S.term === 1 && S.month >= CAMPAIGN_FROM && !S.elec;
+function newRival() { return Object.assign({ known: false, next: 0 }, pick(RIVALS)); }
+function ensureRival() {
+  if (S.term === 1 && !S.rival) S.rival = newRival();
+  if (S.swing === undefined) S.swing = 0;
+  if (S.cp === undefined) S.cp = 3;
+  if (S.fund === undefined) S.fund = 0;
+}
+function forecast() {
+  let you = 0, them = 0;
+  for (const st of STATES) (stateSupport(st) >= 50 ? (you += st.ev) : (them += st.ev));
+  return { you, them };
+}
+function swingStates(n = 8) {
+  return STATES.map(st => ({ st, sup: stateSupport(st) })).sort((a, b) => Math.abs(a.sup - 50) - Math.abs(b.sup - 50) || b.st.ev - a.st.ev).slice(0, n);
+}
+function stateCity(st) {
+  let best = null;
+  for (const c of CITIES) {
+    if (c.country !== 'United States') continue;
+    const s = stateAt(c.lat, c.lon);
+    if (s && s.abbr === st.abbr && (!best || c.pop > best.pop)) best = c;
+  }
+  return best || { name: st.name, country: 'United States', lat: st.lat, lon: st.lon, tz: st.tz };
+}
+function bumpState(abbr, v) { S.local[abbr] = clamp((S.local[abbr] || 0) + v, -25, 25); }
+function renderRace() {
+  const on = S && S.rival && S.rival.known && S.term === 1;
+  $('race').classList.toggle('on', !!on);
+  if (!on) return;
+  const f = forecast();
+  $('raceAv').textContent = initials(S.rival.n);
+  $('raceTxt').innerHTML = `<span>Forecast</span><b class="y">You ${f.you}</b><b class="t">${esc(surname())} ${f.them}</b>`;
+  if (SET.layer === 3) paintForecast();
+}
+function paintForecast() {
+  const cols = [];
+  STATES.forEach((st, i) => {
+    const m = clamp((stateSupport(st) - 50) / 12, -1, 1), a = Math.round(60 + Math.abs(m) * 150);
+    cols[i + 1] = m >= 0 ? [78, 168, 255, a] : [255, 181, 71, a];
+  });
+  G.setStatePalette(cols);
+}
+
+// --- the rival steps forward
+function announceRival() {
+  const r = S.rival, st = stByAbbr(r.st);
+  r.known = true; r.next = S.month + 3;
+  S.news.push({ m: S.month, t: `${r.t} ${r.n} launches a campaign`, r: `“${r.slogan}”`, good: false, kind: 'rival' });
+  const f = forecast();
+  G.follow = null; G.flyTo(st.lat, st.lon, 2.4);
+  openSheet('rival', `
+    <div class="kick">${rivalDot()}<span style="color:var(--them)">The race</span></div>
+    <h2 id="cardTitle">${esc(r.t)} ${esc(r.n)} is running against you</h2>
+    <div class="where">Home state: ${esc(st.name)} (${st.ev} electoral votes) · Slogan: <em>“${esc(r.slogan)}”</em></div>
+    <p>${esc(surname())} will jump on every mistake you make and fight you state by state. Election Day is in ${48 - S.month} months.</p>
+    <div class="fx"><span class="up">Forecast: You ${f.you}</span><span class="down">${esc(surname())} ${f.them}</span></div>
+    <div class="note">Tap the forecast in your stats panel to follow the race. The layers button now has an election map too.</div>
+    <button class="btn primary" data-act="close">Bring it on</button>`);
+  Snd.play('alert');
+  renderRace(); save();
+}
+
+// --- the rival attacks (an event you answer like any other)
+function rivalAttack() {
+  const r = S.rival, sw = swingStates(6), tgt = pick(sw).st, city = stateCity(tgt), sn = surname();
+  const weak = ['e', 's', 'd'].sort((a, b) => S.stats[a] - S.stats[b])[0];
+  const topic = { e: 'the economy', s: 'national security', d: 'our standing in the world' }[weak];
+  const T = [
+    {
+      title: `${sn} floods ${tgt.name} with attack ads`, kind: 'rival',
+      text: `TV ads across ${tgt.name} say your policies have failed families there. Local polls are already moving.`,
+      choices: [
+        { t: 'Answer with your own ads', c: 3, fx: {}, local: { [tgt.abbr]: 3 }, r: `Your ads hit back. ${tgt.name} steadies.` },
+        { t: `Fly to ${city.name} for a town hall`, c: 1, fx: { a: 1 }, local: { [tgt.abbr]: 5 }, trip: true, r: `You took questions for two hours in ${city.name}. It went over well.` },
+        { t: 'Ignore it', fx: {}, local: { [tgt.abbr]: -3 }, r: `The ads ran unanswered. ${tgt.name} drifts toward ${sn}.` },
+      ],
+    },
+    {
+      title: `${sn}: “This President has failed on ${topic}”`, kind: 'rival',
+      text: `In a big speech in ${city.name}, ${sn} tore into your record on ${topic}. Every network is replaying it.`,
+      choices: [
+        { t: 'Hit back hard', fx: { a: -1 }, swing: 1.5, r: 'Your sharp reply dominated the next news cycle. Your base loved it.' },
+        { t: 'Stay presidential and focus on work', fx: { a: 2 }, swing: 0.5, r: 'You rose above it. Independents noticed.' },
+        { t: 'Release a detailed fact check', fx: { [weak]: 1 }, swing: 1, r: 'The fact check took the sting out of the attack.' },
+      ],
+    },
+    {
+      title: `${sn} draws a huge crowd in ${city.name}`, kind: 'rival',
+      text: `Thousands turned out for ${sn} in ${tgt.name} tonight. The campaign says the state is “in play”.`,
+      choices: [
+        { t: 'Counter with a speech the same night', fx: { a: 1 }, local: { [tgt.abbr]: 2 }, r: 'Your speech split the coverage down the middle.' },
+        { t: `Announce new federal money for ${tgt.name}`, c: 8, fx: { e: 1 }, local: { [tgt.abbr]: 4 }, r: `${tgt.name} welcomes the funding. ${sn} calls it a bribe.` },
+        { t: 'Let them have the night', fx: {}, local: { [tgt.abbr]: -2 }, r: `${sn} owned the headlines in ${tgt.name}.` },
+      ],
+    },
+  ];
+  const ev = Object.assign(pick(T), { id: 'rv-' + (++S.genN) + '-' + Date.now().toString(36), city: city.name, country: 'United States', lat: city.lat, lon: city.lon, tz: city.tz, st: tgt.abbr });
+  S.gen[ev.id] = ev;
+  setTimeout(() => { if (!S.over && !S.elec) spawn(ev.id); }, 3500);
+}
+const JABS = [
+  t => `“The President dropped the ball on ${t}.”`,
+  t => `“${t}? Another failure we can’t afford.”`,
+  t => `“Ask the American people how ${t} went.”`,
+];
+function rivalJab(title) {
+  if (!S.rival || !S.rival.known || S.term !== 1 || Math.random() > 0.45) return;
+  S.swing -= 0.6;
+  const q = pick(JABS)(title.replace(/[.!]$/, '').toLowerCase());
+  S.news.push({ m: S.month, t: `${surname()} pounces`, r: q, good: false, kind: 'rival' });
+  setTimeout(() => toast(`${surname()}: ${q}`, true), 1800);
+}
+function rivalMonth() {
+  const r = S.rival;
+  if (!r || S.term !== 1 || S.elec) return;
+  S.swing *= 0.98;
+  if (!r.known) return;
+  if (inCampaign()) {
+    S.cp = 3;
+    const hits = swingStates(6).sort(() => Math.random() - 0.5).slice(0, 2).map(x => x.st);
+    for (const st of hits) bumpState(st.abbr, -2);
+    const msg = `${surname()} campaigned in ${hits.map(s => s.name).join(' and ')}.`;
+    S.news.push({ m: S.month, t: 'On the trail', r: msg, good: false, kind: 'rival' });
+    setTimeout(() => toast(msg, true), 1200);
+    if (S.month >= r.next) { r.next = S.month + 2; rivalAttack(); }
+  } else if (S.month >= r.next) { r.next = S.month + 3 + Math.floor(Math.random() * 3); rivalAttack(); }
+}
+
+// --- the debate
+function debateQs() {
+  const sn = surname(), st = S.stats;
+  const worst = STATS.filter(s => s[0] !== 'a').sort((a, b) => st[a[0]] - st[b[0]])[0];
+  const j = () => rnd(-1, 1);
+  return [
+    { q: 'The moderator asks: “Are Americans better off than four years ago?”', a: [
+      ['Point to your record on the economy', (st.e - 50) / 5 + 1 + j()],
+      ['Promise a bold new plan for jobs', 1 + j()],
+      [`Say ${sn}’s ideas would wreck the recovery`, (st.e - 50) / 8 + 0.5 + j()],
+    ] },
+    { q: 'Next: “What is America’s place in the world?”', a: [
+      ['Talk about the alliances you built', (st.d - 50) / 5 + 1 + j()],
+      ['Promise to be tough on our rivals', (st.s - 50) / 5 + 0.8 + j()],
+      ['Pivot back to jobs at home', 0.5 + j()],
+    ] },
+    { q: `${sn} turns to you: “Four years of failure on ${worst[1].toLowerCase()} speaks for itself.”`, a: [
+      ['Fire back with a joke', rnd(-2.5, 3.5)],
+      ['Stay calm and stick to the facts', 1.2 + j() * 0.5],
+      [`Attack ${sn}’s record as ${S.rival.t.toLowerCase()}`, st.a < 45 ? -1 + j() : 1.6 + j()],
+    ] },
+  ];
+}
+function startDebate() {
+  S.debate = { round: 0, score: 0, qs: debateQs().map(q => ({ q: q.q, a: q.a })) };
+  closeSheetForce();
+  G.follow = null; G.flyTo(39.5, -86, 2.4);
+  debateRound();
+  Snd.play('alert');
+}
+function debatePoll() { return clamp(Math.round(50 + S.debate.score * 3), 20, 80); }
+function debateRound(last) {
+  const D = S.debate, Q = D.qs[D.round], p = debatePoll();
+  openSheet('debate', `
+    <div class="kick">${icon('rival')}<span style="color:var(--them)">The debate · Round ${D.round + 1} of 3</span></div>
+    <h2 id="cardTitle">You vs. ${esc(surname())}</h2>
+    ${last ? `<div class="note">${esc(last)}</div>` : '<div class="where">Live from a packed hall in Indianapolis. 70 million people are watching.</div>'}
+    <div class="vote"><span>Instant poll</span><i><b style="width:${p}%"></b></i><span class="num">${p}–${100 - p}</span></div>
+    <p>${esc(Q.q)}</p>
+    <div class="choices">${Q.a.map((x, i) => `<button class="choice" data-act="debate" data-i="${i}"><span>${esc(x[0])}</span></button>`).join('')}</div>`, { noClose: true });
+}
+ACTS.debate = d => {
+  const D = S.debate, v = D.qs[D.round].a[+d.i][1];
+  D.score += v;
+  Snd.play(v > 0.8 ? 'good' : v < 0 ? 'bad' : 'click');
+  const last = v > 2 ? 'The room erupted. That line will be on every channel tomorrow.' : v > 0.8 ? 'A solid answer. The instant poll ticks your way.' : v > -0.2 ? 'It landed flat. Neither side gained much.' : `That backfired. ${surname()} smiled and moved in.`;
+  D.round++;
+  if (D.round < 3) { debateRound(last); return; }
+  const p = debatePoll(), won = p >= 50, sw = clamp(D.score * 0.8, -5, 5);
+  S.swing += sw;
+  S.news.push({ m: S.month, t: won ? 'You win the debate' : `${surname()} wins the debate`, r: `Instant poll: ${p}–${100 - p}.`, good: won, kind: 'rival' });
+  D.done = true;
+  sheet.noClose = false;
+  openSheet('result', `
+    <div class="kick">${icon('rival')}<span style="color:var(--them)">The debate</span></div>
+    <h2 id="cardTitle">${won ? 'You won the debate!' : `${esc(surname())} won the debate`}</h2>
+    <div class="note">${esc(last)}</div>
+    <div class="vote"><span>Final poll</span><i><b style="width:${p}%"></b></i><span class="num">${p}–${100 - p}</span></div>
+    <div class="fx"><span class="${sw >= 0 ? 'up' : 'down'}">Every state ${sw >= 0 ? '+' : '−'}${Math.abs(sw).toFixed(1)} points</span></div>
+    <button class="btn primary" data-act="close">Continue</button>`, { onClose: afterTurn });
+  Snd.play(won ? 'win' : 'bad');
+  advance(); renderStats(); save();
+};
+
+// --- the race panel (forecast, swing states, campaign actions)
+const DONORS = ['New York', 'Los Angeles', 'San Francisco', 'Chicago', 'Miami', 'Dallas', 'Seattle', 'Boston'];
+function donorCity(now) {
+  const list = DONORS.map(n => CITIES.find(c => c.name === n)).filter(Boolean);
+  const open = list.find(c => { const h = hourIn(c.tz, now); return h >= 17 && h < 23; });
+  if (open) return { c: open };
+  let best = null, wait = 99;
+  for (const c of list) { const w = (17 - hourIn(c.tz, now) + 24) % 24; if (w < wait) { wait = w; best = c; } }
+  return { next: best, wait };
+}
+$('race').onclick = () => { Snd.play('click'); openRace(); };
+function openRace() {
+  if (!S || !S.rival || S.elec) return;
+  const now = new Date(), f = forecast(), camp = inCampaign(), sn = surname();
+  const sw = swingStates(8).sort((a, b) => b.st.ev - a.st.ev);
+  const busy = !!S.trip, noCp = S.cp <= 0;
+  const row = ({ st, sup }) => {
+    const h = hourIn(st.tz, now), lean = sup >= 50 ? 'up' : 'down';
+    return `<div class="swing"><div><b>${esc(st.name)}</b> <small>${st.ev} EV · ${timeIn(st.tz, now)}</small><br><small class="${lean}">${sup >= 50 ? 'You' : esc(sn)} +${Math.abs(sup - 50).toFixed(1)}</small></div>
+      ${camp ? `<button class="btn sm" data-act="rally" data-s="${st.abbr}" ${busy || noCp || S.fund < 5 ? 'disabled' : ''} title="${h >= 10 && h < 21 ? 'Good time for a crowd' : 'Late there: small crowd'}">Rally${h >= 10 && h < 21 ? '' : ' 🌙'}</button>
+      <button class="btn sm" data-act="ads" data-s="${st.abbr}" ${noCp || S.fund < 15 ? 'disabled' : ''}>Ads $15M</button>` : ''}</div>`;
+  };
+  const dc = donorCity(now);
+  const fundBtn = dc.c ? `<button class="btn" data-act="fund" data-c="${esc(dc.c.name)}" ${noCp ? 'disabled' : ''}>Evening fundraiser in ${esc(dc.c.name)} (${timeIn(dc.c.tz, now)} there) +$35M</button>`
+    : `<button class="btn" disabled>Fundraisers are evening events. Next: ${esc(dc.next.name)} in about ${Math.ceil(dc.wait)} h</button>`;
+  openSheet('race', `
+    <div class="kick">${icon('rival')}<span style="color:var(--them)">${camp ? 'Campaign season' : 'The race'}</span></div>
+    <h2 id="cardTitle">You vs. ${esc(S.rival.t)} ${esc(S.rival.n)}</h2>
+    <div class="vote"><span>Forecast</span><i><b style="width:${f.you / 538 * 100}%"></b></i><span class="num">${f.you}–${f.them}</span></div>
+    <p class="cost">${f.you >= 270 ? 'You would win if the election were today.' : `You would lose if the election were today. You need ${270 - f.you} more electoral votes.`} Election Day: ${48 - S.month} month${48 - S.month === 1 ? '' : 's'} away.</p>
+    ${camp ? `<div class="fx"><span>Campaign fund $${Math.round(S.fund)}M</span><span>${S.cp} action${S.cp === 1 ? '' : 's'} left this month</span></div>`
+      : `<div class="note">Campaign season starts in ${monthName(CAMPAIGN_FROM)}. Until then, your decisions in each state move it.${S.debate ? '' : ` The debate is in ${monthName(DEBATE_AT)}.`}</div>`}
+    ${camp ? `${fundBtn}<button class="btn primary" data-act="endmonth">${S.month >= 47 ? 'Go to Election Day' : 'End the month'}</button>
+      <p class="cost">Rallies draw big crowds between 10 AM and 9 PM local time. ${esc(sn)} campaigns in two swing states every month.</p>` : ''}
+    <h3>Swing states</h3>
+    <div class="list">${sw.map(row).join('')}</div>`,
+    { onClose: () => applyLayer() });
+  G.target.states = 1; paintForecast();
+  G.follow = null;
+  if (!G.isFlying()) G.flyTo(39, -96, 2.1);
+}
+ACTS.ads = d => {
+  const st = stByAbbr(d.s);
+  S.fund -= 15; S.cp--; bumpState(st.abbr, 2.5);
+  toast(`Your ads are running across ${st.name}.`); Snd.play('good');
+  renderRace(); save(); openRace();
+};
+ACTS.fund = d => {
+  S.fund += 35; S.cp--;
+  S.news.push({ m: S.month, t: `Fundraiser in ${d.c}`, r: 'Donors gave $35M to the campaign.', good: true, kind: 'money' });
+  toast(`The ${d.c} fundraiser raised $35M.`); Snd.play('good');
+  save(); openRace();
+};
+ACTS.rally = d => {
+  const st = stByAbbr(d.s), city = stateCity(st);
+  S.fund -= 5; S.cp--;
+  closeSheet();
+  S.money += 2; // campaign travel is paid by the campaign, not the treasury
+  startTrip(city, 'rally');
+  if (S.trip) S.trip.abbr = st.abbr;
+};
+ACTS.endmonth = () => { closeSheet(); advance(); renderStats(); save(); afterTurn(); if (!S.over && !S.elec && !sheet) openRace(); };
+function arriveRally(t) {
+  const st = stByAbbr(t.abbr), city = CITIES.find(c => c.name === t.to.name) || { tz: st.tz };
+  const now = new Date(), h = hourIn(city.tz, now);
+  const [v, msg] = h >= 10 && h < 21 ? [5, 'A huge, roaring crowd'] : h >= 7 && h < 23 ? [3, 'A good crowd'] : [1.5, `A few hundred diehards at ${timeIn(city.tz, now)}`];
+  bumpState(st.abbr, v);
+  S.news.push({ m: S.month, t: `Rally in ${t.to.name}`, r: `${msg} turned out.`, good: true, kind: 'rival' });
+  toast(`${msg} in ${t.to.name}! ${st.name} +${v}`);
+  Snd.play('good'); renderRace();
+  setTimeout(() => { if (S.trip === t) { t.phase = 'back'; t.t = 0; Snd.play('plane'); } }, 2500);
 }
 
 // ================================================================== Claude-written events
@@ -843,18 +1145,23 @@ $('coachNext').onclick = () => {
 $('coachSkip').onclick = () => { S.tut = 99; SET.tips = false; saveSettings(); $('coach').classList.remove('on'); };
 
 // ================================================================== layers, sound, settings
-const LAYERS = ['off', 'borders', 'relations'];
+const LAYERS = ['off', 'borders', 'relations', 'election forecast'];
 const relOverlay = () => SET.layer === 2;
 function applyLayer() {
   G.target.borders = SET.layer ? 1 : 0;
   G.target.overlay = SET.layer === 2 ? 1 : 0;
   if (SET.layer === 2 && S) paintRelations();
+  if (S && !S.elec) {
+    const fc = SET.layer === 3 && S.rival && S.rival.known;
+    G.target.states = fc ? 1 : 0;
+    if (fc) paintForecast(); else G.setStatePalette([]);
+  }
   $('layers').setAttribute('aria-pressed', SET.layer ? 'true' : 'false');
   $('layers').setAttribute('aria-label', 'Map layers: ' + LAYERS[SET.layer]);
 }
 $('layers').onclick = () => {
-  SET.layer = (SET.layer + 1) % 3; saveSettings(); applyLayer();
-  toast(['Map layers off', 'Showing country borders', 'Showing relations: blue = friendly, grey = neutral, red = hostile'][SET.layer]);
+  SET.layer = (SET.layer + 1) % (S && S.rival && S.rival.known && S.term === 1 ? 4 : 3); saveSettings(); applyLayer();
+  toast(['Map layers off', 'Showing country borders', 'Showing relations: blue = friendly, grey = neutral, red = hostile', 'Election forecast: blue states lean to you, amber to ' + (S && S.rival ? surname() : 'the challenger')][SET.layer]);
   Snd.play('click');
 };
 function applySound() {
@@ -931,6 +1238,7 @@ function startGame() {
   running = true;
   document.body.classList.add('playing');
   Snd.start(); applySound();
+  ensureRival();
   renderStats(); renderAlerts(); applyLayer();
   if (!$('markers').querySelector('.home')) {
     const h = document.createElement('button');
@@ -1013,7 +1321,7 @@ async function boot() {
   $('startBtns').querySelector('button').focus();
   return true;
 }
-window.__gp = { get S() { return S; }, spawn, startElection, startTrip, openCountry, countries: () => COUNTRIES, showRecap };
+window.__gp = { get S() { return S; }, announceRival, startDebate, openRace, rivalAttack, advance, afterTurn, spawn, startElection, startTrip, openCountry, countries: () => COUNTRIES, showRecap };
 requestAnimationFrame(t => { last = t; });
 boot().then(ok => { if (ok) requestAnimationFrame(frame); });
 }

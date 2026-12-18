@@ -18,6 +18,10 @@ A presidential strategy game played on a realistic 3D Earth.
   or fly there on Air Force One. The layers button shows borders and a
   relations map.
 - The agenda button sends bills to Congress for a roll-call vote.
+- In month 10 a rival steps forward. They attack your mistakes, run ads in
+  swing states and debate you in year 4. A forecast map shows the race.
+- From month 42 it's campaign season: fly to rallies (bigger crowds in local
+  daytime), buy ads, and hold evening fundraisers with a campaign fund.
 - After 48 months comes election night: states are called in the order their
   polls really close. Win 270 electoral votes for a second term.
 - If the page can ask Claude, some events are written live by Claude from the

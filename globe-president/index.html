@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Globe President</title>
-<meta name="claude:search" content="A presidential strategy game played on a realistic 3D Earth with real-time day and night. Answer crises and phone calls worldwide, fly Air Force One to summits, manage the budget, send bills to Congress, follow advisors' advice, see consequences come back months later, and win re-election on an election-night map. Shows the local time wherever you look.">
+<meta name="claude:search" content="A presidential strategy game played on a realistic 3D Earth with real-time day and night. Answer crises and phone calls worldwide, fly Air Force One to summits, manage the budget, send bills to Congress, follow advisors' advice, see consequences come back months later, beat a named rival in a debate and a state-by-state campaign, and win re-election on an election-night map. Shows the local time wherever you look.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
 <style>
 :root{color-scheme:dark;--ink:#eef4ff;--dim:#9fb3d1;--glass:rgba(10,16,30,.66);--line:rgba(255,255,255,.16);--blue:#7cc4ff;--amber:#ffb547;--red:#ff6b6b;--green:#6ee7a0;--you:#4ea8ff;--them:#ffb547}
@@ -32,6 +32,15 @@ body:not(.playing) .ingame{display:none!important}
 #money{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);border-top:1px solid var(--line);padding-top:6px}
 #money b{font:700 13px 'Space Grotesk';color:var(--ink)}
 #money b.neg{color:var(--red)}
+#race{display:none;align-items:center;gap:8px;font-size:12px;color:var(--dim);border:0;background:rgba(255,181,71,.1);border-radius:10px;padding:6px 10px;min-height:36px;text-align:left}
+#race.on{display:flex}
+#race #raceTxt{flex:1;display:flex;justify-content:space-between;gap:6px}#race b{font-weight:700}#race .y{color:var(--you)}#race .t{color:var(--them)}
+.swing{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.swing>div{flex:1;min-width:0}
+.swing small{font-size:12px;color:var(--dim)}
+.swing small.up{color:var(--you)}.swing small.down{color:var(--them)}
+.btn.sm{min-height:36px;padding:0 10px;font-size:12px;flex:none}
+.btn:disabled{opacity:.45;cursor:default}
 #abroad{display:none;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--amber);border:0;background:rgba(255,181,71,.12);border-radius:10px;padding:6px 10px;min-height:36px;text-align:left}
 #abroad.on{display:flex}
 #look{position:absolute;right:12px;top:max(12px,env(safe-area-inset-top));width:256px;padding:12px 14px;text-align:right}
@@ -147,6 +156,8 @@ body:not(.playing) .ingame{display:none!important}
   #toast{top:calc(max(12px,env(safe-area-inset-top)) + 236px)}
   #coach{bottom:96px;left:12px;right:68px;width:auto;transform:none}
   body.sheet #coach{bottom:auto;top:12px}
+  #raceTxt>span{display:none}
+  #race{padding:6px 8px}
   #elec{top:auto;bottom:12px}
 }
 </style>
@@ -163,6 +174,7 @@ body:not(.playing) .ingame{display:none!important}
     <div id="date"><b id="dateTxt">January, Year 1</b><span id="termTxt">Month 1 of 48</span></div>
     <div id="statRows"></div>
     <div id="money"><span>Treasury</span><b id="moneyTxt">$0B</b></div>
+    <button id="race" aria-label="The race: forecast and campaign"><span class="adv" id="raceAv" style="background:var(--them)"></span><span id="raceTxt"></span></button>
     <button id="abroad" aria-label="Air Force One: follow the plane"><svg width="16" height="16" viewBox="0 0 34 34"><path d="M17 2l3 10 11 6v3l-11-3-1 8 4 3v2l-6-2-6 2v-2l4-3-1-8-11 3v-3l11-6z" fill="currentColor"/></svg><span id="abroadTxt">Air Force One</span></button>
   </section>
   <section id="look" class="panel" aria-live="polite">
