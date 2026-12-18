@@ -131,7 +131,9 @@ def make_day(W=4096, H=2048):
     oc = mix(oc, col("#dfe6ec"), np.clip(seaice, 0, 0.9))
 
     day = np.where(land[..., None], lc, oc)
-    save(day, "earth_day.jpg", q=86)
+    save(day, "earth_day_8k.jpg" if W >= 8192 else "earth_day.jpg", q=86)
+    if W >= 8192:
+        return
     # small land mask for the game (place names, time zones)
     Image.fromarray((land_mask(1440, 720)[0] * 255).astype(np.uint8)).save(os.path.join(ASSETS, "land.png"), optimize=True)
     print("wrote land.png")
@@ -193,5 +195,6 @@ def make_clouds(W=4096, H=2048):
 if __name__ == "__main__":
     os.makedirs(ASSETS, exist_ok=True)
     make_day()
+    make_day(8192, 4096)
     make_night()
     make_clouds()

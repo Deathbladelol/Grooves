@@ -4,142 +4,212 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Globe President</title>
-<meta name="claude:search" content="A presidential strategy game played on a realistic 3D Earth. Spin the globe, answer crises and phone calls around the world, and keep approval, economy, security and world relations up through a four-year term. The globe shows real-time day and night lighting, and the local time wherever you look.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
+<meta name="claude:search" content="A presidential strategy game played on a realistic 3D Earth with real-time day and night. Answer crises and phone calls worldwide, fly Air Force One to summits, manage the budget, send bills to Congress, follow advisors' advice, see consequences come back months later, and win re-election on an election-night map. Shows the local time wherever you look.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
 <style>
-:root{color-scheme:dark;--ink:#eef4ff;--dim:#9fb3d1;--glass:rgba(10,16,30,.62);--line:rgba(255,255,255,.16);--blue:#7cc4ff;--amber:#ffb547;--red:#ff6b6b;--green:#6ee7a0}
+:root{color-scheme:dark;--ink:#eef4ff;--dim:#9fb3d1;--glass:rgba(10,16,30,.66);--line:rgba(255,255,255,.16);--blue:#7cc4ff;--amber:#ffb547;--red:#ff6b6b;--green:#6ee7a0;--you:#4ea8ff;--them:#ffb547}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:#000;color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
 button{font:inherit;color:inherit;cursor:pointer}
-button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-h1,h2,.num{font-family:'Space Grotesk',Inter,sans-serif}
+button:disabled{cursor:not-allowed;opacity:.45}
+button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+h1,h2,h3,.num{font-family:'Space Grotesk',Inter,sans-serif}
 #gl{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
 #gl.drag{cursor:grabbing}
+#arcs{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 .panel{background:var(--glass);border:1px solid var(--line);border-radius:16px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
-#hud{position:fixed;inset:0;pointer-events:none;padding:max(12px,env(safe-area-inset-top)) 12px 12px}
+#hud{position:fixed;inset:0;pointer-events:none}
 #hud>*{pointer-events:auto}
-body:not(.playing) #stats,body:not(.playing) #alerts{display:none}
-#stats{position:absolute;left:12px;top:max(12px,env(safe-area-inset-top));width:236px;padding:12px 14px;display:grid;gap:7px}
-#date{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+body:not(.playing) .ingame{display:none!important}
+#stats{position:absolute;left:12px;top:max(12px,env(safe-area-inset-top));width:244px;padding:12px 14px;display:grid;gap:6px}
+#date{display:flex;justify-content:space-between;align-items:baseline;gap:4px 8px;flex-wrap:wrap}
 #date b{font:700 16px 'Space Grotesk'}
 #date span{color:var(--dim);font-size:12px}
-.stat{display:grid;grid-template-columns:86px 1fr 28px;align-items:center;gap:8px;font-size:12px;color:var(--dim)}
+.stat{display:grid;grid-template-columns:96px 1fr 28px;align-items:center;gap:8px;font-size:12px;color:var(--dim)}
 .stat i{display:block;height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
-.stat i b{display:block;height:100%;border-radius:3px;background:var(--blue);transition:width .6s}
+.stat i b{display:block;height:100%;border-radius:3px;transition:width .6s}
 .stat .num{color:var(--ink);font-weight:700;text-align:right;font-size:13px}
-#look{position:absolute;right:12px;top:max(12px,env(safe-area-inset-top));width:250px;padding:12px 14px;text-align:right}
+#money{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);border-top:1px solid var(--line);padding-top:6px}
+#money b{font:700 13px 'Space Grotesk';color:var(--ink)}
+#money b.neg{color:var(--red)}
+#abroad{display:none;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--amber);border:0;background:rgba(255,181,71,.12);border-radius:10px;padding:6px 10px;min-height:36px;text-align:left}
+#abroad.on{display:flex}
+#look{position:absolute;right:12px;top:max(12px,env(safe-area-inset-top));width:256px;padding:12px 14px;text-align:right}
 #look small{display:block;color:var(--dim);font-size:11px;font-weight:600;letter-spacing:.06em}
 #lookPlace{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #lookTime{font:700 34px/1.1 'Space Grotesk';margin:2px 0}
 #lookSub{color:var(--dim);font-size:12px}
 #lookSub em{font-style:normal;color:var(--amber)}
-#cross{position:fixed;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;pointer-events:none;opacity:.55}
+#markets{display:flex;justify-content:flex-end;gap:10px;margin-top:6px;font-size:11px;color:var(--dim)}
+#markets span::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;background:rgba(255,255,255,.25)}
+#markets span.open{color:var(--ink)}
+#markets span.open::before{background:var(--green)}
+#cross{position:fixed;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;pointer-events:none;opacity:.5}
 #tools{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:8px}
-#tools button{width:44px;height:44px;border-radius:12px;display:grid;place-items:center}
+#tools button{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;padding:0}
+#tools button[aria-pressed=true]{background:rgba(124,196,255,.3);border-color:var(--blue)}
 #alerts{position:absolute;left:12px;bottom:12px;right:72px;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
-.alert{flex:none;width:230px;text-align:left;padding:10px 12px;display:grid;grid-template-columns:28px 1fr;gap:4px 10px;align-items:center;border-radius:14px}
+.alert{flex:none;width:236px;text-align:left;padding:10px 12px;display:grid;grid-template-columns:28px 1fr;gap:4px 10px;align-items:center;border-radius:14px}
 .alert .ic{grid-row:span 2;width:28px;height:28px;border-radius:50%;display:grid;place-items:center}
 .alert b{font-size:13px;line-height:1.25;font-weight:600}
 .alert span{font-size:11px;color:var(--dim)}
 .alert .timer{grid-column:1/-1;height:3px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden}
 .alert .timer i{display:block;height:100%;background:var(--amber)}
+.alert.follow{border-color:rgba(196,166,255,.6)}
 .marker{position:fixed;left:0;top:0;width:44px;height:44px;margin:-22px 0 0 -22px;border:0;background:none;padding:0;display:grid;place-items:center;transition:opacity .25s}
 .marker .dot{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 0 0 6px rgba(255,255,255,.12),0 0 22px 4px currentColor}
 .marker.home .dot{width:14px;height:14px;background:#fff;border:0;color:var(--blue)}
 .marker .lbl{position:absolute;left:40px;top:50%;transform:translateY(-50%);white-space:nowrap;font-size:12px;font-weight:600;padding:4px 8px;border-radius:8px;background:rgba(8,14,28,.75);border:1px solid var(--line);color:#fff}
 @media (prefers-reduced-motion:no-preference){.marker:not(.home) .dot{animation:pulse 1.8s ease-in-out infinite}}
 @keyframes pulse{50%{box-shadow:0 0 0 12px rgba(255,255,255,0),0 0 30px 8px currentColor}}
-#card{position:fixed;right:12px;top:50%;transform:translateY(-50%);width:min(380px,calc(100% - 24px));padding:20px;display:none;gap:12px;max-height:calc(100% - 24px);overflow:auto}
+#plane{position:fixed;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;pointer-events:none;display:none;filter:drop-shadow(0 0 6px rgba(124,196,255,.9))}
+#card{position:fixed;right:12px;top:50%;transform:translateY(-50%);width:min(400px,calc(100% - 24px));padding:20px;display:none;gap:12px;max-height:calc(100% - 24px);overflow:auto;z-index:3}
 #card.open{display:grid}
-#card .kick{font-size:12px;font-weight:600;letter-spacing:.06em;display:flex;align-items:center;gap:8px}
-#card h2{margin:0;font-size:24px;line-height:1.15}
+#card .kick{font-size:12px;font-weight:600;letter-spacing:.04em;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#card h2{margin:0;font-size:24px;line-height:1.15;padding-right:30px}
+#card h3{margin:4px 0 0;font-size:15px}
 #card .where{font-size:13px;color:var(--dim)}
 #card .where em{font-style:normal;color:var(--ink);font-weight:600}
 #card p{margin:0;color:#cfdcf0}
-#choices{display:grid;gap:8px}
-#choices button,.btn{min-height:46px;text-align:left;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);font-weight:600}
-#choices button:hover,.btn:hover{background:rgba(255,255,255,.14)}
-.btn.primary{background:#fff;color:#04070e;border-color:#fff;text-align:center}
+#card .note{font-size:13px;padding:8px 10px;border-radius:10px;background:rgba(255,181,71,.1);color:#ffe2b3}
+#card .note.purple{background:rgba(196,166,255,.12);color:#e3d8ff}
+.choices{display:grid;gap:8px}
+.choice,.btn{min-height:46px;text-align:left;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);font-weight:600;display:flex;align-items:center;gap:10px;justify-content:space-between}
+.choice:hover:not(:disabled),.btn:hover:not(:disabled){background:rgba(255,255,255,.14)}
+.choice .meta{display:flex;align-items:center;gap:4px;flex:none}
+.cost{font-size:12px;font-weight:600;color:var(--dim)}
+.cost.in{color:var(--green)}
+.adv{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:700;color:#04070e}
+.btn.primary{background:#fff;color:#04070e;border-color:#fff;justify-content:center}
 .btn.primary:hover{background:#dfe9ff}
+.btn small{font-weight:500;color:var(--dim);font-size:12px}
 .fx{display:flex;flex-wrap:wrap;gap:6px}
 .fx span{font-size:12px;font-weight:600;padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.08)}
 .up{color:var(--green)}.down{color:var(--red)}
-#closeCard{position:absolute;right:10px;top:10px;width:36px;height:36px;border-radius:10px;border:0;background:transparent;color:var(--dim);font-size:22px;line-height:1}
-#toast{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));transform:translate(-50%,-140%);transition:transform .35s,opacity .35s;opacity:0;pointer-events:none;padding:10px 16px;max-width:min(460px,calc(100% - 24px));font-size:13px;z-index:5}
+.relbar{height:8px;border-radius:4px;background:linear-gradient(90deg,#ff6b6b,#9aa6b8 50%,#4ea8ff);position:relative}
+.relbar i{position:absolute;top:-4px;width:4px;height:16px;border-radius:2px;background:#fff;margin-left:-2px}
+.advisors{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;color:var(--dim)}
+.advisors span{display:flex;align-items:center;gap:6px}
+.list{display:grid;gap:8px}
+.news{display:grid;grid-template-columns:22px 1fr;gap:8px;font-size:13px;align-items:start}
+.news b{display:block;font-weight:600;color:var(--ink)}
+.vote{display:grid;grid-template-columns:70px 1fr 64px;gap:8px;align-items:center;font-size:13px}
+.vote i{display:block;height:10px;border-radius:5px;background:rgba(255,255,255,.1);overflow:hidden;position:relative}
+.vote i b{display:block;height:100%;background:var(--you);width:0;transition:width 1.6s ease-out}
+.vote i::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:2px;background:#fff}
+#closeCard{position:absolute;right:10px;top:10px;width:40px;height:40px;border-radius:10px;border:0;background:transparent;color:var(--dim);font-size:24px;line-height:1}
+#toast{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));transform:translate(-50%,-140%);opacity:0;pointer-events:none;transition:transform .35s,opacity .35s;padding:10px 16px;max-width:min(460px,calc(100% - 24px));font-size:13px;z-index:6}
 #toast.show{transform:translate(-50%,0);opacity:1}
-.overlay{position:fixed;inset:0;display:none;place-items:center;padding:20px;background:radial-gradient(ellipse at center,rgba(0,0,0,.2),rgba(0,0,0,.75));z-index:10}
+#coach{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);width:min(420px,calc(100% - 24px));padding:12px 14px;display:none;gap:10px;align-items:center;z-index:4;border-color:rgba(124,196,255,.6)}
+#coach.on{display:flex}
+#coach p{margin:0;flex:1;font-size:14px}
+#coach button{flex:none;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.08);font-weight:600;font-size:13px}
+#elec{position:fixed;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);width:min(560px,calc(100% - 24px));padding:14px 16px;display:none;gap:8px;z-index:4}
+#elec.on{display:grid}
+#elec .row1{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+#elec .row1 b{font:700 18px 'Space Grotesk'}
+#elec .row1 span{font-size:12px;color:var(--dim)}
+#tally{height:16px;border-radius:8px;background:rgba(255,255,255,.1);position:relative;overflow:hidden}
+#tally .you{position:absolute;left:0;top:0;bottom:0;background:var(--you);transition:width .5s}
+#tally .them{position:absolute;right:0;top:0;bottom:0;background:var(--them);transition:width .5s}
+#tally::after{content:"";position:absolute;left:50.2%;top:0;bottom:0;width:2px;background:#fff}
+#elec .row2{display:flex;justify-content:space-between;font:700 15px 'Space Grotesk'}
+#elec .row2 .y{color:var(--you)}#elec .row2 .t{color:var(--them)}
+#elec .last{font-size:13px;color:#cfdcf0;min-height:20px}
+.overlay{position:fixed;inset:0;display:none;place-items:center;padding:20px;background:radial-gradient(ellipse at center,rgba(0,0,0,.2),rgba(0,0,0,.75));z-index:10;overflow:auto}
 .overlay.open{display:grid}
-.overlay .panel{width:min(460px,100%);padding:28px;display:grid;gap:14px;text-align:center}
+.overlay>.panel{width:min(480px,100%);padding:28px;display:grid;gap:14px;text-align:center}
 .overlay h1{margin:0;font-size:46px;line-height:1.05}
 .overlay p{margin:0;color:#c3d1e6}
 .overlay ul{margin:0;padding:0;list-style:none;display:grid;gap:6px;text-align:left;color:#c3d1e6;font-size:14px}
 .overlay li::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--blue);margin-right:10px;vertical-align:middle}
+.check{display:flex;gap:10px;align-items:flex-start;text-align:left;font-size:13px;color:#c3d1e6;cursor:pointer}
+.check input{width:20px;height:20px;margin:0;flex:none;accent-color:var(--blue)}
 #bar{height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
 #bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .2s}
 #loadTxt{font-size:12px;color:var(--dim)}
 .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 .row .btn{flex:1 1 160px}
+.seg{display:flex;gap:6px}
+.seg button{flex:1;min-height:44px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.06);font-weight:600}
+.seg button[aria-pressed=true]{background:#fff;color:#04070e}
+.claude{font-size:11px;font-weight:600;color:#e3d8ff;background:rgba(196,166,255,.18);border-radius:999px;padding:2px 8px}
 @media (max-width:640px){
   #stats{width:calc(50% - 18px);padding:10px 12px;gap:5px}
   .stat{grid-template-columns:1fr 26px;gap:2px 6px}
   .stat i{grid-column:1/-1;grid-row:2}
   #look{width:calc(50% - 18px);padding:10px 12px}
   #lookTime{font-size:26px}
-  #date{flex-wrap:wrap;gap:0 8px}
-  #toast{top:calc(max(12px,env(safe-area-inset-top)) + 196px)}
-  #card{top:auto;bottom:12px;transform:none;left:12px;right:12px;width:auto;max-height:70%}
-  #alerts{bottom:12px}
-  .alert{width:200px}
+  #markets{gap:6px;flex-wrap:wrap}
+  #card{top:auto;bottom:12px;transform:none;left:12px;right:12px;width:auto;max-height:72%}
+  .alert{width:206px}
   .overlay h1{font-size:38px}
+  #toast{top:calc(max(12px,env(safe-area-inset-top)) + 236px)}
+  #coach{bottom:96px;left:12px;right:68px;width:auto;transform:none}
+  body.sheet #coach{bottom:auto;top:12px}
+  #elec{top:auto;bottom:12px}
 }
 </style>
 </head>
 <body>
-<canvas id="gl" aria-label="Globe. Drag to spin, pinch or scroll to zoom."></canvas>
+<canvas id="gl" aria-label="Globe. Drag to spin, pinch or scroll to zoom, tap a country for options."></canvas>
+<svg id="arcs" aria-hidden="true"><path id="arcPath" fill="none" stroke="#7cc4ff" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round" opacity=".9"/></svg>
 <svg id="cross" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 1v6M11 15v6M1 11h6M15 11h6" stroke="#fff" stroke-width="1.5" fill="none"/></svg>
 <div id="markers"></div>
+<svg id="plane" viewBox="0 0 34 34" aria-hidden="true"><path d="M17 2l3 10 11 6v3l-11-3-1 8 4 3v2l-6-2-6 2v-2l4-3-1-8-11 3v-3l11-6z" fill="#fff"/></svg>
 
 <div id="hud">
-  <section id="stats" class="panel" aria-label="Your presidency">
+  <section id="stats" class="panel ingame" aria-label="Your presidency">
     <div id="date"><b id="dateTxt">January, Year 1</b><span id="termTxt">Month 1 of 48</span></div>
     <div id="statRows"></div>
+    <div id="money"><span>Treasury</span><b id="moneyTxt">$0B</b></div>
+    <button id="abroad" aria-label="Air Force One: follow the plane"><svg width="16" height="16" viewBox="0 0 34 34"><path d="M17 2l3 10 11 6v3l-11-3-1 8 4 3v2l-6-2-6 2v-2l4-3-1-8-11 3v-3l11-6z" fill="currentColor"/></svg><span id="abroadTxt">Air Force One</span></button>
   </section>
   <section id="look" class="panel" aria-live="polite">
     <small>LOOKING AT</small>
     <div id="lookPlace">—</div>
     <div id="lookTime" class="num">--:--</div>
     <div id="lookSub">—</div>
+    <div id="markets" aria-label="Stock markets"></div>
   </section>
-  <div id="alerts" aria-label="Active situations"></div>
-  <div id="tools">
+  <div id="alerts" class="ingame" aria-label="Active situations"></div>
+  <div id="tools" class="ingame">
     <button class="panel" id="zin" aria-label="Zoom in"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M9 3v12M3 9h12" stroke="#fff" stroke-width="2"/></svg></button>
     <button class="panel" id="zout" aria-label="Zoom out"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M3 9h12" stroke="#fff" stroke-width="2"/></svg></button>
     <button class="panel" id="home" aria-label="Fly to Washington, D.C."><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="1.6"><path d="M3 9l7-6 7 6M5 8v9h10V8M8 17v-5h4v5"/></svg></button>
+    <button class="panel" id="layers" aria-label="Map layers: off" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="1.6"><path d="M10 2l8 4-8 4-8-4zM2 10l8 4 8-4M2 14l8 4 8-4"/></svg></button>
+    <button class="panel" id="agenda" aria-label="Agenda: send bills to Congress"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="1.6"><path d="M3 17h14M4 17V8M8 17V8M12 17V8M16 17V8M2 7l8-5 8 5z"/></svg></button>
+    <button class="panel" id="sound" aria-label="Sound" aria-pressed="true"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="1.6"><path d="M3 8h3l4-4v12l-4-4H3zM13 7c1.5 1.5 1.5 4.5 0 6M15.5 5c3 3 3 7 0 10" id="sndPath"/></svg></button>
+    <button class="panel" id="settings" aria-label="Settings"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="1.6"><circle cx="10" cy="10" r="3"/><path d="M10 1v3M10 16v3M1 10h3M16 10h3M3.6 3.6l2.1 2.1M14.3 14.3l2.1 2.1M3.6 16.4l2.1-2.1M14.3 5.7l2.1-2.1"/></svg></button>
   </div>
 </div>
 
 <section id="card" class="panel" role="dialog" aria-modal="false" aria-labelledby="cardTitle">
   <button id="closeCard" aria-label="Close">×</button>
-  <div class="kick" id="cardKick"></div>
-  <h2 id="cardTitle"></h2>
-  <div class="where" id="cardWhere"></div>
-  <p id="cardText"></p>
-  <div id="choices"></div>
+  <div id="cardBody"></div>
 </section>
 
+<div id="coach" class="panel" role="status"><p id="coachTxt"></p><button id="coachNext">Got it</button><button id="coachSkip">Skip tips</button></div>
 <div id="toast" class="panel" role="status"></div>
+
+<section id="elec" class="panel" aria-live="polite">
+  <div class="row1"><b>Election night</b><span id="elecClock"></span></div>
+  <div id="tally"><div class="you" style="width:0"></div><div class="them" style="width:0"></div></div>
+  <div class="row2"><span class="y" id="evYou">You 0</span><span>270 to win</span><span class="t" id="evThem">Challenger 0</span></div>
+  <div class="last" id="elecLast"></div>
+</section>
 
 <div id="start" class="overlay open">
   <div class="panel">
     <h1>Globe President</h1>
-    <p>You were just sworn in. Crises, deals and phone calls will pop up all over the planet. Answer them before time runs out.</p>
+    <p>You were just sworn in. Crises, deals and phone calls will pop up all over the planet. What you decide comes back to you.</p>
     <ul>
-      <li>Drag to spin the Earth, pinch or scroll to zoom</li>
-      <li>Day, night and local time are real, right now</li>
-      <li>Calling leaders at 3 AM their time won’t go well</li>
-      <li>Keep approval above 50% to win re-election</li>
+      <li>Day, night, local times and stock markets are real, right now</li>
+      <li>Tap any country to call, trade, sanction or fly there</li>
+      <li>Watch the treasury, pass bills, listen to your advisors</li>
+      <li>Win the states on election night to earn a second term</li>
     </ul>
+    <label class="check" id="claudeRow" hidden><input type="checkbox" id="claudeOn" checked><span>Let Claude write new events that react to your decisions. You’ll be asked to allow it.</span></label>
     <div id="bar"><i></i></div>
     <div id="loadTxt">Loading the planet…</div>
     <div class="row" id="startBtns"></div>
@@ -150,11 +220,14 @@ body:not(.playing) #stats,body:not(.playing) #alerts{display:none}
   <div class="panel">
     <h1 id="endTitle"></h1>
     <p id="endText"></p>
+    <div class="fx" id="endFx" style="justify-content:center"></div>
     <div class="row" id="endBtns"></div>
   </div>
 </div>
 
 <script src="events.js"></script>
+<script src="audio.js"></script>
+<script src="globe.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

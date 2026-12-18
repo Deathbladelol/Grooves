@@ -1,24 +1,19 @@
 {
 'use strict';
 const $ = id => document.getElementById(id);
+const G = window.Globe, Snd = window.Sound;
 const D2R = Math.PI / 180, R2D = 180 / Math.PI;
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-
-// ------------------------------------------------------------------ helpers
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const wrap = l => ((l + 540) % 360) - 180;
-const vec = (lat, lon) => [Math.cos(lat * D2R) * Math.cos(lon * D2R), Math.cos(lat * D2R) * Math.sin(lon * D2R), Math.sin(lat * D2R)];
+const { clamp, wrap, vec } = G;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-function kmBetween(la1, lo1, la2, lo2) {
-  const c = dot(vec(la1, lo1), vec(la2, lo2));
-  return Math.acos(clamp(c, -1, 1)) * 6371;
-}
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const US = 'United States of America';
+const HOME = [38.9, -77.04];
 
-// ------------------------------------------------------------------ real sun position
-// Returns the sub-solar point (where the sun is directly overhead) for a Date.
+// ================================================================== real sun & time
 function subSolar(date) {
-  const n = date.getTime() / 86400000 - 10957.5; // days since J2000.0
+  const n = date.getTime() / 86400000 - 10957.5;
   const L = (280.46 + 0.9856474 * n) % 360;
   const g = ((357.528 + 0.9856003 * n) % 360) * D2R;
   const lam = (L + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * D2R;
@@ -27,48 +22,6 @@ function subSolar(date) {
   const dec = Math.asin(Math.sin(eps) * Math.sin(lam)) * R2D;
   const gmst = (18.697374558 + 24.06570982441908 * n) % 24;
   return { lat: dec, lon: wrap(ra - gmst * 15) };
-}
-
-// ------------------------------------------------------------------ time zones & places
-let CITIES = [];
-let landPx = null; // Uint8 1440x720
-function isLand(lat, lon) {
-  if (!landPx) return false;
-  const x = clamp(Math.floor((lon + 180) / 360 * 1440), 0, 1439);
-  const y = clamp(Math.floor((90 - lat) / 180 * 720), 0, 719);
-  return landPx[(y * 1440 + x) * 4] > 127;
-}
-function oceanName(lat, lon) {
-  if (lat < -58) return 'Southern Ocean';
-  if (lat > 67) return 'Arctic Ocean';
-  if (lat > 30 && lat < 46 && lon > -6 && lon < 36) return 'Mediterranean Sea';
-  if (lat > 18 && lat < 31 && lon > -98 && lon < -81) return 'Gulf of Mexico';
-  if (lat > 9 && lat < 22 && lon > -88 && lon < -60) return 'Caribbean Sea';
-  if (lat > 12 && lat < 30 && lon > 32 && lon < 44) return 'Red Sea';
-  if (lat > 51 && lat < 66 && lon > -95 && lon < -76) return 'Hudson Bay';
-  if (lon > 20 && lon < 120 && lat < 30) return 'Indian Ocean';
-  if (lon >= 120 && lon < 147 && lat < -10) return 'Indian Ocean';
-  const atlW = lat > 10 ? -98 : lat > 0 ? -60 : -70;
-  if (lon > atlW && lon < 20) return 'Atlantic Ocean';
-  return 'Pacific Ocean';
-}
-function nearestCity(lat, lon) {
-  let best = null, bd = 1e9;
-  for (const c of CITIES) { const d = kmBetween(lat, lon, c.lat, c.lon); if (d < bd) { bd = d; best = c; } }
-  return { c: best, km: bd };
-}
-function seaZone(lon) {
-  const off = Math.round(lon / 15);
-  return off === 0 ? 'UTC' : 'Etc/GMT' + (off > 0 ? '-' : '+') + Math.abs(off);
-}
-function describe(lat, lon) {
-  const { c, km } = nearestCity(lat, lon);
-  if (lat < -62) return { place: 'Antarctica', tz: km < 900 ? c.tz : seaZone(lon) };
-  const land = isLand(lat, lon);
-  if (c && km < 320) return { place: c.name + ', ' + c.country, tz: c.tz };
-  if (land && c && km < 2500) return { place: 'Near ' + c.name + ', ' + c.country, tz: c.tz };
-  if (land) return { place: 'Remote land', tz: seaZone(lon) };
-  return { place: oceanName(lat, lon), tz: c && km < 450 ? c.tz : seaZone(lon) };
 }
 const fmtCache = {};
 function fmt(tz, opts) {
@@ -80,191 +33,147 @@ function fmt(tz, opts) {
   return fmtCache[k];
 }
 const timeIn = (tz, d) => fmt(tz, { hour: 'numeric', minute: '2-digit' }).format(d);
-const hourIn = (tz, d) => +fmt(tz, { hour: 'numeric', hourCycle: 'h23' }).format(d) % 24;
+const hourIn = (tz, d) => { const p = fmt(tz, { hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(d); return (+p.find(x => x.type === 'hour').value % 24) + (+p.find(x => x.type === 'minute').value) / 60; };
+const weekdayIn = (tz, d) => fmt(tz, { weekday: 'short' }).format(d);
+const seaZone = lon => { const o = Math.round(lon / 15); return o === 0 ? 'UTC' : 'Etc/GMT' + (o > 0 ? '-' : '+') + Math.abs(o); };
 function zoneName(tz, d) {
   if (tz.startsWith('Etc/') || tz === 'UTC') {
     const m = tz.match(/GMT([+-])(\d+)/);
     return m ? 'UTC' + (m[1] === '-' ? '+' : '−') + m[2] + ' (sea time)' : 'UTC';
   }
-  try { return fmt(tz, { timeZoneName: 'short' }).formatToParts(d).find(p => p.type === 'timeZoneName').value; }
-  catch (e) { return tz; }
+  try { return fmt(tz, { timeZoneName: 'short' }).formatToParts(d).find(p => p.type === 'timeZoneName').value; } catch (e) { return tz; }
+}
+function tzOffsetMin(tz, date) {
+  const p = fmt(tz, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(date);
+  const g = t => +p.find(x => x.type === t).value;
+  return (Date.UTC(g('year'), g('month') - 1, g('day'), g('hour') % 24, g('minute'), g('second')) - date.getTime()) / 60000;
 }
 function sunState(lat, lon, sun) {
   const p = vec(lat, lon), s = vec(sun.lat, sun.lon);
   const elev = Math.asin(clamp(dot(p, s), -1, 1)) * R2D;
-  const east = [-Math.sin(lon * D2R), Math.cos(lon * D2R), 0];
-  const rising = dot(east, s) > 0;
+  const rising = dot([-Math.sin(lon * D2R), Math.cos(lon * D2R), 0], s) > 0;
   if (elev > 6) return 'Daylight';
   if (elev > -6) return rising ? 'Sunrise' : 'Sunset';
   if (elev > -12) return 'Twilight';
   return 'Night';
 }
+const isNightHour = h => h >= 22 || h < 6;
+const isWorkHour = h => h >= 8 && h < 20;
 
-// ------------------------------------------------------------------ WebGL globe
-const canvas = $('gl');
-const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
-const VS = `#version 300 es
-in vec2 p; void main(){ gl_Position = vec4(p,0.,1.); }`;
-const FS = `#version 300 es
-precision highp float;
-uniform vec2 uRes; uniform mat3 uM; uniform float uD, uTanF, uTime; uniform vec3 uSun;
-uniform sampler2D uDay, uNight, uCloud;
-out vec4 o;
-const float PI = 3.14159265;
-vec4 tex(sampler2D s, vec2 uv){
-  vec2 dx = dFdx(uv), dy = dFdy(uv);
-  vec2 u2 = vec2(fract(uv.x + .5), uv.y);
-  vec2 dx2 = dFdx(u2), dy2 = dFdy(u2);
-  if (abs(dx2.x) + abs(dy2.x) < abs(dx.x) + abs(dy.x)) { dx.x = dx2.x; dy.x = dy2.x; }
-  return textureGrad(s, uv, dx, dy);
+// ================================================================== world data
+let CITIES = [], COUNTRIES = [], STATES = [], landPx = null;
+const EVENTS = {};
+for (const e of window.EVENTS) EVENTS[e.id] = e;
+const km = (a, b) => G.km(a, b);
+function isLand(lat, lon) {
+  if (!landPx) return false;
+  const x = clamp(Math.floor((lon + 180) / 360 * 1440), 0, 1439), y = clamp(Math.floor((90 - lat) / 180 * 720), 0, 719);
+  return landPx[(y * 1440 + x) * 4] > 127;
 }
-float hash(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-void main(){
-  vec2 q = (gl_FragCoord.xy - .5 * uRes) / (.5 * min(uRes.x, uRes.y));
-  vec3 ro = vec3(0., 0., uD), rd = normalize(vec3(q * uTanF, -1.));
-  vec3 sunV = transpose(uM) * uSun;
-  float b = dot(ro, rd), h = b * b - (dot(ro, ro) - 1.);
-  vec3 col;
-  if (h < 0.) {
-    vec3 sd = uM * rd;
-    vec3 g3 = sd * 420.; vec3 cell = floor(g3);
-    float s = hash(cell);
-    float pt = smoothstep(.22, .05, length(fract(g3) - .5));
-    col = vec3(step(.985, s) * pt * (.3 + .7 * hash(cell + 7.)));
-    float tca = -b; vec3 pc = ro + rd * tca; float dm = length(pc);
-    vec3 pe = normalize(uM * pc);
-    float lit = smoothstep(-.35, .35, dot(pe, uSun));
-    float g = exp(-(dm - 1.) / .022) * step(0., tca);
-    col += g * mix(vec3(.01, .02, .06), vec3(.3, .55, 1.), lit);
-  } else {
-    float t = -b - sqrt(h);
-    vec3 n = ro + rd * t, e = uM * n;
-    vec2 uv = vec2(atan(e.y, e.x) / (2. * PI) + .5, .5 - asin(clamp(e.z, -1., 1.)) / PI);
-    vec3 dayRaw = tex(uDay, uv).rgb;
-    vec3 day = pow(dayRaw, vec3(2.2));
-    vec3 nl = pow(tex(uNight, uv).rgb, vec3(2.2));
-    float cl = tex(uCloud, vec2(uv.x - uTime * .00035, uv.y)).r;
-    float mu = dot(e, uSun);
-    float dayf = smoothstep(-.1, .1, mu);
-    float lam = max(mu, 0.);
-    vec3 sunC = mix(vec3(1., .62, .42), vec3(1.), smoothstep(0., .15, mu));
-    float water = smoothstep(.02, .08, dayRaw.b - dayRaw.r);
-    vec3 surf = day * lam * 1.7 * sunC;
-    vec3 hv = normalize(sunV - rd);
-    surf += pow(max(dot(n, hv), 0.), 70.) * water * (1. - cl) * smoothstep(0., .1, mu) * vec3(1., .88, .7) * .55;
-    vec3 cloudC = vec3(1.) * lam * 1.55 * sunC + vec3(.012, .016, .03);
-    surf = mix(surf, cloudC, cl * .92);
-    surf += nl * 2.6 * (1. - dayf) * (1. - cl * .75);
-    surf += vec3(.6, .25, .08) * exp(-pow(mu / .05, 2.)) * .025;
-    float rim = pow(1. - max(dot(n, -rd), 0.), 3.);
-    surf = mix(surf, vec3(.3, .55, 1.) * smoothstep(-.25, .4, mu), rim * .55);
-    col = surf;
-  }
-  col = 1. - exp(-col * 1.25);
-  o = vec4(pow(col, vec3(1. / 2.2)), 1.);
-}`;
-let prog, U = {}, texs = {};
-function initGL() {
-  const sh = (type, src) => {
-    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-    return s;
-  };
-  prog = gl.createProgram();
-  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS));
-  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
-  gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-  gl.useProgram(prog);
-  const buf = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const loc = gl.getAttribLocation(prog, 'p');
-  gl.enableVertexAttribArray(loc);
-  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  for (const k of ['uRes', 'uM', 'uD', 'uTanF', 'uTime', 'uSun', 'uDay', 'uNight', 'uCloud']) U[k] = gl.getUniformLocation(prog, k);
+function oceanName(lat, lon) {
+  if (lat < -58) return 'Southern Ocean';
+  if (lat > 67) return 'Arctic Ocean';
+  if (lat > 30 && lat < 46 && lon > -6 && lon < 36) return 'Mediterranean Sea';
+  if (lat > 18 && lat < 31 && lon > -98 && lon < -81) return 'Gulf of Mexico';
+  if (lat > 9 && lat < 22 && lon > -88 && lon < -60) return 'Caribbean Sea';
+  if (lat > 51 && lat < 66 && lon > -95 && lon < -76) return 'Hudson Bay';
+  if ((lon > 20 && lon < 120 && lat < 30) || (lon >= 120 && lon < 147 && lat < -10)) return 'Indian Ocean';
+  const atlW = lat > 10 ? -98 : lat > 0 ? -60 : -70;
+  if (lon > atlW && lon < 20) return 'Atlantic Ocean';
+  return 'Pacific Ocean';
 }
-function makeTex(img, unit) {
-  const t = gl.createTexture();
-  gl.activeTexture(gl.TEXTURE0 + unit);
-  gl.bindTexture(gl.TEXTURE_2D, t);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
-  gl.generateMipmap(gl.TEXTURE_2D);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  const ext = gl.getExtension('EXT_texture_filter_anisotropic');
-  if (ext) gl.texParameterf(gl.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT, 8);
-  return t;
+function nearestCity(lat, lon, filter) {
+  let best = null, bd = 1e9;
+  for (const c of CITIES) { if (filter && !filter(c)) continue; const d = km([lat, lon], [c.lat, c.lon]); if (d < bd) { bd = d; best = c; } }
+  return { c: best, km: bd };
 }
+function countryAt(lat, lon) { const i = G.idsAt(lat, lon)[0]; return i ? COUNTRIES[i - 1] : null; }
+function stateAt(lat, lon) { const i = G.idsAt(lat, lon)[1]; return i ? STATES[i - 1] : null; }
+function describe(lat, lon) {
+  const { c, km: d } = nearestCity(lat, lon);
+  const ctry = countryAt(lat, lon), st = stateAt(lat, lon);
+  if (lat < -62) return { place: 'Antarctica', tz: d < 900 ? c.tz : seaZone(lon) };
+  if (c && d < 320) return { place: c.name + ', ' + c.country, tz: c.tz };
+  if (st) return { place: st.name + ', United States', tz: st.tz };
+  if (ctry) return { place: (c && d < 900 ? 'Near ' + c.name + ', ' : '') + ctry.name, tz: ctry.tz };
+  if (isLand(lat, lon)) return { place: 'Remote land', tz: seaZone(lon) };
+  return { place: oceanName(lat, lon), tz: c && d < 450 ? c.tz : seaZone(lon) };
+}
+const CAPITAL = { [US]: 'Washington, D.C.', China: 'Beijing', India: 'New Delhi', Brazil: 'Brasília', Turkey: 'Ankara', Nigeria: 'Abuja', Russia: 'Moscow', 'South Africa': 'Cape Town', Pakistan: 'Lahore', Vietnam: 'Hanoi', Australia: 'Sydney', Canada: 'Toronto', Kazakhstan: 'Almaty', Switzerland: 'Geneva' };
 
-// ------------------------------------------------------------------ camera
-const view = { lat: 30, lon: -90, D: 3.2 };
-const TANF = Math.tan(20 * D2R);
-let fly = null, vel = { lat: 0, lon: 0 };
-function basis(lat, lon) {
-  const c = vec(lat, lon);
-  const east = [-Math.sin(lon * D2R), Math.cos(lon * D2R), 0];
-  const north = [-Math.sin(lat * D2R) * Math.cos(lon * D2R), -Math.sin(lat * D2R) * Math.sin(lon * D2R), Math.cos(lat * D2R)];
-  return { east, north, c };
+// ================================================================== markets
+const MARKETS = [
+  { s: 'NY', n: 'New York', tz: 'America/New_York', o: 9.5, c: 16 },
+  { s: 'LDN', n: 'London', tz: 'Europe/London', o: 8, c: 16.5 },
+  { s: 'TYO', n: 'Tokyo', tz: 'Asia/Tokyo', o: 9, c: 15 },
+];
+function marketOpen(m, d) {
+  const wd = weekdayIn(m.tz, d); if (wd === 'Sat' || wd === 'Sun') return false;
+  const h = hourIn(m.tz, d); return h >= m.o && h < m.c;
 }
-let W = 1, H = 1, DPR = 1;
-function resize() {
-  DPR = Math.min(window.devicePixelRatio || 1, 2);
-  W = canvas.clientWidth; H = canvas.clientHeight;
-  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+const marketFor = lon => lon < -30 ? MARKETS[0] : lon < 60 ? MARKETS[1] : MARKETS[2];
+
+// ================================================================== relations
+const REL0 = {
+  'United Kingdom': 65, Canada: 65, Japan: 58, Australia: 62, Germany: 52, France: 46, 'South Korea': 56, Israel: 45, Italy: 46,
+  Netherlands: 50, Poland: 52, Mexico: 35, Philippines: 35, Ukraine: 45, 'New Zealand': 58, Norway: 50, Denmark: 50, Sweden: 46,
+  Finland: 48, Spain: 42, Ireland: 52, Belgium: 46, Taiwan: 42, India: 30, 'Saudi Arabia': 22, Brazil: 22, Turkey: 10, Egypt: 16,
+  Colombia: 30, Chile: 30, Argentina: 22, Greece: 40, Portugal: 44, Estonia: 50, Latvia: 50, Lithuania: 50, Iceland: 50,
+  China: -20, Russia: -50, 'North Korea': -75, Iran: -60, Venezuela: -30, Cuba: -35, Syria: -45, Belarus: -40, Nicaragua: -20,
+};
+const relOf = name => S.rel[name] ?? (REL0[name] ?? 10);
+function relLabel(r) { return r >= 55 ? 'Close ally' : r >= 25 ? 'Friendly' : r > -15 ? 'Neutral' : r > -45 ? 'Cool' : 'Hostile'; }
+function relColor(r) {
+  const t = clamp((r + 100) / 200, 0, 1);
+  const a = [255, 107, 107], m = [154, 166, 184], b = [78, 168, 255];
+  const c = t < .5 ? a.map((v, i) => v + (m[i] - v) * t * 2) : m.map((v, i) => v + (b[i] - v) * (t - .5) * 2);
+  return [...c.map(Math.round), 150];
 }
-function project(lat, lon) {
-  const B = basis(view.lat, view.lon), e = vec(lat, lon);
-  const v = [dot(e, B.east), dot(e, B.north), dot(e, B.c)];
-  const visible = v[2] > 1 / view.D + 0.02;
-  const s = 0.5 * Math.min(W, H);
-  const k = 1 / ((view.D - v[2]) * TANF);
-  return { x: W / 2 + v[0] * k * s, y: H / 2 - v[1] * k * s, visible, facing: v[2] };
+function paintRelations() {
+  const cols = [];
+  COUNTRIES.forEach((c, i) => { cols[i + 1] = c.name === US ? [255, 255, 255, 50] : relColor(relOf(c.name)); });
+  G.setPalette(cols);
 }
-function flyTo(lat, lon, D) {
-  D = D ?? Math.min(view.D, 2.3);
-  if (reduced.matches) { view.lat = lat; view.lon = lon; view.D = D; return; }
-  fly = { t0: performance.now(), dur: 1300, from: { ...view }, to: { lat, lon: view.lon + wrap(lon - view.lon), D } };
+function changeRel(name, v) { if (!name || name === US) return; S.rel[name] = clamp(relOf(name) + v, -100, 100); }
+
+// ================================================================== advisors
+const ADV = [
+  { k: 'a', n: 'Dana Ortiz', role: 'Chief of Staff', c: '#ffffff' },
+  { k: 'e', n: 'Marcus Bell', role: 'Treasury Secretary', c: '#6ee7a0' },
+  { k: 'd', n: 'Grace Kim', role: 'Secretary of State', c: '#7cc4ff' },
+  { k: 's', n: 'Ray Holloway', role: 'Defense Secretary', c: '#ff8a8a' },
+];
+const initials = n => n.split(' ').map(w => w[0]).join('');
+const advDot = a => `<span class="adv" style="background:${a.c}" title="${esc(a.n)}, ${a.role}">${initials(a.n)}</span>`;
+function recommend(ev) {
+  return ADV.map(a => {
+    let best = 0, bs = -1e9;
+    ev.choices.forEach((c, i) => {
+      const s = (c.fx[a.k] || 0) - (a.k === 'e' ? (c.c || 0) / 12 : 0) + (c.fx.a || 0) * 0.15;
+      if (s > bs) { bs = s; best = i; }
+    });
+    return best;
+  });
 }
 
-// input
-const ptrs = new Map();
-let lastPinch = 0;
-canvas.addEventListener('pointerdown', e => {
-  canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  fly = null; vel = { lat: 0, lon: 0 }; canvas.classList.add('drag');
-});
-canvas.addEventListener('pointermove', e => {
-  if (!ptrs.has(e.pointerId)) return;
-  const p = ptrs.get(e.pointerId), dx = e.clientX - p.x, dy = e.clientY - p.y;
-  p.x = e.clientX; p.y = e.clientY;
-  if (ptrs.size === 1) {
-    const k = (view.D - 1) * TANF / (0.5 * Math.min(W, H)) * R2D * 1.05;
-    const dlat = dy * k, dlon = -dx * k / Math.max(Math.cos(view.lat * D2R), 0.25);
-    view.lat = clamp(view.lat + dlat, -85, 85); view.lon = wrap(view.lon + dlon);
-    vel = { lat: dlat, lon: dlon };
-  } else if (ptrs.size === 2) {
-    const [a, b] = [...ptrs.values()];
-    const d = Math.hypot(a.x - b.x, a.y - b.y);
-    if (lastPinch) zoomBy(lastPinch / d);
-    lastPinch = d;
-  }
-});
-const endPtr = e => { ptrs.delete(e.pointerId); lastPinch = 0; if (!ptrs.size) canvas.classList.remove('drag'); };
-canvas.addEventListener('pointerup', endPtr);
-canvas.addEventListener('pointercancel', endPtr);
-canvas.addEventListener('wheel', e => { e.preventDefault(); fly = null; zoomBy(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
-canvas.addEventListener('dblclick', () => zoomBy(0.6));
-function zoomBy(f) { view.D = clamp(1 + (view.D - 1) * f, 1.08, 5); }
-$('zin').onclick = () => { fly = null; zoomBy(0.7); };
-$('zout').onclick = () => { fly = null; zoomBy(1.4); };
-$('home').onclick = () => flyTo(38.9, -77.04, 2.2);
+// ================================================================== bills
+const BILLS = [
+  { id: 'infra', n: 'Infrastructure Renewal Act', c: 120, fx: { e: 5, a: 3 }, pop: 6, local: { MI: 4, OH: 4, PA: 4, WI: 4 }, d: 'Roads, bridges and broadband.' },
+  { id: 'tax', n: 'Middle-Class Tax Cut', c: 150, fx: { a: 6, e: 2 }, pop: 8, d: 'A tax cut for working families.' },
+  { id: 'clean', n: 'Clean Energy Act', c: 80, fx: { d: 4, e: 1, a: 1 }, pop: -4, local: { CA: 3, NV: 3, AZ: 2 }, d: 'Solar, wind and grid upgrades.' },
+  { id: 'border', n: 'Border Security Act', c: 40, fx: { s: 4, d: -2, a: 1 }, pop: 1, local: { TX: 3, AZ: 2 }, d: 'More agents and technology at the border.' },
+  { id: 'health', n: 'Healthcare Access Act', c: 140, fx: { a: 5, e: -1 }, pop: -6, d: 'Lower drug prices and wider coverage.' },
+  { id: 'chips', n: 'Chips and Science Act II', c: 60, fx: { e: 3, s: 2 }, pop: 4, local: { AZ: 3, OH: 3, TX: 2 }, d: 'Factories and research labs.' },
+  { id: 'edu', n: 'Education Opportunity Act', c: 70, fx: { a: 3, e: 1 }, pop: 1, d: 'Teacher pay and cheaper college.' },
+  { id: 'defense', n: 'Defense Modernization Act', c: 110, fx: { s: 6, d: 1 }, pop: -1, local: { VA: 3, GA: 2 }, d: 'New ships, satellites and cyber units.' },
+  { id: 'housing', n: 'Housing Supply Act', c: 50, fx: { a: 4, e: 2 }, pop: 3, local: { CA: 3, NY: 2, FL: 2 }, d: 'Build millions of new homes.' },
+  { id: 'budget', n: 'Balanced Budget Act', c: -120, fx: { e: -2, a: -3 }, pop: -9, d: 'Spending cuts to close the deficit.' },
+];
+const billSupport = b => clamp(Math.round(34 + S.stats.a * 0.42 + b.pop + S.laws.length * -1.5), 5, 95);
 
-// ------------------------------------------------------------------ game state
-const STATS = [['a', 'Approval'], ['e', 'Economy'], ['s', 'Security'], ['d', 'World relations']];
+// ================================================================== state
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const STATS = [['a', 'Approval'], ['e', 'Economy'], ['s', 'Security'], ['d', 'World relations']];
 const KIND = {
   storm: ['#7cc4ff', 'Disaster', '<path d="M4 9a6 6 0 1 1 6 6M10 3a6 6 0 0 1 6 6 6 6 0 0 1-6 6" />'],
   fire: ['#ff8a4c', 'Disaster', '<path d="M10 17c-3 0-5-2-5-5 0-4 5-5 4-9 3 2 6 5 6 9 0 3-2 5-5 5z" />'],
@@ -276,280 +185,835 @@ const KIND = {
   science: ['#5eead4', 'Science', '<path d="M8 2v6l-5 8c-1 1 0 2 1 2h12c1 0 2-1 1-2l-5-8V2M7 2h6" />'],
   call: ['#ffb547', 'Phone call', '<path d="M4 3h3l2 4-2 1c1 2 3 4 5 5l1-2 4 2v3c0 1-1 2-2 2C8 18 2 12 2 5c0-1 1-2 2-2z" />'],
 };
-const icon = (k, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" stroke="${KIND[k][0]}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${KIND[k][2]}</svg>`;
+const icon = (k, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" stroke="${(KIND[k] || KIND.diplomacy)[0]}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${(KIND[k] || KIND.diplomacy)[2]}</svg>`;
 
-let S = null; // saved state
-const fresh = () => ({ v: 1, stats: { a: 55, e: 55, s: 55, d: 55 }, month: 0, term: 1, active: [], used: [], log: [], over: null, spawnIn: 2 });
-const EV = id => window.EVENTS.find(e => e.id === id);
-function evPlace(ev) {
+let S = null;
+const SET = loadSettings();
+function loadSettings() {
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem('gp-settings') || '{}'); } catch (e) {}
+  return Object.assign({ sound: true, pace: 1, claude: true, layer: 0, tips: true }, s);
+}
+function saveSettings() { try { localStorage.setItem('gp-settings', JSON.stringify(SET)); } catch (e) {} }
+function fresh() {
+  const lean = {};
+  for (const st of STATES) lean[st.abbr] = Math.round(rnd(-14, 14));
+  return {
+    v: 2, stats: { a: 55, e: 55, s: 55, d: 55 }, money: 150, month: 0, term: 1,
+    active: [], used: [], flags: {}, queue: [], news: [], rel: {}, local: {}, lean,
+    cool: {}, trip: null, tripNext: 0, billNext: 0, laws: [], gen: {}, genN: 0,
+    recapFrom: 0, snap: { a: 55, e: 55, s: 55, d: 55, money: 150 }, over: null, spawnIn: 3, tut: SET.tips ? 0 : 99,
+  };
+}
+function save() { try { localStorage.setItem('globe-president-2', JSON.stringify(S)); } catch (e) {} }
+window.claude?.hot?.snapshot?.(() => S);
+const EV = id => (S && S.gen[id]) || EVENTS[id];
+function placeOf(ev) {
   const c = CITIES.find(c => c.name === ev.city);
   if (c) return c;
   return { name: ev.city, country: ev.country || '', lat: ev.lat, lon: ev.lon, tz: ev.tz || seaZone(ev.lon) };
 }
-function save() {
-  try { localStorage.setItem('globe-president', JSON.stringify(S)); } catch (e) {}
-}
-window.claude?.hot?.snapshot?.(() => S);
+const monthName = m => `${MONTHS[m % 12]}, Year ${Math.floor(m / 12) + 1 + (S.term - 1) * 4}`;
 
+// ================================================================== HUD
 function renderStats() {
   $('statRows').innerHTML = STATS.map(([k, n]) => {
     const v = Math.round(S.stats[k]);
     const c = v < 25 ? 'var(--red)' : v < 45 ? 'var(--amber)' : k === 'a' ? '#fff' : 'var(--blue)';
     return `<div class="stat"><span>${n}</span><i><b style="width:${v}%;background:${c}"></b></i><span class="num">${v}</span></div>`;
   }).join('');
-  const m = S.month, yr = Math.floor(m / 12) + 1 + (S.term - 1) * 4;
-  $('dateTxt').textContent = `${MONTHS[m % 12]}, Year ${yr}`;
-  $('termTxt').textContent = `Month ${m + 1} of 48${S.term > 1 ? ' · Term 2' : ''}`;
+  $('dateTxt').textContent = monthName(S.month);
+  $('termTxt').textContent = `Month ${Math.min(S.month + 1, 48)} of 48${S.term > 1 ? ' · Term 2' : ''}`;
+  const m = Math.round(S.money);
+  $('moneyTxt').textContent = (m < 0 ? '−$' : '$') + Math.abs(m) + 'B' + (m < 0 ? ' debt' : '');
+  $('moneyTxt').className = m < 0 ? 'neg' : '';
 }
-
-function spawn() {
-  const pool = window.EVENTS.filter(e => !S.active.some(a => a.id === e.id) && !S.used.slice(-14).includes(e.id));
-  if (!pool.length) return;
-  const ev = pool[Math.floor(Math.random() * pool.length)];
-  const life = 70 + Math.random() * 30;
-  S.active.push({ id: ev.id, left: life, life });
-  toast(`New: ${ev.title}`);
-  renderAlerts(); save();
+function hud(date, sun) {
+  const v = G.view, d = describe(v.lat, v.lon);
+  $('lookPlace').textContent = d.place;
+  $('lookTime').textContent = timeIn(d.tz, date);
+  $('lookSub').innerHTML = `<em>${sunState(v.lat, v.lon, sun)}</em> · ${esc(zoneName(d.tz, date))} · ${weekdayIn(d.tz, date)}`;
+  $('markets').innerHTML = MARKETS.map(m => `<span class="${marketOpen(m, date) ? 'open' : ''}" title="${m.n} stock market ${marketOpen(m, date) ? 'open' : 'closed'}">${m.s}</span>`).join('');
+  if (!S) return;
+  for (const el of $('alerts').children) {
+    const a = S.active.find(x => x.id === el.dataset.id);
+    if (a) el.querySelector('.timer i').style.width = (a.left / a.life * 100) + '%';
+  }
+  const t = S.trip;
+  $('abroad').classList.toggle('on', !!t);
+  if (t) $('abroadTxt').textContent = t.phase === 'back' ? 'Flying home' : t.phase === 'there' ? `In ${t.to.name}` : `Flying to ${t.to.name}`;
 }
-
 function renderAlerts() {
   const now = new Date();
   $('alerts').innerHTML = S.active.map(a => {
-    const ev = EV(a.id), pl = evPlace(ev);
-    return `<button class="alert panel" data-id="${a.id}"><span class="ic" style="background:${KIND[ev.kind][0]}22">${icon(ev.kind)}</span><b>${esc(ev.title)}</b><span>${esc(pl.name)} · ${timeIn(pl.tz, now)}</span><span class="timer"><i style="width:${(a.left / a.life) * 100}%"></i></span></button>`;
+    const ev = EV(a.id); if (!ev) return '';
+    const pl = placeOf(ev);
+    return `<button class="alert panel${ev.follow ? ' follow' : ''}" data-id="${esc(a.id)}"><span class="ic" style="background:${KIND[ev.kind][0]}22">${icon(ev.kind)}</span><b>${esc(ev.title)}</b><span>${esc(pl.name)} · ${timeIn(pl.tz, now)}</span><span class="timer"><i style="width:${(a.left / a.life) * 100}%"></i></span></button>`;
   }).join('');
-  const mk = $('markers');
-  const want = new Set(S.active.map(a => a.id));
+  const mk = $('markers'), want = new Set(S.active.map(a => a.id));
   for (const el of [...mk.children]) if (!el.classList.contains('home') && !want.has(el.dataset.id)) el.remove();
   for (const a of S.active) {
-    if (mk.querySelector(`[data-id="${a.id}"]`)) continue;
-    const ev = EV(a.id);
+    if ([...mk.children].some(el => el.dataset.id === a.id)) continue;
+    const ev = EV(a.id); if (!ev) continue;
     const b = document.createElement('button');
     b.className = 'marker'; b.dataset.id = a.id; b.style.color = KIND[ev.kind][0];
     b.setAttribute('aria-label', ev.title);
-    b.innerHTML = `<span class="dot" style="background:${KIND[ev.kind][0]}33">${icon(ev.kind, 16)}</span><span class="lbl">${esc(evPlace(ev).name)}</span>`;
+    b.innerHTML = `<span class="dot" style="background:${KIND[ev.kind][0]}33">${icon(ev.kind, 16)}</span><span class="lbl">${esc(placeOf(ev).name)}</span>`;
     mk.appendChild(b);
   }
 }
 $('alerts').addEventListener('click', e => { const b = e.target.closest('.alert'); if (b) openEvent(b.dataset.id); });
 $('markers').addEventListener('click', e => { const b = e.target.closest('.marker'); if (b && b.dataset.id) openEvent(b.dataset.id); });
 
-let openId = null;
-function openEvent(id) {
-  const ev = EV(id), pl = evPlace(ev), now = new Date();
-  openId = id;
-  flyTo(pl.lat, pl.lon, 2.6);
-  const hr = hourIn(pl.tz, now), night = hr >= 22 || hr < 6;
-  const st = sunState(pl.lat, pl.lon, subSolar(now));
-  $('cardKick').innerHTML = `${icon(ev.kind)}<span style="color:${KIND[ev.kind][0]}">${KIND[ev.kind][1]}</span>`;
-  $('cardTitle').textContent = ev.title;
-  $('cardWhere').innerHTML = `${esc(pl.name)}${pl.country ? ', ' + esc(pl.country) : ''} · It’s <em>${timeIn(pl.tz, now)}</em> there (${st.toLowerCase()})${ev.kind === 'call' && night ? ' — <em style="color:var(--amber)">they’re probably asleep</em>' : ''}`;
-  $('cardText').textContent = ev.text;
-  $('choices').innerHTML = ev.choices.map((c, i) => `<button data-i="${i}">${esc(c.t)}</button>`).join('');
+let toastT;
+function toast(msg, bad) {
+  const t = $('toast'); t.textContent = msg; t.style.borderColor = bad ? 'rgba(255,107,107,.6)' : '';
+  t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 3400);
+}
+function fxChips(fx, c) {
+  const parts = Object.entries(fx).filter(([, v]) => v).map(([k, v]) =>
+    `<span class="${v > 0 ? 'up' : 'down'}">${STATS.find(s => s[0] === k)[1]} ${v > 0 ? '+' : '−'}${Math.abs(v)}</span>`);
+  if (c) parts.push(`<span class="${c < 0 ? 'up' : 'down'}">Treasury ${c < 0 ? '+' : '−'}$${Math.abs(c)}B</span>`);
+  return parts.join('') || '<span>No change</span>';
+}
+const costTag = c => c ? `<span class="cost ${c < 0 ? 'in' : ''}">${c < 0 ? '+' : ''}$${Math.abs(c)}B</span>` : '';
+
+// ================================================================== sheet (the side card)
+let sheet = null; // {type, pause, ...}
+function openSheet(type, html, opts = {}) {
+  sheet = Object.assign({ type }, opts);
+  $('cardBody').innerHTML = html;
   $('card').classList.add('open');
-  $('choices').querySelector('button')?.focus({ preventScroll: true });
+  document.body.classList.add('sheet');
+  $('closeCard').hidden = opts.noClose;
+  const f = $('cardBody').querySelector('button:not(:disabled)');
+  if (f) f.focus({ preventScroll: true });
 }
-function closeCard() { $('card').classList.remove('open'); openId = null; }
-$('closeCard').onclick = closeCard;
-addEventListener('keydown', e => { if (e.key === 'Escape') closeCard(); });
-
-$('choices').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.cont) { closeCard(); return; }
-  const ev = EV(openId), pl = evPlace(ev), c = ev.choices[+b.dataset.i];
-  const hr = hourIn(pl.tz, new Date()), night = hr >= 22 || hr < 6;
-  const out = c.night && night ? c.night : c;
-  resolve(ev.id, out.fx, out.r);
+function closeSheet() {
+  if (sheet && sheet.noClose) return;
+  const s = sheet; sheet = null;
+  $('card').classList.remove('open');
+  document.body.classList.remove('sheet');
+  if (s && s.onClose) s.onClose();
+}
+$('closeCard').onclick = () => { Snd.play('click'); closeSheet(); };
+addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+const ACTS = {};
+$('cardBody').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
+  Snd.play('click');
+  ACTS[b.dataset.act](b.dataset);
 });
+ACTS.close = () => closeSheet();
 
-function applyFx(fx) {
-  for (const k in fx) S.stats[k] = clamp(S.stats[k] + fx[k], 0, 100);
-  return Object.entries(fx).filter(([, v]) => v).map(([k, v]) =>
-    `<span class="${v > 0 ? 'up' : 'down'}">${STATS.find(s => s[0] === k)[1]} ${v > 0 ? '+' : '−'}${Math.abs(v)}</span>`).join('');
+// ================================================================== events
+function eligible(ev, date) {
+  if (ev.follow) return false;
+  if (S.active.some(a => a.id === ev.id) || S.used.slice(-16).includes(ev.id)) return false;
+  if (ev.need && !S.flags[ev.need]) return false;
+  if (ev.not && S.flags[ev.not]) return false;
+  if (ev.when) {
+    const h = hourIn(placeOf(ev).tz, date);
+    if (ev.when === 'night' && !isNightHour(h)) return false;
+    if (ev.when === 'day' && !(h >= 8 && h < 19)) return false;
+  }
+  return true;
 }
-function resolve(id, fx, text) {
-  const chips = applyFx(fx);
+function spawn(id) {
+  const date = new Date();
+  if (!id) {
+    const gens = Object.keys(S.gen).filter(k => !S.used.includes(k) && !S.active.some(a => a.id === k));
+    if (gens.length && Math.random() < 0.45) id = gens[0];
+    else {
+      const pool = window.EVENTS.filter(e => eligible(e, date));
+      const night = pool.filter(e => e.when); // time-of-day events are rare windows: favour them
+      if (!pool.length) return;
+      id = (night.length && Math.random() < 0.5 ? pick(night) : pick(pool)).id;
+    }
+  }
+  const ev = EV(id); if (!ev) return;
+  const life = (75 + Math.random() * 30) * (ev.follow ? 1.2 : 1);
+  S.active.push({ id, left: life, life });
+  if (S.tut === 0) S.tut = 1;
+  toast((ev.follow ? 'Remember? ' : 'New: ') + ev.title);
+  Snd.play('alert');
+  renderAlerts(); save();
+  if (S.tut === 1) coach();
+}
+function outcome(ev, i, date) {
+  const pl = placeOf(ev), ch = ev.choices[i];
+  const night = isNightHour(hourIn(pl.tz, date));
+  const base = ch.night && night ? ch.night : ch;
+  const fx = Object.assign({}, base.fx), notes = [];
+  let r = base.r;
+  if (ev.kind === 'money' && fx.e) {
+    const m = marketFor(pl.lon);
+    if (marketOpen(m, date)) { fx.e = Math.round(fx.e * 1.5); notes.push(`${m.n} market was open, so the economy moved more.`); }
+  }
+  const ctry = countryAt(pl.lat, pl.lon);
+  if (S.trip && ctry && ctry.name === US) { fx.a = (fx.a || 0) - 2; notes.push('You handled it from Air Force One. Some voters wanted you home.'); }
+  return { fx, c: ch.c || 0, r, notes, ch, ctry, pl };
+}
+function openEvent(id) {
+  const ev = EV(id); if (!ev) return;
+  const pl = placeOf(ev), now = new Date();
+  G.follow = null;
+  G.flyTo(pl.lat, pl.lon, 2.6);
+  const h = hourIn(pl.tz, now), night = isNightHour(h);
+  const st = sunState(pl.lat, pl.lon, subSolar(now));
+  const rec = recommend(ev);
+  const notes = [];
+  if (ev.kind === 'call' && night) notes.push('It’s the middle of the night there. They’re probably asleep.');
+  if (ev.kind === 'money') { const m = marketFor(pl.lon); if (marketOpen(m, now)) notes.push(`The ${m.n} stock market is open right now, so economic effects are bigger.`); }
+  if (S.trip && countryAt(pl.lat, pl.lon)?.name === US) notes.push('You are away on Air Force One. Handling this from abroad costs some approval.');
+  const html = `
+    <div class="kick">${icon(ev.kind)}<span style="color:${KIND[ev.kind][0]}">${KIND[ev.kind][1]}</span>${ev.follow ? '<span class="claude" style="background:rgba(196,166,255,.18)">Consequence</span>' : ''}${ev.ai ? '<span class="claude">Written by Claude</span>' : ''}</div>
+    <h2 id="cardTitle">${esc(ev.title)}</h2>
+    <div class="where">${esc(pl.name)}${pl.country ? ', ' + esc(pl.country) : ''} · It’s <em>${timeIn(pl.tz, now)}</em> there (${st.toLowerCase()})</div>
+    <p>${esc(ev.text)}</p>
+    ${notes.map(n => `<div class="note">${esc(n)}</div>`).join('')}
+    <div class="choices">${ev.choices.map((c, i) => `<button class="choice" data-act="choose" data-i="${i}"><span>${esc(c.t)}</span><span class="meta">${costTag(c.c)}${ADV.filter((a, k) => rec[k] === i).map(advDot).join('')}</span></button>`).join('')}</div>
+    <div class="advisors">${ADV.map(a => `<span>${advDot(a)}${a.role}</span>`).join('')}</div>`;
+  openSheet('event', html, { id });
+  if (S.tut === 1) { S.tut = 2; coach(); }
+}
+ACTS.choose = d => {
+  const id = sheet.id, ev = EV(id), date = new Date();
+  const o = outcome(ev, +d.i, date);
+  applyFx(o.fx, o.c);
+  if (o.ctry && o.ctry.name !== US) changeRel(o.ctry.name, (o.fx.d || 0) * 2.5);
+  if (o.ctry && o.ctry.name === US) {
+    const st = stateAt(o.pl.lat, o.pl.lon);
+    if (st) S.local[st.abbr] = clamp((S.local[st.abbr] || 0) + (o.fx.a || 0) * 1.3 + (ev.kind === 'money' ? (o.fx.e || 0) * 0.6 : 0), -25, 25);
+  }
+  if (o.ch.set) S.flags[o.ch.set] = 1;
+  for (const [fid, inM, p] of o.ch.then || []) if (Math.random() < (p ?? 1)) S.queue.push({ id: fid, at: S.month + inM });
   S.active = S.active.filter(a => a.id !== id);
   S.used.push(id);
+  const good = Object.values(o.fx).reduce((s, v) => s + v, 0) >= 0;
+  S.news.push({ m: S.month, t: ev.title, r: o.r, good, kind: ev.kind });
+  Snd.play(good ? 'good' : 'bad');
+  if (o.ch.trip) startTrip(placeOf(ev), 'event');
+  const html = `
+    <div class="kick">${icon(ev.kind)}<span style="color:${KIND[ev.kind][0]}">${KIND[ev.kind][1]}</span></div>
+    <h2 id="cardTitle">${esc(ev.title)}</h2>
+    <p>${esc(o.r)}</p>
+    ${o.notes.map(n => `<div class="note">${esc(n)}</div>`).join('')}
+    ${(o.ch.then || []).length ? '<div class="note purple">This decision may come back later.</div>' : ''}
+    <div class="fx">${fxChips(o.fx, o.c)}</div>
+    <button class="btn primary" data-act="close">Continue</button>`;
+  openSheet('result', html, { onClose: afterTurn });
   advance();
-  $('cardText').textContent = text;
-  $('choices').innerHTML = `<div class="fx">${chips || '<span>No change</span>'}</div><button class="btn primary" data-cont="1">Continue</button>`;
-  $('choices').querySelector('.btn').focus({ preventScroll: true });
-  renderAlerts(); renderStats(); save(); checkEnd();
-}
+  renderAlerts(); renderStats(); save();
+  if (S.tut === 2) { S.tut = 3; }
+};
 function ignore(a) {
   const ev = EV(a.id);
   const key = { security: 's', money: 'e', diplomacy: 'd', call: 'd' }[ev.kind] || 'a';
   const fx = key === 'a' ? { a: -7 } : { a: -4, [key]: -4 };
-  applyFx(fx);
+  applyFx(fx, 0);
+  const pl = placeOf(ev), ctry = countryAt(pl.lat, pl.lon);
+  if (ctry && ctry.name !== US) changeRel(ctry.name, -8);
   S.active = S.active.filter(x => x !== a);
   S.used.push(a.id);
-  advance();
+  S.news.push({ m: S.month, t: ev.title, r: 'You never responded.', good: false, kind: ev.kind });
   toast(`You ignored “${ev.title}”. People noticed.`, true);
-  if (openId === a.id) closeCard();
-  renderAlerts(); renderStats(); save(); checkEnd();
+  Snd.play('bad');
+  if (sheet && sheet.id === a.id) { sheet.noClose = false; closeSheet(); }
+  advance();
+  renderAlerts(); renderStats(); save();
+  afterTurn();
 }
+function applyFx(fx, c) {
+  for (const k in fx) S.stats[k] = clamp(S.stats[k] + fx[k], 0, 100);
+  S.money -= c || 0;
+}
+let pendingRecap = false;
 function advance() {
   S.month++;
-  // gentle drift back toward the middle
-  for (const k in S.stats) S.stats[k] += (50 - S.stats[k]) * 0.02;
+  const income = 16 + (S.stats.e - 50) * 0.6, upkeep = 14;
+  S.money += income - upkeep;
+  if (S.money < 0) { S.stats.e = clamp(S.stats.e - 1, 0, 100); }
+  for (const k in S.stats) S.stats[k] += (50 - S.stats[k]) * 0.015;
+  for (const q of S.queue.filter(q => q.at <= S.month)) {
+    S.queue = S.queue.filter(x => x !== q);
+    if (!S.active.some(a => a.id === q.id)) setTimeout(() => !S.over && spawn(q.id), 2500);
+  }
+  if (S.month % 3 === 0) pendingRecap = true;
 }
+function afterTurn() {
+  if (checkEnd()) return;
+  if (pendingRecap && !sheet) { pendingRecap = false; showRecap(); }
+  else if (S.tut === 3 && !sheet) coach();
+}
+
+// ================================================================== quarterly news recap
+function showRecap() {
+  const items = S.news.filter(n => n.m >= S.recapFrom);
+  const ch = {};
+  for (const k of ['a', 'e', 's', 'd']) ch[k] = Math.round(S.stats[k] - S.snap[k]);
+  const dm = Math.round(S.money - S.snap.money);
+  const html = `
+    <div class="kick"><span style="color:var(--blue)">Quarterly news recap</span></div>
+    <h2 id="cardTitle">${monthName(Math.max(0, S.month - 1))}</h2>
+    <div class="list">${items.slice(-6).reverse().map(n => `<div class="news">${icon(n.kind)}<div><b>${esc(n.t)}</b>${esc(n.r)}</div></div>`).join('') || '<p>A quiet few months.</p>'}</div>
+    <h3>Since last quarter</h3>
+    <div class="fx">${fxChips(ch, -dm)}</div>
+    ${S.money < 0 ? '<div class="note">The treasury is in debt. Each month in debt drags the economy down. Below −$400B the government defaults.</div>' : ''}
+    <button class="btn primary" data-act="close">Back to work</button>`;
+  S.recapFrom = S.month; S.snap = { ...S.stats, money: S.money };
+  openSheet('recap', html, { onClose: () => { if (S.tut === 3) coach(); } });
+  save();
+}
+
+// ================================================================== countries
+G.onTap = (x, y) => {
+  if (!S || !running || S.over || S.elec) return;
+  if (sheet && sheet.type !== 'country') return;
+  const p = G.pick(x, y); if (!p) return;
+  const c = countryAt(p.lat, p.lon);
+  if (!c) return;
+  openCountry(c, stateAt(p.lat, p.lon));
+};
+G.onDrag = () => { if (S && S.tut === 0) { S.tut = 1; coach(); } };
+function countryCity(c) {
+  const cap = CAPITAL[c.name] && CITIES.find(x => x.name === CAPITAL[c.name]);
+  if (cap) return cap;
+  if (c.city) { const m = CITIES.find(x => x.name === c.city); if (m) return m; }
+  return { name: c.name, lat: c.lat, lon: c.lon, tz: c.tz, country: c.name };
+}
+function openCountry(c, st) {
+  const now = new Date(), city = countryCity(c), tz = city.tz, h = hourIn(tz, now);
+  G.follow = null;
+  if (c.name === US) {
+    const lines = st ? (() => {
+      const sup = stateSupport(st);
+      return `<h3>${esc(st.name)}</h3><div class="where">${st.ev} electoral votes · It’s <em>${timeIn(st.tz, now)}</em> there</div>
+        <div class="relbar" aria-label="Support"><i style="left:${clamp(sup, 0, 100)}%"></i></div>
+        <p>${sup >= 54 ? 'Leaning your way' : sup >= 47 ? 'Toss-up' : 'Leaning to the challenger'} (${Math.round(sup)}% support). ${S.local[st.abbr] ? `Your decisions here moved it ${S.local[st.abbr] > 0 ? 'up' : 'down'} ${Math.abs(Math.round(S.local[st.abbr]))} points.` : ''}</p>`;
+    })() : '';
+    openSheet('country', `<div class="kick"><span style="color:var(--blue)">Home</span></div><h2 id="cardTitle">United States</h2>${lines}
+      <p>Events here affect how each state votes on election night. Use the Agenda button to send bills to Congress.</p>
+      <button class="btn" data-act="bills">Open the agenda</button>`);
+    return;
+  }
+  const r = relOf(c.name), cool = S.cool[c.name] || {};
+  const ready = k => (cool[k] || 0) <= S.month;
+  const wait = k => `Available ${monthName(cool[k])}`;
+  const actions = [
+    ['call', 'Call their leader', 'Free', ready('call') ? '' : wait('call')],
+    ['trade', 'Offer a trade deal', 'Economy and relations', ready('trade') ? (r < -25 ? 'They won’t trade with you' : '') : wait('trade')],
+    ['aid', 'Send aid', '$10B', ready('aid') ? '' : wait('aid')],
+    ['sanction', 'Impose sanctions', 'Security up, relations down', ready('sanction') ? '' : wait('sanction')],
+    ['visit', 'Visit on Air Force One', `${Math.round(km(HOME, [city.lat, city.lon]) / 850 + 0.5)} h flight · $2B`, S.trip ? 'You are already traveling' : S.tripNext > S.month ? `Next trip from ${monthName(S.tripNext)}` : ''],
+  ];
+  const html = `
+    <div class="kick"><span style="color:${`rgb(${relColor(r).slice(0, 3).join(',')})`}">${relLabel(r)}</span></div>
+    <h2 id="cardTitle">${esc(c.name)}</h2>
+    <div class="where">${city.name !== c.name ? esc(city.name) + ' · ' : ''}It’s <em>${timeIn(tz, now)}</em> there (${isWorkHour(h) ? 'office hours' : isNightHour(h) ? 'night' : 'after hours'})</div>
+    <div class="relbar" aria-label="Relations ${Math.round(r)}"><i style="left:${(r + 100) / 2}%"></i></div>
+    <div class="choices">${actions.map(([k, t, sub, why]) => `<button class="choice" data-act="cact" data-k="${k}" data-c="${esc(c.name)}" ${why ? 'disabled' : ''}><span>${t}<br><small class="cost">${esc(why || sub)}</small></span></button>`).join('')}</div>`;
+  openSheet('country', html, { country: c.name });
+  if (S.tut === 4) { S.tut = 5; coach(); }
+}
+ACTS.cact = d => {
+  const c = COUNTRIES.find(x => x.name === d.c), city = countryCity(c), now = new Date(), h = hourIn(city.tz, now);
+  const cool = S.cool[c.name] = S.cool[c.name] || {};
+  let msg = '', fx = {}, cost = 0, rel = 0;
+  if (d.k === 'call') {
+    if (isWorkHour(h)) { rel = 6; fx = { d: 1 }; msg = `A warm call with ${c.name}’s leader.`; Snd.play('call'); }
+    else if (isNightHour(h)) { rel = -5; msg = `You woke ${c.name}’s leader at ${timeIn(city.tz, now)}. They were not pleased.`; }
+    else { const until = (8 - h + 24) % 24; msg = `Their office says the leader is gone for the day. Try again in about ${Math.ceil(until)} hours, when it’s 8 AM there.`; showActResult(c, msg, {}, 0); return; }
+    cool.call = S.month + 2;
+  } else if (d.k === 'trade') { rel = 5; fx = { e: 2 }; msg = `New trade agreement signed with ${c.name}.`; cool.trade = S.month + 6; }
+  else if (d.k === 'aid') { rel = 9; fx = { d: 1, a: -1 }; cost = 10; msg = `Aid shipments are on their way to ${c.name}.`; cool.aid = S.month + 4; }
+  else if (d.k === 'sanction') { rel = -18; fx = { s: 2, e: -1, d: -2 }; msg = `Sanctions announced against ${c.name}.`; cool.sanction = S.month + 6; }
+  else if (d.k === 'visit') { closeSheet(); startTrip(city, 'visit', c.name); return; }
+  changeRel(c.name, rel); applyFx(fx, cost);
+  if (relOverlay()) paintRelations();
+  renderStats(); save();
+  showActResult(c, msg, fx, cost, rel);
+};
+function showActResult(c, msg, fx, cost, rel) {
+  const chips = fxChips(fx, cost) + (rel ? `<span class="${rel > 0 ? 'up' : 'down'}">${esc(c.name)} ${rel > 0 ? '+' : '−'}${Math.abs(rel)}</span>` : '');
+  openSheet('country', `<h2 id="cardTitle">${esc(c.name)}</h2><p>${esc(msg)}</p><div class="fx">${chips}</div>
+    <button class="btn" data-act="back" data-c="${esc(c.name)}">Back to ${esc(c.name)}</button>`, { country: c.name });
+}
+ACTS.back = d => openCountry(COUNTRIES.find(x => x.name === d.c));
+
+// ================================================================== Air Force One
+function startTrip(dest, purpose, countryName) {
+  if (S.trip) { toast('Air Force One is already in the air. You joined by video.'); return; }
+  const to = { name: dest.name, lat: dest.lat, lon: dest.lon, country: countryName || dest.country };
+  const dist = km(HOME, [to.lat, to.lon]);
+  const hours = dist / 850 + 0.5;
+  S.trip = { to, purpose, phase: 'out', t: 0, hours, dur: clamp(hours * 1.4, 4, 22) };
+  S.money -= 2;
+  G.follow = { lat: HOME[0], lon: HOME[1] };
+  G.flyTo(HOME[0], HOME[1], 2.9, 900);
+  toast(`Air Force One departs for ${to.name}. Flight time about ${Math.round(hours)} hours.`);
+  Snd.play('plane');
+  renderStats(); save();
+}
+function tripPos() {
+  const t = S.trip; if (!t) return null;
+  const k = clamp(t.t / t.dur, 0, 1), e = k * k * (3 - 2 * k);
+  return t.phase === 'back' ? G.slerp([t.to.lat, t.to.lon], HOME, e) : t.phase === 'there' ? [t.to.lat, t.to.lon] : G.slerp(HOME, [t.to.lat, t.to.lon], e);
+}
+function tripStep(dt) {
+  const t = S.trip; if (!t || t.phase === 'there') return;
+  t.t += dt * SET.pace;
+  const p = tripPos();
+  if (G.follow) G.follow = { lat: p[0], lon: p[1] };
+  if (t.t >= t.dur) {
+    if (t.phase === 'out') {
+      t.phase = 'there'; t.t = 0;
+      if (t.purpose === 'visit') arriveVisit();
+      else { toast(`Air Force One landed in ${t.to.name}.`); setTimeout(() => { if (S.trip === t) { t.phase = 'back'; t.t = 0; Snd.play('plane'); } }, 3000); }
+    } else {
+      S.trip = null; S.tripNext = S.month + 2;
+      toast('Air Force One is back at Joint Base Andrews.');
+      G.follow = null; save();
+    }
+  }
+}
+function arriveVisit() {
+  const t = S.trip, now = new Date();
+  const tz = (CITIES.find(c => c.name === t.to.name) || {}).tz || countryCity(COUNTRIES.find(c => c.name === t.to.country) || {}).tz || 'UTC';
+  const h = hourIn(tz, now), night = isNightHour(h);
+  const html = `
+    <div class="kick"><span style="color:var(--blue)">State visit</span></div>
+    <h2 id="cardTitle">Welcome to ${esc(t.to.country || t.to.name)}</h2>
+    <div class="where">You landed in ${esc(t.to.name)} at <em>${timeIn(tz, now)}</em> local time${night ? ' — the crowds went home hours ago' : ''}.</div>
+    <p>Your hosts have a full schedule planned. What should the visit focus on?</p>
+    <div class="choices">
+      <button class="choice" data-act="visit" data-k="trade"><span>Sign a trade agreement</span><span class="meta">${advDot(ADV[1])}</span></button>
+      <button class="choice" data-act="visit" data-k="security"><span>Announce a security partnership</span><span class="meta">${advDot(ADV[3])}</span></button>
+      <button class="choice" data-act="visit" data-k="speech"><span>Give a speech to the public</span><span class="meta">${advDot(ADV[0])}${advDot(ADV[2])}</span></button>
+    </div>`;
+  openSheet('visit', html, { noClose: true, night });
+  Snd.play('good');
+}
+ACTS.visit = d => {
+  const t = S.trip, night = sheet.night, name = t.to.country || t.to.name;
+  const opts = { trade: [{ e: 3, d: 2 }, 10, 'A trade agreement is signed on the spot.'], security: [{ s: 3, d: 2 }, 8, 'A new security partnership is announced.'], speech: [{ a: 2, d: 3 }, night ? 6 : 14, night ? 'A small but warm crowd turned out despite the late hour.' : 'Tens of thousands came to hear you speak.'] };
+  const [fx, rel, r] = opts[d.k];
+  applyFx(fx, 0); changeRel(name, rel);
+  S.news.push({ m: S.month, t: `State visit to ${name}`, r, good: true, kind: 'diplomacy' });
+  sheet.noClose = false;
+  openSheet('result', `<h2 id="cardTitle">${esc(name)}</h2><p>${esc(r)}</p><div class="fx">${fxChips(fx, 0)}<span class="up">${esc(name)} +${rel}</span></div><button class="btn primary" data-act="close">Fly home</button>`,
+    { onClose: () => { if (S.trip === t) { t.phase = 'back'; t.t = 0; Snd.play('plane'); G.follow = { lat: t.to.lat, lon: t.to.lon }; } afterTurn(); } });
+  advance(); renderStats(); save();
+};
+$('abroad').onclick = () => { const p = tripPos(); if (p) { G.follow = { lat: p[0], lon: p[1] }; } };
+function drawTrip() {
+  const t = S && S.trip, plane = $('plane'), path = $('arcPath');
+  if (!t) { plane.style.display = 'none'; path.setAttribute('d', ''); return; }
+  const p = tripPos();
+  const a = t.phase === 'back' ? [t.to.lat, t.to.lon] : HOME, b = t.phase === 'back' ? HOME : [t.to.lat, t.to.lon];
+  let d = '', pen = false;
+  for (let i = 0; i <= 64; i++) {
+    const q = G.slerp(a, b, i / 64), s = G.project(q[0], q[1]);
+    if (s.visible) { d += (pen ? 'L' : 'M') + s.x.toFixed(1) + ' ' + s.y.toFixed(1); pen = true; } else pen = false;
+  }
+  path.setAttribute('d', d);
+  const s = G.project(p[0], p[1]);
+  const k2 = clamp(t.t / t.dur + 0.01, 0, 1);
+  const p2 = t.phase === 'back' ? G.slerp([t.to.lat, t.to.lon], HOME, k2) : G.slerp(HOME, [t.to.lat, t.to.lon], k2);
+  const s2 = G.project(p2[0], p2[1]);
+  const ang = Math.atan2(s2.y - s.y, s2.x - s.x) * R2D + 90;
+  plane.style.display = s.visible ? 'block' : 'none';
+  plane.style.transform = `translate(${s.x}px,${s.y}px) rotate(${t.phase === 'there' ? 0 : ang}deg)`;
+}
+
+// ================================================================== Congress
+$('agenda').onclick = () => { Snd.play('click'); openBills(); };
+ACTS.bills = () => openBills();
+function openBills() {
+  if (!S || S.elec) return;
+  const busy = S.billNext > S.month;
+  const html = `
+    <div class="kick"><span style="color:var(--blue)">Your agenda</span></div>
+    <h2 id="cardTitle">Send a bill to Congress</h2>
+    <p>${busy ? `Congress is busy with your last bill. You can send the next one in ${monthName(S.billNext)}.` : 'Pick one bill. Higher approval means more votes. A failed vote costs you approval.'}</p>
+    <div class="choices">${BILLS.filter(b => !S.laws.includes(b.id)).map(b => `
+      <button class="choice" data-act="propose" data-id="${b.id}" ${busy ? 'disabled' : ''}><span>${esc(b.n)}<br><small class="cost">${esc(b.d)} · about ${billSupport(b)}% of Congress on board</small></span><span class="meta">${costTag(b.c)}</span></button>`).join('')}</div>
+    ${S.laws.length ? `<h3>Signed into law</h3><p>${S.laws.map(id => esc(BILLS.find(b => b.id === id).n)).join(', ')}</p>` : ''}`;
+  openSheet('bills', html);
+}
+ACTS.propose = d => {
+  const b = BILLS.find(x => x.id === d.id), sup = billSupport(b);
+  const senate = clamp(Math.round(sup + rnd(-7, 7)), 10, 90);
+  const house = clamp(Math.round(435 * (sup + rnd(-6, 6)) / 100), 50, 400);
+  const pass = senate >= 51 && house >= 218;
+  const html = `
+    <div class="kick"><span style="color:var(--blue)">Roll call</span></div>
+    <h2 id="cardTitle">${esc(b.n)}</h2>
+    <div class="vote"><span>House</span><i><b id="vH"></b></i><span class="num">${house}–${435 - house}</span></div>
+    <div class="vote"><span>Senate</span><i><b id="vS"></b></i><span class="num">${senate}–${100 - senate}</span></div>
+    <p id="voteRes" style="visibility:hidden">${pass ? 'It passed! You sign it into law at a Rose Garden ceremony.' : 'It failed. Your opponents are celebrating.'}</p>
+    <div class="fx" id="voteFx" style="visibility:hidden">${pass ? fxChips(b.fx, b.c) : fxChips({ a: -2 }, 0)}</div>
+    <button class="btn primary" data-act="close" id="voteOk" style="visibility:hidden">Continue</button>`;
+  openSheet('vote', html, { noClose: true });
+  requestAnimationFrame(() => { $('vH').style.width = (house / 435 * 100) + '%'; $('vS').style.width = senate + '%'; });
+  setTimeout(() => {
+    for (const id of ['voteRes', 'voteFx', 'voteOk']) $(id).style.visibility = 'visible';
+    Snd.play('gavel'); setTimeout(() => Snd.play(pass ? 'good' : 'bad'), 300);
+    sheet.noClose = false;
+    $('voteOk').focus();
+  }, 1900);
+  if (pass) {
+    applyFx(b.fx, b.c); S.laws.push(b.id);
+    for (const k in b.local || {}) S.local[k] = clamp((S.local[k] || 0) + b.local[k], -25, 25);
+    S.news.push({ m: S.month, t: `${b.n} becomes law`, r: b.d, good: true, kind: 'people' });
+    S.billNext = S.month + 6;
+  } else {
+    applyFx({ a: -2 }, 0);
+    S.news.push({ m: S.month, t: `${b.n} fails in Congress`, r: 'The votes weren’t there.', good: false, kind: 'people' });
+    S.billNext = S.month + 4;
+  }
+  advance(); renderStats(); save();
+  sheet.onClose = afterTurn;
+};
+
+// ================================================================== election night
+function stateSupport(st) {
+  return 50 + (S.stats.a - 50) * 0.45 + (S.lean[st.abbr] || 0) + (S.local[st.abbr] || 0) + (S.stats.e - 50) * 0.1;
+}
+function startElection() {
+  S.active = []; renderAlerts(); closeSheetForce();
+  const day = new Date(Date.UTC(2030, 10, 5, 17));
+  const et = tzOffsetMin('America/New_York', day);
+  const order = STATES.map((st, i) => {
+    const closeUtc = st.close * 60 - tzOffsetMin(st.tz, day);
+    const sup = stateSupport(st) + rnd(-3, 3);
+    return { i: i + 1, abbr: st.abbr, name: st.name, ev: st.ev, win: sup >= 50, sup, closeUtc, closeEt: closeUtc + et };
+  }).sort((a, b) => a.closeUtc - b.closeUtc || b.ev - a.ev);
+  const first = order[0].closeUtc, last = order[order.length - 1].closeUtc;
+  order.forEach((o, k) => { o.at = 3 + (o.closeUtc - first) / Math.max(1, last - first) * 26 + (k % 6) * 0.35; });
+  S.elec = { t: 0, order, shown: 0, you: 0, them: 0, done: false };
+  G.target.overlay = 0; G.target.borders = 0.4; G.target.states = 1;
+  G.setStatePalette(STATES.map(() => [150, 160, 180, 70]).reduce((arr, c, i) => (arr[i + 1] = c, arr), []));
+  G.follow = null; G.flyTo(39, -97, 1.95, 2500);
+  $('elec').classList.add('on');
+  $('coach').classList.remove('on');
+  $('alerts').style.display = 'none';
+  Snd.play('alert');
+}
+function elecStep(dt) {
+  const E = S.elec; if (!E || E.done) return;
+  E.t += dt;
+  const clockMin = E.order[0].closeEt + (E.t - 3) / 26 * (E.order[E.order.length - 1].closeEt - E.order[0].closeEt);
+  const hh = Math.floor(((clockMin / 60) % 24 + 24) % 24), mm = Math.floor(((clockMin % 60) + 60) % 60);
+  $('elecClock').textContent = E.t < 3 ? 'Polls are closing…' : `${((hh + 11) % 12) + 1}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'AM' : 'PM'} ET`;
+  let changed = false;
+  while (E.shown < E.order.length && E.order[E.shown].at <= E.t) {
+    const o = E.order[E.shown++]; changed = true;
+    if (o.win) E.you += o.ev; else E.them += o.ev;
+    $('elecLast').textContent = `${o.name} (${o.ev}) — called for ${o.win ? 'you' : 'the challenger'}`;
+    Snd.play('state');
+  }
+  if (changed) {
+    const cols = [];
+    for (const o of E.order) cols[o.i] = [150, 160, 180, 70];
+    for (let k = 0; k < E.shown; k++) { const o = E.order[k]; cols[o.i] = o.win ? [78, 168, 255, 210] : [255, 181, 71, 210]; }
+    G.setStatePalette(cols);
+    $('tally').querySelector('.you').style.width = (E.you / 538 * 100) + '%';
+    $('tally').querySelector('.them').style.width = (E.them / 538 * 100) + '%';
+    $('evYou').textContent = 'You ' + E.you; $('evThem').textContent = 'Challenger ' + E.them;
+  }
+  if (E.shown >= E.order.length && E.t > E.order[E.order.length - 1].at + 2.5) {
+    E.done = true;
+    const won = E.you >= 270;
+    Snd.play(won ? 'win' : 'bad');
+    setTimeout(() => endGame(won ? ['Re-elected!', `You won ${E.you} electoral votes to ${E.them}.`, 'term2'] : ['Voted out', `The challenger won ${E.them} electoral votes to your ${E.you}.`]), 1500);
+  }
+}
+function closeSheetForce() { if (sheet) { sheet.noClose = false; closeSheet(); } }
+
+// ================================================================== endings
 function checkEnd() {
   const st = S.stats;
   let end = null;
   if (st.a <= 8) end = ['Impeached', 'Your approval collapsed and Congress removed you from office.'];
   else if (st.e <= 0) end = ['Economic collapse', 'The economy crashed into a depression on your watch.'];
-  else if (st.s <= 0) end = ['National crisis', 'Security fell apart. You resigned in disgrace.'];
+  else if (st.s <= 0) end = ['National crisis', 'Security fell apart. You resigned.'];
   else if (st.d <= 0) end = ['Isolated', 'Every ally has cut ties. Your presidency is over.'];
-  else if (S.month >= 48) {
-    if (S.term === 1 && st.a >= 50) end = ['Re-elected!', `You won a second term with ${Math.round(st.a)}% approval.`, 'term2'];
-    else if (S.term === 1) end = ['Voted out', `With ${Math.round(st.a)}% approval, voters picked someone else.`];
-    else end = ['Legacy secured', `You served two full terms. Final approval: ${Math.round(st.a)}%.`];
+  else if (S.money < -400) end = ['Government default', 'The treasury ran out of money and the country defaulted on its debt.'];
+  else if (S.month >= 48 && !S.elec) {
+    if (S.term === 1) { closeSheetForce(); startElection(); save(); return true; }
+    end = ['Legacy secured', `You served two full terms. Final approval: ${Math.round(st.a)}%.`];
   }
-  if (!end) return;
+  if (!end) return false;
+  endGame(end);
+  return true;
+}
+function endGame(end) {
   S.over = end; save();
-  closeCard();
+  closeSheetForce();
+  $('elec').classList.remove('on'); $('alerts').style.display = '';
   $('endTitle').textContent = end[0];
   $('endText').textContent = end[1];
+  $('endFx').innerHTML = `<span>${S.laws.length} laws signed</span><span>${S.news.length} decisions</span><span>Approval ${Math.round(S.stats.a)}%</span>`;
   $('endBtns').innerHTML = (end[2] ? '<button class="btn primary" id="t2">Serve a second term</button>' : '') + '<button class="btn" id="again">New game</button>';
   $('end').classList.add('open');
-  $('again').onclick = () => { S = fresh(); $('end').classList.remove('open'); startGame(); };
-  if (end[2]) $('t2').onclick = () => { S.term = 2; S.month = 0; S.over = null; S.active = []; $('end').classList.remove('open'); startGame(); };
+  $('again').onclick = () => { $('end').classList.remove('open'); newGame(); };
+  if (end[2]) $('t2').onclick = () => {
+    Object.assign(S, { term: 2, month: 0, over: null, active: [], elec: null, recapFrom: 0, billNext: 0 });
+    G.target.states = 0; G.setStatePalette([]); applyLayer();
+    $('end').classList.remove('open'); startGame();
+  };
 }
 
-let toastT;
-function toast(msg, bad) {
-  const t = $('toast'); t.textContent = msg; t.style.borderColor = bad ? 'rgba(255,107,107,.6)' : '';
-  t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 3200);
+// ================================================================== Claude-written events
+let sampleFn = null, genBusy = false, genBackoff = 0;
+const CLAUDE_KINDS = Object.keys(KIND);
+async function initClaude() {
+  try {
+    const use = window.claude && window.claude.use;
+    if (!use) return;
+    const s = await use('sample');
+    if (s) { sampleFn = s; $('claudeRow').hidden = false; $('claudeOn').checked = SET.claude; }
+  } catch (e) {}
+}
+function claudeWanted() { return sampleFn && SET.claude; }
+async function generateEvent() {
+  if (!claudeWanted() || genBusy || Date.now() < genBackoff || !S || S.over) return;
+  const pending = Object.keys(S.gen).filter(k => !S.used.includes(k) && !S.active.some(a => a.id === k));
+  if (pending.length >= 2) return;
+  genBusy = true;
+  const names = CITIES.filter(c => c.pop >= 1.2).map(c => c.name);
+  const recent = S.news.slice(-8).map(n => `- ${n.t}: ${n.r}`).join('\n') || '- (nothing yet)';
+  const rels = Object.entries(S.rel).slice(-8).map(([k, v]) => `${k} ${Math.round(v)}`).join(', ') || 'default';
+  const prompt = `You write ONE new event for "Globe President", a light strategy game where the player is a fictional US President on a 3D globe.
+Game state: ${monthName(S.month)} of a 4-year term. Approval ${Math.round(S.stats.a)}, Economy ${Math.round(S.stats.e)}, Security ${Math.round(S.stats.s)}, World relations ${Math.round(S.stats.d)} (0-100). Treasury $${Math.round(S.money)}B. Relations changed with: ${rels}. Laws passed: ${S.laws.join(', ') || 'none'}.
+Recent decisions:
+${recent}
+Write an event that is new, plausible and fictional, and ideally reacts to the recent decisions or state. Never name real living politicians or political parties, and do not reference real ongoing wars. Keep it friendly for all ages.
+Reply with only JSON, no prose:
+{"title": string (max 60 chars), "city": one of [${names.map(n => JSON.stringify(n)).join(', ')}], "kind": one of ${JSON.stringify(CLAUDE_KINDS)}, "text": string (max 220 chars), "choices": [2 or 3 of {"t": string (max 48 chars), "fx": {"a": int, "e": int, "s": int, "d": int} each -8..8, "c": int cost in billions -40..80 (negative means money comes in), "r": string (max 140 chars, the outcome)}]}`;
+  try {
+    const v = await sampleFn.json(prompt, { modelTier: 'quick' });
+    const ev = validateGen(v, names);
+    if (ev) { S.gen[ev.id] = ev; save(); }
+  } catch (err) {
+    const code = err && err.code;
+    if (code === 'not_granted') { SET.claude = false; saveSettings(); toast('Claude-written events are off. You can turn them on in settings.'); }
+    else genBackoff = Date.now() + (code === 'rate_limited' ? 180000 : 60000);
+  } finally { genBusy = false; }
+}
+function validateGen(v, names) {
+  if (!v || typeof v !== 'object') return null;
+  const str = (x, n) => typeof x === 'string' && x.trim() ? x.trim().slice(0, n) : null;
+  const title = str(v.title, 60), text = str(v.text, 240);
+  if (!title || !text || !names.includes(v.city) || !Array.isArray(v.choices)) return null;
+  const kind = CLAUDE_KINDS.includes(v.kind) ? v.kind : 'diplomacy';
+  const choices = v.choices.slice(0, 3).map(c => {
+    if (!c || typeof c !== 'object') return null;
+    const t = str(c.t, 56), r = str(c.r, 160); if (!t || !r) return null;
+    const fx = {};
+    for (const k of ['a', 'e', 's', 'd']) { const n = Math.round(Number(c.fx && c.fx[k]) || 0); if (n) fx[k] = clamp(n, -8, 8); }
+    return { t, r, fx, c: clamp(Math.round(Number(c.c) || 0), -40, 80) };
+  }).filter(Boolean);
+  if (choices.length < 2) return null;
+  return { id: 'ai-' + (++S.genN) + '-' + Date.now().toString(36), ai: true, kind, city: v.city, title, text, choices };
 }
 
-// ------------------------------------------------------------------ loop
-let running = false, last = performance.now(), lastHud = 0, t0 = performance.now();
+// ================================================================== tutorial
+const TIPS = [
+  'Drag to spin the Earth. Pinch or scroll to zoom. The panel in the corner shows the real local time wherever you look.',
+  'A situation just popped up. Tap its glowing marker or the card at the bottom of the screen.',
+  'Your advisors’ initials show which choice each one recommends. Watch the cost: it comes out of the treasury.',
+  'Nice. Some decisions come back months later. Now tap any country on the globe to call its leader, trade, sanction or fly there.',
+  'Use the layers button to see borders and how much each country likes you. The columns button sends bills to Congress. Good luck!',
+];
+function coach() {
+  const i = S ? S.tut : 99;
+  if (!SET.tips || i >= TIPS.length || i === 2 && !sheet) { $('coach').classList.remove('on'); return; }
+  if (i === 1 && !S.active.length) { $('coach').classList.remove('on'); return; }
+  $('coachTxt').textContent = TIPS[i];
+  $('coach').classList.add('on');
+  $('coachNext').hidden = !(i === 0 || i === 3 || i === 4 || i === 2);
+}
+$('coachNext').onclick = () => {
+  if (S.tut === 0) S.tut = 1; else if (S.tut === 2) S.tut = 3; else if (S.tut === 3) S.tut = 4; else if (S.tut === 4) S.tut = 5; else S.tut++;
+  if (S.tut >= TIPS.length) { $('coach').classList.remove('on'); return; }
+  coach();
+};
+$('coachSkip').onclick = () => { S.tut = 99; SET.tips = false; saveSettings(); $('coach').classList.remove('on'); };
+
+// ================================================================== layers, sound, settings
+const LAYERS = ['off', 'borders', 'relations'];
+const relOverlay = () => SET.layer === 2;
+function applyLayer() {
+  G.target.borders = SET.layer ? 1 : 0;
+  G.target.overlay = SET.layer === 2 ? 1 : 0;
+  if (SET.layer === 2 && S) paintRelations();
+  $('layers').setAttribute('aria-pressed', SET.layer ? 'true' : 'false');
+  $('layers').setAttribute('aria-label', 'Map layers: ' + LAYERS[SET.layer]);
+}
+$('layers').onclick = () => {
+  SET.layer = (SET.layer + 1) % 3; saveSettings(); applyLayer();
+  toast(['Map layers off', 'Showing country borders', 'Showing relations: blue = friendly, grey = neutral, red = hostile'][SET.layer]);
+  Snd.play('click');
+};
+function applySound() {
+  Snd.setOn(SET.sound);
+  $('sound').setAttribute('aria-pressed', SET.sound ? 'true' : 'false');
+  $('sndPath').setAttribute('d', SET.sound ? 'M3 8h3l4-4v12l-4-4H3zM13 7c1.5 1.5 1.5 4.5 0 6M15.5 5c3 3 3 7 0 10' : 'M3 8h3l4-4v12l-4-4H3zM13 7l6 6M19 7l-6 6');
+}
+$('sound').onclick = () => { SET.sound = !SET.sound; saveSettings(); Snd.start(); applySound(); };
+$('zin').onclick = () => G.zoomBy(0.7);
+$('zout').onclick = () => G.zoomBy(1.4);
+$('home').onclick = () => { G.follow = null; G.flyTo(HOME[0], HOME[1], 2.2); };
+$('settings').onclick = () => { Snd.play('click'); openSettings(); };
+function openSettings() {
+  const html = `
+    <div class="kick"><span style="color:var(--blue)">Settings</span></div>
+    <h2 id="cardTitle">Game settings</h2>
+    <h3>Pace</h3>
+    <div class="seg"><button data-act="pace" data-v="1" aria-pressed="${SET.pace === 1}">Normal</button><button data-act="pace" data-v="2" aria-pressed="${SET.pace === 2}">Fast</button></div>
+    <p class="cost">Fast makes situations arrive and expire twice as quickly, and Air Force One flies faster. The sun and clocks always stay real.</p>
+    ${sampleFn ? `<h3>Claude-written events</h3><div class="seg"><button data-act="claude" data-v="1" aria-pressed="${SET.claude}">On</button><button data-act="claude" data-v="0" aria-pressed="${!SET.claude}">Off</button></div>` : ''}
+    <h3>Tips</h3><div class="seg"><button data-act="tips" data-v="1" aria-pressed="${SET.tips}">Show</button><button data-act="tips" data-v="0" aria-pressed="${!SET.tips}">Hide</button></div>
+    <button class="btn" data-act="newgame">Start a new game</button>`;
+  openSheet('settings', html);
+}
+ACTS.pace = d => { SET.pace = +d.v; saveSettings(); openSettings(); };
+ACTS.claude = d => { SET.claude = d.v === '1'; saveSettings(); openSettings(); if (SET.claude) generateEvent(); };
+ACTS.tips = d => { SET.tips = d.v === '1'; saveSettings(); if (SET.tips && S) { S.tut = 0; } else if (S) S.tut = 99; openSettings(); coach(); };
+ACTS.newgame = () => { closeSheet(); newGame(); };
+
+// ================================================================== loop
+let running = false, last = performance.now(), lastHud = 0, lastGen = 0;
 function frame(now) {
-  const dt = Math.min((now - last) / 1000, 0.1); last = now;
-  if (fly) {
-    const k = clamp((now - fly.t0) / fly.dur, 0, 1), e = k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
-    view.lat = fly.from.lat + (fly.to.lat - fly.from.lat) * e;
-    view.lon = wrap(fly.from.lon + (fly.to.lon - fly.from.lon) * e);
-    view.D = fly.from.D + (fly.to.D - fly.from.D) * e;
-    if (k >= 1) fly = null;
-  } else if (!ptrs.size && (Math.abs(vel.lat) + Math.abs(vel.lon) > 0.001)) {
-    view.lat = clamp(view.lat + vel.lat, -85, 85); view.lon = wrap(view.lon + vel.lon);
-    const f = reduced.matches ? 0 : Math.pow(0.0025, dt);
-    vel.lat *= f; vel.lon *= f;
-  }
-  const date = new Date();
-  const sun = subSolar(date);
-  draw(date, sun, now);
+  const rdt = Math.min((now - last) / 1000, 0.5), dt = Math.min(rdt, 0.1); last = now;
+  G.step(now, dt);
+  const date = new Date(), sun = subSolar(date);
+  G.render(date, sun.lat, sun.lon, date.getTime() / 1000 % 100000);
   placeMarkers();
-  if (running && !S.over && !document.hidden) {
-    const paused = !!openId;
-    if (!paused) {
-      for (const a of [...S.active]) { a.left -= dt; if (a.left <= 0) ignore(a); }
-      S.spawnIn -= dt;
-      if (S.spawnIn <= 0 && !S.over) { if (S.active.length < 3) spawn(); S.spawnIn = 14 + Math.random() * 8; }
+  if (running && S && !S.over && !document.hidden) {
+    if (S.elec) elecStep(rdt);
+    else {
+      tripStep(rdt);
+      if (!sheet) {
+        const usTrip = !!S.trip;
+        for (const a of [...S.active]) {
+          const ev = EV(a.id); if (!ev) { S.active = S.active.filter(x => x !== a); continue; }
+          const home = usTrip && countryAt(placeOf(ev).lat, placeOf(ev).lon)?.name === US;
+          a.left -= rdt * SET.pace * (home ? 1.6 : 1);
+          if (a.left <= 0) ignore(a);
+        }
+        S.spawnIn -= rdt * SET.pace;
+        if (S.spawnIn <= 0 && !S.over) { if (S.active.length < 3) spawn(); S.spawnIn = 14 + Math.random() * 8; }
+      }
+      if (now - lastGen > 20000) { lastGen = now; generateEvent(); }
     }
   }
+  drawTrip();
   if (now - lastHud > 250) { lastHud = now; hud(date, sun); }
   requestAnimationFrame(frame);
-}
-function draw(date, sun, now) {
-  if (canvas.width !== Math.round(canvas.clientWidth * DPR)) resize();
-  gl.viewport(0, 0, canvas.width, canvas.height);
-  const B = basis(view.lat, view.lon);
-  gl.uniform2f(U.uRes, canvas.width, canvas.height);
-  gl.uniformMatrix3fv(U.uM, false, new Float32Array([...B.east, ...B.north, ...B.c]));
-  gl.uniform1f(U.uD, view.D);
-  gl.uniform1f(U.uTanF, TANF);
-  gl.uniform1f(U.uTime, (now - t0) / 1000 + date.getTime() / 1000 % 100000);
-  gl.uniform3fv(U.uSun, vec(sun.lat, sun.lon));
-  gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 function placeMarkers() {
   for (const el of $('markers').children) {
     let lat, lon;
-    if (el.classList.contains('home')) { lat = 38.9; lon = -77.04; }
-    else { const p = evPlace(EV(el.dataset.id)); lat = p.lat; lon = p.lon; }
-    const p = project(lat, lon);
+    if (el.classList.contains('home')) [lat, lon] = HOME;
+    else { const ev = EV(el.dataset.id); if (!ev) continue; const p = placeOf(ev); lat = p.lat; lon = p.lon; }
+    const p = G.project(lat, lon);
     el.style.transform = `translate(${p.x}px,${p.y}px)`;
     el.style.opacity = p.visible ? 1 : 0;
     el.style.pointerEvents = p.visible ? 'auto' : 'none';
     el.tabIndex = p.visible ? 0 : -1;
   }
 }
-function hud(date, sun) {
-  const d = describe(view.lat, view.lon);
-  $('lookPlace').textContent = d.place;
-  $('lookTime').textContent = timeIn(d.tz, date);
-  const st = sunState(view.lat, view.lon, sun);
-  $('lookSub').innerHTML = `<em>${st}</em> · ${esc(zoneName(d.tz, date))} · ${fmt(d.tz, { weekday: 'short' }).format(date)}`;
-  if (running) {
-    for (const el of $('alerts').children) {
-      const a = S.active.find(x => x.id === el.dataset.id);
-      if (a) el.querySelector('.timer i').style.width = (a.left / a.life * 100) + '%';
-    }
-  }
-}
 
 function startGame() {
   running = true;
   document.body.classList.add('playing');
-  if (!S.over) { renderStats(); renderAlerts(); }
+  Snd.start(); applySound();
+  renderStats(); renderAlerts(); applyLayer();
   if (!$('markers').querySelector('.home')) {
     const h = document.createElement('button');
     h.className = 'marker home'; h.setAttribute('aria-label', 'Washington, D.C.');
     h.innerHTML = '<span class="dot"></span><span class="lbl">Washington, D.C.</span>';
-    h.onclick = () => flyTo(38.9, -77.04, 2.2);
+    h.onclick = () => G.flyTo(HOME[0], HOME[1], 2.2);
     $('markers').prepend(h);
   }
-  flyTo(36, -88, 2.6);
-  save();
+  if (S.elec && !S.elec.done) { S.elec = null; startElection(); }
+  else G.flyTo(36, -88, 2.6);
+  coach(); save();
+  setTimeout(generateEvent, 1500);
+}
+function newGame() {
+  S = fresh();
+  $('markers').querySelectorAll('.marker:not(.home)').forEach(m => m.remove());
+  $('elec').classList.remove('on'); $('alerts').style.display = '';
+  G.setStatePalette([]); G.target.states = 0;
+  startGame();
 }
 
-// ------------------------------------------------------------------ loading
+// ================================================================== loading
 async function fetchWithProgress(url, onBytes) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(url + ' ' + res.status);
+  if (!res.body || !res.body.getReader) { const b = await res.blob(); onBytes(b.size); return b; }
   const reader = res.body.getReader(), chunks = [];
   for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); onBytes(value.length); }
   return new Blob(chunks);
 }
 async function boot() {
-  if (!gl) { $('loadTxt').textContent = 'This browser can’t show the 3D globe (WebGL 2 is needed).'; return false; }
+  const cv = $('gl');
+  let ok = false;
+  try { ok = G.init(cv); } catch (e) { $('loadTxt').textContent = 'The 3D globe could not start: ' + e.message; return false; }
+  if (!ok) { $('loadTxt').textContent = 'This browser can’t show the 3D globe (WebGL 2 is needed).'; return false; }
+  initClaude();
   try {
-    resize(); addEventListener('resize', resize);
-    initGL();
-    const files = [['assets/earth_day.jpg', 'uDay', 0, 503], ['assets/earth_night.jpg', 'uNight', 1, 260], ['assets/earth_clouds.jpg', 'uCloud', 2, 583], ['assets/land.png', null, 3, 17]];
-    const total = files.reduce((s, f) => s + f[3] * 1024, 0) + 30000;
+    const big = G.maxTexture() >= 8192 && (navigator.deviceMemory === undefined || navigator.deviceMemory >= 4);
+    const files = [
+      [big ? 'assets/earth_day_8k.jpg' : 'assets/earth_day.jpg', big ? 1369 : 503],
+      ['assets/earth_night.jpg', 260], ['assets/earth_clouds.jpg', 583], ['assets/borders.png', 594], ['assets/ids.png', 142], ['assets/land.png', 17],
+    ];
+    const total = files.reduce((s, f) => s + f[1] * 1024, 0);
     let got = 0;
-    const tick = n => { got += n; $('bar').firstElementChild.style.width = Math.min(100, got / total * 100) + '%'; $('loadTxt').textContent = `Loading the planet… ${(got / 1048576).toFixed(1)} MB`; };
-    const citiesP = fetch('cities.json').then(r => r.json());
+    const tick = n => { got += n; $('bar').firstElementChild.style.width = Math.min(100, got / total * 100) + '%'; $('loadTxt').textContent = `Loading the planet… ${(got / 1048576).toFixed(1)} of ${(total / 1048576).toFixed(1)} MB`; };
+    const json = u => fetch(u).then(r => r.json());
+    const [cities, countries, states] = await Promise.all([json('cities.json'), json('countries.json'), json('states.json')]);
+    CITIES = cities.map(([name, country, lat, lon, tz, pop]) => ({ name, country, lat, lon, tz, pop }));
+    COUNTRIES = countries.map(([name, iso, lat, lon, city, tz]) => ({ name, iso, lat, lon, city, tz }));
+    STATES = states.map(([name, abbr, ev, lat, lon, tz, close]) => ({ name, abbr, ev, lat, lon, tz, close }));
     const blobs = await Promise.all(files.map(f => fetchWithProgress(f[0], tick)));
-    CITIES = (await citiesP).map(([name, country, lat, lon, tz, pop]) => ({ name, country, lat, lon, tz, pop }));
-    const imgs = await Promise.all(blobs.map(b => createImageBitmap(b, { imageOrientation: 'none' })));
-    files.forEach((f, i) => { if (f[1]) { texs[f[1]] = makeTex(imgs[i], f[2]); gl.uniform1i(U[f[1]], f[2]); } });
-    const c = document.createElement('canvas'); c.width = 1440; c.height = 720;
-    const cx = c.getContext('2d', { willReadFrequently: true }); cx.drawImage(imgs[3], 0, 0, 1440, 720);
-    landPx = cx.getImageData(0, 0, 1440, 720).data;
+    const small = G.maxTexture() < 8192;
+    const bmp = (b, w, h) => w ? createImageBitmap(b, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' }) : createImageBitmap(b);
+    const imgs = await Promise.all([bmp(blobs[0]), bmp(blobs[1]), bmp(blobs[2]), small ? bmp(blobs[3], 4096, 2048) : bmp(blobs[3]), bmp(blobs[4]), bmp(blobs[5])]);
+    G.setTexture('uDay', imgs[0], 0);
+    G.setTexture('uNight', imgs[1], 1);
+    G.setTexture('uCloud', imgs[2], 2);
+    G.setTexture('uBorders', imgs[3], 3);
+    const read = (img, w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingEnabled = false; x.drawImage(img, 0, 0, w, h); return x.getImageData(0, 0, w, h).data; };
+    G.setIds(read(imgs[4], imgs[4].width, imgs[4].height), imgs[4].width, imgs[4].height);
+    landPx = read(imgs[5], 1440, 720);
   } catch (err) {
     $('loadTxt').textContent = 'Something went wrong loading the globe: ' + err.message;
     return false;
   }
   $('bar').firstElementChild.style.width = '100%';
   $('loadTxt').textContent = 'Ready. The sun is where it really is right now.';
+  applyLayer();
   let saved = null;
-  try { saved = JSON.parse(localStorage.getItem('globe-president') || 'null'); } catch (e) {}
+  try { saved = JSON.parse(localStorage.getItem('globe-president-2') || 'null'); } catch (e) {}
   const hot = window.claude?.hot?.data;
-  if (hot && hot.v === 1) saved = hot;
+  if (hot && hot.v === 2) saved = hot;
   const btns = [];
-  if (saved && saved.v === 1 && !saved.over && (saved.month > 0 || saved.active.length)) btns.push('<button class="btn primary" id="cont">Continue term</button>');
+  if (saved && saved.v === 2 && !saved.over && (saved.month > 0 || saved.active.length)) btns.push('<button class="btn primary" id="cont">Continue term</button>');
   btns.push(`<button class="btn ${btns.length ? '' : 'primary'}" id="oath">Take the oath</button>`);
   $('startBtns').innerHTML = btns.join('');
-  $('oath').onclick = () => { S = fresh(); $('start').classList.remove('open'); startGame(); };
-  if ($('cont')) $('cont').onclick = () => { S = saved; $('start').classList.remove('open'); startGame(); };
+  const go = () => { SET.claude = !$('claudeRow').hidden && $('claudeOn').checked; saveSettings(); $('start').classList.remove('open'); };
+  $('oath').onclick = () => { go(); newGame(); };
+  if ($('cont')) $('cont').onclick = () => { go(); S = saved; S.trip = S.trip && null; startGame(); };
   $('startBtns').querySelector('button').focus();
   return true;
 }
+window.__gp = { get S() { return S; }, spawn, startElection, startTrip, openCountry, countries: () => COUNTRIES, showRecap };
 requestAnimationFrame(t => { last = t; });
 boot().then(ok => { if (ok) requestAnimationFrame(frame); });
 }
