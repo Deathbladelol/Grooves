@@ -20,7 +20,7 @@ function pbr(dir, repeat = 1, opts = {}) {
     return t;
   };
   return new THREE.MeshStandardMaterial({
-    map: load('Diffuse', true), normalMap: load('nor_gl'), roughnessMap: load('Rough'),
+    map: opts.noMap ? null : load('Diffuse', true), normalMap: load('nor_gl'), roughnessMap: load('Rough'),
     color: opts.color || 0xffffff, normalScale: new THREE.Vector2(0.6, 0.6),
   });
 }
@@ -40,6 +40,24 @@ function mesh(geo, mat, pos, { rotY = 0, cast = true, receive = true, name } = {
 }
 // size given Blender-style (sx width, sy depth, sz height)
 const boxGeo = (sx, sy, sz, r = 0) => r > 0 ? new RoundedBoxGeometry(sx, sz, sy, 3, r) : new THREE.BoxGeometry(sx, sz, sy);
+
+// Models are stored as one JSON file with the binary buffer inline as base64. Some hosts forbid
+// fetching data: URLs, so decode it here and hand GLTFLoader a GLB built in memory.
+async function loadPacked(loader, base, file) {
+  const json = await (await fetch(base + file)).json();
+  const b64 = json.buffers[0].uri.split(',')[1];
+  const raw = atob(b64); const bin = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bin[i] = raw.charCodeAt(i);
+  delete json.buffers[0].uri; json.buffers[0].byteLength = bin.length;
+  const js = new TextEncoder().encode(JSON.stringify(json));
+  const jl = (js.length + 3) & ~3, bl = (bin.length + 3) & ~3;
+  const out = new Uint8Array(12 + 8 + jl + 8 + bl); const dv = new DataView(out.buffer);
+  dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.length, true);
+  dv.setUint32(12, jl, true); dv.setUint32(16, 0x4E4F534A, true);
+  out.fill(0x20, 20, 20 + jl); out.set(js, 20);
+  dv.setUint32(20 + jl, bl, true); dv.setUint32(24 + jl, 0x004E4942, true); out.set(bin, 28 + jl);
+  return loader.parseAsync(out.buffer, base);
+}
 
 export class Room {
   constructor(renderer) {
@@ -68,7 +86,7 @@ export class Room {
       wall: pbr('painted_plaster_wall', 1.2, { color: 0xb9b2a8 }),
       floor: pbr('laminate_floor_02', 1.5),
       desk: pbr('oak_veneer_01', 1.0),
-      fabric: pbr('fabric_pattern_07', 2, { color: 0x6a7a9a }),
+      fabric: pbr('fabric_pattern_07', 2, { color: 0x6a7a9a, noMap: true }),
       black: new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.35 }),
       alu: new THREE.MeshStandardMaterial({ color: 0x9a9da3, roughness: 0.32, metalness: 1 }),
       keycap: new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.6 }),
@@ -298,7 +316,7 @@ export class Room {
     ];
     let done = 0;
     await Promise.all(items.map(async ([id, [x, y, z], rz, sc]) => {
-      const g = await loader.loadAsync(`./assets/${id}/${id}.json`);
+      const g = await loadPacked(loader, `./assets/${id}/`, `${id}.json`);
       const o = g.scene; o.position.copy(P(x, y, z)); o.rotation.y = rz; o.scale.setScalar(sc);
       o.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
       this.scene.add(o); this[id] = o;
