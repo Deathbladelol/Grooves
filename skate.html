@@ -146,6 +146,8 @@ body.touch #rsv{display:none}
   <div class="joy" id="joyL"><b class="o">MOVE</b><i></i></div>
   <div class="joy" id="joyR"><b class="o">TRICKS</b><i></i></div>
   <button data-k="pause" style="left:50%;margin-left:-28px;bottom:16px;width:56px;height:36px">PAUSE</button>
+  <button data-k="push" style="left:50%;margin-left:-70px;bottom:62px;width:64px;height:48px">PUSH</button>
+  <button data-k="brake" style="left:50%;margin-left:6px;bottom:62px;width:64px;height:48px;background:rgba(255,255,255,.7)">BRAKE</button>
 </div>
 
 <script src="vendor/three.min.js"></script>
@@ -157,6 +159,8 @@ const $ = id => document.getElementById(id);
 
 const KEYS = [
   ['Left stick / WASD / arrows', 'steer, push (up), brake (down), spin in the air'],
+  ['A / Shift / W (tap or hold)', 'push; pad B / S brakes'],
+  ['Brake + steer hard at speed', 'powerslide'],
   ['Right stick / I J K L', 'every trick: I up, K down, J left, L right'],
   ['Pull back, flick forward', 'ollie'],
   ['Pull back, flick up-left / up-right', 'kickflip / heelflip'],
@@ -821,12 +825,12 @@ function twoBone(a, b, c, lens, target, pole) {
 }
 
 /* ================= GAME STATE ================= */
-const S = { p: new V3(-18, 0, 0), v: new V3(), n: new V3(0, 1, 0), heading: Math.PI / 2, state: 'ground', fakie: false, fakieT: 0, air: null, grind: null, manual: null, bailT: 0, charging: false, charge: 0, landGrace: 0, manualBuf: 0, manualNose: false, lastTag: 'ground', lastQ: null, lastSafe: new V3(-18, 0, 0), turnV: 0, spinV: 0, push: 0, pushKick: 0, landV: 0 };
+const S = { p: new V3(-18, 0, 0), v: new V3(), n: new V3(0, 1, 0), heading: Math.PI / 2, state: 'ground', fakie: false, fakieT: 0, air: null, grind: null, manual: null, bailT: 0, charging: false, charge: 0, landGrace: 0, manualBuf: 0, manualNose: false, lastTag: 'ground', lastQ: null, lastSafe: new V3(-18, 0, 0), turnV: 0, spinV: 0, push: 0, pushKick: 0, landV: 0, pslide: 0 };
 let combo = [], score = 0, special = 0, specialOn = false, mode = 'title', timed = true, timeLeft = SESSION, paused = false;
 let gapsFound = new Set(), comboVer = 0;
 
 function resetSkater() {
-  Object.assign(S, { state: 'ground', fakie: false, fakieT: 0, air: null, grind: null, manual: null, bailT: 0, charging: false, landGrace: 0, manualBuf: 0, heading: Math.PI / 2, turnV: 0, spinV: 0, push: 0 });
+  Object.assign(S, { state: 'ground', fakie: false, fakieT: 0, air: null, grind: null, manual: null, bailT: 0, charging: false, landGrace: 0, manualBuf: 0, heading: Math.PI / 2, turnV: 0, spinV: 0, push: 0, pslide: 0 });
   S.p.set(-18, 0, 0); S.v.set(0, 0, 0); S.lastSafe.copy(S.p);
   sk.body.rotation.set(0, 0, 0); sk.board.position.set(0, BOARD_Y, 0); sk.board.rotation.set(0, 0, 0);
 }
@@ -835,7 +839,7 @@ function resetSkater() {
 const down = new Set(), pressed = new Set(), released = new Set();
 const kd = k => { if (!down.has(k)) { down.add(k); pressed.add(k); } };
 const ku = k => { if (down.has(k)) { down.delete(k); released.add(k); } };
-const KEYMAP = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', KeyI: 'rU', KeyK: 'rD', KeyJ: 'rL', KeyL: 'rR', Space: 'ollie', KeyM: 'manual', Escape: 'pause', KeyP: 'pause', KeyN: 'music' };
+const KEYMAP = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', KeyI: 'rU', KeyK: 'rD', KeyJ: 'rL', KeyL: 'rR', Space: 'ollie', KeyM: 'manual', Escape: 'pause', KeyP: 'pause', KeyN: 'music', ShiftLeft: 'push', ShiftRight: 'push', KeyB: 'brake' };
 const keyT = {};
 addEventListener('keydown', e => { const k = KEYMAP[e.code]; if (!k) return; e.preventDefault(); audioInit(); if (!down.has(k)) keyT[k] = performance.now(); kd(k); });
 addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) { e.preventDefault(); ku(k); } });
@@ -844,8 +848,9 @@ const TS = { L: { x: 0, y: 0 }, R: { x: 0, y: 0 } }, GP = { L: { x: 0, y: 0 }, R
 const LS = { x: 0, y: 0 }, RV = { x: 0, y: 0 };
 const ix = () => LS.x, iy = () => LS.y;
 function axisKeys(neg, pos) { const a = down.has(neg), b = down.has(pos); if (a && b) return (keyT[pos] || 0) > (keyT[neg] || 0) ? 1 : -1; return a ? -1 : b ? 1 : 0; }
+let KBX = 0;
 function readSticks() {
-  let x = axisKeys('left', 'right') + TS.L.x + GP.L.x, y = axisKeys('down', 'up') + TS.L.y + GP.L.y;
+  let x = KBX + TS.L.x + GP.L.x, y = axisKeys('down', 'up') + TS.L.y + GP.L.y;
   LS.x = clamp(x, -1, 1); LS.y = clamp(y, -1, 1);
   x = axisKeys('rL', 'rR') + TS.R.x + GP.R.x; y = axisKeys('rD', 'rU') + TS.R.y + GP.R.y;
   const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; } RV.x = x; RV.y = y;
@@ -865,7 +870,7 @@ document.querySelectorAll('#touch button').forEach(b => {
   b.addEventListener('pointerdown', e => { e.preventDefault(); audioInit(); kd(k); });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => ku(k));
 });
-const PAD = { 0: 'ollie', 9: 'pause', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
+const PAD = { 0: 'push', 1: 'brake', 2: 'ollie', 9: 'pause', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
 const padPrev = new Set();
 const dz = v => Math.abs(v) < .18 ? 0 : v;
 function pollPad() {
@@ -1001,7 +1006,7 @@ function doPop(power, trick, nollie) {
 function launchAir(kind) {
   if (S.landGrace > 0) { S.landGrace = 0; commit(); }
   const a = S.air = { t: 0, spin: 0, auto: 0, autoRate: 0, autoDir: 1, flip: null, grab: null, tricks: 0, tag: kind === 'grind' ? 'rail' : S.lastTag, start: S.p.clone(), ollie: kind === 'ollie', vert: false, maxY: S.p.y };
-  S.manual = null; S.state = 'air'; S.push = 0; S.spinV = 0;
+  S.manual = null; S.state = 'air'; S.push = 0; S.spinV = 0; S.pslide = 0;
   const q = S.lastQ;
   if (kind !== 'grind' && q && q.d > QPD * .55 && S.v.y > 1.5) {
     const ax = new V3(q.nx, 0, q.nz);
@@ -1041,14 +1046,20 @@ function ground(dt) {
   const n = normalAt(S.p.x, S.p.z, S.n), man = S.manual;
   const spd0 = Math.hypot(S.v.x, S.v.z);
   /* the board turns first; the wheels' grip then drags the velocity round to it, so carves have weight and a hint of drift */
-  const tTarget = -ix() * (man ? 1.8 : 3.4) / (1 + spd0 * .085) - ix() * .25;
+  /* powerslide: hold brake and lean hard at speed: the board swings across the line and scrubs */
+  const braking = down.has('brake') || iy() < -.35;
+  if (!man && !S.pslide && braking && Math.abs(ix()) > .6 && spd0 > 3.5 && n.y > .9) { S.pslide = Math.sign(ix()) * (S.fakie ? -1 : 1); sfx.bump && sfx.bump(); }
+  if (S.pslide && (!braking || spd0 < 1.2 || n.y < .85 || man)) S.pslide = 0;
+  /* turning: sharp when slow, long weighted carves at speed */
+  const tTarget = S.pslide ? -ix() * .5 : -ix() * (man ? 1.8 : 3.6) / (1 + spd0 * .16) - ix() * .3;
   S.turnV += (tTarget - S.turnV) * (1 - Math.exp(-(ix() ? 7 : 6) * dt));
   const turn = S.turnV * dt, steep = n.y < .55;
   if (steep) { if (S.v.length() > .3) S.v.applyAxisAngle(n, turn); else S.heading += turn; }
   else {
     S.heading += turn;
     const hs0 = Math.hypot(S.v.x, S.v.z);
-    if (hs0 > .3) {
+    if (hs0 > .3 && S.pslide) { const sp = S.v.length(), dv = Math.min(sp, 7.5 * dt); S.v.multiplyScalar(1 - dv / sp); }
+    else if (hs0 > .3) {
       let td = S.heading + (S.fakie ? Math.PI : 0), dl = angDiff(td, Math.atan2(S.v.x, S.v.z));
       if (Math.abs(dl) > 1.75) { S.fakie = !S.fakie; td += Math.PI; dl = angDiff(td, Math.atan2(S.v.x, S.v.z)); }
       const grip = man ? 9 : 14 + Math.min(6, hs0 * .6);
@@ -1061,7 +1072,7 @@ function ground(dt) {
   if (S.fakie) fwd.negate();
   if (man) S.push = 0;
   if (!man) {
-    const cap = specialOn ? 11 : 9.5, want = iy() > .35 && !S.charging && S.v.dot(fwd) < cap - .3;
+    const cap = specialOn ? 11 : 9.5, want = (iy() > .35 || down.has('push')) && !S.charging && !S.pslide && S.v.dot(fwd) < cap - .3;
     if (S.push === 0 && want) S.push = .16;
     if (S.push > 0) {
       S.push += dt / .78;
@@ -1071,7 +1082,7 @@ function ground(dt) {
       if (S.push >= 1) S.push = want ? .02 : 0;
       if (S.charging) S.push = 0;
     }
-    if (iy() < -.35) { const sp = S.v.length(), dv = Math.min(sp, (4.2 * -iy() + sp * .25) * dt); if (sp > 1e-4) S.v.multiplyScalar(1 - dv / sp); } /* foot brake: firm, not a wall */
+    if (braking && !S.pslide) { const sp = S.v.length(), dv = Math.min(sp, (4.2 * (down.has('brake') ? 1 : -iy()) + sp * .25) * dt); if (sp > 1e-4) S.v.multiplyScalar(1 - dv / sp); } /* foot brake: firm, not a wall */
   }
   { const sp = S.v.length(); if (sp > .02) { const dv = Math.min(sp, (.11 + .0045 * sp * sp) * dt); S.v.multiplyScalar(1 - dv / sp); } } /* rolling resistance + air */
   const ox = S.p.x, oy = S.p.y, oz = S.p.z;
@@ -1187,7 +1198,7 @@ const RD = { pts: [], board: { p: new V3(), v: new V3(), q: new THREE.Quaternion
 const RD_R = [.11, .14, .045, .045, .05, .05]; /* pelvis, chest, handR, handL, footR, footL */
 function bail() {
   const from = S.state;
-  S.state = 'bail'; S.bailT = 0; S.air = null; S.grind = null; S.manual = null; S.landGrace = 0; S.charging = false;
+  S.state = 'bail'; S.pslide = 0; S.bailT = 0; S.air = null; S.grind = null; S.manual = null; S.landGrace = 0; S.charging = false;
   combo = []; comboVer++; special = 0; specialOn = false;
   banner('BAIL!', '#e4002b'); sfx.bail();
   /* seed the ragdoll from the current skeleton so the fall starts exactly where the rider is */
@@ -1303,6 +1314,7 @@ function pose(dt) {
     if (S.push > 0) { hip -= .06; arm += .2; }
     arm += Math.abs(carve) * 1.1; twist = -S.turnV * .1; armX += -S.turnV * .12;
     hip += Math.sin(P.t * 1.7) * .006;
+    if (S.pslide) { slide = S.pslide * .95; hip = .6; lean = -.18; arm = .7; armX = S.pslide * .5; look = S.pslide * .3; } /* sit back into the slide */
   } else if (st === 'air') {
     const a = S.air; hip = .6; lean = .22; arm = .55;
     if (a.ollie && !a.flip && !a.grab && a.t < .34) pitch = (a.nollie ? 1 : -1) * (a.t < .09 ? .55 : -.06);
@@ -1458,10 +1470,10 @@ function updateCam(dt, t) {
   const reach = 2 + Math.min(spd, 12) * .45; /* about 0.6 s of travel */
   if (st === 'ground') for (const u of [.25, .45, .65, .85, 1]) { const dd = reach * u, ah = H(S.p.x + fx * dd, S.p.z + fz * dd) - S.p.y; if (ah < 8) rise = Math.max(rise, ah * (1 - u * .35)); }
   CAM.rise = (CAM.rise || 0) + (clamp(rise, 0, 3.4) - (CAM.rise || 0)) * (1 - Math.exp(-(rise > (CAM.rise || 0) ? 3 : 1.5) * dt));
-  CAM.up = (CAM.up || 1.35) + ((st === 'air' ? 1.6 : 1.35) - (CAM.up || 1.35)) * (1 - Math.exp(-2 * dt));
-  const back = 3.3 + spd * .06 + CAM.rise * .12;
+  CAM.up = (CAM.up || 1.05) + ((st === 'air' ? 1.3 : .98) - (CAM.up || 1.05)) * (1 - Math.exp(-2 * dt)); /* low filmer height */
+  const back = 2.15 + spd * .05 + CAM.rise * .14; /* close behind, drifting back as speed builds */
   const camY = CAM.base + CAM.up + above * .5 + CAM.rise * .2;
-  const tgt = tA.copy(S.p); tgt.y += .9 - above * .08 + CAM.rise * .36;
+  const tgt = tA.copy(S.p); tgt.y += .82 - above * .08 + CAM.rise * .36;
   const des = tB.set(S.p.x - Math.sin(camYaw) * back, camY, S.p.z - Math.cos(camYaw) * back);
   const lim = OUT - .4; des.x = clamp(des.x, -lim, lim); des.z = clamp(des.z, -lim, lim);
   { normalAt(des.x, des.z, n3); des.y = Math.max(des.y, H(des.x, des.z) + Math.min(1.3, .55 / Math.max(.35, n3.y))); }
@@ -1476,9 +1488,11 @@ function updateCam(dt, t) {
   if (camPos.y < minY) { camPos.y = minY; CAM.yv = Math.max(0, CAM.yv); }
   tgt.x += fx * .8; tgt.z += fz * .8;
   look.lerp(tgt, 1 - Math.exp(-(st === 'air' ? 7 : 10) * dt));
-  camera.position.copy(camPos); camera.lookAt(look);
+  camera.position.copy(camPos);
+  if (st === 'ground' && spd > 1) { const r = Math.min(1, spd / 10) * .006; camera.position.y += (Math.sin(t * 71) + Math.sin(t * 113 + 1)) * r; } /* wheel rumble */
+  camera.lookAt(look);
   CAM.roll += (-SP.roll.x * .22 - CAM.roll) * (1 - Math.exp(-3 * dt)); camera.rotateZ(CAM.roll);
-  const fov = 64 + Math.min(10, spd * .9) + (st === 'air' ? 3 : 0);
+  const fov = 70 + Math.min(12, spd * 1.1) + (st === 'air' ? 3 : 0); /* wide lens that opens up with speed */
   if (Math.abs(fov - camera.fov) > .05) { camera.fov += (fov - camera.fov) * (1 - Math.exp(-2.5 * dt)); camera.updateProjectionMatrix(); }
 }
 
@@ -1553,7 +1567,9 @@ function perf(dt) { PF.t += dt; PF.n++; if (PF.t > 2) { const avg = PF.t / PF.n;
 let last = performance.now(), acc = 0;
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now; const t = now / 1000;
-  pollPad(); readSticks();
+  pollPad();
+  { const k = axisKeys('left', 'right'); KBX += (k - KBX) * (1 - Math.exp(-(k ? 10 : 14) * dt)); if (Math.abs(KBX) < .01 && !k) KBX = 0; } /* keys ease in like a stick */
+  readSticks();
   if (pressed.has('music')) setMusic(!AU.music);
   if (pressed.has('pause') && mode === 'play') setPause(!paused);
   if (mode === 'play' && !paused) {
@@ -1567,7 +1583,7 @@ function frame(now) {
       else { toast('LETTER ' + it.k); if (items.slice(0, 6).every(x => x.got)) goal('letters'); }
     }
     if (timed && timeLeft <= 0 && !combo.length && (S.state === 'ground' || S.state === 'bail') && !S.manual) endSession();
-    if (AU.roll) { const ct = AU.ctx.currentTime; AU.roll.gain.setTargetAtTime(S.state === 'ground' ? Math.min(.22, S.v.length() * .022) : 0, ct, .05); AU.grind.gain.setTargetAtTime(S.state === 'grind' ? .2 : 0, ct, .03); }
+    if (AU.roll) { const ct = AU.ctx.currentTime; AU.roll.gain.setTargetAtTime(S.state === 'ground' ? Math.min(.22, S.v.length() * .022) : 0, ct, .05); AU.grind.gain.setTargetAtTime(S.state === 'grind' ? .2 : S.pslide ? Math.min(.16, S.v.length() * .03) : 0, ct, .03); }
     hud(dt);
   } else acc = 0;
   items.forEach((it, i) => { it.m.rotation.y = t * 2 + i; it.m.position.y = it.y + Math.sin(t * 3 + i) * .12; });
