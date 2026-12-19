@@ -61,6 +61,7 @@ button.alt{background:#f3e9da}
 .goals li.done::before{content:'[X] ';color:var(--g)}
 .big{font:clamp(30px,7vw,56px)/1 'Barlow Condensed',Impact,sans-serif;font-weight:900;font-style:italic;color:var(--y);margin:6px 0}
 .muted{color:#cbb9a4;font-size:14px}
+.pick{margin:16px auto 0;max-width:640px}.pick-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:0 4px;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#cfd3da}#skName{font-size:20px;letter-spacing:.04em;color:#fff;font-weight:700}#skCount{opacity:.7}.pick-row{display:flex;align-items:center;gap:6px;margin-top:6px}.pick-row>.nav{flex:0 0 34px;height:84px;padding:0;min-height:0;font-size:20px;line-height:1;background:rgba(255,255,255,.12);color:#fff;border-radius:8px}#skaters{flex:1;display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:4px 2px 8px;scrollbar-width:thin;-webkit-overflow-scrolling:touch;touch-action:pan-x}#skaters button{flex:0 0 64px;scroll-snap-align:center;position:relative;padding:0;min-height:0;height:84px;border-radius:8px;overflow:hidden;background-color:#22252b;background-image:url(assets/skaters/thumbs.jpg);background-repeat:no-repeat;background-size:2624px 64px;border:2px solid transparent;color:#fff;font-size:12px;font-weight:600;display:flex;align-items:flex-end;justify-content:center;padding-bottom:3px;box-shadow:none;transition:transform .12s,border-color .12s}#skaters button.sel{border-color:var(--y);transform:translateY(-2px);background-color:#3a3420}#skaters button.sel::after{content:'';position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--y)}#skaters button.ld::before{content:'';position:absolute;top:22px;left:50%;width:18px;height:18px;margin-left:-9px;border:3px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:skspin .7s linear infinite}@keyframes skspin{to{transform:rotate(360deg)}}@media (max-width:520px){.pick-row>.nav{display:none}#skaters button{flex-basis:58px;height:78px;background-size:2378px 58px}}
 #load{font-size:14px;color:#cbb9a4;margin-top:16px}
 #touch{display:none;position:fixed;inset:auto 0 0 0;height:200px;pointer-events:none}
 body.touch.playing #touch{display:block}
@@ -104,6 +105,7 @@ body.touch #rsv{display:none}
       <button id="bStart">Start 2-min session</button>
       <button id="bFree" class="alt">Free skate</button>
     </div>
+    <div class="pick"><div class="pick-h"><span>Skater <b id="skName"></b></span><span id="skCount"></span></div><div class="pick-row"><button class="nav" id="skPrev" aria-label="Previous skater">&#8249;</button><div id="skaters" role="listbox" aria-label="Choose skater"></div><button class="nav" id="skNext" aria-label="Next skater">&#8250;</button></div></div>
     <p id="load">Loading the park&hellip;</p>
     <p class="muted" id="bestLine"></p>
     <div class="panel">
@@ -644,20 +646,151 @@ sk.board = new THREE.Group(); sk.root.add(sk.board); sk.board.position.y = BOARD
   }
 }
 sk.body = new THREE.Group(); sk.root.add(sk.body);
-const RIG = { ok: false, b: {}, rest: new Map() };
-loadPacked('assets/skater-glb.js', '__SKATER_GLB', buf => new THREE.GLTFLoader().parse(buf, '', gl => {
-  const m = gl.scene;
+/* ---- skater roster: any Mixamo or Biped (3ds Max) rig is normalised onto the same IK rig ---- */
+const SKATERS = [
+  { id: 'mika', name: 'Mika', file: 'assets/skater-glb.js', key: '__SKATER_GLB' },
+  { id: 'f12', name: 'Jess' }, { id: 'm17', name: 'Kai' }, { id: 'm18', name: 'Sam' }, { id: 'm04', name: 'Dre' }, { id: 'm20', name: 'Leo' }, { id: 'm01', name: 'Theo' },
+  { id: 'f01', name: 'Ava' }, { id: 'm02', name: 'Ash' }, { id: 'f02', name: 'Bea' }, { id: 'm03', name: 'Ben' }, { id: 'f03', name: 'Cleo' }, { id: 'm05', name: 'Cal' },
+  { id: 'f04', name: 'Dani' }, { id: 'm06', name: 'Dex' }, { id: 'f05', name: 'Elle' }, { id: 'm07', name: 'Eli' }, { id: 'f06', name: 'Fern' }, { id: 'm08', name: 'Finn' },
+  { id: 'f07', name: 'Gia' }, { id: 'm09', name: 'Gus' }, { id: 'f08', name: 'Hana' }, { id: 'm10', name: 'Hugo' }, { id: 'f09', name: 'Ines' }, { id: 'm11', name: 'Ike' },
+  { id: 'f10', name: 'Juno' }, { id: 'm12', name: 'Jay' }, { id: 'f11', name: 'Kat' }, { id: 'm13', name: 'Kip' }, { id: 'f13', name: 'Lux' }, { id: 'm14', name: 'Lou' },
+  { id: 'f14', name: 'Mae' }, { id: 'm15', name: 'Max' }, { id: 'f15', name: 'Nia' }, { id: 'm16', name: 'Ned' }, { id: 'f16', name: 'Oli' }, { id: 'm19', name: 'Omar' },
+  { id: 'f17', name: 'Pia' }, { id: 'm21', name: 'Pax' }, { id: 'p01', name: 'Quinn' }, { id: 'p02', name: 'Rae' }
+];
+const BIP = { Hips: 'Pelvis', Spine: 'Spine', Spine1: 'Spine1', Spine2: 'Spine2', Neck: 'Neck', Head: 'Head', LeftUpLeg: 'L Thigh', LeftLeg: 'L Calf', LeftFoot: 'L Foot', LeftToeBase: 'L Toe0', RightUpLeg: 'R Thigh', RightLeg: 'R Calf', RightFoot: 'R Foot', RightToeBase: 'R Toe0', LeftArm: 'L UpperArm', LeftForeArm: 'L Forearm', LeftHand: 'L Hand', RightArm: 'R UpperArm', RightForeArm: 'R Forearm', RightHand: 'R Hand' };
+let RIG = { ok: false, b: {}, rest: new Map() }, skaterId = null, skaterHolder = null, skaterReq = 0;
+function skaterMats(m, id) {
+  const base = `assets/skaters/${id}/`;
+  const tx = (f, srgb) => { const t = TL.load(base + f); t.flipY = false; t.anisotropy = ANI; if (srgb) t.encoding = THREE.sRGBEncoding; return t; };
   m.traverse(o => {
-    if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; }
-    if (o.isBone) { RIG.b[o.name.replace(/^mixamorig:?/, '')] = o; RIG.rest.set(o, o.quaternion.clone()); }
+    if (!o.isMesh) return;
+    const n = o.material.name || '';
+    if (/opacity/.test(n)) o.material = std({ map: tx('hair.png', true), alphaTest: .4, side: THREE.DoubleSide, roughness: .65, skinning: true });
+    else { const p = /head/.test(n) ? 'head' : /keffiyeh/.test(n) ? 'keffiyeh' : 'body'; o.material = std({ map: tx(p + '_c.jpg', true), normalMap: tx(p + '_n.jpg'), roughnessMap: tx(p + '_r.jpg'), roughness: 1, metalness: 0, skinning: true }); }
   });
-  const holder = new THREE.Group(); holder.rotation.y = Math.PI / 2; holder.add(m); sk.body.add(holder);
-  RIG.hipsRest = RIG.b.Hips.position.clone();
-  const b = RIG.b; m.updateMatrixWorld(true);
-  const d = (x, y) => x.getWorldPosition(new V3()).distanceTo(y.getWorldPosition(new V3()));
-  RIG.leg = [d(b.LeftUpLeg, b.LeftLeg), d(b.LeftLeg, b.LeftFoot)]; RIG.arm = [d(b.LeftArm, b.LeftForeArm), d(b.LeftForeArm, b.LeftHand)];
-  RIG.ok = true;
-}, e => console.error(e)));
+}
+/* ---- cloth sway: clothes are baked into one skinned mesh, so hems, cuffs and hair get a
+   spring-driven offset in the vertex shader after skinning. Weights come from the bind pose. ---- */
+const CLOTH = { u: { uSway: { value: new V3() }, uWind: { value: new V3() }, uTime: { value: 0 } }, D: new V3(), Dv: new V3(), pv: new V3(), pp: new V3(), mesh: null, m3: new THREE.Matrix3(), mi: new THREE.Matrix4(), ph: 0, init: false };
+function clothWeights(m) {
+  const meshes = []; m.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); });
+  CLOTH.mesh = meshes[0] || null; CLOTH.init = false; CLOTH.D.set(0, 0, 0); CLOTH.Dv.set(0, 0, 0);
+  if (!CLOTH.mesh) return;
+  const smooth01 = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+  for (const o of meshes) {
+    const skl = o.skeleton, bones = skl.bones, find = re => bones.findIndex(b => re.test(b.name));
+    const bp = i => new V3().setFromMatrixPosition(new THREE.Matrix4().copy(skl.boneInverses[i]).invert());
+    const iP = find(/(Pelvis|Hips)$/), iN = find(/Neck$/), iF = find(/(L_Foot|LeftFoot)$/), iT = find(/(L_Toe0|LeftToeBase)$/);
+    if (iP < 0 || iN < 0 || iF < 0) continue;
+    const pel = bp(iP), neck = bp(iN), up = neck.clone().sub(pel), L = up.length(); up.normalize();
+    const tf = bp(iF).sub(pel).dot(up) / L;
+    const fwd = iT >= 0 ? bp(iT).sub(bp(iF)) : new V3(0, 0, 1); fwd.addScaledVector(up, -fwd.dot(up)).normalize();
+    const tag = bones.map(b => /(Clavicle|Shoulder|Arm|Hand|Finger|Thumb|Index|Middle|Ring|Pinky)/.test(b.name) ? 1 : /(Foot|Toe)/.test(b.name) ? 2 : /Head|Jaw|Eye|Mouth|Nose|Brow|Lip|Cheek|Tongue/.test(b.name) ? 3 : 0);
+    const hair = /opacity/.test(o.material.name || ''), g = o.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+    const out = new Float32Array(pos.count * 2), v = new V3(), d = new V3();
+    for (let k = 0; k < pos.count; k++) {
+      v.fromBufferAttribute(pos, k).applyMatrix4(o.bindMatrix);
+      d.subVectors(v, pel); const t = d.dot(up) / L;
+      let ex = [0, 0, 0, 0];
+      const I = [si.getX(k), si.getY(k), si.getZ(k), si.getW(k)], W = [sw.getX(k), sw.getY(k), sw.getZ(k), sw.getW(k)];
+      for (let j = 0; j < 4; j++) ex[tag[I[j]] || 0] += W[j];
+      let w;
+      if (hair) { const back = -v.clone().sub(neck).dot(fwd) / L; w = .9 * smooth01((1.55 - t) / .4) * smooth01((back + .02) / .12); } /* back and sides of the hair, not lashes */
+      else if (t >= 0) w = smooth01((.5 - t) / .45) * (1 - ex[3]);
+      else { const f = t / tf; w = Math.max(.55 - .35 * smooth01(f / .35) + .25 * smooth01((f - .6) / .35), 1 - smooth01(f / .2)) * (1 - ex[2]); }
+      if (!hair) w *= 1 - ex[1];
+      out[k * 2] = Math.max(0, w); out[k * 2 + 1] = (d.x * 7.3 + d.y * 3.1 + d.z * 5.7) / L * 2.2;
+    }
+    g.setAttribute('aSway', new THREE.BufferAttribute(out, 2));
+  }
+}
+function clothPatch(m) {
+  m.traverse(o => {
+    if (!o.isSkinnedMesh || !o.geometry.attributes.aSway) return;
+    const mt = o.material;
+    mt.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, CLOTH.u);
+      sh.vertexShader = 'attribute vec2 aSway;\nuniform vec3 uSway;\nuniform vec3 uWind;\nuniform float uTime;\n' + sh.vertexShader.replace('#include <skinning_vertex>',
+        '#include <skinning_vertex>\n  transformed += aSway.x * (uSway + uWind * (0.6 + 0.3 * sin(uTime + aSway.y) + 0.2 * sin(1.7 * uTime + 2.3 * aSway.y)));');
+    };
+    mt.customProgramCacheKey = () => 'cloth-sway';
+    mt.needsUpdate = true;
+  });
+}
+const _cdv = new V3(), _cw = new V3();
+function clothUpdate(dt) {
+  const C = CLOTH, o = C.mesh; if (!o || dt <= 0) return;
+  _cdv.subVectors(S.v, C.pv); C.pv.copy(S.v);
+  if (!C.init || C.pp.distanceToSquared(S.p) > 9) { _cdv.set(0, 0, 0); C.init = true; } C.pp.copy(S.p);
+  if (_cdv.length() > 1.2) _cdv.setLength(1.2); /* landings and pops kick hard but stay bounded */
+  /* fabric lags the body: a velocity change of the rider is an opposite kick to the cloth */
+  C.Dv.addScaledVector(_cdv, -.85);
+  const w = TAU * 1.9, z = .22; let t = dt;
+  while (t > 1e-6) { const h = Math.min(t, 1 / 240); C.Dv.addScaledVector(C.D, -w * w * h).addScaledVector(C.Dv, -2 * z * w * h); C.D.addScaledVector(C.Dv, h); t -= h; }
+  if (C.D.length() > .09) C.D.setLength(.09);
+  /* wind: trails behind the direction of travel and flutters faster with speed */
+  const spd = Math.hypot(S.v.x, S.v.z);
+  _cw.set(-S.v.x, 0, -S.v.z); if (spd > .01) _cw.multiplyScalar(Math.min(spd, 14) * .003 / spd);
+  C.ph += dt * (5 + spd * .9); C.u.uTime.value = C.ph % 1000;
+  C.m3.setFromMatrix4(C.mi.copy(o.matrixWorld).invert());
+  C.u.uSway.value.copy(C.D).applyMatrix3(C.m3); C.u.uWind.value.copy(_cw).applyMatrix3(C.m3);
+}
+function setSkater(id) {
+  const def = SKATERS.find(s => s.id === id) || SKATERS[0], req = ++skaterReq, bip = !def.key;
+  loadPacked(def.file || `assets/skaters/${def.id}/model.js`, def.key || '__SK_' + def.id, buf => new THREE.GLTFLoader().parse(buf, '', gl => {
+    if (req !== skaterReq) return;
+    const m = gl.scene, by = {}, b = {}, rest = new Map();
+    clothWeights(m); if (bip) skaterMats(m, def.id); clothPatch(m);
+    m.traverse(o => { by[o.name] = o; if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } if (o.isBone) rest.set(o, o.quaternion.clone()); });
+    for (const k in BIP) b[k] = bip ? (by['Bip01 ' + BIP[k]] || by[('Bip01 ' + BIP[k]).replace(/ /g, '_')]) : (by['mixamorig' + k] || by['mixamorig:' + k]);
+    if (Object.values(b).some(x => !x)) { console.error('skater rig incomplete', def.id); return; }
+    if (skaterHolder) sk.body.remove(skaterHolder);
+    const holder = new THREE.Group(); holder.add(m); sk.body.add(holder);
+    /* measure in a neutral pose: face the toes down +x, scale to a common hip height */
+    const save = [sk.root.position.clone(), sk.root.quaternion.clone(), sk.body.position.clone(), sk.body.rotation.clone()];
+    sk.root.position.set(0, 0, 0); sk.root.quaternion.identity(); sk.body.position.set(0, 0, 0); sk.body.rotation.set(0, 0, 0);
+    const wp = o => { sk.root.updateMatrixWorld(true); return o.getWorldPosition(new V3()); };
+    const fw = wp(b.LeftToeBase).sub(wp(b.LeftFoot)).add(wp(b.RightToeBase).sub(wp(b.RightFoot))); fw.y = 0;
+    holder.rotation.y = Math.PI / 2 - Math.atan2(fw.x, fw.z);
+    holder.scale.setScalar(.99 / (wp(b.Hips).y - Math.min(wp(b.LeftToeBase).y, wp(b.RightToeBase).y)));
+    const d = (x, y) => wp(x).distanceTo(wp(y));
+    RIG = { ok: true, b, rest, hipsRest: b.Hips.position.clone(), leg: [d(b.LeftUpLeg, b.LeftLeg), d(b.LeftLeg, b.LeftFoot)], arm: [d(b.LeftArm, b.LeftForeArm), d(b.LeftForeArm, b.LeftHand)] };
+    sk.root.position.copy(save[0]); sk.root.quaternion.copy(save[1]); sk.body.position.copy(save[2]); sk.body.rotation.copy(save[3]);
+    skaterHolder = holder; skaterId = def.id;
+    try { localStorage.setItem('grooves-skater', def.id); } catch (e) {}
+    document.querySelectorAll('#skaters button').forEach(el => { el.classList.toggle('sel', el.dataset.id === def.id); if (el.dataset.id === def.id) el.classList.remove('ld'); });
+  }, e => console.error(e)));
+}
+{
+  /* portrait strip: one sprite (assets/skaters/thumbs.jpg, roster order), Q/E or arrows cycle on the title screen */
+  const box = $('skaters'), nm = $('skName'), cnt = $('skCount');
+  let cur = 0;
+  const cards = SKATERS.map((sd, i) => {
+    const el = document.createElement('button');
+    el.textContent = sd.name; el.dataset.id = sd.id; el.title = sd.name; el.setAttribute('role', 'option');
+    el.style.setProperty('--i', i); el.style.backgroundPosition = `calc(var(--i) * var(--tw, 64px) * -1) 0`;
+    el.onclick = () => pick(i); box.appendChild(el); return el;
+  });
+  function pick(i) {
+    cur = (i + SKATERS.length) % SKATERS.length; const sd = SKATERS[cur], el = cards[cur];
+    cards.forEach(c => c.classList.remove('ld'));
+    if (!el.classList.contains('sel')) el.classList.add('ld');
+    nm.textContent = sd.name; cnt.textContent = `${cur + 1} / ${SKATERS.length}`;
+    el.scrollIntoView({ block: 'nearest', inline: 'center' });
+    setSkater(sd.id);
+  }
+  $('skPrev').onclick = () => pick(cur - 1); $('skNext').onclick = () => pick(cur + 1);
+  addEventListener('keydown', e => {
+    if (!$('title').classList.contains('on') || e.repeat) return;
+    const d = e.code === 'KeyQ' || e.code === 'ArrowLeft' ? -1 : e.code === 'KeyE' || e.code === 'ArrowRight' ? 1 : 0;
+    if (d) pick(cur + d);
+  });
+  const sizeTiles = () => { const w = cards[0].getBoundingClientRect().width - 4 || 64; box.style.setProperty('--tw', w + 'px'); cards.forEach(c => c.style.backgroundSize = `${w * SKATERS.length}px ${w}px`); };
+  addEventListener('resize', sizeTiles); sizeTiles();
+  let saved = null; try { saved = localStorage.getItem('grooves-skater'); } catch (e) {}
+  const si = SKATERS.findIndex(sd => sd.id === saved);
+  pick(si < 0 ? 0 : si);
+}
 const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: ctex(128, 128, (g, w, h) => { const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(.55, 'rgba(0,0,0,.2)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, toneMapped: false }));
 scene.add(shadow);
 
@@ -1036,23 +1169,94 @@ function exitGrind(ol) {
   S.p.y += .05; S.grind = null; S.lastQ = null; S.lastTag = 'rail';
   launchAir(ol ? 'ollie' : 'grind');
 }
+/* ---- bails: a small verlet ragdoll (pelvis, chest, hands, feet) plus a free-tumbling board ---- */
+const RD = { pts: [], board: { p: new V3(), v: new V3(), q: new THREE.Quaternion(), w: new V3() }, face: new V3(), dir: new V3(), standQ: new THREE.Quaternion(), rest: 0 };
+const RD_R = [.11, .14, .045, .045, .05, .05]; /* pelvis, chest, handR, handL, footR, footL */
 function bail() {
+  const from = S.state;
   S.state = 'bail'; S.bailT = 0; S.air = null; S.grind = null; S.manual = null; S.landGrace = 0; S.charging = false;
-  S.v.y = 0; combo = []; comboVer++; special = 0; specialOn = false;
+  combo = []; comboVer++; special = 0; specialOn = false;
   banner('BAIL!', '#e4002b'); sfx.bail();
+  /* seed the ragdoll from the current skeleton so the fall starts exactly where the rider is */
+  sk.root.updateMatrixWorld(true);
+  const b = RIG.b, wp = (o, x, y, z) => o ? o.getWorldPosition(new V3()) : sk.body.localToWorld(new V3(x, y, z));
+  const ps = [wp(b.Hips, 0, .86, 0), wp(b.Spine2, 0, 1.3, 0), wp(b.RightHand, .1, .9, .4), wp(b.LeftHand, .1, .9, -.4), wp(b.RightFoot, 0, .15, .2), wp(b.LeftFoot, 0, .15, -.2)];
+  const v = S.v.clone(), spd = Math.hypot(v.x, v.z);
+  if (spd > 5.5) v.multiplyScalar(5.5 / spd); /* a slam shouldn't carry the full rolling speed into the body */
+  RD.dir.set(v.x, 0, v.z); if (spd < .5) RD.dir.set(Math.sin(S.heading), 0, Math.cos(S.heading)); RD.dir.normalize();
+  RD.face.set(1, 0, 0).applyQuaternion(sk.body.getWorldQuaternion(new THREE.Quaternion())); RD.face.y = 0; RD.face.normalize();
+  /* two ways to go down: board stops and you pitch over it, or it shoots out and you land on your back */
+  const slam = from === 'grind' || rnd() < .55, side = (rnd() - .5) * 2.2;
+  const lat = RD.face.clone().multiplyScalar(side);
+  const vel = [v.clone().multiplyScalar(slam ? .85 : .95).addScaledVector(UP, slam ? .25 : .35),
+    v.clone().multiplyScalar(slam ? 1.0 : .7).addScaledVector(UP, slam ? .15 : .1).addScaledVector(lat, .45).addScaledVector(RD.dir, slam ? .45 : -.6),
+    v.clone().multiplyScalar(.9).addScaledVector(UP, .6).addScaledVector(RD.face, .7), v.clone().multiplyScalar(.9).addScaledVector(UP, .6).addScaledVector(RD.face, -.7),
+    v.clone().multiplyScalar(slam ? .6 : 1.15).addScaledVector(UP, slam ? .05 : .6), v.clone().multiplyScalar(slam ? .65 : 1.1).addScaledVector(UP, slam ? .1 : .7)];
+  const h = 1 / 120;
+  RD.pts = ps.map((x, i) => ({ p: x, o: x, r: RD_R[i], g: false }));
+  for (let it = 0; it < 12; it++) rdSolve(RD.pts); /* settle the seed pose first so the constraints don't inject energy */
+  RD.pts.forEach((q, i) => { q.p = q.p.clone(); q.o = q.p.clone().addScaledVector(vel[i], -h); });
+  RD.slam = slam; RD.rest = 0;
+  /* the board keeps its own momentum and spins out */
+  const B = RD.board; sk.board.getWorldPosition(B.p); sk.board.getWorldQuaternion(B.q);
+  B.v.copy(v).multiplyScalar(slam ? .35 : 1.5).addScaledVector(UP, 1.2 + rnd() * 1.5);
+  B.w.set((rnd() - .5) * 14, (rnd() - .5) * 10, (rnd() - .5) * 14);
+  S.v.set(0, 0, 0);
+}
+function rdGround(q, r, prevY) {
+  let gh = H(q.p.x, q.p.z);
+  if (gh > prevY + .45) { q.p.x = q.o.x; q.p.z = q.o.z; gh = H(q.p.x, q.p.z); } /* walls stop limbs instead of lifting them */
+  if (q.p.y < gh + r) { q.p.y = gh + r; return true; }
+  return false;
+}
+const _rd = new V3();
+function rdLink(a, b, lo, hi, wa = .5) {
+  _rd.subVectors(b.p, a.p); const d = _rd.length() || 1e-6, t = clamp(d, lo, hi);
+  if (t === d) return; _rd.multiplyScalar((d - t) / d);
+  a.p.addScaledVector(_rd, wa); b.p.addScaledVector(_rd, -(1 - wa));
+}
+function rdSolve(P) {
+  rdLink(P[0], P[1], .42, .5);
+  rdLink(P[1], P[2], .22, .6); rdLink(P[1], P[3], .22, .6); rdLink(P[2], P[3], .2, 1.2);
+  rdLink(P[0], P[4], .34, .9); rdLink(P[0], P[5], .34, .9); rdLink(P[4], P[5], .16, 1.0);
+  rdLink(P[1], P[4], .3, 1.5); rdLink(P[1], P[5], .3, 1.5);
+  for (const q of P) rdGround(q, q.r, q.p.y);
 }
 function bailStep(dt) {
-  S.bailT += dt; S.v.multiplyScalar(Math.exp(-2.5 * dt)); S.v.y = 0;
-  const ox = S.p.x, oy = S.p.y, oz = S.p.z;
-  S.p.x += S.v.x * dt; S.p.z += S.v.z * dt;
-  if (H(S.p.x, S.p.z) > oy + .35) { S.p.x = ox; S.p.z = oz; S.v.set(0, 0, 0); }
-  S.p.y = H(S.p.x, S.p.z);
-  if (S.bailT > 1.6) {
+  S.bailT += dt;
+  const h = 1 / 120, P = RD.pts; let t = dt;
+  while (t > 1e-6) {
+    const k = Math.min(t, h); t -= k;
+    if (S.bailT > 1.75) { for (const q of P) q.o.copy(q.p); break; } /* getting up: the pose takes over */
+    for (let i = 0; i < P.length; i++) {
+      const q = P[i], py = q.p.y;
+      _rd.subVectors(q.p, q.o); if (q.g) { const f = i >= 4 ? .95 : .9; _rd.x *= f; _rd.z *= f; } else _rd.multiplyScalar(.996);
+      q.o.copy(q.p); q.p.add(_rd); q.p.y -= 9.8 * k * k;
+      /* hands reach for the ground in the direction of the fall: a brace, not a plank */
+      if ((i === 2 || i === 3) && S.bailT < .6) { _rd.subVectors(P[1].p, P[0].p); _rd.y = 0; q.p.addScaledVector(_rd, 1.2 * k).y -= 2.2 * k * k; }
+      q.g = rdGround(q, q.r, py);
+    }
+    for (let it = 0; it < 4; it++) rdSolve(P);
+    /* board: free body until it hits the ground, then it skids, bounces and settles flat */
+    const B = RD.board; B.v.y -= 9.8 * k; B.p.addScaledVector(B.v, k);
+    const bw = B.w.length(); if (bw > 1e-4) { _q.setFromAxisAngle(_rd.copy(B.w).divideScalar(bw), bw * k); B.q.premultiply(_q); }
+    const gh = H(B.p.x, B.p.z);
+    if (gh > B.p.y + .5) { B.v.x *= -.4; B.v.z *= -.4; B.p.x -= B.v.x * k * 2; B.p.z -= B.v.z * k * 2; }
+    if (B.p.y < gh + .05) {
+      B.p.y = gh + .05; if (B.v.y < 0) B.v.y *= -.32;
+      B.v.x *= Math.exp(-2.2 * k); B.v.z *= Math.exp(-2.2 * k); B.w.multiplyScalar(Math.exp(-7 * k));
+      _rd.set(0, 1, 0).applyQuaternion(B.q); const up = _rd.y >= 0 ? 1 : -1; /* settles on wheels or on its grip */
+      _q2.setFromUnitVectors(_rd, new V3(0, up, 0)); _q3.identity().slerp(_q2, 1 - Math.exp(-9 * k)); B.q.premultiply(_q3);
+    }
+  }
+  /* camera and session logic follow the pelvis */
+  const pel = P[0].p; S.p.set(pel.x, H(pel.x, pel.z), pel.z);
+  if (S.bailT > 2.75) {
     S.state = 'ground'; S.v.set(0, 0, 0); S.fakie = false;
     normalAt(S.p.x, S.p.z, S.n);
-    if (S.n.y < .9) S.p.copy(S.lastSafe);
+    if (S.n.y < .9) { S.p.copy(S.lastSafe); normalAt(S.p.x, S.p.z, S.n); }
     S.p.y = H(S.p.x, S.p.z);
-    sk.body.rotation.set(0, 0, 0); sk.body.position.y = 0; sk.board.position.set(0, BOARD_Y, 0); sk.board.rotation.set(0, 0, 0);
+    sk.body.rotation.set(0, 0, 0); sk.body.position.set(0, 0, 0); sk.board.position.set(0, BOARD_Y, 0); sk.board.rotation.set(0, 0, 0);
   }
 }
 
@@ -1102,10 +1306,8 @@ function pose(dt) {
   spr(SP.push, st === 'ground' && S.push > 0 ? 1 : 0, dt);
   P.slide += (slide - P.slide) * (1 - Math.exp(-14 * dt));
   const sideSign = S.fakie ? 1 : -1;
-  if (st === 'bail') {
-    const t = S.bailT; sk.body.rotation.set(0, 0, -Math.min(1.45, t * 5)); sk.body.position.y = 0;
-    sk.board.position.x = -Math.min(1.4, t * 2.5); sk.board.rotation.z = Math.min(Math.PI, t * 9);
-  } else {
+  if (st === 'bail') { sk.body.rotation.set(0, 0, 0); sk.body.position.set(0, 0, 0); }
+  else {
     sk.body.rotation.set(0, 0, SP.roll.x * sideSign * .85); sk.body.position.y = SP.lift.x * .4;
     sk.board.position.set(0, BOARD_Y + SP.lift.x + Math.abs(SP.roll.x) * .012, 0);
     const f = st === 'air' && S.air.flip;
@@ -1122,6 +1324,7 @@ function pose(dt) {
   shadow.position.set(S.p.x, gh + .01, S.p.z); shadow.quaternion.setFromUnitVectors(new V3(0, 0, 1), n2);
   const ht = S.p.y - gh; shadow.material.opacity = clamp(1 - ht * .25, .15, 1); shadow.scale.setScalar(clamp(1 + ht * .15, 1, 1.6));
   if (RIG.ok) solveRig(st);
+  clothUpdate(dt);
 }
 /* push stride for the back foot, body-local ankle keyframes [phase, x, y, z] */
 const PUSHK = [[0, -.045, .185, -.25], [.22, .14, .27, -.02], [.36, .23, .1, .07], [.62, .25, .1, -.64], [.8, .12, .3, -.42], [1, -.045, .185, -.25]];
@@ -1138,6 +1341,7 @@ function solveRig(st) {
   sk.root.updateMatrixWorld(true);
   sk.body.getWorldQuaternion(rQ);
   RX.set(1, 0, 0).applyQuaternion(rQ); RYv.set(0, 1, 0).applyQuaternion(rQ); RZ.set(0, 0, 1).applyQuaternion(rQ);
+  if (st === 'bail' && RD.pts.length) return solveBail();
   const hipV = SP.hip.x, crouch = clamp((.84 - hipV) / .4, 0, 1), hipY = .28 + .78 * (hipV / .86), pw = clamp(SP.push.x, 0, 1), ground = st === 'ground';
   /* pelvis */
   vT.set(-.03 - crouch * .1 + pw * .04, hipY, -.03 + pw * .15); sk.body.localToWorld(vT);
@@ -1170,32 +1374,95 @@ function solveRig(st) {
   /* head leads the line */
   rotWorld(b.Neck, RYv, SP.look.x * .55 - pw * .3); rotWorld(b.Head, RYv, SP.look.x * .45);
 }
-let camYaw = Math.PI; const camPos = new V3(0, 3, 22), look = new V3(0, 1, 16), CAM = { yv: 0, roll: 0 };
+const _bq = new THREE.Quaternion(), _bq2 = new THREE.Quaternion(), _bm = new THREE.Matrix4(), _bx = new V3(), _by = new V3(), _bz = new V3(), _bs = new V3();
+function solveBail() {
+  const b = RIG.b, P = RD.pts, u = smooth((S.bailT - 1.75) / .95), uR = smooth(u * 1.6), uB = smooth((S.bailT - 1.8) / .6);
+  /* torso frame from the ragdoll: spine up = pelvis->chest, facing kept from the moment of the bail */
+  _by.subVectors(P[1].p, P[0].p).normalize();
+  _bx.copy(RD.face).addScaledVector(_by, -RD.face.dot(_by));
+  if (_bx.lengthSq() < 1e-3) _bx.copy(RD.dir).addScaledVector(_by, -RD.dir.dot(_by));
+  _bx.normalize(); _bz.crossVectors(_bx, _by);
+  _bm.makeBasis(_bx, _by, _bz); _bq.setFromRotationMatrix(_bm);
+  sk.root.getWorldQuaternion(_bq2); _bq.slerp(_bq2, uR);
+  sk.body.quaternion.copy(_bq2.invert().multiply(_bq)); sk.root.updateMatrixWorld(true);
+  sk.body.getWorldQuaternion(rQ);
+  RX.set(1, 0, 0).applyQuaternion(rQ); RYv.set(0, 1, 0).applyQuaternion(rQ); RZ.set(0, 0, 1).applyQuaternion(rQ);
+  /* board: tumbling body, then pulled back under the feet while getting up */
+  const B = RD.board;
+  vH.copy(B.p); sk.root.worldToLocal(vH); sk.root.getWorldQuaternion(_bq2).invert().multiply(B.q);
+  vT.set(0, BOARD_Y, 0); sk.board.position.lerpVectors(vH, vT, uB); sk.board.quaternion.copy(_bq2).slerp(_bq.identity(), uB);
+  sk.root.updateMatrixWorld(true);
+  /* pelvis: ragdoll position, rising through a crouch into the stance */
+  vT.set(-.06, .78, -.03); sk.root.localToWorld(vT);
+  vT2.copy(P[0].p).lerp(vT, u); vT2.y -= Math.sin(Math.PI * u) * .14;
+  b.Hips.position.copy(b.Hips.parent.worldToLocal(vT2)); b.Hips.updateMatrixWorld(true);
+  const curl = (1 - u) * (RD.slam ? .35 : -.15);
+  rotWorld(b.Hips, RZ, -(.12 + .3 * Math.sin(Math.PI * u)));
+  rotWorld(b.Spine, RZ, -curl * .6 - .25 * Math.sin(Math.PI * u)); rotWorld(b.Spine1, RZ, -curl * .5);
+  /* legs to the ragdoll feet, then onto the board */
+  const feet = [[b.RightUpLeg, b.RightLeg, b.RightFoot, b.RightToeBase, .17, P[4]], [b.LeftUpLeg, b.LeftLeg, b.LeftFoot, b.LeftToeBase, -.25, P[5]]];
+  for (const [up, lo, ft, toe, z, q] of feet) {
+    vH.set(-.045, .1, z); sk.board.localToWorld(vH);
+    vT.copy(q.p).lerp(vH, u);
+    vPole.copy(RX).addScaledVector(RZ, Math.sign(z) * .35).addScaledVector(RYv, .2);
+    twoBone(up, lo, ft, RIG.leg, vT, vPole);
+    vT2.copy(vT).addScaledVector(RX, .13).addScaledVector(RYv, -.06 * u);
+    aimBone(ft, toe, vT2);
+  }
+  /* arms: braced on the ground, then back to a relaxed balance pose */
+  const arms = [[b.RightArm, b.RightForeArm, b.RightHand, 1, P[2]], [b.LeftArm, b.LeftForeArm, b.LeftHand, -1, P[3]]];
+  for (const [up, lo, hd, s, q] of arms) {
+    vH.set(.08, .6, s * .3); sk.body.localToWorld(vH);
+    vT.copy(q.p).lerp(vH, u);
+    vPole.copy(RX).multiplyScalar(-.7).addScaledVector(RYv, -.6).addScaledVector(RZ, s * .5);
+    twoBone(up, lo, hd, RIG.arm, vT, vPole);
+  }
+  /* head stays roughly level with the world: people protect it when they fall */
+  rotWorld(b.Neck, RZ, (1 - u) * .3); rotWorld(b.Head, RYv, (1 - u) * .2);
+}
+let camYaw = Math.PI; const camPos = new V3(0, 3, 22), look = new V3(0, 1, 16), CAM = { yv: 0, roll: 0 }, n3 = new V3();
 function updateCam(dt, t) {
   if (window.__cam) { camera.position.copy(window.__cam[0]).add(S.p); camera.lookAt(tA.copy(S.p).add(window.__cam[1])); return; }
   if (mode === 'title') {
-    const a = t * .08; camPos.set(Math.sin(a) * 27, 9 + Math.sin(t * .2) * 2, Math.cos(a) * 27); look.set(0, 1.5, 0);
+    const a = t * .15, R = 3.4; camPos.set(S.p.x + Math.sin(a) * R, S.p.y + 1.35, S.p.z + Math.cos(a) * R);
+    look.set(S.p.x - Math.cos(a) * 1.6 * (innerWidth > 900 ? 1 : 0), S.p.y + .95, S.p.z + Math.sin(a) * 1.6 * (innerWidth > 900 ? 1 : 0));
     camera.position.copy(camPos); camera.lookAt(look); return;
   }
   const st = S.state, vert = st === 'air' && S.air.vert, spd = Math.hypot(S.v.x, S.v.z);
   /* follow the line being ridden (not the board's nose, so fakie doesn't whip the camera round) */
   const travel = spd > 1.2 && st !== 'bail' ? Math.atan2(S.v.x, S.v.z) : S.heading + (S.fakie ? Math.PI : 0);
-  const rate = vert ? 0 : st === 'air' ? .9 : st === 'bail' ? .5 : st === 'grind' ? 2.2 : 2.6;
+  const rate = vert ? 0 : st === 'air' ? .9 : st === 'bail' ? .5 : st === 'grind' ? 2.2 : S.n.y < .96 ? .8 + 1.8 * clamp((S.n.y - .5) / .46, 0, 1) : 2.6;
   camYaw += angDiff(travel, camYaw) * (1 - Math.exp(-rate * dt));
-  const back = 3.3 + spd * .06, up = st === 'air' ? 1.75 : 1.35;
-  const tgt = tA.copy(S.p); tgt.y += .9;
-  const des = tB.set(S.p.x - Math.sin(camYaw) * back, S.p.y + up, S.p.z - Math.cos(camYaw) * back);
-  const lim = OUT - .4; des.x = clamp(des.x, -lim, lim); des.z = clamp(des.z, -lim, lim); des.y = Math.max(des.y, H(des.x, des.z) + .6);
-  for (let k = 1; k <= 5; k++) { const u = k / 6, h = H(S.p.x + (des.x - S.p.x) * u, S.p.z + (des.z - S.p.z) * u); if (h > S.p.y + .3) des.y = Math.max(des.y, h + .55 + (S.p.y + up - h) * u * .2); }
-  CAM.yv += ((des.y - camPos.y) * 30 - CAM.yv * 9) * dt;
+  /* height reference: on flat ground the camera rides with the skater; up a transition, in vert air or on an ollie
+     it stays near its base and pitches up instead, so the lip and coping stay framed and it never shoots over the deck */
+  const flat = (st === 'ground' && S.n.y > .97) || st === 'grind' || st === 'bail';
+  if (CAM.base === undefined || Math.abs(S.p.y - CAM.base) > 12) CAM.base = S.p.y;
+  CAM.base += (S.p.y - CAM.base) * (1 - Math.exp(-(S.p.y < CAM.base ? 5 : flat ? 4 : .35) * dt));
+  const above = Math.max(0, S.p.y - CAM.base);
+  /* look ahead along the line: rising ground means a ramp is coming, so lift and look up the transition */
+  const fx = spd > 1 ? S.v.x / spd : Math.sin(camYaw), fz = spd > 1 ? S.v.z / spd : Math.cos(camYaw);
+  let rise = 0;
+  const reach = 2 + Math.min(spd, 12) * .45; /* about 0.6 s of travel */
+  if (st === 'ground') for (const u of [.25, .45, .65, .85, 1]) { const dd = reach * u, ah = H(S.p.x + fx * dd, S.p.z + fz * dd) - S.p.y; if (ah < 8) rise = Math.max(rise, ah * (1 - u * .35)); }
+  CAM.rise = (CAM.rise || 0) + (clamp(rise, 0, 3.4) - (CAM.rise || 0)) * (1 - Math.exp(-(rise > (CAM.rise || 0) ? 3 : 1.5) * dt));
+  CAM.up = (CAM.up || 1.35) + ((st === 'air' ? 1.6 : 1.35) - (CAM.up || 1.35)) * (1 - Math.exp(-2 * dt));
+  const back = 3.3 + spd * .06 + CAM.rise * .12;
+  const camY = CAM.base + CAM.up + above * .5 + CAM.rise * .2;
+  const tgt = tA.copy(S.p); tgt.y += .9 - above * .08 + CAM.rise * .36;
+  const des = tB.set(S.p.x - Math.sin(camYaw) * back, camY, S.p.z - Math.cos(camYaw) * back);
+  const lim = OUT - .4; des.x = clamp(des.x, -lim, lim); des.z = clamp(des.z, -lim, lim);
+  { normalAt(des.x, des.z, n3); des.y = Math.max(des.y, H(des.x, des.z) + Math.min(1.3, .55 / Math.max(.35, n3.y))); }
+  for (let k = 1; k <= 5; k++) { const u = k / 6, h = H(S.p.x + (des.x - S.p.x) * u, S.p.z + (des.z - S.p.z) * u); if (h > S.p.y + .3) des.y = Math.max(des.y, h + .55 + (S.p.y + CAM.up - h) * u * .2); }
+  CAM.yv += ((des.y - camPos.y) * 30 - CAM.yv * 10) * dt;
   camPos.x += (des.x - camPos.x) * (1 - Math.exp(-7 * dt)); camPos.z += (des.z - camPos.z) * (1 - Math.exp(-7 * dt)); camPos.y += CAM.yv * dt;
   /* keep a clear line to the skater from where the camera actually is */
-  let minY = H(camPos.x, camPos.z) + .5;
+  normalAt(camPos.x, camPos.z, n3);
+  let minY = H(camPos.x, camPos.z) + Math.min(1.1, .45 / Math.max(.4, n3.y));
   for (let k = 1; k <= 6; k++) { const u = k / 7, h = H(S.p.x + (camPos.x - S.p.x) * u, S.p.z + (camPos.z - S.p.z) * u); if (h > S.p.y + .25) minY = Math.max(minY, S.p.y + .9 + (h + .35 - S.p.y - .9) / Math.max(.15, u)); }
   minY = Math.min(minY, S.p.y + 6);
   if (camPos.y < minY) { camPos.y = minY; CAM.yv = Math.max(0, CAM.yv); }
-  tgt.x += Math.sin(camYaw) * .8; tgt.z += Math.cos(camYaw) * .8;
-  look.lerp(tgt, 1 - Math.exp(-10 * dt));
+  tgt.x += fx * .8; tgt.z += fz * .8;
+  look.lerp(tgt, 1 - Math.exp(-(st === 'air' ? 7 : 10) * dt));
   camera.position.copy(camPos); camera.lookAt(look);
   CAM.roll += (-SP.roll.x * .22 - CAM.roll) * (1 - Math.exp(-3 * dt)); camera.rotateZ(CAM.roll);
   const fov = 64 + Math.min(10, spd * .9) + (st === 'air' ? 3 : 0);
@@ -1304,7 +1571,7 @@ function boot(d) {
   window.claude?.hot?.snapshot?.(() => ({ best, goals: [...done] }));
   $('load').textContent = '';
   refreshTitle(); $('bStart').focus();
-  window.__skate = { S, RS, surf, scene, renderer, sunL, camera, startSession, get score() { return score; }, get combo() { return combo; }, get mode() { return mode; } };
+  window.__skate = { setSkater, get skaterId() { return skaterId; }, get RIG() { return RIG; }, get skaterHolder() { return skaterHolder; }, sk, bail, RD, S, RS, surf, scene, renderer, sunL, camera, startSession, get score() { return score; }, get combo() { return combo; }, get mode() { return mode; } };
   requestAnimationFrame(t => { last = t; frame(t); });
 }
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
