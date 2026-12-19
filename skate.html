@@ -688,12 +688,12 @@ function twoBone(a, b, c, lens, target, pole) {
 }
 
 /* ================= GAME STATE ================= */
-const S = { p: new V3(-18, 0, 0), v: new V3(), n: new V3(0, 1, 0), heading: Math.PI / 2, state: 'ground', fakie: false, fakieT: 0, air: null, grind: null, manual: null, bailT: 0, charging: false, charge: 0, landGrace: 0, manualBuf: 0, manualNose: false, lastTag: 'ground', lastQ: null, lastSafe: new V3(-18, 0, 0) };
+const S = { p: new V3(-18, 0, 0), v: new V3(), n: new V3(0, 1, 0), heading: Math.PI / 2, state: 'ground', fakie: false, fakieT: 0, air: null, grind: null, manual: null, bailT: 0, charging: false, charge: 0, landGrace: 0, manualBuf: 0, manualNose: false, lastTag: 'ground', lastQ: null, lastSafe: new V3(-18, 0, 0), turnV: 0, spinV: 0, push: 0, pushKick: 0, landV: 0 };
 let combo = [], score = 0, special = 0, specialOn = false, mode = 'title', timed = true, timeLeft = SESSION, paused = false;
 let gapsFound = new Set(), comboVer = 0;
 
 function resetSkater() {
-  Object.assign(S, { state: 'ground', fakie: false, fakieT: 0, air: null, grind: null, manual: null, bailT: 0, charging: false, landGrace: 0, manualBuf: 0, heading: Math.PI / 2 });
+  Object.assign(S, { state: 'ground', fakie: false, fakieT: 0, air: null, grind: null, manual: null, bailT: 0, charging: false, landGrace: 0, manualBuf: 0, heading: Math.PI / 2, turnV: 0, spinV: 0, push: 0 });
   S.p.set(-18, 0, 0); S.v.set(0, 0, 0); S.lastSafe.copy(S.p);
   sk.body.rotation.set(0, 0, 0); sk.board.position.set(0, BOARD_Y, 0); sk.board.rotation.set(0, 0, 0);
 }
@@ -868,7 +868,7 @@ function doPop(power, trick, nollie) {
 function launchAir(kind) {
   if (S.landGrace > 0) { S.landGrace = 0; commit(); }
   const a = S.air = { t: 0, spin: 0, auto: 0, autoRate: 0, autoDir: 1, flip: null, grab: null, tricks: 0, tag: kind === 'grind' ? 'rail' : S.lastTag, start: S.p.clone(), ollie: kind === 'ollie', vert: false, maxY: S.p.y };
-  S.manual = null; S.state = 'air';
+  S.manual = null; S.state = 'air'; S.push = 0; S.spinV = 0;
   const q = S.lastQ;
   if (kind !== 'grind' && q && q.d > QPD * .55 && S.v.y > 1.5) {
     const ax = new V3(q.nx, 0, q.nz);
@@ -906,13 +906,25 @@ function blockMove(ox, oy, oz, dt) {
 function ground(dt) {
   const s = surf(S.p.x, S.p.z); S.lastTag = s.tag; S.lastQ = s.q;
   const n = normalAt(S.p.x, S.p.z, S.n), man = S.manual;
-  const turn = -ix() * (man ? 1.8 : 2.7) * dt;
+  const spd0 = Math.hypot(S.v.x, S.v.z);
+  const tTarget = -ix() * (man ? 1.7 : 3.1) / (1 + spd0 * .05);
+  S.turnV += (tTarget - S.turnV) * (1 - Math.exp(-(ix() ? 4.2 : 5.5) * dt));
+  const turn = S.turnV * dt;
   if (S.v.length() > .3) S.v.applyAxisAngle(n, turn); else S.heading += turn;
   S.v.y -= G * dt; S.v.addScaledVector(n, -S.v.dot(n));
   fwd.set(Math.sin(S.heading), 0, Math.cos(S.heading)); fwd.addScaledVector(n, -fwd.dot(n)).normalize();
   if (S.fakie) fwd.negate();
+  if (man) S.push = 0;
   if (!man) {
-    if (iy() > .35 && !S.charging && S.v.dot(fwd) < (specialOn ? 11 : 9.5)) S.v.addScaledVector(fwd, 7 * dt);
+    const cap = specialOn ? 11 : 9.5, want = iy() > .35 && !S.charging && S.v.dot(fwd) < cap - .3;
+    if (S.push === 0 && want) S.push = .16;
+    if (S.push > 0) {
+      S.push += dt / .78;
+      S.pushKick = S.push > .36 && S.push < .62 ? 1 : 0;
+      if (S.pushKick && S.v.dot(fwd) < cap) S.v.addScaledVector(fwd, (S.v.dot(fwd) < 2 ? 30 : 24) * dt);
+      if (S.push >= 1) S.push = want ? .02 : 0;
+      if (S.charging) S.push = 0;
+    }
     if (iy() < -.35) S.v.multiplyScalar(Math.exp(-2.4 * dt * -iy()));
   }
   S.v.multiplyScalar(Math.exp(-.05 * dt));
@@ -943,7 +955,8 @@ function ground(dt) {
 }
 function air(dt) {
   const a = S.air; a.t += dt;
-  const turn = -ix() * 7 * dt; S.heading += turn; a.spin += turn;
+  S.spinV += (-ix() * 7.5 - S.spinV) * (1 - Math.exp(-7 * dt));
+  const turn = S.spinV * dt; S.heading += turn; a.spin += turn;
   if (a.auto > 0) { const d = Math.min(a.auto, a.autoRate * dt); S.heading += d * a.autoDir; a.auto -= d; }
   if (a.flip) { a.flip.t += dt; if (a.flip.t >= a.flip.dur) a.flip = null; }
   if (a.grab) { a.grab.t += dt; const e = a.grab.entry; if (a.grab.t > .7 && !a.grab.tw) { a.grab.tw = true; e.name = 'Tweaked ' + e.name; sfx.flick(); }
@@ -960,6 +973,7 @@ function air(dt) {
 function land(s) {
   const a = S.air;
   normalAt(S.p.x, S.p.z, S.n); S.p.y = s.h;
+  S.landV = Math.max(0, -S.v.dot(S.n));
   S.v.addScaledVector(S.n, -S.v.dot(S.n));
   let bad = (a.flip && a.flip.t < a.flip.dur * .8) || !!a.grab;
   const hs = Math.hypot(S.v.x, S.v.z);
@@ -1043,37 +1057,64 @@ function bailStep(dt) {
 }
 
 /* ================= VISUALS ================= */
-const P = { hip: .82, lean: .08, arm: .35, lift: 0, pitch: 0, slide: 0, grab: 0, yaw: Math.PI, up: new V3(0, 1, 0) };
+/* second-order springs give the body weight: it overshoots, settles and lags behind the board */
+const spring = (x, f, z) => ({ x, v: 0, f, z });
+function spr(o, target, dt) { const w = TAU * o.f; let t = dt; while (t > 1e-6) { const h = Math.min(t, 1 / 240); o.v += (w * w * (target - o.x) - 2 * o.z * w * o.v) * h; o.x += o.v * h; t -= h; } return o.x; }
+const SP = {
+  hip: spring(.8, 2.4, .4), lean: spring(.1, 2, .45), arm: spring(.3, 1.5, .35), lift: spring(0, 4.5, .5), pitch: spring(0, 4, .42),
+  roll: spring(0, 1.7, .5), twist: spring(0, 1.8, .38), push: spring(0, 3.2, .75), grab: spring(0, 4, .6), look: spring(-.35, 1.4, .6), armX: spring(0, 1.3, .3)
+};
+const P = { yaw: Math.PI, up: new V3(0, 1, 0), slide: 0, prev: 'ground', t: 0, lastTurn: 0 };
 const qT = new THREE.Quaternion(), qY = new THREE.Quaternion();
+const smooth = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 function pose(dt) {
-  const k = 1 - Math.exp(-14 * dt);
-  let hip = .82, lean = .08, arm = .35, lift = 0, pitch = 0, slide = 0, grab = 0;
-  const st = S.state;
+  if (dt <= 0) return;
+  P.t += dt;
+  const st = S.state, spd = Math.hypot(S.v.x, S.v.z);
+  let hip = .8, lean = .1, arm = .3, lift = 0, pitch = 0, slide = 0, grab = 0, twist = 0, look = S.fakie ? .55 : -.35, armX = 0;
+  /* state changes kick the springs: pop extends, landings compress */
+  if (st !== P.prev) {
+    if (P.prev === 'air' && (st === 'ground' || st === 'grind')) { const imp = clamp(S.landV, 2, 13); SP.hip.v -= imp * .24; SP.lean.v += imp * .16; SP.arm.v += imp * .3; SP.pitch.v += (rnd() - .5) * 1.5; SP.armX.v += (rnd() - .5) * 3; }
+    if (st === 'air' && P.prev !== 'air') { SP.hip.v += 2.4; SP.arm.v += 1.6; }
+    P.prev = st;
+  }
+  const carve = st === 'ground' && !S.manual ? clamp(S.turnV * spd * .075, -.45, .45) : 0;
   if (st === 'ground') {
-    if (S.charging) { hip = .56; lean = .35; }
-    if (S.manual) { pitch = S.manual.nose ? .24 : -.24; lean = S.manual.bal * .35; arm = .95; }
+    hip = .8 - Math.min(.07, spd * .007); lean = .1 + spd * .012;
+    if (S.charging) { hip = .5; lean = .38; arm = .12; }
+    if (S.manual) { pitch = S.manual.nose ? .24 : -.24; lean = S.manual.bal * .4; arm = .95; hip = .7; armX = S.manual.bal * .6; }
+    if (S.push > 0) { hip -= .06; arm += .2; }
+    arm += Math.abs(carve) * 1.1; twist = -S.turnV * .1; armX += -S.turnV * .12;
+    hip += Math.sin(P.t * 1.7) * .006;
   } else if (st === 'air') {
-    hip = .62; lean = .25; arm = .6; const a = S.air;
-    if (a.grab) { hip = .46; lift = .24; lean = .5; arm = .05; grab = 1; }
-    if (a.flip) { hip = .55; lift = Math.sin(a.flip.t / a.flip.dur * Math.PI) * .3; }
+    const a = S.air; hip = .6; lean = .22; arm = .55;
+    if (a.ollie && !a.flip && !a.grab && a.t < .34) pitch = (a.nollie ? 1 : -1) * (a.t < .09 ? .55 : -.06);
+    if (a.grab) { hip = .44; lift = .26; lean = .5; arm = .05; grab = 1; }
+    if (a.flip) { hip = .5; lift = Math.sin(a.flip.t / a.flip.dur * Math.PI) * .34; arm = .8; }
+    if (!a.grab && S.v.y < 0 && S.p.y - H(S.p.x, S.p.z) < .6) { hip = .68; lean = .12; }
+    twist = clamp(S.spinV * .09, -.65, .65); armX = clamp(S.spinV * .05, -.4, .4);
   } else if (st === 'grind') {
-    const g = S.grind; hip = .66; lean = .15 + g.bal * .4; arm = .8 + Math.abs(g.bal) * .4; slide = g.slide;
+    const g = S.grind; hip = .64; lean = .15 + g.bal * .45; arm = .8 + Math.abs(g.bal) * .5; slide = g.slide; armX = g.bal * .5;
     pitch = g.name === '5-0' ? -.2 : g.name === 'Nosegrind' ? .2 : 0;
   }
-  P.hip += (hip - P.hip) * k; P.lean += (lean - P.lean) * k; P.arm += (arm - P.arm) * k; P.lift += (lift - P.lift) * k; P.pitch += (pitch - P.pitch) * k; P.slide += (slide - P.slide) * k; P.grab += (grab - P.grab) * k;
+  spr(SP.hip, hip, dt); spr(SP.lean, lean, dt); spr(SP.arm, arm, dt); spr(SP.lift, lift, dt); spr(SP.pitch, pitch, dt);
+  spr(SP.roll, carve, dt); spr(SP.twist, twist, dt); spr(SP.grab, grab, dt); spr(SP.look, look, dt); spr(SP.armX, armX, dt);
+  spr(SP.push, st === 'ground' && S.push > 0 ? 1 : 0, dt);
+  P.slide += (slide - P.slide) * (1 - Math.exp(-14 * dt));
+  const sideSign = S.fakie ? 1 : -1;
   if (st === 'bail') {
-    const t = S.bailT; sk.body.rotation.z = -Math.min(1.45, t * 5); sk.body.position.y = 0;
+    const t = S.bailT; sk.body.rotation.set(0, 0, -Math.min(1.45, t * 5)); sk.body.position.y = 0;
     sk.board.position.x = -Math.min(1.4, t * 2.5); sk.board.rotation.z = Math.min(Math.PI, t * 9);
   } else {
-    sk.body.position.y = P.lift * .4;
-    sk.board.position.set(0, BOARD_Y + P.lift, 0);
+    sk.body.rotation.set(0, 0, SP.roll.x * sideSign * .85); sk.body.position.y = SP.lift.x * .4;
+    sk.board.position.set(0, BOARD_Y + SP.lift.x + Math.abs(SP.roll.x) * .012, 0);
     const f = st === 'air' && S.air.flip;
-    if (f) { const p = f.t / f.dur, ax = f.def[2]; sk.board.rotation.set(ax[0] * TAU * p + P.pitch, ax[1] * TAU * p, ax[2] * TAU * p); }
-    else sk.board.rotation.set(P.pitch, 0, 0);
+    if (f) { const p = f.t / f.dur, pe = 1 - Math.pow(1 - p, 1.9), ax = f.def[2]; sk.board.rotation.set(ax[0] * TAU * pe + SP.pitch.x, ax[1] * TAU * pe, ax[2] * TAU * pe); }
+    else sk.board.rotation.set(SP.pitch.x, 0, SP.roll.x * sideSign * .3);
   }
   const upT = st === 'ground' || st === 'bail' ? S.n : UP;
-  P.up.lerp(upT, 1 - Math.exp(-(st === 'air' ? 5 : 16) * dt)).normalize();
-  P.yaw += angDiff(S.heading + P.slide * Math.PI / 2, P.yaw) * (1 - Math.exp(-22 * dt));
+  P.up.lerp(upT, 1 - Math.exp(-(st === 'air' ? 4 : 12) * dt)).normalize();
+  P.yaw += angDiff(S.heading + P.slide * Math.PI / 2, P.yaw) * (1 - Math.exp(-(st === 'air' ? 30 : 16) * dt));
   qT.setFromUnitVectors(UP, P.up); qY.setFromAxisAngle(UP, P.yaw);
   sk.root.quaternion.multiplyQuaternions(qT, qY);
   sk.root.position.copy(S.p); if (st === 'grind') sk.root.position.y -= .04;
@@ -1082,7 +1123,14 @@ function pose(dt) {
   const ht = S.p.y - gh; shadow.material.opacity = clamp(1 - ht * .25, .15, 1); shadow.scale.setScalar(clamp(1 + ht * .15, 1, 1.6));
   if (RIG.ok) solveRig(st);
 }
-const RX = new V3(), RYv = new V3(), RZ = new V3(), rQ = new THREE.Quaternion(), vT = new V3(), vT2 = new V3(), vPole = new V3();
+/* push stride for the back foot, body-local ankle keyframes [phase, x, y, z] */
+const PUSHK = [[0, -.045, .185, -.25], [.22, .14, .27, -.02], [.36, .23, .1, .07], [.62, .25, .1, -.64], [.8, .12, .3, -.42], [1, -.045, .185, -.25]];
+function pushFoot(ph, out) {
+  let i = 0; while (i < PUSHK.length - 2 && ph > PUSHK[i + 1][0]) i++;
+  const a = PUSHK[i], b = PUSHK[i + 1], u = smooth((ph - a[0]) / (b[0] - a[0]));
+  return out.set(a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u, a[3] + (b[3] - a[3]) * u);
+}
+const RX = new V3(), RYv = new V3(), RZ = new V3(), rQ = new THREE.Quaternion(), vT = new V3(), vT2 = new V3(), vPole = new V3(), vH = new V3();
 function solveRig(st) {
   const b = RIG.b;
   for (const [bone, q] of RIG.rest) bone.quaternion.copy(q);
@@ -1090,53 +1138,68 @@ function solveRig(st) {
   sk.root.updateMatrixWorld(true);
   sk.body.getWorldQuaternion(rQ);
   RX.set(1, 0, 0).applyQuaternion(rQ); RYv.set(0, 1, 0).applyQuaternion(rQ); RZ.set(0, 0, 1).applyQuaternion(rQ);
-  const crouch = clamp((.84 - P.hip) / .4, 0, 1);
-  const hipY = .28 + .78 * (P.hip / .86);
+  const hipV = SP.hip.x, crouch = clamp((.84 - hipV) / .4, 0, 1), hipY = .28 + .78 * (hipV / .86), pw = clamp(SP.push.x, 0, 1), ground = st === 'ground';
   /* pelvis */
-  vT.set(-.03 - crouch * .1, hipY, -.03); sk.body.localToWorld(vT);
-  b.Hips.position.copy(b.Hips.parent.worldToLocal(vT));
-  b.Hips.updateMatrixWorld(true);
-  rotWorld(b.Hips, RYv, -.4);
+  vT.set(-.03 - crouch * .1 + pw * .04, hipY, -.03 + pw * .15); sk.body.localToWorld(vT);
+  b.Hips.position.copy(b.Hips.parent.worldToLocal(vT)); b.Hips.updateMatrixWorld(true);
+  rotWorld(b.Hips, RYv, -.4 - pw * .8 - SP.twist.x * .35);
   rotWorld(b.Hips, RZ, -(.12 + crouch * .35));
-  rotWorld(b.Spine, RZ, -P.lean * .5); rotWorld(b.Spine1, RZ, -P.lean * .35);
-  rotWorld(b.Spine2, RYv, .15);
-  /* legs onto the board */
-  const flip = st === 'air' && S.air.flip, bail = st === 'bail';
-  const feet = [[b.RightUpLeg, b.RightLeg, b.RightFoot, b.RightToeBase, .17, .4], [b.LeftUpLeg, b.LeftLeg, b.LeftFoot, b.LeftToeBase, -.25, -.15]];
+  rotWorld(b.Spine, RZ, -SP.lean.x * .5); rotWorld(b.Spine, RX, pw * .28); rotWorld(b.Spine1, RZ, -SP.lean.x * .35);
+  rotWorld(b.Spine1, RYv, SP.twist.x * .6); rotWorld(b.Spine2, RYv, .15 + SP.twist.x * .4);
+  /* legs */
+  const fl = st === 'air' && S.air.flip, bail = st === 'bail', catchK = fl ? smooth((fl.t / fl.dur - .6) / .32) : 1;
+  const feet = [[b.RightUpLeg, b.RightLeg, b.RightFoot, b.RightToeBase, .17, .4 + pw * .85], [b.LeftUpLeg, b.LeftLeg, b.LeftFoot, b.LeftToeBase, -.25, -.15]];
   for (const [up, lo, ft, toe, z, ang] of feet) {
-    if (flip || bail) { vT.set(-.04, BOARD_Y + P.lift + (bail ? .1 : .2), z); sk.body.localToWorld(vT); }
-    else { vT.set(-.045, .1, z); sk.board.localToWorld(vT); }
+    vT.set(-.045, .1, z); sk.board.localToWorld(vT);
+    if (fl || bail) { vH.set(-.04 + (z > 0 ? .05 : -.02), BOARD_Y + SP.lift.x + (bail ? .1 : .26), z * 1.15); sk.body.localToWorld(vH); vT.lerpVectors(vH, vT, bail ? 0 : catchK); }
+    if (z < 0 && pw > .01 && ground) { pushFoot(S.push, vH); sk.body.localToWorld(vH); vT.lerp(vH, pw); }
     vPole.copy(RX).addScaledVector(RZ, Math.sign(z) * .35).addScaledVector(RYv, .2);
     twoBone(up, lo, ft, RIG.leg, vT, vPole);
     vT2.copy(vT).addScaledVector(RX, .13 * Math.cos(ang)).addScaledVector(RZ, .13 * Math.sin(ang)).addScaledVector(RYv, -.085);
     aimBone(ft, toe, vT2);
   }
-  /* arms out for balance, one hand to the board on grabs */
+  /* arms: balance, follow-through, swing with the push */
   const arms = [[b.RightArm, b.RightForeArm, b.RightHand, 1], [b.LeftArm, b.LeftForeArm, b.LeftHand, -1]];
+  const swing = pw * Math.sin(S.push * TAU) * .22;
   for (const [up, lo, hd, s] of arms) {
-    if (s === 1 && P.grab > .5 && st === 'air') { vT.set(.12, .01, .05); sk.board.localToWorld(vT); }
-    else { vT.set(.08 - P.arm * .05, hipY - .05 + P.arm * .38, s * (.36 + P.arm * .14)); sk.body.localToWorld(vT); }
-    vPole.copy(RX).multiplyScalar(-.4).addScaledVector(RYv, -1).addScaledVector(RZ, s * .3);
+    if (s === 1 && SP.grab.x > .5 && st === 'air') { vT.set(.12, .01, .05); sk.board.localToWorld(vT); }
+    else { const ar = SP.arm.x; vT.set(.1 - ar * .04 + s * swing + SP.armX.x * s * .25, hipY - .24 + ar * .5 + SP.armX.x * s * .2 + Math.sin(P.t * 1.3 + s) * .01, s * (.24 + ar * .24)); sk.body.localToWorld(vT); }
+    vPole.copy(RX).multiplyScalar(-.7).addScaledVector(RYv, -.6).addScaledVector(RZ, s * .5);
     twoBone(up, lo, hd, RIG.arm, vT, vPole);
   }
-  /* look over the front shoulder */
-  rotWorld(b.Neck, RYv, -.35); rotWorld(b.Head, RYv, -.3);
+  /* head leads the line */
+  rotWorld(b.Neck, RYv, SP.look.x * .55 - pw * .3); rotWorld(b.Head, RYv, SP.look.x * .45);
 }
-let camYaw = Math.PI; const camPos = new V3(0, 3, 22), look = new V3(0, 1, 16);
+let camYaw = Math.PI; const camPos = new V3(0, 3, 22), look = new V3(0, 1, 16), CAM = { yv: 0, roll: 0 };
 function updateCam(dt, t) {
   if (window.__cam) { camera.position.copy(window.__cam[0]).add(S.p); camera.lookAt(tA.copy(S.p).add(window.__cam[1])); return; }
   if (mode === 'title') {
     const a = t * .08; camPos.set(Math.sin(a) * 27, 9 + Math.sin(t * .2) * 2, Math.cos(a) * 27); look.set(0, 1.5, 0);
     camera.position.copy(camPos); camera.lookAt(look); return;
   }
-  const st = S.state, vert = st === 'air' && S.air.vert;
-  const rate = vert ? 0 : st === 'air' ? 1.2 : st === 'bail' ? .6 : 4;
-  camYaw += angDiff(S.heading, camYaw) * (1 - Math.exp(-rate * dt));
-  const tgt = tA.copy(S.p); tgt.y += 1.1;
-  const des = tB.set(tgt.x - Math.sin(camYaw) * 5.6, tgt.y + (st === 'air' ? 1.6 : 1.3), tgt.z - Math.cos(camYaw) * 5.6);
-  const lim = OUT - .4; des.x = clamp(des.x, -lim, lim); des.z = clamp(des.z, -lim, lim); des.y = Math.max(des.y, H(des.x, des.z) + .8);
-  camPos.lerp(des, 1 - Math.exp(-9 * dt)); look.lerp(tgt, 1 - Math.exp(-14 * dt));
+  const st = S.state, vert = st === 'air' && S.air.vert, spd = Math.hypot(S.v.x, S.v.z);
+  /* follow the line being ridden (not the board's nose, so fakie doesn't whip the camera round) */
+  const travel = spd > 1.2 && st !== 'bail' ? Math.atan2(S.v.x, S.v.z) : S.heading + (S.fakie ? Math.PI : 0);
+  const rate = vert ? 0 : st === 'air' ? .9 : st === 'bail' ? .5 : st === 'grind' ? 2.2 : 2.6;
+  camYaw += angDiff(travel, camYaw) * (1 - Math.exp(-rate * dt));
+  const back = 3.3 + spd * .06, up = st === 'air' ? 1.75 : 1.35;
+  const tgt = tA.copy(S.p); tgt.y += .9;
+  const des = tB.set(S.p.x - Math.sin(camYaw) * back, S.p.y + up, S.p.z - Math.cos(camYaw) * back);
+  const lim = OUT - .4; des.x = clamp(des.x, -lim, lim); des.z = clamp(des.z, -lim, lim); des.y = Math.max(des.y, H(des.x, des.z) + .6);
+  for (let k = 1; k <= 5; k++) { const u = k / 6, h = H(S.p.x + (des.x - S.p.x) * u, S.p.z + (des.z - S.p.z) * u); if (h > S.p.y + .3) des.y = Math.max(des.y, h + .55 + (S.p.y + up - h) * u * .2); }
+  CAM.yv += ((des.y - camPos.y) * 30 - CAM.yv * 9) * dt;
+  camPos.x += (des.x - camPos.x) * (1 - Math.exp(-7 * dt)); camPos.z += (des.z - camPos.z) * (1 - Math.exp(-7 * dt)); camPos.y += CAM.yv * dt;
+  /* keep a clear line to the skater from where the camera actually is */
+  let minY = H(camPos.x, camPos.z) + .5;
+  for (let k = 1; k <= 6; k++) { const u = k / 7, h = H(S.p.x + (camPos.x - S.p.x) * u, S.p.z + (camPos.z - S.p.z) * u); if (h > S.p.y + .25) minY = Math.max(minY, S.p.y + .9 + (h + .35 - S.p.y - .9) / Math.max(.15, u)); }
+  minY = Math.min(minY, S.p.y + 6);
+  if (camPos.y < minY) { camPos.y = minY; CAM.yv = Math.max(0, CAM.yv); }
+  tgt.x += Math.sin(camYaw) * .8; tgt.z += Math.cos(camYaw) * .8;
+  look.lerp(tgt, 1 - Math.exp(-10 * dt));
   camera.position.copy(camPos); camera.lookAt(look);
+  CAM.roll += (-SP.roll.x * .22 - CAM.roll) * (1 - Math.exp(-3 * dt)); camera.rotateZ(CAM.roll);
+  const fov = 64 + Math.min(10, spd * .9) + (st === 'air' ? 3 : 0);
+  if (Math.abs(fov - camera.fov) > .05) { camera.fov += (fov - camera.fov) * (1 - Math.exp(-2.5 * dt)); camera.updateProjectionMatrix(); }
 }
 
 /* ================= HUD ================= */
