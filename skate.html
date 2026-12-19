@@ -759,7 +759,7 @@ function setSkater(id) {
     skaterHolder = holder; skaterId = def.id;
     try { localStorage.setItem('grooves-skater', def.id); } catch (e) {}
     document.querySelectorAll('#skaters button').forEach(el => { el.classList.toggle('sel', el.dataset.id === def.id); if (el.dataset.id === def.id) el.classList.remove('ld'); });
-  }, e => console.error(e)));
+  }, e => { console.error('skater failed to load', def.id, e); document.querySelectorAll('#skaters button.ld').forEach(el => el.classList.remove('ld')); }));
 }
 {
   /* portrait strip: one sprite (assets/skaters/thumbs.jpg, roster order), Q/E or arrows cycle on the title screen */
