@@ -1040,10 +1040,22 @@ function ground(dt) {
   const s = surf(S.p.x, S.p.z); S.lastTag = s.tag; S.lastQ = s.q;
   const n = normalAt(S.p.x, S.p.z, S.n), man = S.manual;
   const spd0 = Math.hypot(S.v.x, S.v.z);
-  const tTarget = -ix() * (man ? 1.7 : 3.1) / (1 + spd0 * .05);
-  S.turnV += (tTarget - S.turnV) * (1 - Math.exp(-(ix() ? 4.2 : 5.5) * dt));
-  const turn = S.turnV * dt;
-  if (S.v.length() > .3) S.v.applyAxisAngle(n, turn); else S.heading += turn;
+  /* the board turns first; the wheels' grip then drags the velocity round to it, so carves have weight and a hint of drift */
+  const tTarget = -ix() * (man ? 1.8 : 3.4) / (1 + spd0 * .085) - ix() * .25;
+  S.turnV += (tTarget - S.turnV) * (1 - Math.exp(-(ix() ? 7 : 6) * dt));
+  const turn = S.turnV * dt, steep = n.y < .55;
+  if (steep) { if (S.v.length() > .3) S.v.applyAxisAngle(n, turn); else S.heading += turn; }
+  else {
+    S.heading += turn;
+    const hs0 = Math.hypot(S.v.x, S.v.z);
+    if (hs0 > .3) {
+      let td = S.heading + (S.fakie ? Math.PI : 0), dl = angDiff(td, Math.atan2(S.v.x, S.v.z));
+      if (Math.abs(dl) > 1.75) { S.fakie = !S.fakie; td += Math.PI; dl = angDiff(td, Math.atan2(S.v.x, S.v.z)); }
+      const grip = man ? 9 : 14 + Math.min(6, hs0 * .6);
+      S.v.applyAxisAngle(n, dl * (1 - Math.exp(-grip * dt)));
+      S.v.multiplyScalar(Math.exp(-Math.abs(Math.sin(dl)) * .8 * dt)); /* sideways scrub bleeds speed */
+    }
+  }
   S.v.y -= G * dt; S.v.addScaledVector(n, -S.v.dot(n));
   fwd.set(Math.sin(S.heading), 0, Math.cos(S.heading)); fwd.addScaledVector(n, -fwd.dot(n)).normalize();
   if (S.fakie) fwd.negate();
@@ -1054,13 +1066,14 @@ function ground(dt) {
     if (S.push > 0) {
       S.push += dt / .78;
       S.pushKick = S.push > .36 && S.push < .62 ? 1 : 0;
-      if (S.pushKick && S.v.dot(fwd) < cap) S.v.addScaledVector(fwd, (S.v.dot(fwd) < 2 ? 30 : 24) * dt);
+      /* a push is a smooth shove through the kick, about +2.5 m/s from rest and less as you get going */
+      if (S.pushKick) { const vf = Math.max(0, S.v.dot(fwd)), k = Math.sin(Math.PI * (S.push - .36) / .26), A = (vf < 1.5 ? 23 : 18) * Math.pow(Math.max(0, 1 - vf / cap), .4); S.v.addScaledVector(fwd, A * k * dt); }
       if (S.push >= 1) S.push = want ? .02 : 0;
       if (S.charging) S.push = 0;
     }
-    if (iy() < -.35) S.v.multiplyScalar(Math.exp(-2.4 * dt * -iy()));
+    if (iy() < -.35) { const sp = S.v.length(), dv = Math.min(sp, (4.2 * -iy() + sp * .25) * dt); if (sp > 1e-4) S.v.multiplyScalar(1 - dv / sp); } /* foot brake: firm, not a wall */
   }
-  S.v.multiplyScalar(Math.exp(-.05 * dt));
+  { const sp = S.v.length(); if (sp > .02) { const dv = Math.min(sp, (.11 + .0045 * sp * sp) * dt); S.v.multiplyScalar(1 - dv / sp); } } /* rolling resistance + air */
   const ox = S.p.x, oy = S.p.y, oz = S.p.z;
   S.p.addScaledVector(S.v, dt);
   if (s.q) {
@@ -1073,7 +1086,7 @@ function ground(dt) {
   S.p.y = s2.h;
   normalAt(S.p.x, S.p.z, n2); const m = S.v.length(); S.v.addScaledVector(n2, -S.v.dot(n2)); if (S.v.lengthSq() > 1e-8) S.v.setLength(m);
   const hs = Math.hypot(S.v.x, S.v.z);
-  if (hs > .25) { const va = Math.atan2(S.v.x, S.v.z); if (Math.abs(angDiff(va, S.heading)) > Math.PI / 2) { S.heading = va + Math.PI; S.fakie = true; } else { S.heading = va; S.fakie = false; } }
+  if (hs > .25 && (steep || n2.y < .55)) { const va = Math.atan2(S.v.x, S.v.z); if (Math.abs(angDiff(va, S.heading)) > Math.PI / 2) { S.heading = va + Math.PI; S.fakie = true; } else { S.heading = va; S.fakie = false; } }
   if (S.fakie && n2.y > .97 && !man) { S.fakieT += dt; if (S.fakieT > .3) { S.heading += Math.PI; S.fakie = false; S.fakieT = 0; } } else S.fakieT = 0;
   if (man) {
     man.t += dt;
