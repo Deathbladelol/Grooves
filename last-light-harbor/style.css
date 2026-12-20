@@ -356,7 +356,7 @@ body.touch :is(#hot,#mini){zoom:1!important}
 #svpick{display:inline-flex;align-items:center;cursor:pointer}
 .svrow span{flex:1;min-width:0}.svrow .btn{flex:0 0 6.5em}
 /* standalone website: no accounts, leaderboard or live co-op */
-html.standalone :is(#tlogout,#plogout,#pboard,#tboard,#pcoop,#tcoop,#acctbar){display:none!important}
+html.standalone :is(#tlogout,#plogout,#pboard,#tboard,#acctbar){display:none!important}
 /* quest help */
 #coach .cbtns{display:flex;gap:4px;align-self:flex-end}
 #coach .cbtns .btn{font-size:11px;padding:1px 7px}
@@ -408,3 +408,18 @@ html.standalone :is(#tlogout,#plogout,#pboard,#tboard,#pcoop,#tcoop,#acctbar){di
 @media(prefers-reduced-motion:reduce){#intro .ititle{transition:opacity 1s}}
 #tour .row .btn{flex:0 0 auto;min-width:6em}
 #coach .cbtns .btn{white-space:nowrap}
+/* multiplayer screen */
+#coopov .coopcard{max-width:420px}
+#coopov .cpick{display:flex;flex-direction:column;gap:10px}
+#coopov .cbig{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:10px 14px;gap:2px;min-height:64px}
+#coopov .cbig b{font-size:20px}
+#coopov .cbig small{font:400 13.5px/1.3 system-ui,sans-serif;opacity:.95}
+#coopov .clab{font-size:14px;color:#6b3a22;margin:0;text-align:center}
+#coopov #chostv{display:flex;flex-direction:column;gap:6px}
+#coopov #chostv[hidden],#coopov #cjoinv[hidden],#coopov .cpick[hidden]{display:none}
+#coopov #chostv .row{justify-content:center}
+#coopov .codebig{background:#fff;border:3px dashed #e3c47f;border-radius:10px;padding:4px 0;user-select:text;-webkit-user-select:text}
+#coopov .cwait{text-align:center;font-family:system-ui,sans-serif;font-size:14px;margin:0;color:#3d8a43}
+#coopov .cwait.on{color:#6b3a22;animation:iblink 1.6s ease-in-out infinite}
+#coopov .codein{font:700 36px/1.2 'Pixelify Sans',monospace;letter-spacing:.3em;text-align:center;text-transform:uppercase;padding:6px 0 6px .3em}
+#coopov #coopmsg:empty{display:none}

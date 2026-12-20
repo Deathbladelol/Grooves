@@ -4120,49 +4120,77 @@ XT.ach = () => ({ ...G.x.ach }); XT.tip = k => tip(k); XT.pinAt = (x, y) => pinA
 // arrives from the other game is untrusted data: numbers are clamped and names are only ever shown as text.
 const COOP = { role: null, code: '', named: null, mate: null, mp: null, seq: 0, ev: [], seen: 0, sendT: 0, joining: false, own: null, rdyFor: null, nid: 0, loaded: false, msg: '' };
 let ROOMNS = null, REM = null;
-(async () => { try { ROOMNS = window.claude && window.claude.use ? await window.claude.use('room') : null; } catch (e) { ROOMNS = null; } coopUI(); })();
+(async () => { await 0; try { ROOMNS = window.claude && window.claude.use ? await window.claude.use('room') : null; } catch (e) { ROOMNS = null; } if (!ROOMNS && window.LLH_STANDALONE) ROOMNS = P2PNS; coopUI(); })();
+const isP2P = () => ROOMNS && ROOMNS.kind === 'p2p';
+let CV = 'pick';
 const CODEA = 'ACDEFHJKMNPRTWXY3479';
 const cleanName = v => String(v ?? '').replace(/[^\p{L}\p{N} _.'-]/gu, '').slice(0, 16) || 'Friend';
 const num = (v, lo, hi, d = 0) => { v = +v; return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
-const myName = () => cleanName(window.Account?.user || 'Friend');
+const myName = () => { let n = window.Account?.user; if (!n) try { n = localStorage.getItem('llh-name'); } catch (e) {} return cleanName(n || 'Friend'); };
 // ---- the overlay ----
 {
   const ov = el('div', { class: 'over', id: 'coopov', hidden: '' }, $('frame'));
-  ov.innerHTML = `<div class="card"><h2>Play together</h2><p id="coopmsg" role="status"></p>
-    <div id="cwrap"><div class="row"><button class="btn" id="chost">Host my island</button></div>
-    <label class="field">Or join a friend with their code <input id="ccode" maxlength="4" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
-    <div class="row"><button class="btn" id="cjoin">Join</button></div></div>
-    <p class="codebig" id="ccodeshow" hidden></p>
-    <div class="row"><button class="btn" id="cstop" hidden>Stop playing together</button><button class="btn" id="coopclose">Close</button></div>
-    <p class="fine">Two players on one island, live. The host's island and camp are used. Zombies chase both of you, and what the friend gathers goes home with them. Both of you need to have this game open while signed in to Claude, and the friend must have been invited to it (sharing the public link alone isn't enough). The host needs to be logged in to a game account so the island can be loaded.</p></div>`;
+  ov.innerHTML = `<div class="card coopcard"><h2>Multiplayer</h2><p id="coopmsg" role="status"></p>
+    <label class="field" id="cnamew" hidden>Your name<input id="cname" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Friend"></label>
+    <div id="cpick" class="cpick"><button class="btn cbig" id="chost"><b>Host a game</b><small>Get a room code to send to a friend. They join your island.</small></button>
+      <button class="btn cbig" id="cjoinopen"><b>Join a game</b><small>Type in the room code your friend sent you.</small></button></div>
+    <div id="chostv" hidden><p class="clab">Your room code</p><p class="codebig" id="ccodeshow"></p>
+      <div class="row"><button class="btn small" id="ccopy">Copy code</button><button class="btn small" id="clink" hidden>Copy invite link</button></div>
+      <p class="cwait" id="cwait"></p></div>
+    <div id="cjoinv" hidden><label class="field clab">Room code<input id="ccode" class="codein" maxlength="4" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABCD" inputmode="text"></label>
+      <div class="row"><button class="btn" id="cjoin">Join game</button></div></div>
+    <div class="row"><button class="btn" id="cback" hidden>Back</button><button class="btn" id="cstop" hidden>Leave multiplayer</button><button class="btn" id="coopclose">Close</button></div>
+    <p class="fine" id="cfine"></p></div>`;
   let back = null;
-  window.openCoop = from => { back = from; if (from) $(from).hidden = true; ov.hidden = false; coopUI(); $('coopclose').focus({ preventScroll: true }); };
-  $('coopclose').onclick = () => { ov.hidden = true; if (back && !(back === 'paused' && !paused)) $(back).hidden = false; };
-  ov.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); $('coopclose').click(); } });
-  $('chost').onclick = hostStart; $('cjoin').onclick = () => joinStart($('ccode').value); $('ccode').addEventListener('keydown', e => { if (e.key === 'Enter') joinStart($('ccode').value); });
-  $('cstop').onclick = () => { coopEnd(true); coopUI(); };
-  el('button', { class: 'btn', id: 'pcoop', text: 'Play together' }, $('paused').querySelector('.row')).onclick = () => openCoop('paused');
-  el('button', { class: 'btn', id: 'tcoop', text: 'Join a friend' }, $('title').querySelector('.row')).onclick = () => openCoop('title');
+  window.openCoop = (from, view) => { back = from; if (from) $(from).hidden = true; ov.hidden = false; if (!COOP.role) CV = view || 'pick'; coopUI(); (CV === 'join' && !COOP.role ? $('ccode') : $('coopclose')).focus({ preventScroll: true }); };
+  $('coopclose').onclick = () => { ov.hidden = true; if (back && !(back === 'paused' && !paused) && !(back === 'title' && running)) $(back).hidden = false; if (back === 'paused' && running && !$('paused').hidden) {} };
+  ov.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); (!$('cback').hidden ? $('cback') : $('coopclose')).click(); } });
+  $('chost').onclick = () => { if (!running) { if (!ready) return; back = null; $('title').hidden = true; $('play').click(); } hostStart(); };
+  try { $('cname').value = localStorage.getItem('llh-name') || ''; } catch (e) {}
+  $('cname').addEventListener('input', e => { const v = cleanName(e.target.value); try { localStorage.setItem('llh-name', e.target.value.trim() ? v : ''); } catch (er) {} });
+  $('cjoinopen').onclick = () => { CV = 'join'; coopUI(); $('ccode').focus(); };
+  $('cback').onclick = () => { CV = 'pick'; coopUI(); };
+  $('cjoin').onclick = () => joinStart($('ccode').value); $('ccode').addEventListener('keydown', e => { if (e.key === 'Enter') joinStart($('ccode').value); });
+  $('ccode').addEventListener('input', e => { const v = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4); if (v !== e.target.value) e.target.value = v; });
+  const copy = (t, b, done) => { const ok = () => { const o = b.textContent; b.textContent = done; setTimeout(() => b.textContent = o, 1500); };
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(ok, () => { const a = el('textarea', {}, document.body); a.value = t; a.select(); try { document.execCommand('copy'); ok(); } catch (e) {} a.remove(); }); };
+  $('ccopy').onclick = () => copy(COOP.code, $('ccopy'), 'Copied!');
+  $('clink').onclick = () => copy(inviteLink(), $('clink'), 'Link copied!');
+  $('cstop').onclick = () => { coopEnd(true); CV = 'pick'; coopUI(); };
+  el('button', { class: 'btn', id: 'pcoop', text: 'Multiplayer' }, $('paused').querySelector('.row')).onclick = () => openCoop('paused');
+  el('button', { class: 'btn', id: 'tcoop', text: 'Multiplayer' }, $('title').querySelector('.row')).onclick = () => openCoop('title');
   el('div', { class: 'tag', id: 'matetag', hidden: '' }, $('frame').querySelector('.hud'));
   el('div', { class: 'panel', id: 'coopbar', hidden: '' }, $('frame').querySelector('.hud'));
 }
+const inviteLink = () => { try { const u = new URL(location.href); u.search = '?join=' + COOP.code; u.hash = ''; return u.href; } catch (e) { return COOP.code; } };
 function coopUI() {
-  const ov = $('coopov'); if (!ov) return; const on = !!COOP.role, inGame = running && G && !G.visit;
+  const ov = $('coopov'); if (!ov) return; const on = !!COOP.role, host = COOP.role === 'host', guest = COOP.role === 'guest';
   let m = COOP.msg;
-  if (!m) m = !ROOMNS ? 'Playing together isn\'t available in this view. Open the game while signed in to Claude (a public link can\'t connect), or ask whoever shared it to invite you.'
-    : on ? (COOP.role === 'host' ? (COOP.mate ? `${cleanName(COOP.mp?.n)} is on your island!` : 'Waiting for your friend. Give them this code:') : COOP.mate ? `Playing on ${cleanName(COOP.mp?.n)}'s island.` : 'Looking for the host…')
-    : inGame ? 'Host your island and give your friend the code, or join a friend.' : 'Type your friend\'s code to join their island.';
+  if (!m) m = !ROOMNS ? 'Multiplayer isn\'t available in this view. Open the game while signed in to Claude (a public link can\'t connect), or ask whoever shared it to invite you.'
+    : host ? (COOP.mate ? `${cleanName(COOP.mp?.n)} joined your island! Close this to play.` : '')
+    : guest ? (COOP.loaded ? `Playing on ${cleanName(COOP.mp?.n)}'s island.` : COOP.mate ? 'Connected! Loading your friend\'s island…' : 'Connecting to your friend…')
+    : CV === 'join' ? 'Ask your friend for their 4-letter room code and type it here.' : 'Play live with a friend on one island.';
   $('coopmsg').textContent = m;
-  $('cwrap').hidden = on || !ROOMNS; $('chost').disabled = !inGame || !ROOMNS; $('chost').parentNode.hidden = !inGame;
-  $('ccodeshow').hidden = !(on && COOP.role === 'host'); $('ccodeshow').textContent = COOP.code; $('cstop').hidden = !on;
-  $('pcoop').textContent = on ? 'Playing together' : 'Play together';
+  const view = !ROOMNS ? 'none' : host ? 'host' : guest ? 'busy' : CV;
+  $('cpick').hidden = view !== 'pick'; $('chostv').hidden = view !== 'host'; $('cjoinv').hidden = view !== 'join';
+  $('cnamew').hidden = !isP2P() || on || window.Account?.online;
+  $('chost').disabled = !ready; $('cback').hidden = view !== 'join'; $('cstop').hidden = !on;
+  $('ccodeshow').textContent = COOP.code; $('clink').hidden = !isP2P();
+  $('cwait').textContent = host ? (COOP.mate ? `✔ ${cleanName(COOP.mp?.n)} is here` : 'Waiting for your friend to join…') : '';
+  $('cwait').classList.toggle('on', !!(host && !COOP.mate));
+  $('cfine').textContent = isP2P() ? 'Your games connect directly over the internet, so both of you need to be online. Your friend plays on your island, and whatever they gather goes home with them. Some school or work networks block direct connections.'
+    : 'Two players on one island, live. Both of you need to have this game open while signed in to Claude, and the friend must have been invited to it. The host needs to be logged in to a game account so the island can be loaded.';
+  $('pcoop').textContent = on ? 'Multiplayer (on)' : 'Multiplayer';
 }
 // ---- starting ----
 async function hostStart() {
   if (!ROOMNS || COOP.role) return;
-  if (!window.Account?.online) { COOP.msg = 'Log in to a game account first (title screen, Log in). Your island is loaded from your cloud save.'; coopUI(); COOP.msg = ''; return; }
-  let code = ''; for (let i = 0; i < 4; i++) code += CODEA[Math.random() * CODEA.length | 0];
-  try { COOP.named = await ROOMNS.join('llh-' + code.toLowerCase()); } catch (e) { COOP.msg = 'Couldn\'t open a room right now. Try again in a moment.'; coopUI(); COOP.msg = ''; return; }
+  if (!isP2P() && !window.Account?.online) { COOP.msg = 'Log in to a game account first (title screen, Log in). Your island is loaded from your cloud save.'; coopUI(); COOP.msg = ''; return; }
+  let code = '', named = null; COOP.msg = 'Opening a room…'; CV = 'pick'; coopUI(); COOP.msg = '';
+  for (let k = 0; k < 4 && !named; k++) { code = ''; for (let i = 0; i < 4; i++) code += CODEA[Math.random() * CODEA.length | 0];
+    try { named = await ROOMNS.join('llh-' + code.toLowerCase(), 'host'); } catch (e) { if (!(e && e.type === 'unavailable-id')) break; } }
+  if (!named) { COOP.msg = isP2P() ? 'Couldn\'t open a room. Check your internet connection and try again.' : 'Couldn\'t open a room right now. Try again in a moment.'; coopUI(); COOP.msg = ''; return; }
+  COOP.named = named;
   Object.assign(COOP, { role: 'host', code, mate: null, mp: null, seq: 0, ev: [], seen: 0, rdyFor: null, nid: 0 });
   G.coop = { host: 1 }; autosave();
   COOP.named.onPeers(coopPeers, () => { toast('Lost the connection for playing together'); coopEnd(false); });
@@ -4171,10 +4199,13 @@ async function hostStart() {
 async function joinStart(raw) {
   const code = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
   if (!ROOMNS || COOP.role) return; if (code.length !== 4) { COOP.msg = 'Codes are 4 letters and numbers.'; coopUI(); COOP.msg = ''; return; }
-  try { COOP.named = await ROOMNS.join('llh-' + code.toLowerCase()); } catch (e) { COOP.msg = 'Couldn\'t reach that room right now. Try again in a moment.'; coopUI(); COOP.msg = ''; return; }
+  if (!ready) { COOP.msg = 'One moment, the island is still loading…'; coopUI(); COOP.msg = ''; return; }
+  COOP.msg = 'Connecting to your friend…'; coopUI(); COOP.msg = ''; $('cjoin').disabled = true;
+  try { COOP.named = await ROOMNS.join('llh-' + code.toLowerCase(), 'guest'); } catch (e) { $('cjoin').disabled = false; COOP.msg = isP2P() ? 'Couldn\'t connect. Check your internet connection and try again.' : 'Couldn\'t reach that room right now. Try again in a moment.'; coopUI(); COOP.msg = ''; return; }
+  $('cjoin').disabled = false;
   Object.assign(COOP, { role: 'guest', code, mate: null, mp: null, seq: 0, ev: [], seen: 0, loaded: false });
   COOP.named.presence({ r: 'g', c: code, n: myName(), p: null, ev: [] });
-  COOP.named.onPeers(coopPeers, () => { toast('Lost the connection for playing together'); coopEnd(false); });
+  COOP.named.onPeers(coopPeers, why => { const was = COOP.loaded; coopEnd(was); COOP.msg = why === 'nohost' ? 'No one is hosting with that code. Check it with your friend.' : why === 'busy' ? 'That game already has a friend in it.' : 'Lost the connection to your friend.'; CV = 'join'; if (!was) { $('coopov').hidden = false; } else toast(COOP.msg); coopUI(); COOP.msg = ''; });
   coopUI();
   setTimeout(() => { if (COOP.role === 'guest' && !COOP.mate) { COOP.msg = 'No one is hosting with that code. Check it with your friend.'; coopUI(); COOP.msg = ''; coopEnd(false); coopUI(); } }, 15000);
 }
@@ -4195,7 +4226,7 @@ async function coopMeet(q) {
 async function guestLoad(hp) {
   if (COOP.loaded || COOP.loading) return; COOP.loading = true;
   const id = String(hp.a || '').slice(0, 40); let sv = null;
-  try { sv = XT.coopFetch ? await XT.coopFetch(id) : await fetchSave(id); } catch (e) { sv = null; }
+  try { sv = COOP.named && COOP.named.getSave ? p2pSave(await COOP.named.getSave()) : XT.coopFetch ? await XT.coopFetch(id) : await fetchSave(id); } catch (e) { sv = null; }
   COOP.loading = false;
   if (!sv || !sv.day) { COOP.msg = 'Couldn\'t load your friend\'s island. Ask them to check they are logged in.'; coopUI(); COOP.msg = ''; coopEnd(false); coopUI(); return; }
   const mine = running && G && !G.visit ? snapshotSave() : pendingSave;
@@ -4336,6 +4367,91 @@ function drawMate(L) {
 function coopMini(g) { if (REM && COOP.mate && REM.layer === 0 && G.p.layer === 0) { g.fillStyle = Math.floor(time * 3) % 2 ? '#ff9a2e' : '#ffffff'; g.fillRect((REM.x / MMS | 0) - 1, (REM.y / MMS | 0) - 1, 3, 3); } }
 XT.coop = () => ({ role: COOP.role, code: COOP.code, mate: COOP.mate, loaded: COOP.loaded, rem: REM && { x: Math.round(REM.x), y: Math.round(REM.y), hp: REM.php }, zs: G.zs.length, seq: COOP.seq, seen: COOP.seen, guest: coopGuest() });
 XT.coopHost = () => hostStart(); XT.coopJoin = c => joinStart(c); XT.coopEnd = () => coopEnd(true); XT.room = () => !!ROOMNS;
+
+// ---- x_pa_p2p.js ----
+// ================= multiplayer on the website: a direct connection between two browsers (WebRTC through PeerJS) =================
+// It offers the same small interface as the artifact's room (presence, peers, onPeers, leave), so the co-op code
+// above works unchanged. The host's game is reachable under a name made from the room code. Everything the other
+// browser sends is untrusted: messages are size-limited and parsed as data only, then clamped by the co-op code.
+const P2P_PREFIX = 'lastlightharbor-v1-';
+function loadPeerLib() {
+  if (window.Peer) return Promise.resolve();
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'peerjs.min.js'; s.onload = () => window.Peer ? res() : rej(new Error('lib')); s.onerror = () => rej(new Error('lib')); document.head.appendChild(s); });
+}
+function p2pRoom(peer) {
+  const R = { kind: 'p2p', peer, conn: null, mine: null, theirs: null, cbs: [], errs: [], lastSent: 0, timer: null, save: null, saveWait: [], dead: false };
+  R.peers = () => { const a = [{ peer: peer.id, isMe: true, sameTab: true, presence: R.mine }]; if (R.conn && R.theirs) a.push({ peer: R.conn.peer, isMe: false, presence: R.theirs }); return a; };
+  R.emit = left => { const ch = { peers: R.peers(), left: left || [] }; for (const f of R.cbs.slice()) try { f(ch); } catch (e) {} };
+  R.fail = why => { R.why = why; for (const f of R.errs.slice()) try { f(why); } catch (e) {} };
+  R.send = m => { try { if (R.conn && R.conn.open) R.conn.send(JSON.stringify(m)); } catch (e) {} };
+  R.flush = () => {
+    if (!R.conn || !R.conn.open || !R.mine) return; const now = performance.now();
+    if (now - R.lastSent < 66) { if (!R.timer) R.timer = setTimeout(() => { R.timer = null; R.flush(); }, 70); return; }
+    R.lastSent = now; R.send({ t: 'p', o: R.mine });
+  };
+  R.presence = o => { R.mine = o; R.flush(); return Promise.resolve(); };
+  R.onPeers = (cb, err) => { R.cbs.push(cb); if (err) R.errs.push(err); };
+  R.leave = () => { R.send({ t: 'bye' }); R.dead = true; R.cbs = []; R.errs = []; try { R.conn && R.conn.close(); } catch (e) {} try { peer.destroy(); } catch (e) {} };
+  R.wire = conn => {
+    R.conn = conn;
+    conn.on('data', raw => {
+      if (typeof raw !== 'string' || raw.length > 600000) return; let m; try { m = JSON.parse(raw); } catch (e) { return; }
+      if (!m || typeof m !== 'object' || Array.isArray(m)) return;
+      if (m.t === 'p' && m.o && typeof m.o === 'object' && !Array.isArray(m.o)) { const first = !R.theirs; R.theirs = m.o; if (first) R.emit(); }
+      else if (m.t === 'getsave' && R.onSaveReq) R.onSaveReq();
+      else if (m.t === 'save' && typeof m.s === 'string') { R.save = m.s; R.saveWait.splice(0).forEach(f => f(m.s)); }
+      else if (m.t === 'busy') R.fail('busy');
+      else if (m.t === 'bye' && R.conn === conn) { R.conn = null; R.theirs = null; R.emit([{ peer: conn.peer }]); }
+    });
+    conn.on('open', () => R.flush());
+    conn.on('close', () => { if (R.conn === conn) { R.conn = null; const had = !!R.theirs; R.theirs = null; if (had) R.emit([{ peer: conn.peer }]); else if (R.guest && !R.dead) R.fail('lost'); } });
+    conn.on('error', () => {});
+  };
+  return R;
+}
+function p2pOpts() { return Object.assign({ debug: 0 }, window.LLH_PEER_OPTS || {}); }
+function p2pHost(code) {
+  return new Promise((res, rej) => {
+    const peer = new Peer(P2P_PREFIX + code.toLowerCase(), p2pOpts()), R = p2pRoom(peer); let ok = false;
+    const to = setTimeout(() => { if (!ok) { try { peer.destroy(); } catch (e) {} rej(new Error('timeout')); } }, 15000);
+    peer.on('open', () => { ok = true; clearTimeout(to); res(R); });
+    peer.on('connection', conn => {
+      if (R.conn && R.conn.open && R.theirs) { conn.on('open', () => { try { conn.send(JSON.stringify({ t: 'busy' })); } catch (e) {} setTimeout(() => { try { conn.close(); } catch (e) {} }, 400); }); return; }
+      R.wire(conn);
+    });
+    peer.on('error', e => { if (!ok) { clearTimeout(to); try { peer.destroy(); } catch (er) {} rej(e); } });
+    peer.on('disconnected', () => { if (!R.dead) setTimeout(() => { try { if (!R.dead && peer.disconnected && !peer.destroyed) peer.reconnect(); } catch (e) {} }, 1500); });
+    R.onSaveReq = () => { if (typeof snapshotSave === 'function' && G) R.send({ t: 'save', s: JSON.stringify(snapshotSave()) }); };
+  });
+}
+function p2pGuest(code) {
+  return new Promise((res, rej) => {
+    const peer = new Peer(p2pOpts()), R = p2pRoom(peer); let ok = false; R.guest = true;
+    const to = setTimeout(() => { if (!ok) { try { peer.destroy(); } catch (e) {} rej(new Error('timeout')); } }, 15000);
+    peer.on('open', () => { ok = true; clearTimeout(to); R.wire(peer.connect(P2P_PREFIX + code.toLowerCase(), { reliable: true })); res(R); });
+    peer.on('error', e => { if (!ok) { clearTimeout(to); try { peer.destroy(); } catch (er) {} rej(e); } else if (e && e.type === 'peer-unavailable') R.fail('nohost'); });
+    R.getSave = () => new Promise((ok2, no) => {
+      if (R.save) return ok2(R.save); R.saveWait.push(ok2);
+      const ask = () => R.send({ t: 'getsave' }); if (R.conn && R.conn.open) ask(); else if (R.conn) R.conn.on('open', ask);
+      setTimeout(() => no(new Error('timeout')), 25000);
+    });
+  });
+}
+const P2PNS = {
+  kind: 'p2p',
+  async join(name, role) { await loadPeerLib(); const code = String(name).replace(/^llh-/, ''); return role === 'host' ? p2pHost(code) : p2pGuest(code); },
+};
+// a save sent by the host, checked before it is used
+function p2pSave(s) {
+  if (typeof s !== 'string' || s.length > 500000) return null; let sv; try { sv = JSON.parse(s); } catch (e) { return null; }
+  if (!sv || typeof sv !== 'object' || Array.isArray(sv) || !Number.isFinite(+sv.day) || +sv.day < 1 || +sv.day > 100000) return null;
+  sv.day = Math.floor(+sv.day); return sv;
+}
+// an invite link (?join=CODE) opens the join screen with the code filled in
+{
+  let jc = ''; try { jc = (new URLSearchParams(location.search).get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4); } catch (e) {}
+  if (jc.length === 4) { const iv = setInterval(() => { if (window.INTRO_ON || !ready || !ROOMNS || running || $('title').hidden) return; clearInterval(iv); openCoop('title', 'join'); $('ccode').value = jc; $('coopmsg').textContent = 'Your friend invited you! Press Join game.'; $('cjoin').focus(); }, 400); }
+}
 
 // ---- x_q_season.js ----
 // ================= seasons =================
