@@ -439,3 +439,13 @@ html.standalone :is(#tlogout,#plogout,#pboard,#tboard,#acctbar){display:none!imp
 @media(max-width:600px){#dustline .dlhint{display:none}}
 #dustline .dlbar .btn{width:auto;flex:none;padding:6px 14px}
 #dlslot .dlfall[hidden]{display:none}
+/* the A button doubles as an aim stick */
+#abtn{touch-action:none;overflow:visible}
+#abtn .aknob{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px;border-radius:50%;background:rgba(255,190,60,.9);box-shadow:0 0 0 2px rgba(43,42,51,.6);opacity:0;pointer-events:none;transition:opacity .1s}
+#abtn.aiming{box-shadow:0 0 0 4px rgba(255,190,60,.55)}
+#abtn.aiming .aknob{opacity:1}
+@media (prefers-reduced-motion:reduce){#abtn .aknob{transition:none}}
+#choirfade{position:absolute;inset:0;background:radial-gradient(circle at 50% 45%,#2a1d40,#07050c 70%);opacity:0;pointer-events:none;transition:opacity .8s;z-index:40}
+#choirfade.on{opacity:1}
+#talk{z-index:41}
+@media (prefers-reduced-motion:reduce){#choirfade{transition:none}}
