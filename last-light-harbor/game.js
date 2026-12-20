@@ -1399,7 +1399,7 @@ function gameOverHard() {
 
 // ================= render =================
 const light = document.createElement('canvas'); const lg = light.getContext('2d');
-let time = 0, camX = 0, camY = 0;
+let time = 0, camX = 0, camY = 0; let TOURCAM = null; // the welcome tour moves the camera
 const px = (x, y, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), 1, 1); };
 const at = (k, x, y) => { const s = S[k]; ctx.drawImage(s.img, Math.round(x + s.o.ox), Math.round(y + s.o.oy)); };
 function feet(k, x, y, flip, white, clipRows) {
@@ -1521,8 +1521,8 @@ function render() {
   const tR = performance.now(); PROF.n++;
   const p = G.p, cave = p.layer === 1;
   const MAXX = cave ? CW * CT : WW, MAXY = cave ? CH * CT : WH;
-  const fc = G.build ? G.bcam : p;
-  camX = Math.round(Math.max(0, Math.min(MAXX - VW, fc.x + (G.build || cave ? 0 : Math.round(LEAD.x)) - VW / 2))); camY = Math.round(Math.max(0, Math.min(MAXY - VH, fc.y + (G.build || cave ? 0 : Math.round(LEAD.y)) - VH / 2 - 6)));
+  const fc = TOURCAM || (G.build ? G.bcam : p);
+  camX = Math.round(Math.max(0, Math.min(MAXX - VW, fc.x + (G.build || cave || TOURCAM ? 0 : Math.round(LEAD.x)) - VW / 2))); camY = Math.round(Math.max(0, Math.min(MAXY - VH, fc.y + (G.build || cave || TOURCAM ? 0 : Math.round(LEAD.y)) - VH / 2 - 6)));
   if (VW > MAXX) camX = Math.round((MAXX - VW) / 2); if (VH > MAXY) camY = Math.round((MAXY - VH) / 2);
   ctx.fillStyle = cave ? '#14111a' : '#3b93c4'; ctx.fillRect(0, 0, VW, VH);
   let sx = 0, sy = 0; if (G.shake > 0 && SET.shake) { sx = Math.round((rand() - .5) * 2); sy = Math.round((rand() - .5) * 2); }
@@ -1619,11 +1619,24 @@ function render() {
     }
   }
   { const t0 = performance.now(); hurtFlash(); PROF.post += performance.now() - t0; }
-  drawMini(); { const ms = performance.now() - tR; PROF.all += ms; qualityTick(ms); }
+  drawMini(); blitMini(); { const ms = performance.now() - tR; PROF.all += ms; qualityTick(ms); }
 }
 // mini map
 const MMS = 32, MW = WW / MMS, MH = WH / MMS;
-const mm = $('mm'); mm.width = MW; mm.height = MH; const mg = mm.getContext('2d');
+const mm = document.createElement('canvas'); mm.width = MW; mm.height = MH; const mg = mm.getContext('2d');
+// the corner map shows a close-up around the player; the full map shows when it is opened big
+const MMV = $('mm'), mvg = MMV.getContext('2d'), MMZ = 4, MMR = 20;
+function blitMini() {
+  const big = $('mapbox').classList.contains('big');
+  if (big) { if (MMV.width !== MW || MMV.height !== MH) { MMV.width = MW; MMV.height = MH; } mvg.drawImage(mm, 0, 0); return; }
+  const N = MMR * 2 * MMZ; if (MMV.width !== N || MMV.height !== N) { MMV.width = N; MMV.height = N; }
+  const p = G.p, cave = p.layer === 1, s = MW / CW, px = cave ? p.x / CT * s : p.x / MMS, py = cave ? p.y / CT * s : p.y / MMS;
+  mvg.imageSmoothingEnabled = false; mvg.fillStyle = cave ? '#0d0b12' : '#2f7fae'; mvg.fillRect(0, 0, N, N);
+  const sx = Math.round(px - MMR), sy = Math.round(py - MMR), x0 = Math.max(0, sx), y0 = Math.max(0, sy), x1 = Math.min(MW, sx + MMR * 2), y1 = Math.min(MH, sy + MMR * 2);
+  if (x1 > x0 && y1 > y0) mvg.drawImage(mm, x0, y0, x1 - x0, y1 - y0, (x0 - sx) * MMZ, (y0 - sy) * MMZ, (x1 - x0) * MMZ, (y1 - y0) * MMZ);
+  const cx = (px - sx) * MMZ, cy = (py - sy) * MMZ, f = p.face || 1;
+  mvg.fillStyle = '#2b2a33'; mvg.fillRect(cx - 4, cy - 4, 9, 9); mvg.fillStyle = Math.floor(time * 3) % 2 ? '#ffffff' : '#ffd24a'; mvg.fillRect(cx - 3, cy - 3, 7, 7);
+}
 const MMBASE = document.createElement('canvas'); MMBASE.width = MW; MMBASE.height = MH;
 function buildMini() {
   const g = MMBASE.getContext('2d'), im = g.createImageData(MW, MH), MC = ['#2f7fae', '#5fb6d6', '#eef9fb', '#e9cf8e', '#efd796', '#a9c957'].map(hex);
@@ -2345,13 +2358,14 @@ function hutUpHTML() {
 function bindMenuX(B) {
   B.querySelectorAll('[data-hut]').forEach(b => b.onclick = () => { const lv = +b.dataset.hut, c = HUTUP[lv]; if (!has(c)) return; pay(c); G.x.hut = lv;
     if (lv === 3) for (const w of campWalls()) { w.max += 3; w.hp += 3; } jingle(); toast(`Hut upgraded to level ${lv}!`); renderMenu(); autosave(); });
+  B.querySelectorAll('[data-help]').forEach(b => b.onclick = () => openHelp());
   B.querySelectorAll('[data-goal]').forEach(b => b.onclick = () => { closeMenu(); });
   B.querySelectorAll('[data-dogname]').forEach(b => b.onclick = () => renameDog());
 }
 function goalsHTML() {
   const s = STEPS[G.x.q], n = litCount();
   const bc = ISLES.slice(1).map((is, k) => { const i = k + 1, on = G.x.beacons[i]; return `<div class="rec"><div class="pic"><img src="${on ? url(S.x_pyre) : url(S.x_beacon)}" alt=""></div><div><b>${esc(is.name)}${on ? ' · lit' : ''}</b><small>${on ? esc(PERK[is.kind]) : `${esc(TRIAL[is.kind][0])}: ${esc(TRIAL[is.kind][1])} Needs ${esc(costTxt(BEACON_COST[is.kind]))}.`}</small></div></div>`; }).join('');
-  return `<p><b>Goal:</b> ${esc(s.t)}${s.p ? ` (${s.p()})` : ''}</p><p class="fine">${esc(s.h)}</p><p><b>Beacons ${n} / 6</b>. Light all six, then build and light the signal fire by the dock to call a rescue ship.</p>${bc}
+  return `<p><b>Goal:</b> ${esc(s.t)}${s.p ? ` (${s.p()})` : ''}</p><p class="fine">${GUIDE[G.x.q] ? fillKeys(GUIDE[G.x.q]) : esc(s.h)}</p><div class="row"><button class="btn small" data-help>More help with this goal</button></div><p><b>Beacons ${n} / 6</b>. Light all six, then build and light the signal fire by the dock to call a rescue ship.</p>${bc}
     ${seasonHTML()}<p><b>Story</b></p>${STEPS.map((q, k) => `<p class="fine">${k < G.x.q ? '✔' : k === G.x.q ? '▶' : '·'} ${esc(q.t)}</p>`).join('')}${achHTML()}`;
 }
 // ---- stash ----
@@ -2640,7 +2654,7 @@ XT.addZombie = (t, x, y, n) => addZombie(t, x, y, false, 0, !!n); XT.touchPillar
 
 // ---- x_f_social.js ----
 // ================= saving the world, leaderboard, visiting friends =================
-const keepX = ['beacons', 'visited', 'q', 'jobs', 'offers', 'offerDay', 'kt', 'hut', 'stash', 'box', 'work', 'wlv', 'rare', 'scouted', 'casDay', 'casN', 'deaths', 'signal', 'final', 'won', 'bossKills', 'nightsOk', 'frostHeart', 'jobsDone', 'grave', 'wx', 'food', 'buffs', 'plantPref', 'harvests', 'waters', 'cooked', 'meals', 'stepV', 'tips', 'guideOff', 'pins', 'pinN', 'pinsMade', 'ach', 'caved', 'dog', 'feasts', 'cooped', 'loads', 'dogSpot', 'barks', 'seasons', 'years', 'pens', 'flock', 'animals', 'eggsGot', 'milkGot', 'tamed', 'lostAnimals', 'wildGen'];
+const keepX = ['toured', 'beacons', 'visited', 'q', 'jobs', 'offers', 'offerDay', 'kt', 'hut', 'stash', 'box', 'work', 'wlv', 'rare', 'scouted', 'casDay', 'casN', 'deaths', 'signal', 'final', 'won', 'bossKills', 'nightsOk', 'frostHeart', 'jobsDone', 'grave', 'wx', 'food', 'buffs', 'plantPref', 'harvests', 'waters', 'cooked', 'meals', 'stepV', 'tips', 'guideOff', 'pins', 'pinN', 'pinsMade', 'ach', 'caved', 'dog', 'feasts', 'cooped', 'loads', 'dogSpot', 'barks', 'seasons', 'years', 'pens', 'flock', 'animals', 'eggsGot', 'milkGot', 'tamed', 'lostAnimals', 'wildGen'];
 function xSave() {
   const x = G.x, o = {}; for (const k of keepX) if (x[k] !== undefined) o[k] = x[k];
   const now = { crates: new Set(G.crates.map(c => c.id)), gold: new Set(G.gold.map(c => c.id)), spots: new Set(G.spots.map(c => c.id)), cchests: new Set(G.cchests.map(c => c.id)), npcs: new Set(G.npcs.map(c => c.id)) };
@@ -3752,7 +3766,7 @@ const visibleEl = e => e && !e.hidden && e.offsetParent !== null;
 function padLayer() {
   if (window.Rally && Rally.isOpen) return visibleEl($('rmenu')) ? $('rmenu') : 'race';
   if (window.Casino && Casino.isOpen) return $('casino');
-  for (const id of ['saves', 'coopov', 'settings', 'board', 'win', 'dead', 'talk', 'menu', 'paused', 'title', 'login']) { const e = $(id); if (e && !e.hidden) return e; }
+  for (const id of ['intro', 'tour', 'saves', 'coopov', 'settings', 'board', 'win', 'dead', 'talk', 'menu', 'paused', 'title', 'login']) { const e = $(id); if (e && !e.hidden) return e; }
   return null;
 }
 function focusables(root) { return [...root.querySelectorAll('button:not([disabled]),input:not([disabled]),select,[tabindex="0"]')].filter(e => e.offsetParent !== null && !e.closest('[hidden]')); }
@@ -3996,7 +4010,7 @@ function guideTarget() {
   if (q === 6) return [FIRE.x, FIRE.y];
   if (q === 7) { const n = nearest(G.npcs, p.x, p.y, 900, o => [o.x, o.y], o => o.kind === 'recruit'); return n && beds() > G.members.length ? [n.x, n.y - 10] : null; }
   if (q === 9) return [(DOCK.x0 + DOCK.x1) / 2, DOCK.y0 + 12];
-  return null;
+  return guideMore(q);
 }
 function edgeArrow(tx, ty, col, lab) {
   const sx = tx - camX, sy = ty - camY, m = 14;
@@ -4012,7 +4026,7 @@ function arrowAt(x, y, a, col) {
 }
 function drawGuides() {
   if (G.build) return;
-  const t = guideTarget(); if (t) edgeArrow(t[0], t[1], '#ffd24a');
+  const t = guideTarget(); if (t) edgeArrow(t[0], t[1], '#ffd24a'); helpDraw();
   const pin = (G.x.pins || []).find(q => q.way); if (pin && G.p.layer === 0) { if (Math.hypot(pin.x - G.p.x, pin.y - G.p.y) > 24) edgeArrow(pin.x, pin.y, PINC[pin.c], true); }
   for (const q of G.x.pins || []) if (G.p.layer === 0 && vis(q.x, q.y)) { ctx.fillStyle = '#2b2a33'; ctx.fillRect(q.x, q.y - 12, 1, 12); ctx.fillRect(q.x + 1, q.y - 13, 6, 6); ctx.fillStyle = PINC[q.c]; ctx.fillRect(q.x + 1, q.y - 12, 5, 4); }
 }
@@ -4928,6 +4942,451 @@ function backupTitle() {
   $('best').textContent = (($('best').textContent || '') + (window.LLH_STANDALONE ? ` · Saved in this browser (day ${sv.day})` : ` · Guest game kept on this device (day ${sv.day})`)).replace(/^ · /, '');
 }
 XT.localSave = () => localSave(); XT.backups = () => bkList().map(b => ({ day: b.day, why: b.why, n: b.s.length })); XT.backupNow = w => backupNow(w); XT.parseSave = t => parseSave(t)[1] || 'ok'; XT.openSaves = f => openSaves(f);
+
+// ---- x_v_help.js ----
+// ================= quest help: clear hints for every goal, a "More help" checklist and "Show me" arrows =================
+// coach text for every story step: what you need, where it is, which button to press
+GUIDE.length = 0;
+GUIDE.push(
+  'Walk ({move}) to the cracked fence pieces around camp (they show a hammer bubble) and press {act} to fix them. Each fix costs 1 wood. Follow the yellow arrow.',
+  'Trees grow all around camp. Walk up to one and press {act} to chop it: each tree gives 2 wood, so 12 wood is about 6 trees.',
+  'A pickaxe needs 4 wood and 3 stone. Pick up the small grey stones lying in the grass with {act} (big boulders need the pickaxe itself). Then press {craft}, open Tools and choose Pickaxe.',
+  'A torch post needs 2 wood and 1 fiber. Cut the tall grass tufts with {act} to get fiber. Then press {build}, pick the torch, place it with {act} and press {build} again to leave.',
+  'Night falls at the end of the day and zombies walk out of the sea. Stay inside the fence near the camp fire, fight with {act}, and fix broken fence pieces.',
+  'The farm beds are by the hut. Water dry beds (watering can, Tools tab) or wait for rain. When a crop is ripe, press {act} on it to harvest.',
+  'Cooking needs food. Pick berries from bushes with red dots, or use your carrots. Stand at the camp fire, press {act} and choose Roast carrots.',
+  'A tent needs 8 wood and 4 fiber: press {build} and pick Tent. Then find a person with a ! bubble out on the island and press {act} to talk.',
+  'A raft needs 16 wood and 8 fiber. Chop trees and cut grass, then press {craft}, open Tools and choose Raft.',
+  'Walk onto the dock at the south of camp and press {act} to launch your raft. Steer ({move}) and sail into another island\'s beach to land.',
+  'Each outer island has a beacon at its landmark. Gather that island\'s own resource (and some wood), walk up to the beacon and press {act} to start its trial.',
+  'Light the beacon on every outer island. Each one needs its own island resource. Open More help to see what the nearest one still needs.',
+  'The signal fire needs 60 wood, 30 stone, 15 scrap and 100 coins. Go to the stone ring on the beach by the dock and press {act} to build it.',
+  'Light the signal fire in daylight with {act}. The last night is the hardest: both great dead come. Hold on until dawn.',
+);
+STEPS.forEach((s, i) => { if (GUIDE[i]) s.h = GUIDE[i].replace(/\{(\w+)\}/g, (_, k) => keyL(k)); });
+
+// ---- where things are ----
+const RWHERE = {
+  wood: () => 'Chop trees with {act}. 2 wood each.',
+  stone: () => G.tools.pick ? 'Mine big grey boulders (3 each), or pick up the small stones in the grass.' : 'Pick up the small grey stones lying in the grass (1 each). Big boulders need a pickaxe.',
+  fiber: () => 'Cut the tall green grass tufts with {act}. 2 fiber each.',
+  food: () => 'Pick berry bushes (the bushes with red dots), harvest crops or go fishing.',
+  scrap: () => 'Break open crates and barrels, loot wreck chests, or do jobs from the board.',
+  coins: () => 'Do jobs from the board in camp, finish goals, or win races at the arcade.',
+};
+const RNODE = { wood: 'tree', fiber: 'fiber', food: 'berry', coconut: 'coconut', ice: 'ice', obsidian: 'obsidian', glyph: 'glyph', brass: 'salvage', lily: 'lily' };
+const isleOfRes = r => { const k = RNODE[r] && NODEX[RNODE[r]] && NODEX[RNODE[r]].isle; return k ? ISLES.findIndex(s => s.kind === k) : -1; };
+function whereRes(r) {
+  if (RWHERE[r]) return RWHERE[r]();
+  const i = isleOfRes(r); if (i > 0) return `${NODEX[RNODE[r]].label} on ${ISLES[i].name}.${NODEX[RNODE[r]].need ? ' You need a pickaxe.' : ''}`;
+  return 'Found out on the islands.';
+}
+const resN = r => G.res[r] || 0;
+function needRows(cost) { return Object.entries(cost).map(([r, n]) => [resN(r) >= n, `${n} ${iname(r)} <small>(you have ${Math.min(resN(r), 9999)})</small>`, 'r:' + r, whereRes(r)]); }
+function nearNode(kinds, x, y) {
+  for (const R of [300, 800, 1600, 3200]) {
+    let best = null, bd = 1e9;
+    nodeGrid.query(x - R, y - R, x + R, y + R, n => { if (n.hp > 0 && kinds.includes(n.k)) { const d = Math.hypot(n.x - x, n.y - y); if (d < bd) { bd = d; best = n; } } });
+    if (best) return best;
+  }
+  return null;
+}
+const nextBeacon = () => { const p = G.p; let b = -1, bd = 1e9; for (let i = 1; i < ISLES.length; i++) { const B = ISLES[i].bc; if (!B || G.x.beacons[i]) continue; const d = Math.hypot(B.x - p.x, B.y - p.y); if (d < bd) { bd = d; b = i; } } return b; };
+// a finder returns [x, y, what it is] for the nearest one, or null
+function findT(f) {
+  const p = G.p;
+  if (f.startsWith('r:')) {
+    const r = f.slice(2);
+    if (r === 'coins') return [BOARD.x, BOARD.y, 'the job board'];
+    if (r === 'scrap') { const c = nearest(G.crates, p.x, p.y, 4000, o => [o.x, o.y]); return c ? [c.x, c.y, c.chest ? 'a wreck chest' : 'a crate'] : [BOARD.x, BOARD.y, 'the job board']; }
+    if (r === 'stone') { const n = nearNode(G.tools.pick ? ['pebble', 'rock'] : ['pebble'], p.x, p.y); return n ? [n.x, n.y, n.k === 'rock' ? 'a boulder' : 'a small stone'] : null; }
+    const ii = isleOfRes(r); if (ii > 0 && isleAt(p.x, p.y) !== ii) return [ISLES[ii].x, ISLES[ii].y, ISLES[ii].name];
+    const k = RNODE[r]; if (!k) return null; const n = nearNode([k], p.x, p.y);
+    return n ? [n.x, n.y, k === 'tree' ? 'a tree' : k === 'berry' ? 'a berry bush' : k === 'fiber' ? 'tall grass' : iname(r)] : null;
+  }
+  if (f === 'fence') { const w = campWalls().filter(w => w.hp < w.max).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0]; return w ? [...wallMid(w), 'a broken fence'] : null; }
+  if (f === 'fire') return [FIRE.x, FIRE.y, 'the camp fire'];
+  if (f === 'board') return [BOARD.x, BOARD.y, 'the job board'];
+  if (f === 'crops') { const c = G.cells.find(c => c.st === 3) || G.cells.find(c => c.st > 0 && !(c.wet > 0)) || G.cells[0]; return c ? [c.x + 6, c.y + 6, 'the farm beds'] : null; }
+  if (f === 'recruit') { const n = nearest(G.npcs, p.x, p.y, 6000, o => [o.x, o.y], o => o.kind === 'recruit'); return n ? [n.x, n.y - 6, 'someone who wants to join'] : null; }
+  if (f === 'dock') return [(DOCK.x0 + DOCK.x1) / 2, DOCK.y0 + 12, 'the dock'];
+  if (f === 'island') { let b = -1, bd = 1e9; for (let i = 1; i < ISLES.length; i++) { if (G.x.visited[i]) continue; const d = Math.hypot(ISLES[i].x - p.x, ISLES[i].y - p.y); if (d < bd) { bd = d; b = i; } } return b > 0 ? [ISLES[b].x, ISLES[b].y, ISLES[b].name] : null; }
+  if (f === 'beacon') { const i = nextBeacon(); return i > 0 ? [ISLES[i].bc.x, ISLES[i].bc.y, `the ${ISLES[i].name} beacon`] : null; }
+  if (f === 'pyre') return [PYRE.x, PYRE.y, 'the signal fire ring'];
+  return null;
+}
+// ---- the checklist for each goal: [done, text, finder, extra] ----
+function helpFor(q) {
+  const x = G.x, p = G.p, tb = id => TOOLS.find(t => t.id === id) || BUILDS.find(t => t.id === id), built = k => G.builds.some(b => b.kind === k);
+  switch (q) {
+    case 0: { const n = campWalls().filter(w => w.hp < w.max).length; return [[resN('wood') >= 1, `Wood to fix with <small>(1 per piece, you have ${resN('wood')})</small>`, 'r:wood', RWHERE.wood()], [n === 0, `Fix the cracked fence pieces <small>(${n} left)</small>`, 'fence', 'Walk up to one and press {act}.']]; }
+    case 1: return needRows({ wood: 12 });
+    case 2: return [...needRows(tb('pick').cost), [!!G.tools.pick, 'Craft it: press {craft}, open Tools, choose Pickaxe', null, 'You can craft anywhere, no table needed.']];
+    case 3: return [...needRows(tb('torch').cost), [built('torch'), 'Build it: press {build}, pick Torch post, place it with {act}', null, 'Put it near your camp so it lights up the dark.']];
+    case 4: return [[G.phase !== 'day', 'Wait for night to fall', null, 'The day bar at the top shows how long is left.'], [false, 'Stay inside the fence near the camp fire', 'fire', 'The dead head for your fire.'], [campWalls().every(w => w.hp >= w.max), 'Keep the fence fixed', 'fence', 'Press {act} at a broken piece. Costs 1 wood.'], [resN('bandage') > 0, 'Bandages heal you', null, 'Use one from your hotbar if you get hurt.']];
+    case 5: return [[G.cells.some(c => c.st > 0), 'Crops are growing in the farm beds', 'crops', 'The beds are by the hut. Plant seeds with {act} if a bed is empty.'], [G.cells.some(c => c.st === 3), 'Wait for a crop to ripen', 'crops', 'Water dry beds with a watering can (Tools tab), or wait for rain.'], [(x.harvests || 0) >= 1, 'Harvest a ripe crop with {act}', 'crops', '']];
+    case 6: return [[resN('food') >= 2, `2 food to cook <small>(you have ${resN('food')})</small>`, 'r:food', RWHERE.food()], [(x.cooked || 0) >= 1, 'Cook at the camp fire: press {act} there', 'fire', 'Roast carrots fill your belly so you heal on your own.']];
+    case 7: return [...(beds() > G.members.length ? [] : needRows(tb('tent').cost)), [beds() > G.members.length, 'A free bed: press {build} and pick Tent', null, 'Each tent is a bed for one member.'], [G.members.length >= 1, 'Find someone with a ! bubble and ask them to join', 'recruit', 'Press {act} next to them to talk.']];
+    case 8: return [...needRows(tb('raft').cost), [!!(G.tools.raft || G.tools.sail), 'Craft it: press {craft}, open Tools, choose Raft', null, '']];
+    case 9: return [[!!(G.tools.raft || G.tools.sail), 'Have a raft', null, 'Craft one in the Tools tab.'], [!!p.boat, 'Launch it: walk onto the dock and press {act}', 'dock', 'You can also launch from any shore.'], [false, 'Sail into another island\'s beach', 'island', 'Six islands lie out at sea.']];
+    case 10: case 11: {
+      const i = nextBeacon(); if (i < 0) return [[true, 'Every beacon is lit', null, '']];
+      const s = ISLES[i];
+      return [[litCount() >= (q === 10 ? 1 : 6), `Beacons lit: ${litCount()} of ${q === 10 ? 1 : 6}`, null, `Next up: ${s.name}.`], ...needRows(BEACON_COST[s.kind]), [false, `Go to the ${s.name} beacon and press {act}`, 'beacon', esc(TRIAL[s.kind][1])]];
+    }
+    case 12: return [...needRows(SIGNAL_COST), [!!x.signal, 'Build it at the stone ring by the dock', 'pyre', 'Press {act} at the ring.']];
+    case 13: return [[G.phase === 'day', 'Wait for daylight', null, 'It can only be lit by day.'], [false, 'Light the signal fire with {act}', 'pyre', ''], [!!x.won, 'Hold on until dawn', 'fire', 'Repair walls, load turrets and keep bandages in your hotbar.']];
+  }
+  return [[false, 'Take jobs from the board and beat your records', 'board', '']];
+}
+const keysIn = s => s.replace(/\{(\w+)\}/g, (_, k) => `<kbd>${esc(keyL(k))}</kbd>`);
+let HELPT = null, helpT = 0, helpPos = null;
+function openHelp() {
+  if (!G || G.visit) return;
+  openPanel('Help', () => {
+    const q = G.x.q, s = STEPS[q], rows = helpFor(q);
+    const list = rows.map(([ok, t, f, e]) => `<div class="hrow${ok ? ' ok' : ''}"><span class="hk" aria-hidden="true">${ok ? '✔' : '○'}</span><div><b>${keysIn(t)}</b>${e ? `<small>${keysIn(e)}</small>` : ''}</div>${f ? `<button class="btn small" data-show="${esc(f)}">Show me</button>` : ''}</div>`).join('');
+    return `<p class="hgoal"><b>Goal ${q + 1}:</b> ${esc(s.t)}${s.p ? ` (${s.p()})` : ''}</p>${GUIDE[q] ? `<p class="fine">${fillKeys(GUIDE[q])}</p>` : ''}
+      <div class="hlist">${list}</div>
+      <p class="fine">"Show me" closes this and puts a <b style="color:#3aa7d8">blue arrow</b> on screen that leads you to the nearest one.</p>
+      <div class="row"><button class="btn small" data-hall>All goals</button><button class="btn small" data-tour>Show me around</button></div>`;
+  }, B => {
+    B.querySelectorAll('[data-show]').forEach(b => b.onclick = () => showMe(b.dataset.show));
+    B.querySelector('[data-hall]').onclick = () => openMenu('goals');
+    B.querySelector('[data-tour]').onclick = () => { closeMenu(); startTour(true); };
+  });
+}
+function showMe(f) {
+  closeMenu(); const t = findT(f);
+  if (!t) { HELPT = null; toast('Nothing like that nearby right now. Try exploring a little further'); return; }
+  if (Math.hypot(t[0] - G.p.x, t[1] - G.p.y) < 20) { toast(`It's right here: ${t[2]}`); return; }
+  HELPT = { f, q: G.x.q }; helpPos = t; helpT = .5; toast(`Follow the blue arrow to ${t[2]}`); sfx(660, .08, 'triangle', .05, 220);
+}
+function helpDraw() {
+  if (!HELPT || G.build || G.p.layer !== 0) return;
+  if (G.x.q !== HELPT.q && !HELPT.f.startsWith('r:')) { HELPT = null; return; }
+  if ((helpT -= 1 / 60) <= 0) { helpT = .5; helpPos = findT(HELPT.f); if (!helpPos) { HELPT = null; return; } }
+  const [tx, ty, lab] = helpPos, d = Math.hypot(tx - G.p.x, ty - G.p.y);
+  const there = HELPT.f === 'island' ? isleAt(G.p.x, G.p.y) > 0 && !G.p.boat : d < (HELPT.f === 'fire' || HELPT.f === 'crops' ? 30 : 18);
+  if (there) { toast(`You found ${lab}!`); jingle(); HELPT = null; return; }
+  edgeArrow(tx, ty, '#5ad1ff', true);
+}
+// ---- buttons that open help ----
+{
+  const c = $('coach'), hb = el('button', { class: 'btn small', id: 'coachhelp', text: 'More help' });
+  const row = el('div', { class: 'cbtns' }, c); row.append(hb, $('coachx'));
+  hb.onclick = () => { if (running && !paused) openHelp(); };
+  $('goal').onclick = () => { if (running && !paused && !G.visit) openHelp(); };
+  $('goal').title = 'Tap for help with this goal';
+  const pb = el('button', { class: 'btn', id: 'phelp', text: 'Help' }); $('resume').after(pb);
+  pb.onclick = () => { $('paused').hidden = true; paused = false; openHelp(); };
+}
+// yellow guide arrow for the crafting goals: point at whatever is still missing
+let gmT = 0, gmPos = null, gmQ = -1;
+function guideMore(q) {
+  if (HELPT) return null;
+  const miss = c => Object.entries(c).find(([r, n]) => resN(r) < n), tb = id => TOOLS.find(t => t.id === id) || BUILDS.find(t => t.id === id);
+  let f = null;
+  if (q === 2 && !G.tools.pick) { const m = miss(tb('pick').cost); f = m && 'r:' + m[0]; }
+  else if (q === 3) { const m = miss(tb('torch').cost); f = m && 'r:' + m[0]; }
+  else if (q === 8) { const m = miss(tb('raft').cost); f = m && 'r:' + m[0]; }
+  else if (q === 10 || q === 11) f = 'beacon';
+  else if (q === 12 || q === 13) f = 'pyre';
+  if (!f) return null;
+  if (gmQ !== q || (gmT -= 1 / 60) <= 0) { gmT = .6; gmQ = q; gmPos = findT(f); }
+  if (!gmPos || Math.hypot(gmPos[0] - G.p.x, gmPos[1] - G.p.y) < 24) return null;
+  return [gmPos[0], gmPos[1]];
+}
+XT.help = { findT, helpFor, openHelp, showMe, get target() { return HELPT; } };
+
+// ---- x_w_tour.js ----
+// ================= welcome tour: a friendly walk around the screen and the camp for new players =================
+const TOUR = [
+  { t: 'Welcome to Last Light Harbor!', b: 'The storm is over and you made it to shore. This little camp on Harbor Isle is yours now.\n\nLet\'s take a quick look around so you know where everything is. It takes about a minute.', first: 1 },
+  { t: 'This is you', b: 'Move with {move}. Walk up to anything and press {act} to use it: chop trees, pick things up, talk to people, open chests and fix the fence.', w: () => [G.p.x, G.p.y - 6], r: 22 },
+  { t: 'Your supplies', b: 'Wood, stone, fiber, food and coins show up here as you gather them. Everything also goes in your Bag ({bag}): 30 slots that hold up to 200 each.', e: ['res'] },
+  { t: 'Health and hunger', b: 'Hearts are your health. The bowl is your belly: eat food ({eat}) or cook a meal at the fire. With a full belly you heal on your own.', e: ['hearts', 'belly'] },
+  { t: 'Day, night and seasons', b: 'This bar shows how much daylight is left. At night the drowned walk out of the sea, so be home by dark. Every 4 days the season changes.', e: ['phase', 'season'] },
+  { t: 'Your goal', b: 'This always shows what to do next. Tap it any time for a step-by-step checklist, where to find what you need, and a "Show me" arrow that leads you there.', e: ['goal'] },
+  { t: 'Tips and help', b: 'This card explains the next step and which buttons to press. "More help" opens the checklist. The yellow arrow on screen points the way.', e: ['coach'] },
+  { t: 'The map', b: 'The corner map shows the land around you. The blinking square is you. Tap it (or press {map}) to see the whole sea and drop pins.', e: ['mapbox'] },
+  { t: 'Your hotbar', b: 'The first 5 slots of your bag. Pick one with {hot} to hold a tool, weapon, seeds or food, and press {use} to use it.', e: ['hot'] },
+  { t: 'Menus', b: 'Bag ({bag}), Craft ({craft}) and Build ({build}). Craft makes tools like the pickaxe. Build places walls, torches and tents. Pause with {pause}.', e: ['mini'] },
+  { t: 'The camp fire', b: 'The heart of your camp. Cook meals here. At night the dead head straight for it, so keep the fence around camp fixed.', w: () => [FIRE.x, FIRE.y], r: 26 },
+  { t: 'The job board', b: 'People post jobs here for coins and loot. Come back whenever you want something to do.', w: () => [BOARD.x, BOARD.y - 4], r: 22 },
+  { t: 'The stash', b: 'Keep spare loot safe in here. Later you can upgrade weapons at the workshop on the other side of camp.', w: () => [STASH.x, STASH.y - 2], r: 20 },
+  { t: 'Arcade and casino', b: 'Race in Turbo Dust Rally for coins, or bet your supplies at the Lucky Tide Casino. Walk up and press {act}.', w: () => [(ARC.x + CAS.x) / 2, ARC.y + 6], r: 30 },
+  { t: 'The dock', b: 'Once you craft a raft, launch it from here to sail to six more islands. Each one has a beacon to light.', w: () => [(DOCK.x0 + DOCK.x1) / 2, DOCK.y0 + 10], r: 30 },
+  { t: 'You\'re all set!', b: 'Your first goal: fix the broken fence. Follow the yellow arrow, and tap the goal at the top whenever you\'re not sure what to do.\n\nGood luck out there, and keep the fire burning.', last: 1 },
+];
+let tourI = -1, tourList = [], tourRaf = 0, tourWait = 0;
+const tourEl = el('div', { id: 'tour', hidden: '', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tourh' }, $('frame'));
+tourEl.innerHTML = '<div class="tspot" aria-hidden="true"></div><div class="card tcard"><p class="tstep"></p><h2 id="tourh"></h2><div class="tbody"></div><div class="row"><button class="btn small" id="tback">Back</button><button class="btn" id="tnext">Next</button></div><button class="linkbtn" id="tskip">Skip the tour</button></div>';
+const tSpot = tourEl.querySelector('.tspot'), tCard = tourEl.querySelector('.tcard');
+const shown = e => e && !e.hidden && e.offsetParent !== null && e.getBoundingClientRect().width > 0;
+function tourOK(s) { return s.w || s.first || s.last || (s.e && s.e.some(id => shown($(id)))); }
+function startTour(force) {
+  if (!G || !running || G.visit || tourI >= 0) return;
+  if (G.build) stopBuild(); if (!$('menu').hidden) closeMenu();
+  tourList = TOUR.filter(s => !force || !s.first); paused = true; tourEl.hidden = false; tourI = 0;
+  TOURCAM = { x: G.p.x, y: G.p.y }; tourShow(); tourRaf = requestAnimationFrame(tourTick);
+}
+function tourEnd() {
+  tourEl.hidden = true; tourI = -1; TOURCAM = null; cancelAnimationFrame(tourRaf);
+  try { localStorage.setItem('llh-toured', '1'); } catch (e) {}
+  if (G?.x) G.x.toured = 1; paused = false; coachHud(true); autosave();
+}
+function tourGo(d) {
+  let i = tourI + d;
+  while (i >= 0 && i < tourList.length && !tourOK(tourList[i])) i += d;
+  if (i >= tourList.length) return tourEnd(); if (i < 0) return;
+  tourI = i; tourShow(); sfx(520 + i * 20, .05, 'triangle', .04, 60);
+}
+function tourShow() {
+  const s = tourList[tourI]; if (!s) return;
+  const n = tourList.filter(tourOK).length, k = tourList.slice(0, tourI + 1).filter(tourOK).length;
+  tourEl.querySelector('.tstep').textContent = s.first ? '' : `${k} of ${n}`;
+  $('tourh').textContent = s.t;
+  const body = s.b;
+  tourEl.querySelector('.tbody').innerHTML = body.split('\n\n').map(p => `<p>${fillKeys(p)}</p>`).join('');
+  $('tback').hidden = !!s.first || tourI === 0; $('tskip').hidden = !!s.last;
+  $('tnext').textContent = s.first ? 'Show me around' : s.last ? 'Let\'s go!' : 'Next';
+  $('tskip').textContent = s.first ? 'No thanks, I\'ll explore on my own' : 'Skip the tour';
+  tourEl.classList.toggle('center', !!(s.first || s.last)); tourPlace(); $('tnext').focus();
+}
+function tourRect(s) {
+  const f = $('frame').getBoundingClientRect();
+  if (s.e) {
+    const rs = s.e.map($).filter(shown).map(e => e.getBoundingClientRect()); if (!rs.length) return null;
+    const x0 = Math.min(...rs.map(r => r.left)), y0 = Math.min(...rs.map(r => r.top)), x1 = Math.max(...rs.map(r => r.right)), y1 = Math.max(...rs.map(r => r.bottom));
+    return { x: x0 - f.left - 5, y: y0 - f.top - 5, w: x1 - x0 + 10, h: y1 - y0 + 10 };
+  }
+  if (s.w) { const [wx, wy] = s.w(), r = s.r * SC; return { x: (wx - camX) * SC - r - 4, y: (wy - camY) * SC - r - 4, w: r * 2 + 8, h: r * 2 + 8, round: 1 }; }
+  return null;
+}
+function tourPlace() {
+  const s = tourList[tourI]; if (!s) return;
+  const R = tourRect(s), F = $('frame'), W = F.clientWidth, H = F.clientHeight;
+  if (!R) { tSpot.style.cssText = `left:${W / 2}px;top:${H / 2}px;width:0;height:0`; tCard.style.cssText = ''; return; }
+  tSpot.style.cssText = `left:${R.x}px;top:${R.y}px;width:${R.w}px;height:${R.h}px;border-radius:${R.round ? '50%' : '10px'}`;
+  const cw = Math.min(340, W - 16), ch = tCard.offsetHeight || 180;
+  let x = Math.min(Math.max(8, R.x + R.w / 2 - cw / 2), W - cw - 8), y;
+  if (R.y + R.h + 12 + ch < H) y = R.y + R.h + 12; else if (R.y - 12 - ch > 0) y = R.y - 12 - ch;
+  else { y = Math.max(8, (H - ch) / 2); x = R.x + R.w / 2 < W / 2 ? Math.min(W - cw - 8, R.x + R.w + 12) : Math.max(8, R.x - cw - 12); }
+  tCard.style.cssText = `left:${x}px;top:${y}px;width:${cw}px`;
+}
+let tourLast = 0;
+function tourTick(now) {
+  if (tourI < 0) return;
+  const dt = Math.min(.05, ((now || 0) - tourLast) / 1000 || .016); tourLast = now || 0;
+  const s = tourList[tourI], tgt = s && s.w ? s.w() : [G.p.x, G.p.y];
+  TOURCAM.x += (tgt[0] - TOURCAM.x) * Math.min(1, dt * 4); TOURCAM.y += (tgt[1] - TOURCAM.y) * Math.min(1, dt * 4);
+  if (s && (s.w || s.e)) tourPlace();
+  tourRaf = requestAnimationFrame(tourTick);
+}
+$('tnext').onclick = () => tourGo(1); $('tback').onclick = () => tourGo(-1); $('tskip').onclick = () => tourEnd();
+addEventListener('keydown', e => {
+  if (tourI < 0) return; const k = e.key;
+  if (k === 'Escape') tourEnd(); else if (k === 'ArrowRight' || k === 'Enter' && document.activeElement === document.body) tourGo(1); else if (k === 'ArrowLeft') tourGo(-1); else if (k === 'Tab' || k === 'Enter' || k === ' ') return;
+  e.preventDefault(); e.stopImmediatePropagation();
+}, true);
+addEventListener('resize', () => { if (tourI >= 0) tourPlace(); });
+// new players get the welcome a moment after they first arrive
+setInterval(() => {
+  if (tourI >= 0 || !G || !G.x || !running || paused || G.visit || G.x.toured || G.x.q > 0 || G.day > 1 || window.INTRO_ON) { tourWait = 0; return; }
+  let seen = 0; try { seen = +localStorage.getItem('llh-toured') || 0; } catch (e) {}
+  if (seen) { G.x.toured = 1; return; }
+  if ((tourWait += .25) >= 1.2) startTour(false);
+}, 250);
+{
+  const b = el('button', { class: 'btn', id: 'ptour', text: 'Show me around' }); $('phelp').after(b);
+  b.onclick = () => { $('paused').hidden = true; paused = false; startTour(true); };
+}
+XT.tour = { start: startTour, end: tourEnd, next: () => tourGo(1), get i() { return tourI; }, get list() { return tourList; } };
+
+// ---- x_x_intro.js ----
+// ================= cinematic intro: plays every time the game opens (skippable, can be turned off in Settings) =================
+window.INTRO_ON = false;
+const INTRO = (() => {
+  const W = 320, H = 180, HZ = 112;
+  const ov = el('div', { id: 'intro', role: 'dialog', 'aria-label': 'Intro', hidden: '' }, document.body);
+  ov.innerHTML = `<canvas width="${W}" height="${H}"></canvas><div class="icap" aria-live="polite"></div>
+    <div class="ititle"><h1>Last Light Harbor</h1><p>Keep the fire burning.</p></div><p class="ipress"></p>
+    <button class="isnd" type="button">♪ Tap for sound</button><button class="btn small iskip" type="button">Skip ›</button>`;
+  const cv = ov.querySelector('canvas'), g = cv.getContext('2d'), cap = ov.querySelector('.icap'), ttl = ov.querySelector('.ititle'), press = ov.querySelector('.ipress'), snd = ov.querySelector('.isnd'), skip = ov.querySelector('.iskip');
+  const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+  const STARS = Array.from({ length: 90 }, () => [rnd() * W, rnd() * (HZ - 8), rnd() * 6, rnd() < .15]);
+  const WAVES = Array.from({ length: 70 }, () => [rnd(), rnd(), rnd()]);
+  const CLOUDS = Array.from({ length: 9 }, () => [rnd() * 420 - 50, 6 + rnd() * 40, 30 + rnd() * 50, rnd()]);
+  const RAIN = Array.from({ length: 120 }, () => [rnd() * W, rnd() * H, .7 + rnd() * .6]);
+  const ZOMS = [[70, .2], [112, .0], [196, .45], [236, .15], [268, .6]];
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const CAPS = [[.8, 'The storm took the ship, and everyone on it…'], [5.9, '…but the sea left you one more chance.'], [10.3, 'Every night, the drowned walk out of the sea.'], [13.6, 'So you light a fire.'], [15.2, '']];
+  const END = 22, LIGHTNING = [1.1, 3.4, 4.6];
+  let t = 0, last = 0, raf = 0, done = true, capI = -1, ending = 0, ac = null, master = null, fired = {}, onEnd = null, taps = 0;
+  const lerp = (a, b, k) => a + (b - a) * Math.max(0, Math.min(1, k)), ease = k => k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k);
+  const rect = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+  const mix = (a, b, k) => { const p = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)), A = p(a), B = p(b); return `rgb(${A.map((v, i) => Math.round(lerp(v, B[i], k))).join(',')})`; };
+  // ---------- drawing ----------
+  function sky(dawn, flash) {
+    const gr = g.createLinearGradient(0, 0, 0, HZ);
+    gr.addColorStop(0, mix('#070c22', '#3a3f78', dawn)); gr.addColorStop(.7, mix('#13234a', '#c96f6a', dawn)); gr.addColorStop(1, mix('#1d3561', '#ffc27a', dawn));
+    g.fillStyle = gr; g.fillRect(0, 0, W, HZ);
+    for (const [x, y, ph, big] of STARS) { const a = (.45 + .55 * Math.sin(t * 2 + ph * 3)) * (1 - dawn); if (a <= .05) continue; g.globalAlpha = a; rect('#f4f1d8', x, y, big ? 2 : 1, 1); }
+    g.globalAlpha = 1 - dawn * .7; const mx = 250, my = 30;
+    const mg = g.createRadialGradient(mx, my, 2, mx, my, 34); mg.addColorStop(0, 'rgba(244,241,216,.35)'); mg.addColorStop(1, 'rgba(244,241,216,0)'); g.fillStyle = mg; g.fillRect(mx - 34, my - 34, 68, 68);
+    rect('#f4f1d8', mx - 6, my - 6, 12, 12); rect('#f4f1d8', mx - 7, my - 4, 14, 8); rect('#dcd6b0', mx - 2, my - 3, 3, 3); rect('#dcd6b0', mx + 2, my + 1, 2, 2); g.globalAlpha = 1;
+    if (flash > 0) { g.globalAlpha = flash; rect('#dfe8ff', 0, 0, W, HZ); g.globalAlpha = 1; }
+  }
+  function clouds(dark, speed) {
+    for (const c of CLOUDS) { const x = ((c[0] + t * speed * (6 + c[3] * 6)) % 470) - 60; g.globalAlpha = dark; rect('#0a1128', x, c[1], c[2], 6); rect('#0a1128', x + 6, c[1] - 4, c[2] - 14, 5); rect('#16224a', x + 4, c[1] + 6, c[2] - 6, 2); }
+    g.globalAlpha = 1;
+  }
+  function sea(dawn, glow) {
+    const gr = g.createLinearGradient(0, HZ, 0, H); gr.addColorStop(0, mix('#173a63', '#d08a6a', dawn * .8)); gr.addColorStop(1, mix('#06142a', '#2b4a6e', dawn)); g.fillStyle = gr; g.fillRect(0, HZ, W, H - HZ);
+    for (const [a, b, c] of WAVES) { const d = b * b, y = HZ + 2 + d * (H - HZ - 4), len = 3 + d * 14, x = ((a * 400 + t * (4 + d * 14) * (c < .5 ? 1 : -1)) % 400 + 400) % 400 - 40; g.globalAlpha = .35 + d * .5; rect(c < .3 ? mix('#5fb6d6', '#ffe0a8', dawn) : mix('#2f6f9e', '#f0a070', dawn), x, y, len, 1); }
+    g.globalAlpha = (1 - dawn) * .5; for (let y = HZ + 2; y < H; y += 3) { const w = 4 + (y - HZ) * .25, x = 250 - w / 2 + Math.sin(t * 2 + y) * 3; rect('#f4f1d8', x, y, w, 1); } g.globalAlpha = 1;
+    if (glow) { const fg = g.createRadialGradient(160, 150, 4, 160, 150, 40 + glow * 120); fg.addColorStop(0, `rgba(255,170,80,${.35 * glow})`); fg.addColorStop(1, 'rgba(255,170,80,0)'); g.fillStyle = fg; g.fillRect(0, HZ, W, H - HZ); }
+  }
+  function wreck(x, flash) { // broken ship on the horizon, seen in the lightning
+    g.globalAlpha = .55 + flash * .45; const c = flash > .1 ? '#3a3448' : '#0c1428';
+    g.save(); g.translate(x, HZ - 1); g.rotate(-.18);
+    rect(c, -26, -6, 50, 6); rect(c, -22, -9, 20, 3); rect(c, -6, -34, 2, 28); rect(c, 10, -22, 2, 16); rect(c, -4, -30, 12, 1); rect(c, -14, -26, 10, 9); g.restore(); g.globalAlpha = 1;
+  }
+  function island(ox, dawn) {
+    const c = mix('#0b1820', '#2b3a3a', dawn), c2 = mix('#122630', '#3d4d44', dawn);
+    g.fillStyle = c; g.beginPath(); g.moveTo(ox + 120, HZ); g.lineTo(ox + 150, HZ - 10); g.lineTo(ox + 190, HZ - 18); g.lineTo(ox + 230, HZ - 22); g.lineTo(ox + 262, HZ - 44); g.lineTo(ox + 290, HZ - 48); g.lineTo(ox + 300, HZ - 30); g.lineTo(ox + 340, HZ - 12); g.lineTo(ox + 380, HZ); g.fill();
+    for (const [px, h, l] of [[160, 22, 1], [176, 28, -1], [204, 26, 1], [222, 31, -1], [318, 22, 1]]) palm(ox + px, HZ - (px < 190 ? 12 : px > 300 ? 18 : 20), h, l, c2);
+    // lighthouse
+    const lx = ox + 280, ly = HZ - 48; rect(c, lx - 4, ly - 30, 8, 30); rect(c, lx - 5, ly - 34, 10, 4); rect(c, lx - 3, ly - 40, 6, 6); rect(c, lx - 4, ly - 42, 8, 2);
+    for (let i = 0; i < 3; i++) rect(mix('#5a2b2b', '#a34a3a', dawn), lx - 4, ly - 26 + i * 9, 8, 3);
+    const a = t * 1.3, lamp = [lx, ly - 37], k = Math.cos(a);
+    g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = (.18 + .22 * Math.abs(k)) * (1 - dawn * .7);
+    const len = 260, sp = .09, dir = k > 0 ? 1 : -1, ang = dir > 0 ? Math.sin(a) * .25 : Math.PI + Math.sin(a) * .25;
+    const bg = g.createLinearGradient(lamp[0], lamp[1], lamp[0] + Math.cos(ang) * len, lamp[1] + Math.sin(ang) * len); bg.addColorStop(0, '#fff6c2'); bg.addColorStop(1, 'rgba(255,246,194,0)');
+    g.fillStyle = bg; g.beginPath(); g.moveTo(lamp[0], lamp[1]); g.lineTo(lamp[0] + Math.cos(ang - sp) * len, lamp[1] + Math.sin(ang - sp) * len); g.lineTo(lamp[0] + Math.cos(ang + sp) * len, lamp[1] + Math.sin(ang + sp) * len); g.fill(); g.restore();
+    rect('#fff6c2', lx - 2, ly - 39, 4, 3);
+  }
+  function palm(x, y, h, lean, c) {
+    for (let i = 0; i < h; i++) rect(c, x + Math.round(Math.sin(i / h * 1.4) * 4 * lean), y - i, 2, 1);
+    const tx = x + Math.round(Math.sin(1.4) * 4 * lean), ty = y - h, sw = Math.sin(t * 1.6 + x) * 1.5;
+    for (const [dx, dy] of [[-9, 3], [9, 3], [-6, -3], [7, -3], [-11, 6], [11, 6]]) for (let k = 0; k <= 8; k++) rect(c, tx + dx * k / 8 + sw * k / 8, ty + dy * k / 8 + (k * k) / 20, 2, 1);
+  }
+  function raft(x, y) {
+    rect('#3a2414', x - 8, y, 16, 3); rect('#5a3a22', x - 8, y, 16, 1); rect('#1a1420', x - 1, y - 7, 3, 7); rect('#1a1420', x - 2, y - 9, 4, 3); rect('#e8a865', x, y - 9, 2, 1);
+    rect('#2b1c12', x + 5, y - 12, 1, 12); g.globalAlpha = .9; rect('#8f8a7a', x + 6, y - 12, 5, 7); g.globalAlpha = 1;
+  }
+  function shore(dawn) {
+    rect(mix('#10233c', '#3b5f80', dawn), 0, 96, W, 30);
+    for (let x = 0; x < W; x += 2) { const y = 122 + Math.round(Math.sin(x * .07 + t * 1.5) * 1.5); rect(mix('#7fb0c9', '#fff3d6', dawn), x, y, 2, 1); }
+    const sg = g.createLinearGradient(0, 124, 0, H); sg.addColorStop(0, mix('#3a3448', '#d9b77a', dawn)); sg.addColorStop(1, mix('#1d1a26', '#a5814e', dawn)); g.fillStyle = sg; g.fillRect(0, 124, W, H - 124);
+    for (let i = 0; i < 40; i++) rect(mix('#2a2633', '#c49a5e', dawn), (i * 53) % W, 130 + (i * 29) % 46, 2, 1);
+  }
+  function zombie(x, rise, sway, fade, glow) {
+    if (fade <= 0) return; const y = 124 + (1 - rise) * 22, s = Math.sin(t * 2 + x) * sway;
+    g.save(); g.beginPath(); g.rect(0, 0, W, 123 + (rise > .95 ? 40 : 0)); g.clip(); g.globalAlpha = fade;
+    const c = '#13201c'; rect(c, x - 3 + s, y - 18, 7, 12); rect(c, x - 2 + s, y - 24, 5, 6); rect(c, x - 3, y - 6, 3, 6); rect(c, x + 1, y - 6, 3, 6); rect(c, x + 3 + s, y - 17, 7, 2); rect(c, x + 2 + s, y - 14, 8, 2);
+    rect(glow, x - 1 + s, y - 22, 1, 1); rect(glow, x + 1 + s, y - 22, 1, 1);
+    g.globalCompositeOperation = 'lighter'; g.globalAlpha = fade * .35; rect(glow, x - 2 + s, y - 23, 5, 3); g.restore();
+  }
+  function fire(k) {
+    const x = 160, y = 152; rect('#3a2414', x - 7, y, 14, 2); rect('#5a3a22', x - 5, y - 1, 10, 2);
+    if (k <= 0) return; const f = Math.floor(t * 10) % 3;
+    const h = 6 + 5 * k; for (let i = 0; i < h; i++) { const w = Math.max(1, Math.round((h - i) * .7 + Math.sin(t * 13 + i) )); rect(i < h * .35 ? '#ffe066' : i < h * .7 ? '#ff9a2e' : '#e5484d', x - w / 2 + (i > 3 ? Math.sin(t * 9 + i + f) : 0), y - 1 - i, w, 1); }
+    for (let i = 0; i < 5; i++) { const ph = (t * .8 + i * .21) % 1; g.globalAlpha = 1 - ph; rect('#ffb05a', x + Math.sin(i * 7 + t * 2) * 6 * ph, y - 10 - ph * 30, 1, 1); } g.globalAlpha = 1;
+  }
+  function rain(a) { if (a <= 0) return; g.globalAlpha = a * .5; for (const r of RAIN) { const x = (r[0] - t * 60 * r[2]) % W, y = (r[1] + t * 220 * r[2]) % H; rect('#9fc3e8', (x + W) % W, y, 1, 4); } g.globalAlpha = 1; }
+  function draw() {
+    const fl = SET.flash === false || reduce ? 0 : LIGHTNING.reduce((m, s) => Math.max(m, t > s && t < s + .5 ? (1 - (t - s) / .5) * (t - s < .08 ? .7 : .45) : 0), 0);
+    if (t < 5.6) { // A: the storm at sea
+      sky(0, fl); clouds(.95, 1.6); sea(0, 0); wreck(90 + t * 2, fl); rain(1 - ease((t - 3) / 2.5));
+    } else if (t < 10.1) { // B: the island and its lighthouse, a raft drifting in
+      const k = (t - 5.6) / 4.5, ox = lerp(30, -40, ease(k));
+      sky(0, 0); clouds(.6, .5); sea(0, 0); island(ox, 0); raft(lerp(30, 120, k) + ox * .3, HZ + 10 + Math.sin(t * 2.2) * 1.5);
+    } else { // C and D: the beach at night, then the fire
+      const k = Math.max(0, t - 13.4), lit = ease(k / 1.2), dawn = ease((t - 14) / 6) * .55;
+      sky(dawn, 0); clouds(.4 * (1 - dawn), .4); rect(mix('#0b1820', '#2b3a3a', dawn), 0, 86, W, 12);
+      for (const x of [20, 60, 260, 300]) palm(x, 97, 18, x > 160 ? -1 : 1, mix('#0b1820', '#2b3a3a', dawn));
+      shore(dawn);
+      if (lit > 0) { const fg = g.createRadialGradient(160, 150, 3, 160, 150, 20 + lit * 110); fg.addColorStop(0, `rgba(255,170,80,${.45 * lit})`); fg.addColorStop(1, 'rgba(255,140,60,0)'); g.fillStyle = fg; g.fillRect(0, 60, W, H - 60); }
+      for (const [x, d] of ZOMS) { const rise = ease((t - 10.4 - d * 1.6) / 1.8), back = ease((t - 13.8 - d * .3) / 1.4); zombie(x, rise * (1 - back), .8, 1 - back * .9, back > 0 ? '#ff9a2e' : '#b8ff6a'); }
+      fire(lit);
+      if (t > 13.4 && t < 13.7 && !reduce) { g.globalAlpha = (13.7 - t) / .3 * .5; rect('#ffd9a0', 0, 0, W, H); g.globalAlpha = 1; }
+    }
+    // dips to black between scenes, and the fade in and out
+    const dip = (c, w) => Math.max(0, 1 - Math.abs(t - c) / w);
+    let blk = Math.max(1 - t / 1.2, dip(5.6, .45), dip(10.1, .45)); if (ending) blk = Math.max(blk, ending);
+    if (blk > 0) { g.globalAlpha = Math.min(1, blk); rect('#000000', 0, 0, W, H); g.globalAlpha = 1; }
+    // letterbox bars
+    const bar = 14 * (1 - ease((t - 15) / 1.5)); if (bar > .5) { rect('#000000', 0, 0, W, bar); rect('#000000', 0, H - bar, W, bar); }
+  }
+  // ---------- sound (starts after a tap or key, as browsers require) ----------
+  function noiseBuf() { const b = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; }
+  let pad = [], third = null;
+  function audioOn() {
+    if (ac || muted) return;
+    try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
+    master = ac.createGain(); master.gain.value = 0; master.connect(ac.destination); master.gain.linearRampToValueAtTime(.55 * (SET.music ?? 1), ac.currentTime + 2);
+    const nb = noiseBuf(), sea = ac.createBufferSource(); sea.buffer = nb; sea.loop = true; const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420;
+    const sg = ac.createGain(); sg.gain.value = .12; const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = .13; lg.gain.value = .08; lfo.connect(lg); lg.connect(sg.gain);
+    sea.connect(lp); lp.connect(sg); sg.connect(master); sea.start(); lfo.start();
+    const pf = ac.createBiquadFilter(); pf.type = 'lowpass'; pf.frequency.value = 900; pf.connect(master);
+    for (const [f, v] of [[110, .05], [164.8, .035], [261.6, .025], [55, .04]]) { const o = ac.createOscillator(), og = ac.createGain(); o.type = 'triangle'; o.frequency.value = f; o.detune.value = (Math.random() - .5) * 8; og.gain.value = 0; og.gain.linearRampToValueAtTime(v, ac.currentTime + 3); o.connect(og); og.connect(pf); o.start(); pad.push(o); if (f === 261.6) third = o; }
+    snd.hidden = true;
+  }
+  function thunder() { if (!ac) return; const s = ac.createBufferSource(); s.buffer = noiseBuf(); const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 180; const gg = ac.createGain(), n = ac.currentTime; gg.gain.setValueAtTime(0, n); gg.gain.linearRampToValueAtTime(.5, n + .05); gg.gain.exponentialRampToValueAtTime(.001, n + 2.6); s.connect(f); f.connect(gg); gg.connect(master); s.start(); s.stop(n + 2.7); }
+  function groan(d) { if (!ac) return; const n = ac.currentTime + d, o = ac.createOscillator(), v = ac.createOscillator(), vg = ac.createGain(), f = ac.createBiquadFilter(), gg = ac.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(95 + Math.random() * 30, n); o.frequency.linearRampToValueAtTime(70, n + 1.6); v.frequency.value = 6; vg.gain.value = 6; v.connect(vg); vg.connect(o.frequency); f.type = 'lowpass'; f.frequency.value = 420; gg.gain.setValueAtTime(0, n); gg.gain.linearRampToValueAtTime(.06, n + .4); gg.gain.linearRampToValueAtTime(0, n + 1.7); o.connect(f); f.connect(gg); gg.connect(master); o.start(n); v.start(n); o.stop(n + 1.8); v.stop(n + 1.8); }
+  function whoosh() { if (!ac) return; const s = ac.createBufferSource(); s.buffer = noiseBuf(); const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; const gg = ac.createGain(), n = ac.currentTime; gg.gain.setValueAtTime(0, n); gg.gain.linearRampToValueAtTime(.25, n + .15); gg.gain.exponentialRampToValueAtTime(.001, n + 1.2); s.connect(f); f.connect(gg); gg.connect(master); s.start(); s.stop(n + 1.3); if (third) third.frequency.linearRampToValueAtTime(277.2, n + 2); }
+  function crackle() { if (!ac) return; const n = ac.currentTime + Math.random() * .2, o = ac.createBufferSource(); o.buffer = noiseBuf(); const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 2000; const gg = ac.createGain(); gg.gain.setValueAtTime(.08, n); gg.gain.exponentialRampToValueAtTime(.001, n + .05); o.connect(f); f.connect(gg); gg.connect(master); o.start(n, Math.random()); o.stop(n + .06); }
+  function chime() { if (!ac) return; [523.3, 659.3, 784, 1046.5].forEach((f, i) => { const n = ac.currentTime + i * .18, o = ac.createOscillator(), gg = ac.createGain(); o.type = 'sine'; o.frequency.value = f; gg.gain.setValueAtTime(0, n); gg.gain.linearRampToValueAtTime(.07, n + .02); gg.gain.exponentialRampToValueAtTime(.001, n + 2.2); o.connect(gg); gg.connect(master); o.start(n); o.stop(n + 2.3); }); }
+  const EVENTS = [...LIGHTNING.map(s => [s + .25, thunder]), [10.6, () => groan(0)], [11.3, () => groan(.2)], [12.2, () => groan(.1)], [13.4, whoosh], [15.1, chime]];
+  // ---------- loop ----------
+  function tick(now) {
+    const dt = Math.min(.05, (now - last) / 1000 || 0); last = now; t += dt;
+    for (const [at, fn] of EVENTS) if (t >= at && !fired[at]) { fired[at] = 1; if (ac) fn(); }
+    if (ac && t > 13.6 && Math.random() < dt * 9) crackle();
+    const ci = CAPS.reduce((m, c, i) => t >= c[0] ? i : m, -1);
+    if (ci !== capI) { capI = ci; cap.classList.remove('on'); setTimeout(() => { if (capI === ci) { cap.textContent = CAPS[ci][1]; cap.classList.toggle('on', !!CAPS[ci][1]); } }, 350); }
+    ttl.classList.toggle('on', t > 15.1); press.classList.toggle('on', t > 16.6 && !ending);
+    if (ending) { ending += dt / .7; if (ending >= 1) return finish(); ov.style.opacity = String(1 - Math.max(0, ending - .4) / .6); }
+    else if (t > END) ending = .001;
+    draw(); raf = requestAnimationFrame(tick);
+  }
+  function finish() {
+    cancelAnimationFrame(raf); done = true; window.INTRO_ON = false; ov.hidden = true; ov.style.opacity = '';
+    if (ac) { const a = ac; master.gain.linearRampToValueAtTime(0, a.currentTime + .4); setTimeout(() => a.close().catch(() => {}), 600); ac = null; pad = []; third = null; }
+    const f = !$('login').hidden ? $('luser') : !$('title').hidden ? $('play') : null; if (f) f.focus({ preventScroll: true });
+    onEnd && onEnd();
+  }
+  function end() { if (!done && !ending) { ending = .001; if (t < 15.1) { ttl.classList.add('on'); } } }
+  function play(cb) {
+    onEnd = cb; done = false; window.INTRO_ON = true; t = 0; last = performance.now(); capI = -1; ending = 0; fired = {}; taps = 0;
+    ov.hidden = false; cap.textContent = ''; ttl.classList.remove('on'); press.classList.remove('on');
+    press.textContent = INPUT === 'touch' ? 'Tap to begin' : INPUT === 'pad' ? 'Press Ⓐ to begin' : 'Press any key to begin';
+    snd.hidden = !!muted; try { audioOn(); if (ac && ac.state !== 'running') { ac.close().catch(() => {}); ac = null; pad = []; third = null; snd.hidden = !!muted; } } catch (e) {}
+    skip.focus({ preventScroll: true }); raf = requestAnimationFrame(tick);
+  }
+  skip.onclick = e => { e.stopPropagation(); end(); };
+  snd.onclick = e => { e.stopPropagation(); audioOn(); };
+  ov.addEventListener('pointerdown', e => { if (e.target === skip || e.target === snd) return; if (!ac && !muted && t < 15) { audioOn(); return; } if (t > 1) end(); });
+  addEventListener('keydown', e => {
+    if (done) return; e.preventDefault(); e.stopImmediatePropagation();
+    if (e.repeat) return; if (e.key === 'm' || e.key === 'M') { audioOn(); return; }
+    if (!ac && !muted && t < 15 && e.key !== 'Escape' && e.key !== 'Enter') { audioOn(); return; }
+    if (t > .6) end();
+  }, true);
+  return { play, end, get on() { return !done; }, get t() { return t; } };
+})();
+// ---- every time the game opens; Settings can turn it off ----
+{
+  let off = SET.intro === false; try { off = off || localStorage.getItem('llh-nointro') === '1' || /[?&]nointro\b/.test(location.search); } catch (e) {}
+  if (!off) INTRO.play();
+  const lab = el('label', { class: 'chk', html: '<input type="checkbox" id="s_intro"> Play the intro when the game opens' }); $('s_flash').closest('label').after(lab);
+  const box = $('s_intro'); box.checked = SET.intro !== false; box.onchange = e => { SET.intro = e.target.checked; saveSet(); };
+  const b = el('button', { class: 'btn', id: 'tintro', text: 'Watch intro' }); $('tlogout').after(b);
+  b.onclick = () => INTRO.play();
+}
+XT.intro = INTRO;
 
 // ================= boot =================
 let CAVE0;
