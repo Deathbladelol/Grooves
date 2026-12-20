@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Last Light Harbor</title>
+<meta name="description" content="A cozy pixel-art island survival game. Gather, craft and build by day, hold your camp against the dead by night, farm, raise animals, sail to six more islands and light their beacons to be rescued. Plays in the browser with keyboard, touch or a controller.">
+<meta name="theme-color" content="#1d2b4a">
+<meta property="og:title" content="Last Light Harbor">
+<meta property="og:description" content="A cozy pixel-art island survival game. Gather, craft and build by day, hold your camp against the dead by night, farm, raise animals, sail to six more islands and light their beacons to be rescued. Plays in the browser with keyboard, touch or a controller.">
+<meta property="og:image" content="thumb.jpg">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>Last Light Harbor</h1><span class="keys">Move WASD · Act Space · Bag I · Craft C · Build B · Use item E · Ability Q · Dig G · Map M</span></header>
+<div id="frame">
+<canvas id="c" aria-label="Game view"></canvas>
+<div class="hud">
+<div id="tl"><div class="panel" id="res"></div><div class="panel" id="tools" hidden></div><div class="panel" id="relics" hidden></div></div>
+<div id="tr">
+<div class="panel" id="hearts" role="img" aria-label="Health"></div>
+<div class="panel" id="phase"><img class="ico" id="i-phase" alt=""><span id="ptext">DAY 1</span><span class="bar"><i id="pbar"></i></span></div>
+<div class="panel" id="crew"><img class="ico" id="i-crew" alt=""><span id="crewn">0/0</span></div>
+<div class="panel" id="wpn" aria-label="Weapon"></div>
+<button class="panel" id="mapbox" aria-label="Map: tap to enlarge"><canvas id="mm"></canvas><span>Tap to close</span></button>
+</div>
+<div class="panel" id="toast" role="status"></div>
+<div class="panel" id="act"></div>
+<div id="hot" role="toolbar" aria-label="Hotbar"></div>
+<div id="bbar" role="toolbar" aria-label="Builder" hidden></div>
+</div>
+<div id="touch"><div id="stick"><i></i></div><button class="btn" id="abtn" aria-label="Action">A</button></div>
+<button class="btn" id="qbtn" aria-label="Ability (Q)" hidden></button>
+<div id="mini">
+<button class="btn" id="pause" aria-label="Pause">II</button>
+<button class="btn" id="mute" aria-label="Sound on or off">♪</button>
+<button class="btn" id="bbag">Bag</button>
+<button class="btn" id="bcraft">Craft</button>
+<button class="btn" id="bbuild">Build</button>
+<button class="btn" id="bdig">Dig</button>
+</div>
+<div class="over" id="login"><div class="card login">
+<h2>Last Light Harbor</h2>
+<p>Log in to keep your island progress, so you can pick up where you left off on any device.</p>
+<div class="ltabs" role="group" aria-label="Account"><button type="button" class="btn small on" id="l_in" aria-pressed="true">Log in</button><button type="button" class="btn small" id="l_new" aria-pressed="false">Create account</button></div>
+<form id="lform" autocomplete="on">
+<label class="field">Username<input id="luser" name="username" autocomplete="username" maxlength="16" autocapitalize="none" spellcheck="false" required></label>
+<label class="field">Password<input id="lpass" name="password" type="password" autocomplete="current-password" required></label>
+<label class="field" id="lpass2wrap" hidden>Confirm password<input id="lpass2" type="password" autocomplete="new-password"></label>
+<label class="chk"><input type="checkbox" id="lstay" checked> Stay logged in on this device</label>
+<p id="lmsg" role="status"></p>
+<div class="row"><button class="btn" type="submit" id="lgo" disabled>Log in</button></div>
+</form>
+<p class="fine">Accounts are stored with this game, so anyone who can open it can see the saved data. Passwords are kept only as a scrambled hash, but use one you don't use anywhere else.</p>
+<button type="button" class="linkbtn" id="lguest">Play as a guest (progress isn't saved)</button>
+</div></div>
+<div class="over" id="title" hidden><div class="card">
+<h2>Last Light Harbor</h2>
+<p>You washed up on a huge island in a sea of six more. The drowned walk out of the sea every night.</p>
+<ul>
+<li><b>Gather:</b> chop trees, pick up stones, cut fiber grass, pick berries, loot crates and wreck chests.</li>
+<li><b>Craft</b> (C): a pickaxe, shovel, axe, fishing rod and lantern, then build walls, gates, torches, spike traps, tents, farm plots and watchtowers.</li>
+<li><b>Dig</b> (G) with a shovel to break into the caves below. Mine ore and gems, but watch for crawlers.</li>
+<li><b>Meet people:</b> survivors want to join, traders swap goods, strangers ask for help. Build tents so recruits have a bed.</li>
+<li><b>Bag</b> (I): 30 slots, stacks of 200. The top 5 are your hotbar: press 1-5 and E to use.</li>
+<li><b>Build</b> (B): you vanish and get a free cursor. Place pieces right next to anything.</li>
+<li><b>Weapons</b>: craft machetes, axes, clubs, slingshots, bows, crossbows, throwing knives and firebombs. Rare katanas, tridents, pistols and storm staffs are hidden in secret loot. Pick one in your hotbar to fight with it.</li>
+<li><b>Sail</b>: craft a raft and launch it from the dock to reach six more islands, each as big as this one.</li>
+<li><b>Secrets:</b> golden chests, sparkles and floating barrels hide relics, ability scrolls and blueprints.</li>
+<li><b>Arcade:</b> walk up to the cabinet in camp and press Space (or A) to play Turbo Dust Rally. Top 3 wins coins once a day. The gold-and-green cabinet next to it is the <b>Lucky Tide Casino</b>: bet wood, stone, coins and more on blackjack, roulette, slots and dice.</li>
+<li><b>Goal:</b> light a beacon on each of the six outer islands (each has its own trial), build the signal fire by the dock and survive the last night to be rescued.</li>
+<li><b>Night:</b> hold your camp until sunrise. Watch for fog, blood moons and sieges, a boss every 5th night, and climbers, burrowers and spitters.</li>
+<li><b>Camp:</b> take jobs from the board, store loot in the stash, upgrade weapons at the workshop and grow your hut. If you fall, you wake up at camp and keep your save.</li>
+<li><b>Seasons:</b> every 4 days the season turns. Spring rain, long summer days, windy autumns and snowy winters change your crops, your hunger and the dead that come ashore.</li>
+<li><b>Farm and ranch:</b> grow corn, pumpkins and herbs, cook meals at the fire, and lead wild hens and goats home to a henhouse or goat pen for eggs and milk.</li>
+<li><b>Settings</b> has volume, text size, colour vision, effects quality and your own keys. <b>Saves</b> keeps your game in this browser and lets you download it as a file to move it to another device.</li>
+</ul>
+<p id="acctbar" hidden>Logged in as <b id="whoami"></b> · <span id="savestat"></span></p>
+<p id="best"></p>
+<div class="row"><button class="btn" id="play" disabled>Building the island… 0%</button><button class="btn" id="fresh" hidden>New game</button><button class="btn" id="tlogout">Switch account</button></div>
+</div></div>
+<div class="over" id="paused" hidden><div class="card"><h2>Paused</h2><div class="row"><button class="btn" id="resume">Resume</button><button class="btn" id="restart">Restart</button><button class="btn" id="mus">Music: on</button><button class="btn" id="plogout" hidden>Save &amp; log out</button></div><p id="psave" class="fine"></p></div></div>
+<div class="over" id="menu" hidden><div class="card wide">
+<div class="tabs" role="tablist" id="tabs"></div>
+<div id="menubody"></div>
+<button class="btn" id="menuclose">Close</button>
+</div></div>
+<div class="over" id="talk" hidden><div class="card">
+<div class="who"><canvas id="portrait" width="14" height="16"></canvas><div><h2 id="tname"></h2><span id="trole"></span></div></div>
+<p id="ttext"></p>
+<div class="opts" id="topts"></div>
+</div></div>
+<div class="over" id="dead" hidden><div class="card"><h2>The island took you</h2><p id="deadtext"></p><div class="row"><button class="btn" id="again">Play again</button></div></div></div>
+</div>
+<script src="assets.js"></script>
+<script src="music.js"></script>
+<script src="account.js"></script>
+<script src="racer.js"></script>
+<script src="casino.js"></script>
+<script src="game.js"></script>
+<script>if ('serviceWorker' in navigator && location.protocol.startsWith('http')) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
+</body>
+</html>

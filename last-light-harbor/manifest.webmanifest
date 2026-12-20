@@ -1,0 +1,32 @@
+{
+ "name": "Last Light Harbor",
+ "short_name": "Last Light",
+ "description": "A cozy pixel-art island survival game. Gather, craft and build by day, hold your camp against the dead by night, farm, raise animals, sail to six more islands and light their beacons to be rescued. Plays in the browser with keyboard, touch or a controller.",
+ "start_url": "./",
+ "scope": "./",
+ "display": "fullscreen",
+ "orientation": "any",
+ "background_color": "#1d2b4a",
+ "theme_color": "#1d2b4a",
+ "categories": [
+  "games"
+ ],
+ "icons": [
+  {
+   "src": "icons/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icons/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icons/icon-maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
