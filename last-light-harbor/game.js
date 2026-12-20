@@ -5,7 +5,7 @@ const WW = 6656, WH = 6656;           // surface size in pixels
 const CT = 8, CW = 278, CH = 278, CS = 3; // cave: 8px tiles, 80x80 tiles, surface/3 scale
 const $ = id => document.getElementById(id);
 const cv = $('c'), ctx = cv.getContext('2d');
-let VW = 200, VH = 300, SC = 3;
+let VW = 200, VH = 300, SC = 3, RS = 2; // RS: canvas pixels per world unit (2 so the detailed character art keeps its pixels)
 
 // ================= pixel art =================
 const PAL = A.pal.map(h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
@@ -433,7 +433,7 @@ function aimTarget(W) {
 function attack() {
   const p = G.p; if (p.cd > 0) return; const W = curWeapon(), bonus = pdmg() - 1 + wBonus(W);
   if (W.type === 'Melee') {
-    p.atk = .22; p.cd = W.cd * wSpeed(W); sfx(W.swing ? 200 : 260, .05, 'square', .03, -100);
+    p.atk = .22; p.cd = W.cd * wSpeed(W); sfx(W.swing ? 200 : 260, .05, 'square', .03, -100); if (!aimOn()) meleeTurn(W);
     for (const z of G.zs) {
       if (z.layer !== p.layer) continue;
       const dx = z.x - p.x, dy = z.y - p.y, d = Math.hypot(dx, dy), dot = d ? (dx * p.fx + dy * p.fy) / d : 1;
@@ -442,7 +442,7 @@ function attack() {
     G.zs = G.zs.filter(z => z.hp > 0); return;
   }
   if (ammoLeft(W) < 1) { p.cd = .4; toast(`Out of ${W.ammo === 'stone' ? 'stones' : iname(W.ammo).toLowerCase()}! Craft more in the Weapons tab`); sfx(120, .06); return; }
-  const z = aimTarget(W);
+  const z = aimOn() ? aimAssist(W, W.chain ? .5 : .22) : aimTarget(W);
   let vx = p.fx, vy = p.fy;
   if (z) { const dx = z.x - p.x, dy = z.y - 5 - (p.y - 6), d = Math.hypot(dx, dy) || 1; vx = dx / d; vy = dy / d; p.fx = vx; p.fy = vy; if (Math.abs(vx) > .2) p.face = vx > 0 ? 1 : -1; }
   p.atk = .18; p.cd = W.cd * wSpeed(W);
@@ -715,16 +715,17 @@ const frame = $('frame');
 frame.addEventListener('pointerdown', e => {
   if (e.pointerType !== 'mouse') document.body.classList.add('touch');
   if (!running || paused || e.target.closest('button')) return;
-  if (e.pointerType === 'mouse') { if (G.build) { mouseAt(e); mouse.down = true; } actPressed = true; return; }
+  if (e.pointerType === 'mouse') { mouseAt(e); AIM.mt = performance.now(); if (G.build) { mouse.down = true; actPressed = true; return; } if (e.button === 2) { AIM.hold = 2; attack(); return; } AIM.hold = 1; actPressed = true; return; }
   const r = frame.getBoundingClientRect();
   stick.on = true; stick.id = e.pointerId; stick.ox = e.clientX - r.left; stick.oy = e.clientY - r.top; stick.dx = stick.dy = 0;
   const el = $('stick'); el.style.display = 'block'; el.style.left = stick.ox + 'px'; el.style.top = stick.oy + 'px'; el.firstChild.style.transform = '';
   frame.setPointerCapture?.(e.pointerId);
 });
 function mouseAt(e) { const r = cv.getBoundingClientRect(); mouse.x = (e.clientX - r.left) / SC; mouse.y = (e.clientY - r.top) / SC; mouse.on = true; }
-frame.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !e.target.closest('button,.over')) mouseAt(e); });
+frame.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !e.target.closest('button,.over')) { mouseAt(e); AIM.mt = performance.now(); } });
+frame.addEventListener('contextmenu', e => { if (running && !e.target.closest('.over,button,input')) e.preventDefault(); });
 frame.addEventListener('pointerleave', () => { mouse.on = false; mouse.down = false; });
-addEventListener('pointerup', () => { mouse.down = false; });
+addEventListener('pointerup', () => { mouse.down = false; AIM.hold = 0; });
 frame.addEventListener('wheel', e => { if (!running || paused || G.build) return; selSlot((G.sel + (e.deltaY > 0 ? 1 : HOT - 1)) % HOT); hudUpdate(); }, { passive: true });
 frame.addEventListener('pointermove', e => {
   if (!stick.on || e.pointerId !== stick.id) return;
@@ -842,7 +843,7 @@ function renderMenu() {
   }
   if (tab === 'weapons') {
     const W = curWeapon();
-    h = `<p>Holding: <b>${W.n}</b> (${W.type}). Pick a weapon in your hotbar to switch. Ranged weapons aim at the closest zombie.</p>`
+    h = `<p>Holding: <b>${W.n}</b> (${W.type}). Pick a weapon in your hotbar to switch. Point with the mouse (or the right stick) to aim, and right-click (or RT) to attack that way. With keys or touch, ranged weapons aim at the closest zombie.</p>`
       + ['Melee', 'Ranged', 'Thrown', 'Magic'].map(type => `<p><b>${type}</b></p>` + WEAPONS.filter(w => w.type === type).map(w => {
         const stats = `<small>Damage ${w.dmg}${w.aoe ? ' (area)' : ''}${w.pierce ? ', pierces ' + w.pierce : ''}${w.chain ? ', jumps ' + w.chain : ''} · ${w.cd <= .3 ? 'very fast' : w.cd <= .45 ? 'fast' : w.cd <= .7 ? 'medium' : 'slow'} · ${w.range > 40 ? 'range ' + w.range : 'close'}${w.ammo && w.ammo !== w.id ? ' · ammo: ' + (w.ammo === 'stone' ? 'stone' : iname(w.ammo).toLowerCase()) : ''}</small>`;
         if (w.base) return row('w_spear', w.n, w.d, stats, '<button class="btn" disabled>Always have</button>');
@@ -1302,10 +1303,11 @@ function update(dt) {
     const sp = (p.boat ? (p.boat === 'sail' ? 115 : 72) * (G.relics.hat ? 1.4 : 1) : 50 * (G.relics.swift ? 1.25 : 1) * (p.slow > 0 ? .55 : 1) * (p.lava ? .7 : 1) * hungerSpeed()) * dt, nx = p.x + mx * sp, ny = p.y + my * sp;
     if (!blocked(nx, p.y, p)) p.x = nx;
     if (!blocked(p.x, ny, p)) p.y = ny;
-    const n = Math.hypot(mx, my); p.fx = mx / n; p.fy = my / n; if (Math.abs(mx) > .2) p.face = mx > 0 ? 1 : -1;
+    if (!aimOn()) { const n = Math.hypot(mx, my); p.fx = mx / n; p.fy = my / n; if (Math.abs(mx) > .2) p.face = mx > 0 ? 1 : -1; }
     p.moving += dt; p.fish = 0;
     if (p.layer === 1) reveal();
   } else p.moving = 0;
+  if (!G.build && !(p.dash > 0)) aimFace(p);
   p.inv = Math.max(0, p.inv - dt); p.atk = Math.max(0, p.atk - dt); p.cd = Math.max(0, p.cd - dt);
   if (p.boat) for (const f of G.flot) if (Math.abs(f.x - p.x) < 12 && Math.abs(f.y - p.y) < 12) { G.flot.splice(G.flot.indexOf(f), 1); burst(f.x, f.y, '#e8a865', 8, 20); rollLoot('flot'); break; }
   if (!p.boat && p.layer === 0 && tAt(p.x, p.y) >= 3) { const i = isleAt(p.x, p.y); if (i >= 0 && i !== G.isle) { G.isle = i; xIsle(i); toast(i ? `${ISLES[i].name}: ${ISLES[i].d}` : 'Home: Harbor Isle'); if (i) sfx(523, .15, 'triangle', .05, 260); } }
@@ -1427,13 +1429,13 @@ function drawBoat(x, y, k, face, rider) {
 function drawPlayer(L) {
   const p = G.p;
   if (G.build) return;
-  if (p.boat) { L.push([p.y, () => drawBoat(p.x, p.y, p.boat, p.face, yy => { if (p.inv > 0 && Math.floor(time * 20) % 2) return; feet('survivor', p.x - (p.boat === 'sail' ? p.face * 3 : 0), yy, p.face < 0); drawWeapon(p, p.y - yy); })]); return; }
-  L.push([p.y, () => { if (p.inv > 0 && Math.floor(time * 20) % 2) return; const bob = p.moving > 0 ? Math.floor(p.moving * 8) % 2 : 0; feet('survivor', p.x, p.y - bob, p.face < 0); drawWeapon(p, bob); }]);
+  if (p.boat) { L.push([p.y, () => drawBoat(p.x, p.y, p.boat, p.face, yy => { if (p.inv > 0 && Math.floor(time * 20) % 2) return; const d = pdir(p), bx = p.x - (p.boat === 'sail' ? p.face * 3 : 0); if (backDir(d)) drawWeapon(p, p.y - yy); if (!drawHero(p, yy, { x: bx, moving: 0, noShadow: true })) feet8('survivor', bx, yy, d); if (!backDir(d)) drawWeapon(p, p.y - yy); })]); return; }
+  L.push([p.y, () => { if (p.inv > 0 && Math.floor(time * 20) % 2) return; const bob = p.moving > 0 ? Math.floor(p.moving * 8) % 2 : 0; const d = pdir(p), v2 = V2READY; if (backDir(d)) drawWeapon(p, v2 ? 0 : bob); if (!drawHero(p, p.y)) feet8('survivor', p.x, p.y - bob, d); if (!backDir(d)) drawWeapon(p, v2 ? 0 : bob); drawAimMark(p); }]);
 }
 function drawZombies0(L, layer) {
   for (const z of G.zs) { z._e = null; if (z.layer !== layer || !vis(z.x, z.y)) continue; L.push([z.y, () => {
     const water = layer === 0 && tAt(z.x, z.y) <= 1;
-    const r = feet(z.type, z.x, z.y, z.face < 0, z.flash > 0, water ? 7 : 0);
+    const r = z.type === 'stalker' ? drawStalker(z) : feet8(z.type, z.x, z.y, heading(z), z.flash > 0, water ? 7 : 0);
     if (water) { px(z.x - 6, z.y, '#eef9fb'); px(z.x + 5, z.y, '#eef9fb'); }
     z._e = { r, water };
   }]); }
@@ -1524,6 +1526,8 @@ function render() {
   const fc = TOURCAM || (G.build ? G.bcam : p);
   camX = Math.round(Math.max(0, Math.min(MAXX - VW, fc.x + (G.build || cave || TOURCAM ? 0 : Math.round(LEAD.x)) - VW / 2))); camY = Math.round(Math.max(0, Math.min(MAXY - VH, fc.y + (G.build || cave || TOURCAM ? 0 : Math.round(LEAD.y)) - VH / 2 - 6)));
   if (VW > MAXX) camX = Math.round((MAXX - VW) / 2); if (VH > MAXY) camY = Math.round((MAXY - VH) / 2);
+  { const want = window.LLH_RS || (QUAL.tier >= 2 ? 1 : 2); if (want !== RS) { RS = want; fit(); } }
+  ctx.setTransform(RS, 0, 0, RS, 0, 0); ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = cave ? '#14111a' : '#3b93c4'; ctx.fillRect(0, 0, VW, VH);
   let sx = 0, sy = 0; if (G.shake > 0 && SET.shake) { sx = Math.round((rand() - .5) * 2); sy = Math.round((rand() - .5) * 2); }
   const ox = -camX + sx, oy = -camY + sy;
@@ -1586,8 +1590,8 @@ function render() {
       else if (n.hp > 0) L.push([n.y + 3, () => at(n.k === 'rock' ? 'bigrock' : n.k === 'fiber' ? 'fibergrass' : n.k, n.x + sh - (n.k === 'rock' ? 5 : n.k === 'fiber' ? 3 : n.k === 'pebble' ? 2 : 0), n.y - (n.k === 'rock' ? 3 : 0))]);
     });
     for (const c of G.crates) if (vis(c.x, c.y)) L.push([c.y + 8, () => at('crate', c.x, c.y)]);
-    for (const n of G.npcs) if (vis(n.x, n.y)) L.push([n.y, () => feet(n.spr, n.x, n.y, n.face < 0)]);
-    for (const m of G.members) if (vis(m.x, m.y)) L.push([m.y, () => { if (m.inv > 0 && Math.floor(time * 20) % 2) return; feet(ROLES[m.role].spr, m.x, m.y - (m.moving ? Math.floor(m.moving * 8) % 2 : 0), m.face < 0); }]);
+    for (const n of G.npcs) if (vis(n.x, n.y)) L.push([n.y, () => { if (!(n.spr === 'elder' && drawElder(n))) feet8(n.spr, n.x, n.y, heading(n)); }]);
+    for (const m of G.members) if (vis(m.x, m.y)) L.push([m.y, () => { if (m.inv > 0 && Math.floor(time * 20) % 2) return; feet8(ROLES[m.role].spr, m.x, m.y - (m.moving ? Math.floor(m.moving * 8) % 2 : 0), heading(m)); }]);
     xDrawWorld(L); drawZombies(L, 0); drawPlayer(L);
     { const t0 = performance.now(); castShadows(L, ox, oy); const t1 = performance.now(); drawSorted(L); const t2 = performance.now(); PROF.sh += t1 - t0; PROF.draw += t2 - t1; }
     for (const a of G.arrows) { ctx.fillStyle = a.bullet ? '#ffd24a' : '#8f522b'; ctx.fillRect(Math.round(a.x), Math.round(a.y), 2, 1); }
@@ -1694,7 +1698,7 @@ function fit() {
   const fw = frame.clientWidth, fh = frame.clientHeight;
   SC = Math.max(1.5, Math.floor(Math.min(fw, fh) / 200 * 2) / 2); if (SC >= 2) SC = Math.floor(SC);
   VW = Math.ceil(fw / SC); VH = Math.ceil(fh / SC);
-  cv.width = VW; cv.height = VH; light.width = VW; light.height = VH;
+  cv.width = VW * RS; cv.height = VH * RS; light.width = VW; light.height = VH;
   cv.style.width = VW * SC + 'px'; cv.style.height = VH * SC + 'px';
   ctx.imageSmoothingEnabled = false;
 }
@@ -1784,6 +1788,7 @@ addSpr('crab', recol('walker', { 9: '#ff8a5a', a: '#d9603a', c: '#f3dc9e', d: '#
   addSpr('king', k); }
 addSpr('hive', scaleUp(recol('bloater', { k: '#9b6bd6', l: '#6a4c99', e: '#3b3040' }), 2));
 addSpr('captain', scaleUp(recol('drowned', { i: '#b84545', j: '#8a3030', f: '#2b2a33', e: '#2b2a33' }), 2));
+addSpr('stalker', mk(16, 26, () => {}), -1, -1); // stand-in; the Shadow Stalker draws from its own sheets
 addSpr('medic', recol('guard', { V: '#f4f1d8', W: '#e5484d', 5: '#e5484d' }));
 // tree skins
 const TSKIN = { frost: ['snowtree', { m: '#eef3fa', n: '#c9d8ea', o: '#8fa8c4' }], iron: ['ashtree', { m: '#7c7886', n: '#5c5868', o: '#3e3a4a', p: '#3a2e2a', q: '#2b2420' }],
@@ -1847,6 +1852,206 @@ function drawNum(n, x, y, col) {
   ctx.fillStyle = '#2b2a33'; for (let k = 0; k < s.length; k++) { const d = DIG[+s[k]]; if (!d) continue; for (let i = 0; i < 15; i++) if (d[i] === '1') ctx.fillRect(x + k * 4 + i % 3 - 1, y + (i / 3 | 0) - 1, 3, 3); }
   ctx.fillStyle = col; for (let k = 0; k < s.length; k++) { const d = DIG[+s[k]]; if (!d) continue; for (let i = 0; i < 15; i++) if (d[i] === '1') ctx.fillRect(x + k * 4 + i % 3, y + (i / 3 | 0), 1, 1); }
 }
+
+// ---- x_ab_turn.js ----
+// ================= 8 facing directions for people and zombies =================
+// The art is drawn facing the camera. The side, three-quarter and back views are made from it:
+// the face rows are repainted (hair over the face for the back, one eye at the front edge for the side).
+// Directions: 0 east, 1 south-east, 2 south, 3 south-west, 4 west, 5 north-west, 6 north, 7 north-east.
+const DIR8 = [['e', 0], ['se', 0], [null, 0], ['se', 1], ['e', 1], ['ne', 1], ['n', 0], ['ne', 0]];
+const OUTC = 0xff332a2b; // #2b2a33 as little-endian RGBA
+function turnImg(src, v) {
+  const w = src.width, h = src.height, g0 = src.getContext ? src.getContext('2d') : null;
+  const c = mk(w, h, g => g.drawImage(src, 0, 0)), g = c.getContext('2d'), im = g.getImageData(0, 0, w, h), px32 = new Uint32Array(im.data.buffer);
+  // big bosses are the small art drawn at 2x: work on the small grid
+  const k = w % 2 === 0 && h % 2 === 0 && w >= 24 && h >= 28 ? 2 : 1;
+  const W = w / k, H = h / k, at = (x, y) => px32[y * k * w + x * k];
+  const put = (x, y, col) => { for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) px32[(y * k + j) * w + x * k + i] = col; };
+  const eyeRow = H === 15 ? 3 : 4;
+  const span = y => { let L = -1, R = -1; for (let x = 0; x < W; x++) if (at(x, y) === OUTC) { if (L < 0) L = x; R = x; } return R - L > 2 ? [L + 1, R - 1] : null; };
+  const most = (rows, skip) => { const n = new Map(); for (const y of rows) { const s = y >= 0 && span(y); if (!s) continue; for (let x = s[0]; x <= s[1]; x++) { const q = at(x, y); if (q >>> 24 && q !== OUTC && q !== skip) n.set(q, (n.get(q) || 0) + 1); } }
+    let b = null, bn = 0; for (const [q, m] of n) if (m > bn) { b = q; bn = m; } return b; };
+  const skin = most([eyeRow + 1]) ?? OUTC, hair = most([eyeRow - 3, eyeRow - 2, eyeRow - 1]) ?? OUTC;
+  let eye = OUTC; { const s = span(eyeRow); if (s) for (let x = s[0]; x <= s[1]; x++) { const q = at(x, eyeRow); if (q !== skin && q !== hair && q >>> 24) { eye = q; break; } } }
+  for (let y = eyeRow - 1; y <= eyeRow + 1; y++) {
+    const s = span(y); if (!s) continue; const [a, b] = s, n = b - a + 1, old = []; for (let x = a; x <= b; x++) old.push(at(x, y));
+    for (let i = 0; i < n; i++) {
+      let col = old[i];
+      if (v === 'n' || v === 'ne') col = (v === 'ne' && i >= n - 2) ? skin : hair;
+      else if (v === 'e') col = i < Math.floor(n * .4) ? hair : (y === eyeRow && i === n - 2) ? eye : skin;
+      else if (v === 'se') col = i === 0 ? (old[0] === skin ? skin : hair) : old[i - 1];
+      put(a + i, y, col);
+    }
+  }
+  // a side step: show one leg forward when seen from the side
+  if (v === 'e' || v === 'ne' || v === 'n') { /* legs read fine as they are at this size */ }
+  g.putImageData(im, 0, 0);
+  const eyes = []; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (px32[y * w + x] === 0xff4d48e5) eyes.push([x, y]);
+  c.eyes = (v === 'n' || v === 'ne') ? [] : eyes; return c;
+}
+function spr8(k, d) {
+  const [v, f] = DIR8[d] || DIR8[2]; if (!v || !S[k]) return [k, false];
+  const key = k + '~' + v; if (!S[key]) { const b = S[k]; try { addSpr(key, turnImg(b.img, v), b.o.ox, b.o.oy); } catch (e) { return [k, f]; } }
+  return [key, !!f];
+}
+// which of the 8 directions a heading points to, with a little stickiness so sprites don't flicker on the borders
+function dir8(o, hx, hy) {
+  if (!hx && !hy) return o._d ?? 2;
+  const a = Math.atan2(hy, hx), cur = o._d;
+  if (cur != null) { let df = a - cur * Math.PI / 4; df = Math.atan2(Math.sin(df), Math.cos(df)); if (Math.abs(df) < Math.PI / 8 + .17) return cur; }
+  return (o._d = ((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8);
+}
+// heading from movement, for everyone whose code only tracks left/right
+function heading(o) {
+  if (o._lx == null) { o._lx = o.x; o._ly = o.y; o.hx = (o.face || 0) * .3; o.hy = 1; }
+  const dx = o.x - o._lx, dy = o.y - o._ly, d = Math.hypot(dx, dy); o._lx = o.x; o._ly = o.y;
+  if (d > .05 && d < 30) { o.hx = o.hx * .6 + dx / d * .4; o.hy = o.hy * .6 + dy / d * .4; }
+  return dir8(o, o.hx, o.hy);
+}
+function feet8(k, x, y, d, white, clip) { const [key, f] = spr8(k, d); return feet(key, x, y, f, white, clip); }
+// the player's own facing (from aim or movement)
+const pdir = p => dir8(p, p.fx, p.fy);
+const backDir = d => d === 5 || d === 6 || d === 7;
+XT.turn = { spr8, dir8, turnImg, sheet(ks, z = 6) { const order = [2, 1, 0, 7, 6, 5, 4, 3], cw = 36;
+  const c = mk(order.length * cw * z, ks.length * cw * z, g => { g.imageSmoothingEnabled = false; g.fillStyle = '#7a9a5a'; g.fillRect(0, 0, 1e4, 1e4);
+    ks.forEach((k, r) => order.forEach((d, i) => { const [key, f] = spr8(k, d), s = S[key]; if (!s) return; const im = f ? s.flip : s.img; g.drawImage(im, (i * cw + (cw - im.width) / 2) * z, (r * cw + cw - im.height - 2) * z, im.width * z, im.height * z); })); });
+  return c.toDataURL(); } };
+// the current transform in world units per screen unit (without the canvas's RS pixel density)
+function worldM() { const M = ctx.getTransform(); return new DOMMatrix([M.a / RS, M.b / RS, M.c / RS, M.d / RS, M.e / RS, M.f / RS]); }
+
+// ---- x_ac_aim.js ----
+// ================= aiming: point with the mouse or the right stick, attack any way you face =================
+const AIM = { mt: -1e9, pt: -1e9, px: 0, py: 1, hold: 0 };
+// mouse aim is on while the mouse is in use (moved in the last few seconds, or a button is held)
+function aimMouse() { return SET.aim !== false && INPUT === 'kb' && mouse.on && (AIM.hold || performance.now() - AIM.mt < 6000); }
+function aimPad() { return INPUT === 'pad' && performance.now() - AIM.pt < 250; }
+function aimOn() { return !!G && !G.build && (aimPad() || aimMouse()); }
+function aimFace(p) {
+  if (aimPad()) { p.fx = AIM.px; p.fy = AIM.py; }
+  else if (aimMouse()) {
+    const dx = camX + mouse.x - p.x, dy = camY + mouse.y - (p.y - 6), d = Math.hypot(dx, dy);
+    if (d > 6) { p.fx = dx / d; p.fy = dy / d; if (Math.abs(p.fx) > .2) p.face = p.fx > 0 ? 1 : -1; }
+  }
+  // hold a mouse button to keep attacking (right button always attacks, left only when a zombie is in reach)
+  if (AIM.hold === 2 || (AIM.hold === 1 && G.ctx && G.ctx.fn === attack)) attack();
+}
+// with manual aim, ranged shots go where you point, nudged onto a zombie that is almost in line
+function aimAssist(W, cone) {
+  const p = G.p; let best = null, bd = 1e9;
+  for (const z of G.zs) { if (z.layer !== p.layer || z.hp <= 0) continue; const dx = z.x - p.x, dy = z.y - 5 - (p.y - 6), d = Math.hypot(dx, dy); if (d > W.range || d < 1) continue;
+    if (p.layer === 1 && cSolidPx((z.x + p.x) / 2, (z.y + p.y) / 2 - 3)) continue;
+    const ang = Math.acos(Math.max(-1, Math.min(1, (dx * p.fx + dy * p.fy) / d))); if (ang > cone) continue;
+    const sc = d * (1 + ang * 3); if (sc < bd) { bd = sc; best = z; } }
+  return best;
+}
+// with keys or touch, a swing turns you toward the closest zombie in reach if none is in front of you
+function meleeTurn(W) {
+  const p = G.p; let near = null, nd = 1e9;
+  for (const z of G.zs) { if (z.layer !== p.layer || z.hp <= 0) continue; const dx = z.x - p.x, dy = z.y - p.y, d = Math.hypot(dx, dy); if (d > W.range) continue;
+    if (d < 7 || (dx * p.fx + dy * p.fy) / d > W.arc) return; if (d < nd) { nd = d; near = z; } }
+  if (near) { const dx = near.x - p.x, dy = near.y - p.y, d = Math.hypot(dx, dy) || 1; p.fx = dx / d; p.fy = dy / d; if (Math.abs(p.fx) > .2) p.face = p.fx > 0 ? 1 : -1; }
+}
+// a small aim mark ahead of you while aiming by hand
+function drawAimMark(p) {
+  if (!aimOn() || p.layer !== G.p.layer) return; const W = curWeapon(), r = W.type === 'Melee' ? 14 : 22, x = Math.round(p.x + p.fx * r), y = Math.round(p.y - 6 + p.fy * r);
+  const col = W.type === 'Melee' ? 'rgba(255,243,176,.75)' : 'rgba(255,210,74,.9)'; px(x, y - 2, col); px(x, y + 2, col); px(x - 2, y, col); px(x + 2, y, col);
+}
+setTimeout(() => {
+  const f = $('s_flash'); if (!f) return;
+  const lab = el('label', { class: 'chk', html: '<input type="checkbox" id="s_aim"> Aim with the mouse (point to face, right-click to attack)' }); f.closest('label').after(lab);
+  const box = $('s_aim'); box.checked = SET.aim !== false; box.onchange = e => { SET.aim = e.target.checked; saveSet(); };
+}, 0);
+XT.aim = { scr: (x, y) => { const r = cv.getBoundingClientRect(); return [r.left + (x - camX) * SC, r.top + (y - camY) * SC]; }, AIM, aimOn, aimAssist, meleeTurn, face: () => G && [G.p.fx, G.p.fy, pdir(G.p)] };
+
+// ---- x_ad_v2.js ----
+// ================= v2 character sprites: 8-direction sheets with real animation frames =================
+// Rows top to bottom: S, SE, E, NE, N, NW, W, SW. Columns are frames. Each sheet's pivot is the feet.
+// The art has twice the pixels of the world art, so each sprite pixel is half a world unit. The main canvas
+// is drawn at RS (2) canvas pixels per world unit, so the new characters keep their detail at the old size.
+const V2META = {
+  hero_idle: { file: 'hero_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  hero_walk: { file: 'hero_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  elder_idle: { file: 'elder_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  elder_walk: { file: 'elder_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 6, once: false, px: 24, py: 38 },
+  chicken_walk: { file: 'chicken_walk_sheet.png', fw: 24, fh: 24, n: 4, fps: 8, once: false, px: 12, py: 17 },
+  chicken_peck: { file: 'chicken_peck_sheet.png', fw: 24, fh: 24, n: 3, fps: 8, once: true, px: 12, py: 17 },
+  stalker_float: { file: 'stalker_float_sheet.png', fw: 64, fh: 64, n: 4, fps: 6, once: false, px: 32, py: 51 },
+  stalker_lunge: { file: 'stalker_lunge_sheet.png', fw: 64, fh: 64, n: 4, fps: 10, once: true, px: 32, py: 51 },
+};
+const V2 = {}; let V2READY = 0;
+const V2PX = .5; // world units per sprite pixel
+{
+  let left = 0; const done = () => { if (--left === 0) { V2READY = 1; v2Derived(); } };
+  for (const k in V2META) { left++; const im = new Image(); im.onload = done; im.onerror = () => { console.warn('sprite sheet failed to load', V2META[k].file); }; im.src = 'sprites/' + V2META[k].file; V2[k] = { ...V2META[k], img: im }; }
+}
+// white copies for hit flashes, and a recoloured hero for the co-op friend (blue jacket to red, like before)
+function v2Derived() {
+  for (const k of ['stalker_float', 'stalker_lunge']) { const s = V2[k]; s.white = whiteOf(s.img); }
+  for (const k of ['hero_idle', 'hero_walk']) try { const s = V2[k], c = mk(s.img.width, s.img.height, g => g.drawImage(s.img, 0, 0)), g = c.getContext('2d'), im = g.getImageData(0, 0, c.width, c.height), d = im.data;
+    for (let i = 0; i < d.length; i += 4) { const r = d[i], gg = d[i + 1], b = d[i + 2]; if (d[i + 3] && b > r + 30 && b > gg) { d[i] = b; d[i + 1] = Math.round(gg * .75); d[i + 2] = Math.round(r * .7); } }
+    g.putImageData(im, 0, 0); V2['mate' + k.slice(4)] = { ...s, img: c }; } catch (e) { V2['mate' + k.slice(4)] = V2[k]; }
+}
+// facing row from a screen-space vector (x right, y down); keeps the last row when there is no movement
+function v2row(o, dx, dy) {
+  if (Math.abs(dx) > 1e-4 || Math.abs(dy) > 1e-4) o._r = ((Math.round(Math.atan2(dx, dy) / (Math.PI / 4)) % 8) + 8) % 8;
+  return o._r || 0;
+}
+// row from how far something moved since it was last drawn (for things whose code only keeps x and y)
+function v2move(o) {
+  if (o._vx == null) { o._vx = o.x; o._vy = o.y; }
+  const dx = o.x - o._vx, dy = o.y - o._vy, d = Math.hypot(dx, dy); o._vx = o.x; o._vy = o.y;
+  o._mv = d > .02 && d < 30 ? .15 : Math.max(0, (o._mv || 0) - .016); // still "walking" for a moment between steps
+  return d > .02 && d < 30 ? v2row(o, dx, dy) : (o._r || 0);
+}
+// animation state: loops run on; a one-shot plays through once, then falls back to the base loop
+function v2play(o, name) { o._an = name; o._at = time; }
+function v2frame(o, base) {
+  if (o._an) { const s = V2[o._an], f = Math.floor((time - o._at) * s.fps); if (f >= 0 && f < s.n) return [o._an, f]; o._an = null; }
+  if (o._base !== base) { o._base = base; o._bt = time; }
+  const s = V2[base]; return [base, Math.floor(Math.max(0, time - o._bt) * s.fps) % s.n];
+}
+// draw one frame with its pivot on (x, y), snapped to whole canvas pixels, nearest-neighbour only
+function v2draw(k, f, row, x, y, white) {
+  const s = V2[k]; if (!s || !V2READY) return false;
+  const w = s.fw * V2PX, h = s.fh * V2PX, dx = Math.round((x - s.px * V2PX) * RS) / RS, dy = Math.round((y - s.py * V2PX) * RS) / RS;
+  ctx.drawImage(white ? s.white : s.img, f * s.fw, row * s.fh, s.fw, s.fh, dx, dy, w, h);
+  return true;
+}
+// soft dark ellipse on the ground at the pivot (the sheets have no shadow of their own)
+function v2shadow(x, y, rx, ry, a = .3) {
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, `rgba(18,12,28,${a})`); g.addColorStop(.7, `rgba(18,12,28,${a * .7})`); g.addColorStop(1, 'rgba(18,12,28,0)');
+  ctx.save(); ctx.translate(x, y); ctx.scale(rx, ry); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 1, 0, 6.283); ctx.fill(); ctx.restore();
+}
+// ---- the characters ----
+function drawHero(p, y, opts = {}) {
+  const x = opts.x ?? p.x, row = v2row(p, opts.fx ?? p.fx, opts.fy ?? p.fy), walking = (opts.moving ?? p.moving) > 0, base = (opts.mate ? 'mate' : 'hero') + (walking ? '_walk' : '_idle');
+  if (!opts.noShadow) v2shadow(x, y, 4.5, 1.6);
+  const [k, f] = v2frame(p, base); return v2draw(k, f, row, x, y);
+}
+function drawElder(n) {
+  const row = v2move(n), [k, f] = v2frame(n, n._mv > 0 ? 'elder_walk' : 'elder_idle');
+  v2shadow(n.x, n.y, 4.5, 1.6); return v2draw(k, f, row, n.x, n.y);
+}
+function drawChicken(a) {
+  const row = v2move(a);
+  // peck now and then while the game's peck timer runs (a one-shot, replayed after a short pause)
+  if (a.peck > 0 && !a._an && (!a._pk || time - a._pk > .75)) { a._pk = time; v2play(a, 'chicken_peck'); }
+  v2shadow(a.x, a.y, 3, 1.1, .25);
+  const walking = a.moving > 0 || a._mv > 0, [k, f] = v2frame(a, 'chicken_walk');
+  // no idle sheet: hold walk frame 1 when standing
+  return v2draw(k, k === 'chicken_walk' && !walking ? 0 : f, row, a.x, a.y);
+}
+function drawStalker(z) {
+  const lunging = z._an === 'stalker_lunge', row = lunging && z.ldx != null ? v2row(z, z.ldx, z.ldy) : v2move(z);
+  const bob = Math.sin(time * 3 + (z.wob || 0)); v2shadow(z.x, z.y, 6 - bob * .6, 1.8 - bob * .2, .32);
+  const [k, f] = v2frame(z, 'stalker_float');
+  if (z.type === 'stalker' && G.phase !== 'day' && z.layer === 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(ctx, z.x, z.y - 14, 9, [[0, 'rgba(120,60,200,.18)'], [1, 'rgba(120,60,200,0)']]); ctx.restore(); }
+  v2draw(k, f, row, z.x, z.y, z.flash > 0);
+  return { dx: z.x, dy: z.y, img: { eyes: [] } };
+}
+XT.v2 = { V2, ready: () => V2READY, row: (dx, dy) => v2row({}, dx, dy), addZ: (t, x, y) => addZombie(t, x, y, false, 0, true), wild: () => WILD, rs: () => RS };
+// test/export hooks: the art of a sprite in a facing, and the animals' frames, as data URLs
+XT.art = { dir: (k, d) => { const [key, f] = spr8(k, d), sp = S[key]; return sp ? (f ? sp.flip : sp.img).toDataURL() : null; }, animals: () => ({ goat: ['goat', 'goat2', 'graze'].map(n => RANI[n][0].toDataURL()), dog: ['a', 'b', 'sit', 'dig', 'lie'].map(n => DOGI[n][0].toDataURL()) }) };
 
 // ---- x_b_world.js ----
 // ================= islands: biomes, beacons, landmarks, the signal fire =================
@@ -2055,15 +2260,16 @@ function site(x, y, w, h) { ctx.strokeStyle = Math.floor(time * 2) % 2 ? 'rgba(2
 Object.assign(ZT, {
   climber: { hp: 2, spd: 13, dmg: 1, coin: 2 }, burrower: { hp: 3, spd: 11, dmg: 1, coin: 3 }, spitter: { hp: 4, spd: 8, dmg: 1, coin: 4 },
   frost: { hp: 3, spd: 10, dmg: 1, coin: 2 }, magma: { hp: 4, spd: 9, dmg: 1, coin: 3 }, creeper: { hp: 3, spd: 12, dmg: 1, coin: 3 }, sailor: { hp: 3, spd: 16, dmg: 1, coin: 3 },
-  ghost: { hp: 2, spd: 12, dmg: 1, coin: 3 }, crab: { hp: 1, spd: 21, dmg: 1, coin: 1 },
+  ghost: { hp: 2, spd: 12, dmg: 1, coin: 3 }, stalker: { hp: 4, spd: 12, dmg: 1, coin: 5 }, crab: { hp: 1, spd: 21, dmg: 1, coin: 1 },
   king: { hp: 70, spd: 10, dmg: 2, coin: 60 }, hive: { hp: 60, spd: 7, dmg: 2, coin: 60 }, captain: { hp: 36, spd: 13, dmg: 2, coin: 40 },
 });
-const ZNAME = { walker: 'walkers', drowned: 'drowned', bloater: 'bloaters', climber: 'climbers', burrower: 'burrowers', spitter: 'spitters', frost: 'frost-dead', magma: 'magma-dead', creeper: 'vine creepers', sailor: 'drowned sailors', ghost: 'ghosts', crab: 'crab-walkers' };
+const ZNAME = { walker: 'walkers', drowned: 'drowned', bloater: 'bloaters', climber: 'climbers', burrower: 'burrowers', spitter: 'spitters', frost: 'frost-dead', magma: 'magma-dead', creeper: 'vine creepers', sailor: 'drowned sailors', ghost: 'ghosts', crab: 'crab-walkers', stalker: 'shadow stalkers' };
 const BOSSN = { king: 'The Drowned King', hive: 'The Hive Mother', captain: 'The Drowned Captain' };
 LCOL.ghost = '150,220,255'; LCOL.acid = '190,240,90';
 function zInit(z) {
   const t = z.type;
-  if (['spitter', 'burrower', 'creeper', 'king', 'hive', 'captain'].includes(t)) z.ai = true;
+  if (['spitter', 'burrower', 'creeper', 'king', 'hive', 'captain', 'stalker'].includes(t)) z.ai = true;
+  if (t === 'stalker') { z.cdL = 1.5 + rand(); z.wob = rand() * 6; }
   if (t === 'ghost') z.ghost = true;
   if (BOSSN[t]) { z.boss = true; z.kbm = .12; const d = G.day; z.hp = z.max = ZT[t].hp + d * (t === 'captain' ? 3 : 7); z.cdA = 4; z.cdB = 7; }
   else z.max = z.hp;
@@ -2074,6 +2280,7 @@ function nightType(type) {
   if (p.layer === 0 && G.isle > 0 && isleAt(p.x, p.y) === G.isle && rand() < .55) return isleType(ISLES[G.isle].kind, rand() * 4 | 0 || 1);
   const sz = seasonZombie(); if (sz) return sz;
   if (d >= 5 && r < .1) return 'spitter';
+  if (d >= 3 && r >= .1 && r < .18 && G.phase !== 'day') return 'stalker';
   if (d >= 4 && r > .9) return 'burrower';
   if (d >= 3 && r > .7 && r < (G.x.night === 'blood' ? .9 : .82)) return 'climber';
   if (G.x.night === 'siege' && r < .5) return 'drowned';
@@ -2136,6 +2343,7 @@ function startHop(z, vx, vy) {
 // special movement: returns true when it moved the zombie itself
 function zAI(z, dt, humans, far) {
   const p = G.p;
+  if (z.type === 'stalker') return stalkerAI(z, dt, humans);
   if (z.hop) { const h = z.hop; h.t += dt / .6; const k = Math.min(1, h.t); z.x = h.x0 + (h.x1 - h.x0) * k; z.y = h.y0 + (h.y1 - h.y0) * k; z.hy = Math.sin(k * Math.PI) * 10; if (k >= 1) { z.hop = null; z.hy = 0; z.ai = z.type !== 'climber' || !!z.trial; } return true; }
   if (z.under > 0) {
     const dx = z.tx - z.x, dy = z.ty - z.y, d = Math.hypot(dx, dy); const sp = 16 * dt;
@@ -2274,6 +2482,25 @@ function wakeUp() {
   if (x.wasNight) { G.zs = G.zs.filter(z => !z.night); G.queue = 0; x.boss = null; if (x.night === 'final') { x.final = 0; toast('The last night was lost. Rebuild and light the signal fire again'); } x.night = 'normal'; G.phase = 'dawn'; G.dawn = 0; G.day++; }
   else G.zs = G.zs.filter(z => Math.hypot(z.x - p.x, z.y - p.y) > 120 || z.wander);
   G.p.fish = 0; hudUpdate(); autosave();
+}
+
+// the Shadow Stalker: drifts after you like the other dead, then lunges across a short gap
+function stalkerAI(z, dt, humans) {
+  const p = G.p; z.cdL -= dt;
+  if (z.lunge > 0) {
+    z.lunge -= dt; const sp = 92 * dt, nx = z.x + z.ldx * sp, ny = z.y + z.ldy * sp;
+    if (z.layer === 1 ? !cSolidPx(nx, ny) : (tAt(nx, ny) >= 1 && !wallAt(nx, ny, false, 0))) { z.x = nx; z.y = ny; } else z.lunge = 0;
+    if (!z.bit && p.layer === z.layer && Math.hypot(p.x - z.x, p.y - z.y) < 8 && p.inv <= 0) { z.bit = 1; if (hurtPlayer(z.dmg, z)) return true; }
+    return true;
+  }
+  if (z.stun > 0) return false;
+  let tgt = null, td = 60; for (const h of humans) { if ((h === p ? p.layer : h.layer || 0) !== z.layer) continue; const d = Math.hypot(h.x - z.x, h.y - z.y); if (d < td) { td = d; tgt = h; } }
+  if (tgt === p && td > 12 && td < 34 && z.cdL <= 0) {
+    z.cdL = 2.6 + rand(); z.lunge = .38; z.bit = 0; z.ldx = (p.x - z.x) / td; z.ldy = (p.y - z.y) / td; v2play(z, 'stalker_lunge');
+    if (Math.abs(z.x - p.x) < 200 && Math.abs(z.y - p.y) < 160) sfx(220, .18, 'sawtooth', .05, -160);
+    return true;
+  }
+  return false;
 }
 
 // ---- x_d_progress.js ----
@@ -2514,7 +2741,7 @@ function drawZombies(L, layer) {
       if (z.boss) { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(z.x, z.y, 14, 4, 0, 0, 6.29); ctx.fill(); }
       if (hy) { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(Math.round(z.x) - 4, Math.round(z.y) - 1, 8, 2); }
       const sq = z.flash > 0 && !water; if (sq) { ctx.save(); ctx.translate(z.x, z.y); ctx.scale(1.2, .8); ctx.translate(-z.x, -z.y); }
-      const r = feet(z.type, z.x, z.y - hy, z.face < 0, z.flash > 0, water ? 7 : 0);
+      const r = z.type === 'stalker' ? drawStalker(z) : feet8(z.type, z.x, z.y - hy, heading(z), z.flash > 0, water && z.type !== 'stalker' ? 7 : 0);
       if (sq) ctx.restore();
       ctx.globalAlpha = 1;
       if (water) { px(z.x - 6, z.y, '#eef9fb'); px(z.x + 5, z.y, '#eef9fb'); }
@@ -2819,12 +3046,12 @@ function shadowLights() {
   out.sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y));
   return (bl ? [bl, ...out.filter(q => q !== bl)] : out).slice(0, 6);
 }
-function shCanvas(c, g) { const cv = ctx.canvas; if (!c || c.width !== cv.width || c.height !== cv.height) { c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; } g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, c.width, c.height); g.fillStyle = '#000'; return [c, g]; }
+function shCanvas(c, g) { if (!c || c.width !== VW || c.height !== VH) { c = document.createElement('canvas'); c.width = VW; c.height = VH; } g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, c.width, c.height); g.fillStyle = '#000'; return [c, g]; }
 let SHX = { sun: null, pts: [], ox: 0, oy: 0 }; let SHF = 0, SHL = null;
 function caster(img, x, y) {
   const w = img.width, h = img.height;
   if (h < 5 || w > 140 || NOSH.has(img) || ctx.globalAlpha < .7) return;
-  const sil = silOf(img), M = ctx.getTransform(), Y0 = y + h, fx = x + w / 2;
+  const sil = silOf(img), M = worldM(), Y0 = y + h, fx = x + w / 2;
   const wx = M.a * fx + M.c * Y0 + M.e - SHX.ox, wy = M.b * fx + M.d * Y0 + M.f - SHX.oy;
   const sun = SHX.sun;
   if (SHX.ref) refCast(img, x, y, M, Y0, wx, wy, w, h);
@@ -2858,7 +3085,7 @@ function castShadows(L, ox, oy) {
   // inland, the shadow layer is rebuilt every other frame; in between, last frame's layer is slid by the camera move
   const cvs = ctx.canvas; SHF = (SHF + 1) % (sun ? 2 : 3);
   if (SHF && !water && SHL && SHL.w === cvs.width && SHL.h === cvs.height && Math.abs(SHL.ox - ox) < 40 && Math.abs(SHL.oy - oy) < 40 && !!SHL.sun === !!sun && SHL.np === pts.length && (!sun || Math.abs(SHL.a - sun.a) < .03)) {
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); const dx = ox - SHL.ox, dy = oy - SHL.oy;
+    ctx.save(); ctx.setTransform(RS, 0, 0, RS, 0, 0); const dx = ox - SHL.ox, dy = oy - SHL.oy;
     if (sun && SHC) { ctx.globalAlpha = sun.a; ctx.drawImage(SHC, dx, dy); } if (pts.length && SHN) { ctx.globalAlpha = 1; ctx.drawImage(SHN, dx, dy); }
     ctx.restore(); waterGlints(sun); return;
   }
@@ -2872,7 +3099,7 @@ function castShadows(L, ox, oy) {
   finally { for (const k of SHNO) delete ctx[k]; delete ctx.drawImage; G.parts = parts; ctx.globalAlpha = alpha; }
   if (water) refComposite(ox, oy, sun);
   waterGlints(sun);
-  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.save(); ctx.setTransform(RS, 0, 0, RS, 0, 0);
   if (sun) {
     // cool blue shadows at noon, violet in the golden hours
     const c = sun.low > .55 ? '52,26,74' : '22,34,74';
@@ -2919,7 +3146,7 @@ function sunLight() {
     const bg = ctx.createLinearGradient(0, off - w, 0, off + w); bg.addColorStop(0, 'rgba(255,236,190,0)'); bg.addColorStop(.5, `rgba(255,236,190,${a})`); bg.addColorStop(1, 'rgba(255,236,190,0)');
     ctx.fillStyle = bg; ctx.fillRect(-R * 1.2, off - w, R * 2.4, w * 2);
   }
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.setTransform(RS, 0, 0, RS, 0, 0);
   // sun glow at the edge of the screen in the golden hours
   if (g > .35) { const k = (g - .35) / .65 * lit, rg = ctx.createRadialGradient(sx, sy, 0, sx, sy, R * 1.1);
     rg.addColorStop(0, `rgba(255,190,110,${.32 * k})`); rg.addColorStop(.5, `rgba(255,150,90,${.1 * k})`); rg.addColorStop(1, 'rgba(255,150,90,0)'); ctx.fillStyle = rg; ctx.fillRect(0, 0, VW, VH); }
@@ -3246,7 +3473,7 @@ function maskChunk(cx, cy) {
 }
 const PUD = [];   // rain puddles on screen this frame (world x, y, radius)
 let WM = null, SM = null, FM = null, TM = null, RF = null, RF2 = null, CAUS = null, FOAMN = null;
-function scr(c) { const cv = ctx.canvas; if (!c || c.width !== cv.width || c.height !== cv.height) { c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; } const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, c.width, c.height); g.imageSmoothingEnabled = false; return c; }
+function scr(c) { if (!c || c.width !== VW || c.height !== VH) { c = document.createElement('canvas'); c.width = VW; c.height = VH; } const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, c.width, c.height); g.imageSmoothingEnabled = false; return c; }
 // animated caustic flipbook: tileable Voronoi edges, the cell points circle so the light net wobbles
 function causticFrames() {
   if (CAUS) return CAUS; const N = 48, F = 8, pts = [];
@@ -3299,7 +3526,7 @@ function waterBegin(ox, oy, sun) {
     MHAS = [hw, hs, hf]; }
   const [hw, hs, hf] = MHAS;
   if (!hw && !hf) return false;
-  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.save(); ctx.setTransform(RS, 0, 0, RS, 0, 0);
   const day = (1 - G.dark), o = wxNow();
   // the sky's colour on the water
   if (hw && !OFF('sky')) for (const [op, col] of skyOnWater(sun)) { TM = scr(TM); const tg = TM.getContext('2d'); tg.drawImage(WM, 0, 0); tg.globalCompositeOperation = 'source-in'; tg.fillStyle = col; tg.fillRect(0, 0, TM.width, TM.height); ctx.globalCompositeOperation = op; ctx.drawImage(TM, 0, 0); }
@@ -3337,7 +3564,7 @@ function refComposite(ox, oy, sun) {
   for (let y = y0; y < y1; y += 2) { const wy = y - oy, off = Math.round(Math.sin(wy * .33 + time * 2.4) * amp + Math.sin(wy * .09 - time * 1.1) * amp * .6); g.drawImage(RF, x0, y, bw, 2, x0 + off, y, bw, 2); }
   g.globalCompositeOperation = 'destination-in'; g.drawImage(WM, x0 - 4, y0, bw + 8, bh, x0 - 4, y0, bw + 8, bh);
   g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(28,78,118,.38)'; g.fillRect(x0 - 4, y0, bw + 8, bh);
-  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = (sun ? .4 + .16 * sun.low : .45) * (1 - .35 * o.oc); ctx.drawImage(RF2, x0 - 4, y0, bw + 8, bh, x0 - 4, y0, bw + 8, bh); ctx.restore();
+  ctx.save(); ctx.setTransform(RS, 0, 0, RS, 0, 0); ctx.globalAlpha = (sun ? .4 + .16 * sun.low : .45) * (1 - .35 * o.oc); ctx.drawImage(RF2, x0 - 4, y0, bw + 8, bh, x0 - 4, y0, bw + 8, bh); ctx.restore();
 }
 // ---- rings, wakes, jumping fish and footprints ----
 const RIPS = [], WAKE = [], PRINTS = [], FISH = []; let stepT = 0, printD = 0, lastPX = 0, lastPY = 0, fishT = 3, wakeT = 0, wadeT = 0;
@@ -3429,7 +3656,7 @@ function rimDraw(img, x, y) {
   const w = img.width, h = img.height; if (h < 6 || w > 90 || NOSH.has(img) || ctx.globalAlpha < .7) return;
   const R = RIMS, a0 = ctx.globalAlpha;
   if (R.sun) { ctx.globalAlpha = R.sun.a; PDI.call(ctx, rimOf(img, R.sun.side, '255,214,150'), x, y); }
-  if (R.fires.length) { const M = ctx.getTransform(), wx = M.a * (x + w / 2) + M.c * (y + h) + M.e + camX, wy = M.b * (x + w / 2) + M.d * (y + h) + M.f + camY;
+  if (R.fires.length) { const M = worldM(), wx = M.a * (x + w / 2) + M.c * (y + h) + M.e + camX, wy = M.b * (x + w / 2) + M.d * (y + h) + M.f + camY;
     for (const [lx, ly, rr, a] of R.fires) { const d = Math.hypot(wx - lx, wy - ly); if (d < 6 || d > rr * .8) continue;
       ctx.globalAlpha = Math.min(.9, a * 1.8 * (1 - d / (rr * .8))); PDI.call(ctx, rimOf(img, lx > wx ? 1 : -1, '255,170,90'), x, y); break; } }
   ctx.globalAlpha = a0;
@@ -3452,7 +3679,7 @@ function dapple(img, c) {
 // ---- post: after the darkness, so glows and flashes show at night ----
 let BLF = 0, BL1 = null, BL2 = null, ADAPT = { layer: 0, t: 9, dir: 0 }, postLast = 0;
 function bloom() {
-  if (!SET.shadows) return; const cv = ctx.canvas, W = cv.width, H = cv.height, w1 = Math.max(1, Math.ceil(W / 4)), h1 = Math.max(1, Math.ceil(H / 4));
+  if (!SET.shadows) return; const cv = ctx.canvas, W = cv.width, H = cv.height, w1 = Math.max(1, Math.ceil(VW / 4)), h1 = Math.max(1, Math.ceil(VH / 4));
   const k = G.p.layer === 1 ? .35 : .5 * G.dark + .4 * wxFlashI(); if (k < .12) return;   // daylight bloom is too faint to be worth it
   if (!BL1 || BL1.width !== w1 || BL1.height !== h1) { BL1 = document.createElement('canvas'); BL1.width = w1; BL1.height = h1; BL2 = document.createElement('canvas'); BL2.width = Math.ceil(w1 / 2); BL2.height = Math.ceil(h1 / 2); }
   const g1 = BL1.getContext('2d'), g2 = BL2.getContext('2d');
@@ -3473,11 +3700,13 @@ function shimmer() {
   if (G.x && (G.x.final || G.x.won)) add(PYRE.x, PYRE.y - 12, 26, 32);
   if (G.isle > 0 && ISLES[G.isle].kind === 'iron') for (const l of LAVA) add(l.x, l.y, l.r * 2.4, 24);
   for (const [sx, sy, w0, h0] of src) { const w = Math.round(w0), h = Math.round(h0), x0 = Math.round(sx - w / 2 - camX), y0 = Math.round(sy - h - camY);
-    if (x0 < 1 || y0 < 0 || x0 + w >= cv.width - 1 || y0 + h >= cv.height) continue;
+    if (x0 < 1 || y0 < 0 || x0 + w >= VW - 1 || y0 + h >= VH) continue;
     // copy the patch once, then lay its rows back down with small sideways wobbles
-    if (!SHMC || SHMC.width < w || SHMC.height < h) { SHMC = document.createElement('canvas'); SHMC.width = Math.max(64, w); SHMC.height = Math.max(64, h); }
-    const sg = SHMC.getContext('2d'); sg.clearRect(0, 0, w, h); sg.drawImage(cv, x0, y0, w, h, 0, 0, w, h);
-    for (let r = 0; r < h; r++) { const k = 1 - r / h, off = Math.round(Math.sin(time * 11 + r * .8 + sx) * .9 * (.35 + k * .65)); if (off) PDI.call(ctx, SHMC, 0, r, w, 1, x0 + off, y0 + r, w, 1); } }
+    const W = w * RS, H = h * RS; if (!SHMC || SHMC.width < W || SHMC.height < H) { SHMC = document.createElement('canvas'); SHMC.width = Math.max(64, W); SHMC.height = Math.max(64, H); }
+    const sg = SHMC.getContext('2d'); sg.clearRect(0, 0, W, H); sg.drawImage(cv, x0 * RS, y0 * RS, W, H, 0, 0, W, H);
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    for (let r = 0; r < H; r++) { const k = 1 - r / H, off = Math.round(Math.sin(time * 11 + (r / RS) * .8 + sx) * .9 * (.35 + k * .65)) * RS; if (off) PDI.call(ctx, SHMC, 0, r, W, 1, x0 * RS + off, y0 * RS + r, W, 1); }
+    ctx.restore(); }
 }
 function adaptation() {
   const L = G.p.layer, dt = Math.max(0, Math.min(.1, time - postLast)); postLast = time;
@@ -3829,7 +4058,7 @@ function padLoop() {
   PADMAP.on = false;
   if (paused) return;
   PAD.dx = lx; PAD.dy = ly;
-  const p = G.p; if ((rx || ry) && !G.build) { const m = Math.hypot(rx, ry); p.fx = rx / m; p.fy = ry / m; if (Math.abs(rx) > .2) p.face = rx > 0 ? 1 : -1; }
+  const p = G.p; if ((rx || ry) && !G.build) { const m = Math.hypot(rx, ry); p.fx = rx / m; p.fy = ry / m; if (Math.abs(rx) > .2) p.face = rx > 0 ? 1 : -1; AIM.pt = performance.now(); AIM.px = p.fx; AIM.py = p.fy; }
   keys[' '] = !!(G.build && B[0]);
   if (hit(0)) actPressed = true;
   if (hit(1) && G.build) stopBuild();
@@ -3837,7 +4066,7 @@ function padLoop() {
   if (hit(3)) useAbility();
   if (hit(4) || hit(5)) { const d = hit(5) ? 1 : -1; if (G.build) { const list = availBuilds().concat([DEMOLISH]), i = list.findIndex(b => b.id === G.build.id); enterBuild(list[(i + d + list.length) % list.length].id); } else selSlot((G.sel + d + HOT) % HOT); hudUpdate(); }
   if (hit(6)) dig();
-  if (hit(7)) attack();
+  if (B[7] && !G.build) attack();
   if (hit(9)) togglePause();
   if (hit(8)) toggleMap();
   if (hit(12)) openMenu('bag'); if (hit(13)) openMenu('tools'); if (hit(15)) eat(); if (hit(11)) useBandage();
@@ -4364,9 +4593,12 @@ function mateSprite() { if (MATE) return MATE; const s = S.survivor, c = mk(s.im
   g.putImageData(im, 0, 0); MATE = { img: c, flip: flipped(c) }; return MATE; }
 function drawMate(L) {
   const R = REM, tag = $('matetag'); if (!R || !COOP.mate || R.layer !== G.p.layer || !vis(R.x, R.y)) { tag.hidden = true; return; }
-  L.push([R.y, () => { const m = mateSprite(), im = R.face < 0 ? m.flip : m.img, bob = R.mv > 0 ? Math.floor(R.mv * 8) % 2 : 0;
-    if (R.boat) drawBoat(R.x, R.y, 'raft', R.face, yy => ctx.drawImage(im, Math.round(R.x - im.width / 2), Math.round(yy - im.height)));
-    else { ctx.fillStyle = 'rgba(43,42,51,.25)'; ctx.fillRect(Math.round(R.x) - 4, Math.round(R.y) - 1, 8, 2); ctx.drawImage(im, Math.round(R.x - im.width / 2), Math.round(R.y - im.height - bob)); drawWeapon({ ...G.p, x: R.x, y: R.y - bob, face: R.face, fx: R.face, fy: 0, atk: R.atk ? .2 : 0, fish: 0 }, 0, WBY[R.w] || WBY.spear); }
+  L.push([R.y, () => { const m = mateSprite(), bob = R.mv > 0 ? Math.floor(R.mv * 8) % 2 : 0, d = heading(R), hn = Math.hypot(R.hx, R.hy) || 1;
+    if (!S.mate) addSpr('mate', m.img, S.survivor.o.ox, S.survivor.o.oy);
+    if (R.boat) drawBoat(R.x, R.y, 'raft', R.face, yy => feet8('mate', R.x, yy, d));
+    else { v2shadow(R.x, R.y, 4.5, 1.6);
+      const wpn = () => drawWeapon({ ...G.p, x: R.x, y: R.y - bob, face: R.hx < -.2 ? -1 : R.hx > .2 ? 1 : R.face, fx: R.hx / hn, fy: R.hy / hn, atk: R.atk ? .2 : 0, fish: 0 }, 0, WBY[R.w] || WBY.spear);
+      if (backDir(d)) wpn(); if (!drawHero(R, R.y, { mate: true, fx: R.hx / hn, fy: R.hy / hn, moving: R.mv > 0 ? 1 : 0, noShadow: true })) feet8('mate', R.x, R.y - bob, d); if (!backDir(d)) wpn(); }
     if (R.pmax) { const w = 12, k = R.php / R.pmax; ctx.fillStyle = '#2b2a33'; ctx.fillRect(Math.round(R.x) - w / 2 - 1, Math.round(R.y) - 23, w + 2, 3); ctx.fillStyle = k > .4 ? '#9cc47f' : '#e5484d'; ctx.fillRect(Math.round(R.x) - w / 2, Math.round(R.y) - 22, Math.max(1, Math.round(w * k)), 1); }
   }]);
   const rc = cv.getBoundingClientRect(), fr = $('frame').getBoundingClientRect(), sx = rc.left - fr.left + (R.x - camX) * rc.width / VW, sy = rc.top - fr.top + (R.y - 26 - camY) * rc.height / VH;
@@ -4718,6 +4950,7 @@ function drawRanch(L) {
   }
 }
 function drawAnimal(a) {
+  if (a.k === 'hen' && drawChicken(a)) { if (a.mode === 'follow' && Math.floor(time * 2) % 2) px(a.x, a.y - 10, '#ff8fb1'); return; }
   const f = a.face < 0 ? 1 : 0, step = a.moving > 0 && Math.floor(time * 8) % 2;
   const im = a.k === 'hen' ? (a.peck > 0 && Math.floor(time * 5) % 2 ? RANI.peck : step ? RANI.hen2 : RANI.hen) : (a.peck > 0 ? RANI.graze : step ? RANI.goat2 : RANI.goat);
   const c = im[f]; ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(Math.round(a.x) - (a.k === 'hen' ? 3 : 5), Math.round(a.y), a.k === 'hen' ? 7 : 11, 1);
@@ -4914,7 +5147,7 @@ setInterval(() => {
   } catch (e) {}
 }, 150);
 // ---- groans from the dead nearby ----
-const GROAN = { walker: [105, 1], drowned: [92, 1.1], bloater: [70, 1.4], climber: [130, .8], burrower: [85, 1], spitter: [150, .9], frost: [100, 1, 'breath'], magma: [80, 1.2], creeper: [120, .9], sailor: [95, 1.1], ghost: [330, 1.5, 'wail'], crab: [160, .6] };
+const GROAN = { stalker: [60, 1.5, 'breath'], walker: [105, 1], drowned: [92, 1.1], bloater: [70, 1.4], climber: [130, .8], burrower: [85, 1], spitter: [150, .9], frost: [100, 1, 'breath'], magma: [80, 1.2], creeper: [120, .9], sailor: [95, 1.1], ghost: [330, 1.5, 'wail'], crab: [160, .6] };
 let groanT = 0, groanN = 0;
 function updateGroans(dt) {
   if (!ambOn() || !AMB || G.visit) return; groanT -= dt; if (groanT > 0) return; groanT = .35;
