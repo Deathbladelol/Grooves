@@ -34,8 +34,8 @@ const TILE = [0, 1, 2, 3, 4].map(t => mk(8, 8, g => {
 }));
 const url = c => (c.img || c).toDataURL();
 const IC = { coins: url(S.coin), wood: url(S.plank), stone: url(S.i_stone), fiber: url(S.i_fiber), scrap: url(S.i_scrap), food: url(S.i_food), bandage: url(S.i_band) };
-const HEART = url(S.heart), HEART0 = url(S.heart0), SUN = url(S.sun), MOON = url(S.moon);
-$('i-crew').src = url(S.farmer);
+const HEART = 'img/ic_heart_24.png', HEART0 = 'img/ic_heart0_24.png', SUN = 'img/ic_sun_24.png', MOON = 'img/ic_moon_24.png';
+$('i-crew').src = 'img/ic_crew_24.png';
 
 // ================= world generation =================
 let SEED = 7;
@@ -159,7 +159,7 @@ function* genWorld() {
   }
   yield 1;
 }
-function chunkCanvas(cx, cy) {
+function chunkCanvasOld(cx, cy) {
   const key = cx * 4096 + cy; let c = chunks.get(key);
   if (c) { chunks.delete(key); chunks.set(key, c); return c; }
   c = document.createElement('canvas'); c.width = c.height = CHK;
@@ -433,7 +433,8 @@ function aimTarget(W) {
 function attack() {
   const p = G.p; if (G.x.grab) return choirStruggle(); if (p.cd > 0) return; const W = curWeapon(), bonus = pdmg() - 1 + wBonus(W);
   if (W.type === 'Melee') {
-    p.atk = .22; p.cd = W.cd * wSpeed(W); sfx(W.swing ? 200 : 260, .05, 'square', .03, -100); if (!aimOn()) meleeTurn(W);
+    if (isSpear(W) && V2READY) return spearAttack(p, W, bonus);
+    p.atk = .22; p.cd = W.cd * wSpeed(W); heroAtkStart(p, W); sfx(W.swing ? 200 : 260, .05, 'square', .03, -100); if (!aimOn()) meleeTurn(W);
     for (const z of G.zs) {
       if (z.layer !== p.layer) continue;
       const dx = z.x - p.x, dy = z.y - p.y, d = Math.hypot(dx, dy), dot = d ? (dx * p.fx + dy * p.fy) / d : 1;
@@ -445,7 +446,7 @@ function attack() {
   const z = aimOn() ? aimAssist(W, W.chain ? .5 : .22) : aimTarget(W);
   let vx = p.fx, vy = p.fy;
   if (z) { const dx = z.x - p.x, dy = z.y - 5 - (p.y - 6), d = Math.hypot(dx, dy) || 1; vx = dx / d; vy = dy / d; p.fx = vx; p.fy = vy; if (Math.abs(vx) > .2) p.face = vx > 0 ? 1 : -1; }
-  p.atk = .18; p.cd = W.cd * wSpeed(W);
+  p.atk = .18; p.cd = W.cd * wSpeed(W); const rel = heroAtkStart(p, W);
   if (W.ammo) invRemove(W.ammo, 1);
   if (W.chain) {
     if (!z) { p.cd = .3; toast('No zombie in range'); return; }
@@ -458,7 +459,7 @@ function attack() {
     G.zs = G.zs.filter(q => q.hp > 0); sfx(1200, .15, 'sawtooth', .05, -900); G.shake = .08; return;
   }
   const kind = W.id === 'sling' ? 'stone' : W.ammo === 'arrow' ? 'arrow' : W.id;
-  G.shots.push({ x: p.x + vx * 4, y: p.y - 6 + vy * 4, vx: vx * W.spd, vy: vy * W.spd, dmg: W.dmg + bonus, life: W.range / W.spd, pierce: W.pierce || 1, aoe: W.aoe || 0, kind, layer: p.layer, hit: new Set(), t: 0, dur: W.range / W.spd });
+  shotOut({ x: p.x + vx * 4, y: p.y - 6 + vy * 4, vx: vx * W.spd, vy: vy * W.spd, dmg: W.dmg + bonus, life: W.range / W.spd, pierce: W.pierce || 1, aoe: W.aoe || 0, kind, layer: p.layer, hit: new Set(), t: 0, dur: W.range / W.spd }, rel);
   if (W.id === 'pistol') { sfx(90, .25, 'sawtooth', .08, -60); G.shake = .12; burst(p.x + vx * 8, p.y - 6 + vy * 8, '#ffd24a', 5, 25); }
   else if (W.id === 'bomb') sfx(300, .1, 'triangle', .04, -150);
   else sfx(W.ammo === 'arrow' ? 700 : 500, .06, 'triangle', .04, -300);
@@ -496,6 +497,8 @@ function drawShots(layer) {
 function drawWeapon(p, bob, Wo) {
   const W = Wo || curWeapon(), hx = p.x + p.face * 5, hy = p.y - 6 - bob;
   if (p.fish > 0) { drawSpear(p, bob); return; }
+  if (!Wo && heroHasWeapon(p)) return;
+  if (drawWeaponV2(p, bob, Wo)) return;
   if (W.type === 'Melee' || W.type === 'Magic') {
     const [shaft, head, L] = W.look; let ex, ey;
     if (p.atk > 0 && W.swing) { const base = Math.atan2(p.fy, p.fx), a = base + (p.atk / .22 - .5) * 2.4 * p.face; ex = hx + Math.cos(a) * L; ey = hy + Math.sin(a) * L; }
@@ -580,7 +583,7 @@ function makeRes() { return new Proxy({}, {
   get: (_, k) => k === 'coins' ? G.coins : typeof k === 'string' ? invCount(k) : undefined,
   set: (_, k, v) => { if (k === 'coins') { G.coins = v; return true; } const d = v - invCount(k); if (d > 0) give(k, d); else if (d < 0) invRemove(k, -d); return true; } }); }
 function makeTools() { return new Proxy({}, { get: (_, k) => typeof k === 'string' && invCount(k) > 0, set: (_, k, v) => { if (v && !invCount(k)) give(k, 1); return true; } }); }
-const itemIcon = k => ITEMDEF[k]?.ic || IC[k] || TOOLIMG[k] || IC.coins;
+const itemIcon = k => icon32(k) || ITEMDEF[k]?.ic || IC[k] || TOOLIMG[k] || IC.coins;
 
 // ---- islands, secrets and sea loot ----
 function populateIsles() {
@@ -752,19 +755,19 @@ function hudUpdate() {
   const r = G.res;
   const shown = RES.filter(k => k === 'coins' || k === 'wood' || r[k] > 0 || ['stone', 'fiber', 'food'].includes(k));
   const resKey = shown.map(k => k + r[k]).join();
-  if ($('res').dataset.k !== resKey) { $('res').dataset.k = resKey; $('res').innerHTML = shown.map(k => `<span title="${RNAME[k]}">${img(IC[k], RNAME[k])}${r[k]}</span>`).join(''); }
+  if ($('res').dataset.k !== resKey) { $('res').dataset.k = resKey; $('res').innerHTML = shown.map(k => `<span title="${RNAME[k]}">${img(IC[k], RNAME[k])}${fmtN(r[k])}</span>`).join(''); }
   const owned = TOOLS.filter(t => G.tools[t.id] && (t.spr.startsWith('t_') || t.boat));
   const tk = owned.map(t => t.id).join();
   if ($('tools').dataset.k !== tk) { $('tools').dataset.k = tk; $('tools').hidden = !owned.length; $('tools').innerHTML = owned.map(t => `<span title="${t.name}">${img(TOOLIMG[t.id], t.name)}</span>`).join(''); }
   const h = $('hearts'), want = G.p.max + ':' + G.p.hp; h.classList.toggle('low', G.p.hp <= Math.min(2, G.p.max - 1));
-  if (h.dataset.k !== want) { h.dataset.k = want; h.innerHTML = ''; for (let i = 0; i < G.p.max; i++) { const im = new Image(); im.className = 'ico'; im.alt = ''; im.src = i < G.p.hp ? HEART : HEART0; h.appendChild(im); } h.setAttribute('aria-label', `Health ${G.p.hp} of ${G.p.max}`); }
+  if (h.dataset.k !== want) { h.dataset.k = want; h.innerHTML = ''; for (let i = 0; i < G.p.max; i++) { const im = new Image(); im.className = 'ico' + (i < G.p.hp ? '' : ' empty'); im.alt = ''; im.src = i < G.p.hp ? HEART : HEART0; h.appendChild(im); } h.setAttribute('aria-label', `Health ${G.p.hp} of ${G.p.max}`); }
   const night = G.phase !== 'day', cave = G.p.layer === 1;
   $('phase').classList.toggle('night', night && !cave); $('phase').classList.toggle('cave', cave);
   const w2 = night ? 'moon' : 'sun';
   if ($('i-phase').dataset.k !== w2) { $('i-phase').dataset.k = w2; $('i-phase').src = night ? MOON : SUN; }
   $('ptext').textContent = (cave ? 'CAVE · ' : '') + (night ? 'NIGHT ' : 'DAY ') + G.day;
   const left = G.queue + G.zs.filter(z => z.night).length;
-  $('pbar').style.width = (night ? 100 * Math.min(1, left / (G.waveTotal || 1)) : 100 * (1 - G.t / G.dayLen)) + '%';
+  if ($('pbar')) $('pbar').style.width = (night ? 100 * Math.min(1, left / (G.waveTotal || 1)) : 100 * (1 - G.t / G.dayLen)) + '%'; hudV2(night, cave, left);
   $('crewn').textContent = `${G.members.length}/${beds()}`;
   $('bdig').hidden = !G.tools.shovel; document.body.classList.toggle('building', !!G.build);
   // relics next to tools
@@ -777,7 +780,7 @@ function hudUpdate() {
     $('hot').querySelectorAll('button').forEach(b => b.onclick = () => { const i = +b.dataset.h; if (G.sel === i) useItem(i); else selSlot(i); hudUpdate(); }); }
   // weapon
   const W = curWeapon(), wk = W.id + (W.ammo ? ammoLeft(W) : '');
-  if ($('wpn').dataset.k !== wk) { $('wpn').dataset.k = wk; $('wpn').innerHTML = `${img(PIU['w_' + W.id], '')}<span>${W.n}${W.ammo ? ` · ${ammoLeft(W)}` : ''}</span>`; $('wpn').classList.toggle('empty', W.ammo ? ammoLeft(W) < 1 : false); }
+  if ($('wpn').dataset.k !== wk) { $('wpn').dataset.k = wk; $('wpn').innerHTML = `${img(icon24(W.id) || PIU['w_' + W.id], '')}<span>${W.n}${W.ammo ? ` · ${ammoLeft(W)}` : ''}</span>`; $('wpn').classList.toggle('empty', W.ammo ? ammoLeft(W) < 1 : false); }
   // ability
   const q = $('qbtn'); q.hidden = !G.equip;
   if (G.equip) { const qk = G.equip + Math.ceil(G.acd); if (q.dataset.k !== qk) { q.dataset.k = qk; q.innerHTML = `<img src="${PIU[G.equip]}" alt="">${G.acd > 0 ? `<span>${Math.ceil(G.acd)}</span>` : ''}`; q.setAttribute('aria-label', `Ability: ${ABILS.find(a => a.id === G.equip).name} (Q)`); q.classList.toggle('cool', G.acd > 0); } }
@@ -792,14 +795,14 @@ function hudUpdate() {
       bb.querySelectorAll('button').forEach(x => x.onclick = () => { if (x.dataset.bb === 'done') stopBuild(); else enterBuild(x.dataset.bb); hudUpdate(); }); }
   }
 }
-const buildIcon = b => b.id === 'stone' ? url(STONEW[2]) : b.id === 'gate' ? url(GATEB[2]) : url(S[b.spr] || VPOST[2]);
+const buildIcon = b => b.id === 'stone' ? url(wIcon('swall2') || STONEW[2]) : b.id === 'gate' ? url(GATEB[2]) : b.id === 'bonfire' && wIcon('bonfire') ? url(wIcon('bonfire')) : url(wIcon(b.spr) || S[b.spr] || VPOST[2]);
 const TOOLIMG = {}; for (const t of TOOLS) TOOLIMG[t.id] = PIU[t.spr] || url(S[t.spr]);
 const beds = () => G.builds.filter(b => b.kind === 'tent').length + hutBeds();
 function togglePause(force) { if (!$('menu').hidden || !$('talk').hidden || G.visit || G.x?.dead) return; paused = force ?? !paused; $('paused').hidden = !paused; if (paused) autosave(); }
 $('pause').onclick = () => running && togglePause();
 $('resume').onclick = () => togglePause(false);
 $('restart').onclick = () => { const b = $('restart'); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Erase save? Tap again'; return; } delete b.dataset.sure; b.textContent = 'Start over'; togglePause(false); start(); autosave(); };
-$('mute').onclick = () => { muted = !muted; $('mute').textContent = muted ? '×' : '♪'; if (window.Music) Music.volume = muted ? 0 : SET.music; };
+$('mute').onclick = () => { muted = !muted; $('mute').querySelector('img').src = muted ? 'img/ic_mute_32.png' : 'img/ic_sound_32.png'; if (window.Music) Music.volume = muted ? 0 : SET.music; };
 const musLabel = () => { $('mus').textContent = `Music: ${window.Music?.enabled ? 'on' : 'off'}`; };
 $('mus').onclick = () => { if (window.Music) { Music.enabled = !Music.enabled; musLabel(); } };
 musLabel();
@@ -832,7 +835,7 @@ function renderMenu() {
   if (!tabs.some(t => t[0] === tab)) tab = 'tools';
   $('tabs').innerHTML = tabs.map(([k, n]) => `<button class="btn" role="tab" aria-selected="${k === tab}" data-t="${k}">${n}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => { tab = b.dataset.t; renderMenu(); });
-  const row = (sprk, name, d, extra, btn) => `<div class="rec"><div class="pic"><img src="${sprk.startsWith('data:') ? sprk : PIU[sprk] || url(S[sprk] || VPOST[2])}" alt=""></div><div><b>${name}</b><small>${d}</small>${extra || ''}</div>${btn}</div>`;
+  const row = (sprk, name, d, extra, btn) => `<div class="rec"><div class="pic"><img src="${sprk.startsWith('data:') ? sprk : PIU[sprk] || url(wIcon(sprk) || S[sprk] || VPOST[2])}" alt=""></div><div><b>${name}</b><small>${d}</small>${extra || ''}</div>${btn}</div>`;
   let h = '';
   if (tab === 'tools') h = TOOLS.map(t => { const own = G.tools[t.id], locked = (t.req && !G.tools[t.req]) || (t.bp && !G.bps[t.bp]);
     return row(t.spr, t.name, t.d, costHTML(t.cost), own ? '<button class="btn" disabled>Owned</button>' : `<button class="btn" data-c="${t.id}" ${has(t.cost) && !locked ? '' : 'disabled'}>${locked ? (t.bp ? 'Need blueprint' : 'Locked') : 'Craft'}</button>`); }).join('');
@@ -1293,7 +1296,7 @@ function update(dt) {
   let mx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0) + stick.dx + PAD.dx;
   let my = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0) + stick.dy + PAD.dy;
   const m = Math.hypot(mx, my);
-  G.acd = Math.max(0, G.acd - dt);
+  G.acd = Math.max(0, G.acd - dt); pendTick(); spearTick(dt);
   if (G.flare) { G.flare.t -= dt; if (G.flare.t <= 0) G.flare = null; }
   if (G.ring) { G.ring.t -= dt; if (G.ring.t <= 0) G.ring = null; }
   if (choirHeld(dt, mx, my)) p.moving = 0;
@@ -1301,7 +1304,8 @@ function update(dt) {
   else if (p.dash > 0) {
     p.dash -= dt; const sp = 210 * dt, nx = p.x + p.fx * sp, ny = p.y + p.fy * sp;
     if (!blocked(nx, p.y, p)) p.x = nx; if (!blocked(p.x, ny, p)) p.y = ny; if (rand() < .5) burst(p.x, p.y - 4, '#ffffff', 1, 5);
-  } else if (m > .15) {
+  } else if (heroLocked(p)) p.moving = 0;
+  else if (m > .15) {
     mx /= Math.max(1, m); my /= Math.max(1, m);
     const sp = (p.boat ? (p.boat === 'sail' ? 115 : 72) * (G.relics.hat ? 1.4 : 1) : 50 * (G.relics.swift ? 1.25 : 1) * (p.slow > 0 ? .55 : 1) * (p.lava ? .7 : 1) * hungerSpeed()) * dt, nx = p.x + mx * sp, ny = p.y + my * sp;
     if (!blocked(nx, p.y, p)) p.x = nx;
@@ -1372,9 +1376,9 @@ function update(dt) {
     }
     z.x = Math.max(2, Math.min(WW - 2, nx)); z.y = Math.max(8, Math.min(WH - 2, ny)); if (Math.abs(vx) > .01) z.face = vx > 0 ? 1 : -1;
     if (tgt && td < 7 && z.cd <= 0) {
-      if (tgt === p) { if (p.inv <= 0) { z.cd = 1.1; if (G.relics.thorns) hurtZombie(z, 2, z.x - p.x, z.y - p.y, 5); if (hurtPlayer(z.dmg, z)) return; } }
+      if (tgt === p) { if (p.inv <= 0) { z.cd = 1.1; zAttack(z, p, () => { if (G.relics.thorns) hurtZombie(z, 2, z.x - p.x, z.y - p.y, 5); hurtPlayer(z.dmg, z); }); } }
       else if (tgt.remote) { z.cd = 1.1; coopBite(z); }
-      else if (!(tgt.inv > 0)) { tgt.hp -= z.dmg; tgt.inv = 1; z.cd = 1.2; dmgNum(tgt.x, tgt.y - 14, z.dmg, '#ff8a8a'); if (tgt.hp <= 0) { G.members.splice(G.members.indexOf(tgt), 1); toast(`${tgt.name} was killed by the horde`); } }
+      else if (!(tgt.inv > 0)) { if (V2[z.type + '_attack']) { z._adx = tgt.x - z.x; z._ady = tgt.y - z.y; v2play(z, z.type + '_attack'); } tgt.hp -= z.dmg; tgt.inv = 1; z.cd = 1.2; dmgNum(tgt.x, tgt.y - 14, z.dmg, '#ff8a8a'); if (tgt.hp <= 0) { G.members.splice(G.members.indexOf(tgt), 1); toast(`${tgt.name} was killed by the horde`); } }
     }
   }
   G.zs = G.zs.filter(z => z.hp > 0);
@@ -1407,7 +1411,7 @@ function gameOverHard() {
 const light = document.createElement('canvas'); const lg = light.getContext('2d');
 let time = 0, camX = 0, camY = 0; let TOURCAM = null; // the welcome tour moves the camera
 const px = (x, y, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), 1, 1); };
-const at = (k, x, y) => { const s = S[k]; ctx.drawImage(s.img, Math.round(x + s.o.ox), Math.round(y + s.o.oy)); };
+const at = (k, x, y) => { if (k[1] === '_' && k[0] === 'b' && bubbleAt(k, x, y)) return; if (wAt(k, x, y)) return; const s = S[k]; ctx.drawImage(s.img, Math.round(x + s.o.ox), Math.round(y + s.o.oy)); };
 function feet(k, x, y, flip, white, clipRows) {
   const s = S[k], im = white ? (flip ? s.wflip : s.white) : (flip ? s.flip : s.img);
   const dx = Math.round(x - s.o.w / 2), dy = Math.round(y - s.o.h);
@@ -1425,6 +1429,7 @@ function drawSpear(p, bob) {
 function drawBoat(x, y, k, face, rider) {
   const bob = Math.floor(time * 2 + x) % 2, f = face < 0;
   px(x - 9, y + 1, '#eef9fb'); px(x + 8, y + 1, '#eef9fb');
+  if (wBoat(x, y, k, face, rider, bob)) return;
   if (k === 'raft') { ctx.drawImage(f ? P.raftF : P.raft, x - 8, y - 4 + bob); if (rider) rider(y - 1 + bob); return; }
   const sw = P.sail.width; ctx.drawImage(f ? P.sailF : P.sail, f ? x - sw + 2 : x - 1, y - 14 + bob);
   if (rider) rider(y + 1 + bob);
@@ -1439,7 +1444,7 @@ function drawPlayer(L) {
 function drawZombies0(L, layer) {
   for (const z of G.zs) { z._e = null; if (z.layer !== layer || !vis(z.x, z.y)) continue; L.push([z.y, () => {
     const water = layer === 0 && tAt(z.x, z.y) <= 1;
-    const r = z.type === 'stalker' ? drawStalker(z) : feet8(z.type, z.x, z.y, heading(z), z.flash > 0, water ? 7 : 0);
+    const r = z.type === 'stalker' ? drawStalker(z) : castDraw(z, z.type, z.x, z.y, z.flash > 0, water ? 7 : 0) || feet8(z.type, z.x, z.y, heading(z), z.flash > 0, water ? 7 : 0);
     if (water) { px(z.x - 6, z.y, '#eef9fb'); px(z.x + 5, z.y, '#eef9fb'); }
     z._e = { r, water };
   }]); }
@@ -1460,7 +1465,7 @@ function darkness(alpha, lights, ox, oy) {
   for (const L of lights) if (L[3] && vis(L)) glow(ctx, L[0] + ox, L[1] + oy, L[2] * .45, [[0, `rgba(${LCOL[L[3]]},${.16 * alpha / .76})`], [1, `rgba(${LCOL[L[3]]},0)`]]);
   ctx.restore();
   ctx.save(); ctx.translate(ox, oy);
-  for (const z of G.zs) { const e = z._e; if (!e) continue; for (const [x, y] of (e.r.img.eyes || [])) { if (e.water && y > 6) continue; px(e.r.dx + x, e.r.dy + y + (e.water ? S[z.type].o.h - 7 : 0), '#ff5a5f'); } }
+  for (const z of G.zs) { const e = z._e; if (!e) continue; for (const [x, y] of (e.r && e.r.img && e.r.img.eyes || [])) { if (e.water && y > 6) continue; px(e.r.dx + x, e.r.dy + y + (e.water ? S[z.type].o.h - 7 : 0), '#ff5a5f'); } }
   ctx.restore();
 }
 // time-of-day colour, drifting cloud shadows and a soft vignette
@@ -1491,9 +1496,10 @@ function vignette(a) {
   ctx.globalAlpha = a; ctx.drawImage(vig, 0, 0); ctx.globalAlpha = 1;
 }
 function prefetch(c0, c1, r0, r1) {
-  for (let cy = Math.max(0, r0); cy <= Math.min(Math.ceil(WH / CHK) - 1, r1); cy++) for (let cx = Math.max(0, c0); cx <= Math.min(Math.ceil(WW / CHK) - 1, c1); cx++) if (!chunks.has(cx * 4096 + cy)) { chunkCanvas(cx, cy); return; }
+  for (let cy = Math.max(0, r0); cy <= Math.min(Math.ceil(WH / CHK) - 1, r1); cy++) for (let cx = Math.max(0, c0); cx <= Math.min(Math.ceil(WW / CHK) - 1, c1); cx++) if (!chunkReady(cx, cy)) { chunkCanvas(cx, cy); return; }
 }
 function arcScreen() {
+  if (WART && WART.arcade) { if (Math.hypot(G.p.x - ARC.x, G.p.y - ARC.y) < 40 && G.phase === 'day') { const b = Math.floor(time * 2) % 2; at('b_ex', ARC.x - 4, ARC.y - 31 - b); } return; }
   const x0 = ARC.x - 5, y0 = ARC.y - 14, f = Math.floor(time * 8);
   for (let i = 0; i < 8; i++) px(x0 + i, y0 + 1 + ((i + f) % 4 === 0 ? 1 : 0), '#c9a06a');
   px(x0 + ((f >> 1) % 8), y0 + 2, '#e5484d'); px(x0 + ((f + 5) % 8), y0 + 3, '#ffd24a');
@@ -1501,6 +1507,7 @@ function arcScreen() {
   if (Math.hypot(G.p.x - ARC.x, G.p.y - ARC.y) < 40 && G.phase === 'day') { const b = Math.floor(time * 2) % 2; at('b_ex', ARC.x - 4, ARC.y - 31 - b); }
 }
 function casScreen() {
+  if (WART && WART.casino) return;
   const x0 = CAS.x - 5, y0 = CAS.y - 14, f = Math.floor(time * 6), C = ['#ffd24a', '#e5484d', '#7fe0f0', '#4fa04a'];
   for (let i = 0; i < 3; i++) { const c = C[(f + i * 2) % 4]; px(x0 + 1 + i * 3, y0 + 1, c); px(x0 + 1 + i * 3, y0 + 2, c); }
   if (f % 4 < 2) for (let i = 0; i < 8; i++) px(x0 + i, y0 + 3, i % 2 ? '#ffd24a' : '#2b2a33');
@@ -1517,13 +1524,14 @@ function drawCursor() {
   const r = placeSpot(), ok = spotOK(r) && has(b.cost);
   ctx.globalAlpha = .45; ctx.fillStyle = ok ? '#ffffff' : '#e5484d'; ctx.fillRect(r.x, r.y, r.w, r.h);
   ctx.globalAlpha = ok ? .75 : .4;
-  if (b.id === 'stake') at('f2', r.x, r.y - 2); else if (b.id === 'stone') ctx.drawImage(STONEW[2], r.x - 1, r.y - 3); else if (b.id === 'gate') ctx.drawImage(GATEB[2], r.x - 1, r.y - 3);
+  if (b.id === 'stake') at('f2', r.x, r.y - 2); else if (b.id === 'stone') wBox('swall2', r.x, r.y) || ctx.drawImage(STONEW[2], r.x - 1, r.y - 3); else if (b.id === 'gate') ctx.drawImage(GATEB[2], r.x - 1, r.y - 3);
   else if (b.id === 'torch') at('torch', r.x + 4, r.y - 2); else if (b.id === 'spikes') at('spikes', r.x + 1, r.y + 2); else if (b.id === 'tent') at('tent', r.x + 8, r.y + 4);
-  else if (b.id === 'tower') at('watchtower', r.x + 1, r.y - 10); else if (b.id === 'cannon') at('cannon', r.x + 1, r.y + 3); else if (b.id === 'bonfire') at('fire', r.x + 2, r.y + 4);
+  else if (b.id === 'tower') at('watchtower', r.x + 1, r.y - 10); else if (b.id === 'cannon') at('cannon', r.x + 1, r.y + 3); else if (b.id === 'bonfire') wPivot('bonfire', r.x + 8, r.y + 8, 0) || at('fire', r.x + 2, r.y + 4);
   ctx.globalAlpha = 1; ctx.strokeStyle = ok ? '#2b2a33' : '#e5484d'; ctx.lineWidth = 1; ctx.strokeRect(r.x + .5, r.y + .5, r.w - 1, r.h - 1);
   const k = Math.floor(time * 4) % 2 ? '#ffffff' : '#2b2a33'; px(c.x, c.y - 3, k); px(c.x, c.y + 3, k); px(c.x - 3, c.y, k); px(c.x + 3, c.y, k);
 }
 function render() {
+  bubbleFrame();
   const tR = performance.now(); PROF.n++;
   const p = G.p, cave = p.layer === 1;
   const MAXX = cave ? CW * CT : WW, MAXY = cave ? CH * CT : WH;
@@ -1555,7 +1563,7 @@ function render() {
     darkness(.93, lights, ox, oy);
   } else {
     const c0 = Math.max(0, Math.floor(camX / CHK)), c1 = Math.min(Math.ceil(WW / CHK) - 1, Math.floor((camX + VW) / CHK)), r0 = Math.max(0, Math.floor(camY / CHK)), r1 = Math.min(Math.ceil(WH / CHK) - 1, Math.floor((camY + VH) / CHK));
-    for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) ctx.drawImage(chunkCanvas(cx, cy), cx * CHK, cy * CHK);
+    for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) ctx.drawImage(chunkCanvas(cx, cy), cx * CHK, cy * CHK, CHK, CHK);
     prefetch(c0 - 1, c1 + 1, r0 - 1, r1 + 1);
     for (const c of G.cells) if (vis(c.x, c.y)) drawCell(c);
     for (const b of G.builds) if (b.kind === 'plot' && vis(b.x, b.y)) { ctx.fillStyle = '#a8643f'; ctx.fillRect(b.x - 1, b.y, 26, 24); }
@@ -1564,8 +1572,8 @@ function render() {
     for (const t of G.treasures) if (vis(t.x, t.y) && Math.hypot(t.x - p.x, t.y - p.y) < 60) at('x_mark', t.x - 2, t.y - 2);
     wallGrid.query(camX - 16, camY - 16, camX + VW + 16, camY + VH + 24, s => {
       const st = s.hp <= 0 ? 0 : s.hp / s.max > .55 ? 2 : 1;
-      if (s.kind === 'vpost') L.push([s.y + 8, () => ctx.drawImage(VPOST[st], s.x - 1, s.y - 3)]);
-      else if (s.kind === 'stone') L.push([s.y + 8, () => ctx.drawImage(STONEW[st], s.x - 1, s.y - 3)]);
+      if (s.kind === 'vpost') L.push([s.y + 8, () => wBox('vpost' + st, s.x, s.y) || ctx.drawImage(VPOST[st], s.x - 1, s.y - 3)]);
+      else if (s.kind === 'stone') L.push([s.y + 8, () => wBox('swall' + st, s.x, s.y) || ctx.drawImage(STONEW[st], s.x - 1, s.y - 3)]);
       else if (s.kind === 'gate') L.push([s.y + 8, () => ctx.drawImage(GATEB[st], s.x - 1, s.y - 3)]);
       else if (s.kind === 'stake') L.push([s.y + 8, () => at('f' + st, s.x, s.y - 2)]);
       else L.push([s.y + 10, () => at((s.gate ? 'g' : 'f') + st, s.x, s.y)]);
@@ -1576,7 +1584,7 @@ function render() {
       else if (b.kind === 'tent') L.push([b.y + 14, () => at('tent', b.x + 8, b.y + 4)]);
       else if (b.kind === 'tower') L.push([b.y + 16, () => at('watchtower', b.x + 1, b.y - 10)]);
       else if (b.kind === 'cannon') L.push([b.y + 14, () => at('cannon', b.x + 1, b.y + 3)]);
-      else if (b.kind === 'bonfire') L.push([b.y + 10, () => { ctx.fillStyle = '#8d8a99'; for (const [dx, dy] of [[1, 9], [13, 9], [3, 12], [11, 12], [7, 13], [2, 6], [12, 6]]) ctx.fillRect(b.x + dx, b.y + dy, 2, 2); at('fire', b.x + 2, b.y + 4); at('flame' + (Math.floor(time * 6 + 1) % 2), b.x, b.y - 1); }]);
+      else if (b.kind === 'bonfire') L.push([b.y + 10, () => { if (wPivot('bonfire', b.x + 8, b.y + 8, 0)) { wBottom('bigflame', b.x + 8, b.y + 6.5); return; } ctx.fillStyle = '#8d8a99'; for (const [dx, dy] of [[1, 9], [13, 9], [3, 12], [11, 12], [7, 13], [2, 6], [12, 6]]) ctx.fillRect(b.x + dx, b.y + dy, 2, 2); at('fire', b.x + 2, b.y + 4); at('flame' + (Math.floor(time * 6 + 1) % 2), b.x, b.y - 1); }]);
       else xDrawBuild(b, L);
     });
     for (const g of G.gold) if (vis(g.x, g.y)) L.push([g.y + 6, () => at('goldchest', g.x, g.y)]);
@@ -1588,14 +1596,14 @@ function render() {
     propGrid.query(camX - 30, camY - 30, camX + VW + 30, camY + VH + 60, o => L.push([o.b, () => { if (o.k.startsWith('palm')) swayAt(o.k, o.x, o.y, 1.25); else at(o.k, o.x, o.y); if (o.k === 'arcade') arcScreen(); else if (o.k === 'casino') casScreen(); }]));
     nodeGrid.query(camX - 20, camY - 20, camX + VW + 20, camY + VH + 30, n => {
       const sh = n.shake > 0 ? (Math.floor(time * 40) % 2 ? 1 : -1) : 0;
-      if (n.k === 'tree') L.push([n.y + 12, () => n.hp > 0 ? swayAt(n.sk || 'tree', n.x + sh, n.y, 1) : at('stump', n.x, n.y + 9)]);
+      if (n.k === 'tree') L.push([n.y + 12, () => { WTV = n; n.hp > 0 ? swayAt(n.sk || 'tree', n.x + sh, n.y, 1) : at('stump', n.x, n.y + 9); WTV = null; }]);
       else if (n.hp > 0 && NODE[n.k].spr) L.push([n.y + 3, () => n.k === 'coconut' ? swayAt(NODE[n.k].spr, n.x + sh, n.y, 1.25) : at(NODE[n.k].spr, n.x + sh, n.y)]);
       else if (n.hp > 0 && (n.k === 'fiber' || n.k === 'berry')) L.push([n.y + 3, () => swayAt(n.k === 'fiber' ? 'fibergrass' : 'berry', n.x + sh - (n.k === 'fiber' ? 3 : 0), n.y, n.k === 'fiber' ? 1.6 : .7)]);
       else if (n.hp > 0) L.push([n.y + 3, () => at(n.k === 'rock' ? 'bigrock' : n.k === 'fiber' ? 'fibergrass' : n.k, n.x + sh - (n.k === 'rock' ? 5 : n.k === 'fiber' ? 3 : n.k === 'pebble' ? 2 : 0), n.y - (n.k === 'rock' ? 3 : 0))]);
     });
     for (const c of G.crates) if (vis(c.x, c.y)) L.push([c.y + 8, () => at('crate', c.x, c.y)]);
-    for (const n of G.npcs) if (vis(n.x, n.y)) L.push([n.y, () => { if (!(n.spr === 'elder' && drawElder(n))) feet8(n.spr, n.x, n.y, heading(n)); }]);
-    for (const m of G.members) if (vis(m.x, m.y)) L.push([m.y, () => { if (m.inv > 0 && Math.floor(time * 20) % 2) return; feet8(ROLES[m.role].spr, m.x, m.y - (m.moving ? Math.floor(m.moving * 8) % 2 : 0), heading(m)); }]);
+    for (const n of G.npcs) if (vis(n.x, n.y)) L.push([n.y, () => { if (!(n.spr === 'elder' && drawElder(n)) && !castDraw(n, n.spr, n.x, n.y)) feet8(n.spr, n.x, n.y, heading(n)); }]);
+    for (const m of G.members) if (vis(m.x, m.y)) L.push([m.y, () => { if (m.inv > 0 && Math.floor(time * 20) % 2) return; if (castDraw(m, ROLES[m.role].spr, m.x, m.y)) return; feet8(ROLES[m.role].spr, m.x, m.y - (m.moving ? Math.floor(m.moving * 8) % 2 : 0), heading(m)); }]);
     xDrawWorld(L); drawZombies(L, 0); drawPlayer(L);
     { const t0 = performance.now(); castShadows(L, ox, oy); const t1 = performance.now(); drawSorted(L); const t2 = performance.now(); PROF.sh += t1 - t0; PROF.draw += t2 - t1; }
     for (const a of G.arrows) { ctx.fillStyle = a.bullet ? '#ffd24a' : '#8f522b'; ctx.fillRect(Math.round(a.x), Math.round(a.y), 2, 1); }
@@ -2002,15 +2010,103 @@ XT.aim = { as: () => AS && { ...AS, now: performance.now() }, touch: () => AS &&
 // Rows top to bottom: S, SE, E, NE, N, NW, W, SW. Columns are frames. Each sheet's pivot is the feet.
 // The art has twice the pixels of the world art, so each sprite pixel is half a world unit. The main canvas
 // is drawn at RS (2) canvas pixels per world unit, so the new characters keep their detail at the old size.
-const V2META = {
-  hero_idle: { file: 'hero_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
-  hero_walk: { file: 'hero_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
-  elder_idle: { file: 'elder_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
-  elder_walk: { file: 'elder_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 6, once: false, px: 24, py: 38 },
-  chicken_walk: { file: 'chicken_walk_sheet.png', fw: 24, fh: 24, n: 4, fps: 8, once: false, px: 12, py: 17 },
-  chicken_peck: { file: 'chicken_peck_sheet.png', fw: 24, fh: 24, n: 3, fps: 8, once: true, px: 12, py: 17 },
-  stalker_float: { file: 'stalker_float_sheet.png', fw: 64, fh: 64, n: 4, fps: 6, once: false, px: 32, py: 51 },
-  stalker_lunge: { file: 'stalker_lunge_sheet.png', fw: 64, fh: 64, n: 4, fps: 10, once: true, px: 32, py: 51 },
+const V2META = { // every sheet from the sprite handoff (v1-v9)
+  'hero_idle': { file: 'hero_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'hero_walk': { file: 'hero_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'hero_armedidle': { file: 'hero_armedidle_sheet.png', fw: 64, fh: 64, n: 2, fps: 2, once: false, px: 32, py: 46 },
+  'hero_armedwalk': { file: 'hero_armedwalk_sheet.png', fw: 64, fh: 64, n: 4, fps: 8, once: false, px: 32, py: 46 },
+  'hero_thrust': { file: 'hero_thrust_sheet.png', fw: 96, fh: 96, n: 6, fps: 12, once: true, px: 48, py: 62, combat: {"active_frames": [3, 4], "shape": "line from pivot along facing", "reach_px": 35, "width_px": 10} },
+  'hero_sweep': { file: 'hero_sweep_sheet.png', fw: 96, fh: 96, n: 7, fps: 14, once: true, px: 48, py: 62, combat: {"active_frames": [3, 4], "shape": "half-circle in front of facing", "radius_px": 34} },
+  'hero_spin': { file: 'hero_spin_sheet.png', fw: 96, fh: 96, n: 8, fps: 14, once: true, px: 48, py: 62, combat: {"active_frames": [3, 4, 5, 6], "shape": "full circle around pivot", "radius_px": 34} },
+  'hero_throw': { file: 'hero_throw_sheet.png', fw: 96, fh: 96, n: 6, fps: 12, once: true, px: 48, py: 62, combat: {"spawn_projectile_on_frame": 4, "spawn_offset_px": {"forward": 14, "up": 24}, "projectile": "spearfly_fly_sheet.png", "suggested_speed_px_per_s": 240} },
+  'spearfly_fly': { file: 'spearfly_fly_sheet.png', fw: 64, fh: 64, n: 2, fps: 10, once: false, px: 32, py: 32, combat: {"note": "pivot is the spear's middle; draw it ~20 px above its ground shadow"} },
+  'elder_idle': { file: 'elder_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'elder_walk': { file: 'elder_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 6, once: false, px: 24, py: 38 },
+  'chicken_walk': { file: 'chicken_walk_sheet.png', fw: 24, fh: 24, n: 4, fps: 8, once: false, px: 12, py: 17 },
+  'chicken_peck': { file: 'chicken_peck_sheet.png', fw: 24, fh: 24, n: 3, fps: 8, once: true, px: 12, py: 17 },
+  'stalker_float': { file: 'stalker_float_sheet.png', fw: 64, fh: 64, n: 4, fps: 6, once: false, px: 32, py: 51 },
+  'stalker_lunge': { file: 'stalker_lunge_sheet.png', fw: 64, fh: 64, n: 4, fps: 10, once: true, px: 32, py: 51 },
+  'hero_machete-slash': { file: 'hero_machete-slash_sheet.png', fw: 128, fh: 128, n: 5, fps: 16, once: true, px: 64, py: 78 },
+  'hero_machete-backslash': { file: 'hero_machete-backslash_sheet.png', fw: 128, fh: 128, n: 5, fps: 16, once: true, px: 64, py: 78 },
+  'hero_baxe-chop': { file: 'hero_baxe-chop_sheet.png', fw: 128, fh: 128, n: 6, fps: 12, once: true, px: 64, py: 78 },
+  'hero_club-smash': { file: 'hero_club-smash_sheet.png', fw: 128, fh: 128, n: 7, fps: 10, once: true, px: 64, py: 78 },
+  'hero_katana-slash': { file: 'hero_katana-slash_sheet.png', fw: 128, fh: 128, n: 5, fps: 18, once: true, px: 64, py: 78 },
+  'hero_katana-upslash': { file: 'hero_katana-upslash_sheet.png', fw: 128, fh: 128, n: 5, fps: 18, once: true, px: 64, py: 78 },
+  'hero_trident-lunge': { file: 'hero_trident-lunge_sheet.png', fw: 128, fh: 128, n: 6, fps: 14, once: true, px: 64, py: 78 },
+  'hero_staff-cast': { file: 'hero_staff-cast_sheet.png', fw: 128, fh: 128, n: 6, fps: 10, once: true, px: 64, py: 78 },
+  'hero_sling-shoot': { file: 'hero_sling-shoot_sheet.png', fw: 128, fh: 128, n: 5, fps: 12, once: true, px: 64, py: 78 },
+  'hero_bow-shoot': { file: 'hero_bow-shoot_sheet.png', fw: 128, fh: 128, n: 5, fps: 10, once: true, px: 64, py: 78 },
+  'hero_xbow-shoot': { file: 'hero_xbow-shoot_sheet.png', fw: 128, fh: 128, n: 5, fps: 10, once: true, px: 64, py: 78 },
+  'hero_pistol-fire': { file: 'hero_pistol-fire_sheet.png', fw: 128, fh: 128, n: 5, fps: 10, once: true, px: 64, py: 78 },
+  'hero_knife-throw': { file: 'hero_knife-throw_sheet.png', fw: 128, fh: 128, n: 4, fps: 14, once: true, px: 64, py: 78 },
+  'hero_bomb-lob': { file: 'hero_bomb-lob_sheet.png', fw: 128, fh: 128, n: 6, fps: 10, once: true, px: 64, py: 78 },
+  'walker_idle': { file: 'walker_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'walker_walk': { file: 'walker_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'walker_attack': { file: 'walker_attack_sheet.png', fw: 64, fh: 64, n: 4, fps: 10, once: true, px: 32, py: 46, combat: {"active_frames": [3], "shape": "arc in front of facing", "reach_px": 18} },
+  'drowned_idle': { file: 'drowned_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'drowned_walk': { file: 'drowned_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'drowned_attack': { file: 'drowned_attack_sheet.png', fw: 64, fh: 64, n: 4, fps: 10, once: true, px: 32, py: 46, combat: {"active_frames": [3], "shape": "arc in front of facing", "reach_px": 18} },
+  'bloater_idle': { file: 'bloater_idle_sheet.png', fw: 64, fh: 64, n: 2, fps: 2, once: false, px: 32, py: 44 },
+  'bloater_walk': { file: 'bloater_walk_sheet.png', fw: 64, fh: 64, n: 4, fps: 8, once: false, px: 32, py: 44 },
+  'bloater_attack': { file: 'bloater_attack_sheet.png', fw: 64, fh: 64, n: 4, fps: 8, once: true, px: 32, py: 44, combat: {"active_frames": [3], "shape": "full circle around pivot", "radius_px": 23, "note": "gas burst; can also leave a poison cloud"} },
+  'climber_idle': { file: 'climber_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'climber_walk': { file: 'climber_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'climber_attack': { file: 'climber_attack_sheet.png', fw: 64, fh: 64, n: 4, fps: 10, once: true, px: 32, py: 46, combat: {"active_frames": [3], "shape": "arc in front of facing", "reach_px": 24, "note": "pounce: moves ~12 px forward on 2-3"} },
+  'burrower_idle': { file: 'burrower_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'burrower_walk': { file: 'burrower_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'burrower_attack': { file: 'burrower_attack_sheet.png', fw: 64, fh: 64, n: 4, fps: 10, once: true, px: 32, py: 46, combat: {"active_frames": [3], "shape": "arc in front of facing", "reach_px": 18} },
+  'spitter_idle': { file: 'spitter_idle_sheet.png', fw: 64, fh: 64, n: 2, fps: 2, once: false, px: 32, py: 45 },
+  'spitter_walk': { file: 'spitter_walk_sheet.png', fw: 64, fh: 64, n: 4, fps: 8, once: false, px: 32, py: 45 },
+  'spitter_attack': { file: 'spitter_attack_sheet.png', fw: 64, fh: 64, n: 4, fps: 8, once: true, px: 32, py: 45, combat: {"spawn_projectile_on_frame": 4, "spawn_offset_px": {"forward": 14, "up": 16}, "projectile": "spit_fly_sheet.png", "suggested_speed_px_per_s": 140} },
+  'frost_idle': { file: 'frost_idle_sheet.png', fw: 64, fh: 64, n: 2, fps: 2, once: false, px: 32, py: 50 },
+  'frost_walk': { file: 'frost_walk_sheet.png', fw: 64, fh: 64, n: 4, fps: 8, once: false, px: 32, py: 50 },
+  'frost_attack': { file: 'frost_attack_sheet.png', fw: 96, fh: 96, n: 4, fps: 10, once: true, px: 48, py: 66, combat: {"active_frames": [3, 4], "shape": "line of ice spikes along facing", "reach_px": 34, "width_px": 16, "note": "frozen-fist ground smash; spikes travel out on 3-4: good place to apply a slow or freeze"} },
+  'magma_idle': { file: 'magma_idle_sheet.png', fw: 64, fh: 64, n: 2, fps: 2, once: false, px: 32, py: 50 },
+  'magma_walk': { file: 'magma_walk_sheet.png', fw: 64, fh: 64, n: 4, fps: 8, once: false, px: 32, py: 50 },
+  'magma_attack': { file: 'magma_attack_sheet.png', fw: 96, fh: 96, n: 4, fps: 10, once: true, px: 48, py: 66, combat: {"active_frames": [3], "shape": "full circle in front of facing", "radius_px": 17, "forward_px": 16, "note": "double-fist ground slam, lava eruption: good place to apply burn"} },
+  'creeper_idle': { file: 'creeper_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'creeper_walk': { file: 'creeper_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'creeper_attack': { file: 'creeper_attack_sheet.png', fw: 64, fh: 64, n: 4, fps: 10, once: true, px: 32, py: 46, combat: {"active_frames": [3], "shape": "arc in front of facing", "reach_px": 30, "note": "vine whip: long thin reach"} },
+  'sailor_idle': { file: 'sailor_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'sailor_walk': { file: 'sailor_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'sailor_attack': { file: 'sailor_attack_sheet.png', fw: 64, fh: 64, n: 4, fps: 10, once: true, px: 32, py: 46, combat: {"active_frames": [3], "shape": "arc in front of facing", "reach_px": 22} },
+  'ghost_float': { file: 'ghost_float_sheet.png', fw: 48, fh: 48, n: 4, fps: 6, once: false, px: 24, py: 41 },
+  'ghost_attack': { file: 'ghost_attack_sheet.png', fw: 64, fh: 64, n: 4, fps: 10, once: true, px: 32, py: 49, combat: {"active_frames": [3], "shape": "arc in front of facing", "reach_px": 20} },
+  'crab_idle': { file: 'crab_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'crab_walk': { file: 'crab_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'crab_attack': { file: 'crab_attack_sheet.png', fw: 64, fh: 64, n: 4, fps: 10, once: true, px: 32, py: 46, combat: {"active_frames": [3], "shape": "arc in front of facing", "reach_px": 20, "note": "pincer snap"} },
+  'king_idle': { file: 'king_idle_sheet.png', fw: 96, fh: 96, n: 2, fps: 2, once: false, px: 48, py: 71 },
+  'king_walk': { file: 'king_walk_sheet.png', fw: 96, fh: 96, n: 4, fps: 8, once: false, px: 48, py: 71 },
+  'king_attack': { file: 'king_attack_sheet.png', fw: 96, fh: 96, n: 6, fps: 10, once: true, px: 48, py: 71, combat: {"active_frames": [4], "shape": "full circle around the trident tip, in front", "radius_px": 34, "forward_px": 36, "note": "slam, ice rings: good place to apply a slow"} },
+  'hive_idle': { file: 'hive_idle_sheet.png', fw: 96, fh: 96, n: 2, fps: 2, once: false, px: 48, py: 60 },
+  'hive_walk': { file: 'hive_walk_sheet.png', fw: 96, fh: 96, n: 4, fps: 8, once: false, px: 48, py: 60 },
+  'hive_attack': { file: 'hive_attack_sheet.png', fw: 96, fh: 96, n: 6, fps: 10, once: true, px: 48, py: 60, combat: {"active_frames": [3, 4], "shape": "full circle around pivot", "radius_px": 30, "note": "spore burst"} },
+  'captain_idle': { file: 'captain_idle_sheet.png', fw: 96, fh: 96, n: 2, fps: 2, once: false, px: 48, py: 70 },
+  'captain_walk': { file: 'captain_walk_sheet.png', fw: 96, fh: 96, n: 4, fps: 8, once: false, px: 48, py: 70 },
+  'captain_attack': { file: 'captain_attack_sheet.png', fw: 96, fh: 96, n: 6, fps: 12, once: true, px: 48, py: 70, combat: {"active_frames": [3, 4], "shape": "half-circle in front of facing", "radius_px": 40} },
+  'farmer_idle': { file: 'farmer_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'farmer_walk': { file: 'farmer_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'builder_idle': { file: 'builder_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'builder_walk': { file: 'builder_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'guard_idle': { file: 'guard_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'guard_walk': { file: 'guard_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'scav_idle': { file: 'scav_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'scav_walk': { file: 'scav_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'medic_idle': { file: 'medic_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'medic_walk': { file: 'medic_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'trader_idle': { file: 'trader_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'trader_walk': { file: 'trader_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'hurt_idle': { file: 'hurt_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'hurt_walk': { file: 'hurt_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'goat_idle': { file: 'goat_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 34 },
+  'goat_walk': { file: 'goat_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 34 },
+  'goat_graze': { file: 'goat_graze_sheet.png', fw: 48, fh: 48, n: 3, fps: 6, once: true, px: 24, py: 34 },
+  'dog_idle': { file: 'dog_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 31 },
+  'dog_walk': { file: 'dog_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 31 },
+  'dog_sit': { file: 'dog_sit_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 31 },
+  'dog_dig': { file: 'dog_dig_sheet.png', fw: 48, fh: 48, n: 2, fps: 8, once: false, px: 24, py: 31 },
+  'dog_lie': { file: 'dog_lie_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 31 },
+  'spit_fly': { file: 'spit_fly_sheet.png', fw: 24, fh: 24, n: 2, fps: 10, once: false, px: 12, py: 12, combat: {"note": "pivot is the glob's middle; draw it ~16 px above its ground shadow"} },
 };
 const V2 = {}; let V2READY = 0;
 const V2PX = .5; // world units per sprite pixel
@@ -2048,7 +2144,7 @@ function v2frame(o, base) {
 function v2draw(k, f, row, x, y, white) {
   const s = V2[k]; if (!s || !V2READY) return false;
   const w = s.fw * V2PX, h = s.fh * V2PX, dx = Math.round((x - s.px * V2PX) * RS) / RS, dy = Math.round((y - s.py * V2PX) * RS) / RS;
-  ctx.drawImage(white ? s.white : s.img, f * s.fw, row * s.fh, s.fw, s.fh, dx, dy, w, h);
+  ctx.drawImage(white ? (s.white || (s.white = whiteOf(s.img))) : s.img, f * s.fw, row * s.fh, s.fw, s.fh, dx, dy, w, h);
   return true;
 }
 // soft dark ellipse on the ground at the pivot (the sheets have no shadow of their own)
@@ -2058,8 +2154,10 @@ function v2shadow(x, y, rx, ry, a = .3) {
 }
 // ---- the characters ----
 function drawHero(p, y, opts = {}) {
-  const x = opts.x ?? p.x, row = v2row(p, opts.fx ?? p.fx, opts.fy ?? p.fy), walking = (opts.moving ?? p.moving) > 0, base = (opts.mate ? 'mate' : 'hero') + (walking ? '_walk' : '_idle');
+  const x = opts.x ?? p.x, row = v2row(p, opts.fx ?? p.fx, opts.fy ?? p.fy), walking = (opts.moving ?? p.moving) > 0;
   if (!opts.noShadow) v2shadow(x, y, 4.5, 1.6);
+  if (!opts.mate && p === G.p && heroAnimOn(p)) { const a = p._wa, s = V2[a.k]; return v2draw(a.k, Math.min(s.n - 1, Math.floor((time - a.t0) * s.fps)), row, x, y); } // the weapon's own attack sheet
+  const armed = !opts.mate && p === G.p && !opts.noShadow && heroHasWeapon(p), base = (opts.mate ? 'mate' : armed ? 'hero_armed' : 'hero') + (walking ? (armed ? 'walk' : '_walk') : (armed ? 'idle' : '_idle'));
   const [k, f] = v2frame(p, base); return v2draw(k, f, row, x, y);
 }
 function drawElder(n) {
@@ -2286,6 +2384,301 @@ function choirRead(npc, i) {
 }
 XT.choir = { state: choirState, shrines: choirShrines, seize: choirSeize, take: choirTake, join: choirJoin, refuse: choirRefuse, page: choirPage, need: CHOIR_NEED };
 
+// ---- x_af_world.js ----
+// ================= world art (sprite handoff v6-v9) =================
+// New environment sprites at 1 sprite pixel = 0.5 world units. at() and swayAt() look here first,
+// so every old atlas key keeps its place, y-sort and shadow; anything not loaded yet falls back to the old art.
+var WSPEC = {"tree":[1,42,49,0,21,46,"b",[-9,-9,19,23]],"tree2":[1,39,48,0,19,45,"b",[-9,-9,19,23]],"tree3":[1,35,52,0,17,49,"b",[-9,-9,19,23]],"bigtree":[1,68,73,0,33,68,"b",[-13,-13,27,31]],"tree_spring":[1,43,50,0,22,47,"b",[-9,-9,19,23]],"tree2_spring":[1,39,49,0,19,46,"b",[-9,-9,19,23]],"tree3_spring":[1,35,53,0,17,50,"b",[-9,-9,19,23]],"bigtree_spring":[1,69,75,0,33,70,"b",[-13,-13,27,31]],"tree_autumn":[1,42,49,0,21,46,"b",[-9,-9,19,23]],"tree2_autumn":[1,39,48,0,19,45,"b",[-9,-9,19,23]],"tree3_autumn":[1,35,52,0,17,49,"b",[-9,-9,19,23]],"bigtree_autumn":[1,68,73,0,33,68,"b",[-13,-13,27,31]],"tree_winter":[1,48,51,0,24,48,"b",[-9,-9,19,23]],"tree2_winter":[1,44,49,0,22,46,"b",[-9,-9,19,23]],"tree3_winter":[1,41,53,0,20,50,"b",[-9,-9,19,23]],"bigtree_winter":[1,73,73,0,35,68,"b",[-13,-13,27,31]],"stump":[1,12,12,0,6,8,"b",[-3,-1,7,5]],"bush":[1,31,21,0,15,17,"b",[-7,-5,15,11]],"berry":[1,31,22,0,15,17,"b",[-7,-5,15,11]],"fibergrass":[1,19,19,0,9,14,"b",[-1,-8,9,10]],"rock":[1,16,12,0,9,9,"b",[-1,-1,9,7]],"bigrock":[1,23,17,0,12,13,"b",[-1,-1,12,9]],"pebble":[1,9,6,0,5,4,"b",[-1,-1,6,5]],"palm":[1,50,63,0,14,59,"p",null],"palm2":[1,54,64,0,36,60,"p",null],"palm3":[1,56,63,0,23,59,"p",null],"f2":[1,18,25,0,9,23,"b",[-1,-1,9,12]],"vpost2":[1,12,31,0,6,26,"b",[-1,-3,7,12]],"g2":[1,28,19,0,14,19,"b",[-1,2,16,8]],"swall2":[1,18,21,0,9,18,"b",[-1,-3,10,12]],"f1":[1,18,26,0,9,24,"b",[-1,-1,9,12]],"vpost1":[1,12,20,0,6,15,"b",[-1,-3,7,12]],"g1":[1,28,20,0,14,19,"b",[-1,2,16,8]],"swall1":[1,20,19,0,11,13,"b",[-1,-3,10,12]],"f0":[1,22,16,0,10,9,"b",[-1,5,9,6]],"vpost0":[1,12,14,0,6,9,"b",[-1,-3,7,12]],"g0":[1,28,17,0,14,8,"b",[-1,6,16,4]],"swall0":[1,19,15,0,9,8,"b",[-1,-3,10,12]],"hut":[1,82,84,0,41,61,"b",[-2,-1,38,35]],"hut2":[1,82,84,0,41,61,"b",[-2,-1,38,35]],"hut3":[1,82,97,0,41,61,"b",[-2,-1,38,35]],"fire":[1,24,15,0,12,9,"b",[-6,-2,15,9]],"flame":[4,10,17,8,5,16,"b",[0,0,7,6]],"torch":[4,6,30,8,3,29,"b",[-2,-2,5,15]],"barrel":[1,18,26,0,9,21,"b",[-1,-1,9,10]],"barrelw":[1,18,28,0,9,23,"b",[-1,-1,9,10]],"crate":[1,20,27,0,10,20,"b",[-1,-1,10,10]],"cell0":[1,26,14,0,13,8,"c",[0,0,12,9]],"cell1":[1,26,15,0,13,9,"c",[0,0,12,9]],"cell2":[1,26,16,0,13,10,"c",[0,0,12,9]],"cell3":[1,26,18,0,13,12,"c",[0,0,12,9]],"tent":[1,46,38,0,23,28,"b",[-11,-1,23,12]],"board":[1,30,30,0,15,29,"p",null],"stash":[1,28,22,0,14,17,"p",null],"stash2":[1,28,22,0,14,17,"p",null],"workshop":[1,62,71,0,28,58,"p",null],"goldchest":[1,29,21,0,10,13,"b",[-1,-1,11,8]],"arcade":[8,31,58,8,15,52,"b",[-7,-18,14,19]],"casino":[8,29,50,8,14,44,"b",[-7,-18,14,19]],"henhouse":[1,32,39,0,16,27,"b",[0,-1,18,17]],"penback":[1,52,31,0,26,24,"b",null],"penfront":[1,52,15,0,26,6,"b",null],"hole":[1,28,14,0,14,8,"c",[-6,-4,13,9]],"ladder":[1,28,26,0,14,18,"b",[-1,-1,8,16]],"watchtower":[1,42,77,0,21,63,"b",[-2,-5,19,32]],"spikes":[1,22,14,0,11,10,"c",[-1,-1,11,7]],"cannon":[1,35,27,0,18,21,"b",[0,0,14,11]],"turret":[1,32,26,0,16,19,"b",[1,2,16,13]],"flood":[1,16,31,0,8,28,"b",[-3,-11,9,14]],"floodOn":[1,16,31,0,8,28,"b",[-3,-11,9,14]],"wire":[1,22,11,0,11,10,"c",null],"bonfire":[1,36,23,0,18,15,"p",null],"bigflame":[4,18,29,8,9,26,"b",null],"dock":[1,38,99,0,19,51,"c",[-2,-1,16,42]],"wreck":[1,50,19,0,25,13,"b",[-1,-1,20,11]],"plank":[1,24,11,0,12,8,"b",[-1,1,13,9]],"raft":[1,38,22,0,18,12,"b",null],"hull":[1,36,14,0,18,9,"b",null],"sail":[1,21,32,0,9,31,"b",null],"ship":[1,135,100,0,59,95,"b",[-33,-44,66,46]],"pyre":[1,38,35,0,19,27,"p",null]}; // name: [frames, fw, fh, fps, pivotX, pivotY, align b|c|p, oldBox]
+var WART = null, WTV = null, TEXR = null, TEX = {}, WCH = new Map();
+var WMAP = { x_board: 'board', x_stash: 'stash', x_stash2: 'stash2', x_workshop: 'workshop', x_ship: 'ship', x_pyre: 'pyre', flame0: 'flame', flame1: 'flame' };
+var WSEAS = { tree: 1, tree2: 1, tree3: 1, bigtree: 1 };
+var WNOSH = { fire: 1, flame: 1, bigflame: 1, spikes: 1, hole: 1, wire: 1, cell0: 1, cell1: 1, cell2: 1, cell3: 1, dock: 1, wreck: 1, plank: 1, penfront: 0 };
+function wLoad() {
+  const A = {}; let left = Object.keys(WSPEC).length;
+  for (const k in WSPEC) { const [n, fw, fh] = WSPEC[k], im = new Image();
+    im.onload = () => { const f = []; for (let i = 0; i < n; i++) { const c = mk(fw, fh, g => g.drawImage(im, i * fw, 0, fw, fh, 0, 0, fw, fh)); if (WNOSH[k]) c.nosh = 1; f.push(c); }
+      A[k] = { f, ff: null }; if (!--left) { WART = A; } };
+    im.onerror = () => { if (!--left) WART = A; }; im.src = 'sprites/world_' + k + '.png'; }
+  const T = { grass: 'grass', grass_spring: 'grass_spring', grass_autumn: 'grass_autumn', grass_winter: 'grass_winter', sand: 'sand', wet: 'wet', shallow: 'shallow', water: 'water' }; let tl = Object.keys(T).length;
+  for (const k in T) { const im = new Image(); im.onload = () => { try { const c = mk(128, 128, g => g.drawImage(im, 0, 0)); TEX[k] = c.getContext('2d').getImageData(0, 0, 128, 128).data; } catch (e) {} if (!--tl && TEX.grass && TEX.sand && TEX.water) { T32C.clear(); T32M.clear(); TEXR = 1; WCH.clear(); } };
+    im.onerror = () => { --tl; }; im.src = 'sprites/terrain_' + T[k] + '.png'; }
+}
+wLoad();
+function wName(k, x, y) {
+  if (!WART) return null; let n = WMAP[k] || k;
+  if (k === 'tree') { const t = WTV || { x, y }; n = ['tree', 'tree2', 'tree3'][Math.floor(hash(Math.round(t.x) * 3 + 17, Math.round(t.y) * 5 + 3) * 2.999)]; }
+  else if (k === 'hut') { const h = G && G.x ? G.x.hut || 1 : 1; n = h >= 3 ? 'hut3' : h === 2 ? 'hut2' : 'hut'; }
+  if (WSEAS[n]) { const s = seasonK(); if (s !== 'summer') n += '_' + s; }
+  return WART[n] ? n : null;
+}
+// draw a world sprite with image point (ix, iy) on world point (wx, wy); 3-argument drawImage so castShadows sees it
+function wDraw(n, wx, wy, ix, iy, fi = 0, flip = false) {
+  const a = WART && WART[n]; if (!a) return false; const sp = WSPEC[n]; let im;
+  if (flip) { a.ff = a.ff || a.f.map(c => { const d = flipped(c); d.nosh = c.nosh; return d; }); im = a.ff[fi % sp[0]]; ix = sp[1] - ix; } else im = a.f[fi % sp[0]];
+  const x = Math.round((wx - ix * .5) * RS) / RS, y = Math.round((wy - iy * .5) * RS) / RS;
+  ctx.save(); ctx.translate(x, y); ctx.scale(.5, .5); ctx.drawImage(im, 0, 0); ctx.restore(); return true;
+}
+const wFrame = (n, x, y) => { const sp = WSPEC[n]; return sp[0] > 1 ? Math.floor(time * sp[3] + hash(Math.round(x) + 7, Math.round(y) + 13) * sp[0]) : 0; };
+// where an old at(k, x, y) call lands: [worldX, worldY, imageX, imageY]
+function wAnchor(n, k, x, y) {
+  const sp = WSPEC[n], s = S[k], o = sp[7] || (s ? [s.o.ox, s.o.oy, s.o.w, s.o.h] : [0, 0, 0, 0]);
+  if (sp[6] === 'p') return [x, y + (n.startsWith('palm') ? 1 : 0), sp[4], sp[5]];
+  if (sp[6] === 'c') return [x + o[0] + o[2] / 2, y + o[1] + o[3] / 2, sp[1] / 2, sp[2] / 2];
+  return [x + o[0] + o[2] / 2, y + o[1] + o[3], sp[1] / 2, sp[2]];
+}
+function wAt(k, x, y) { const n = wName(k, x, y); if (!n) return false; let [ax, ay, ix, iy] = wAnchor(n, k, x, y);
+  if (n === 'hut2' || n === 'hut3') { const h = WSPEC.hut, sp = WSPEC[n]; ay = ay - (h[2] - h[5]) * .5; ix = sp[4]; iy = sp[5]; } /* every hut level shares the level-1 pivot */ return wDraw(n, ax, ay, ix, iy, wFrame(n, x, y)); }
+// draw by a name whose old box is relative to (x, y) (fence posts, stone walls)
+function wBox(n, x, y) { if (!WART || !WART[n]) return false; const sp = WSPEC[n], o = sp[7]; return wDraw(n, x + o[0] + o[2] / 2, y + o[1] + o[3], sp[1] / 2, sp[2]); }
+function wPivot(n, x, y, fi) { if (!WART || !WART[n]) return false; const sp = WSPEC[n]; return wDraw(n, x, y, sp[4], sp[5], fi == null ? wFrame(n, x, y) : fi); }
+function wBottom(n, x, y, flip, fi) { if (!WART || !WART[n]) return false; const sp = WSPEC[n]; return wDraw(n, x, y, sp[1] / 2, sp[2], fi == null ? wFrame(n, x, y) : fi, flip); }
+// sway height and base for swayAt
+function wSway(k, x, y) { const n = wName(k, x, y); if (!n) return null; const sp = WSPEC[n]; return { h: sp[2] * .5, y0: wAnchor(n, k, x, y)[1] }; }
+// first frame as a picture (builder bar, recipes)
+function wIcon(k) { const n = wName(k, 0, 0); return n ? WART[n].f[0] : null; }
+// ---- the boats ----
+function wBoat(x, y, k, face, rider, bob) {
+  if (!WART || !WART.raft || !WART.hull) return false; const f = face < 0, d = f ? -1 : 1;
+  if (k === 'raft') { wBottom('raft', x, y + 2 + bob, f, 0); if (rider) rider(y - 1 + bob); return true; }
+  if (WART.sail) { const sp = WSPEC.sail; wDraw('sail', x - 3 * d, y - 3 + bob, sp[4], sp[5], 0, f); } // mast foot on the deck, behind the hull centre
+  if (rider) rider(y + 1 + bob);
+  wBottom('hull', x, y + 1 + bob, f, 0); return true;
+}
+// ---- the ground: 2 px per world unit, seamless textures with lips where tiles meet ----
+var WRIM = { 4: [0xe9, 0xd0, 0x8e], 3: [0xf4, 0xec, 0xd0], 1: [0x5a, 0xae, 0xd2], 2: [0x5a, 0xae, 0xd2] };
+var T32C = new Map(), T32M = new Map();
+// a texture as packed pixels (optionally mixed 3:1 with a colour, for the foam line)
+function tex32(t, mix) { const C = mix ? T32M : T32C; if (C.has(t)) return C.get(t); const o = new Uint32Array(128 * 128);
+  for (let i = 0; i < 128 * 128; i++) { const q = i * 4; let r = t[q], g = t[q + 1], b = t[q + 2]; if (mix) { r = (r + mix[0] * 3) >> 2; g = (g + mix[1] * 3) >> 2; b = (b + mix[2] * 3) >> 2; } o[i] = (255 << 24 | b << 16 | g << 8 | r) >>> 0; }
+  C.set(t, o); return o; }
+var WGRIM = { summer: '#8fae44', spring: '#7cae46', autumn: '#a68a3c', winter: '#b8c6d8' };
+function chunkCanvas(cx, cy) {
+  if (!TEXR) return chunkCanvasOld(cx, cy);
+  const key = cx * 4096 + cy; let c = WCH.get(key);
+  if (c) { WCH.delete(key); WCH.set(key, c); return c; }
+  const N = CHK * 2, M = CHK + 2; c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d'), im = g.createImageData(N, N), D = im.data, x0 = cx * CHK, y0 = cy * CHK, T = new Uint8Array(M * M);
+  for (let y = -1; y <= CHK; y++) for (let x = -1; x <= CHK; x++) T[(y + 1) * M + x + 1] = tAt(x0 + x, y0 + y);
+  const s = seasonK(), grass = TEX[s === 'summer' ? 'grass' : 'grass_' + s] || TEX.grass, FO = COL.foam, D32 = new Uint32Array(D.buffer);
+  const pk = c => (255 << 24 | c[2] << 16 | c[1] << 8 | c[0]) >>> 0, gr = pk(hex(WGRIM[s] || WGRIM.summer));
+  const T32 = [tex32(TEX.water), tex32(TEX.shallow || TEX.water), tex32(TEX.shallow || TEX.water, FO), tex32(TEX.wet || TEX.sand), tex32(TEX.sand), tex32(grass)];
+  const RIM = { 4: pk(WRIM[4]), 3: pk(WRIM[3]), 1: pk(WRIM[1]), 2: pk(WRIM[2]) };
+  for (let y = 0; y < CHK; y++) for (let x = 0; x < CHK; x++) {
+    const X = x0 + x, Y = y0 + y, i = (y + 1) * M + x + 1, t = T[i]; let col = 0;
+    if (t === 5) { const kind = kindAt(X, Y); if (kind === 'iron' || kind === 'jungle' || jungle(X, Y) > .6) { const r = hash(X * 3 + 11, Y * 7 + 5); col = pk(kind === 'iron' ? (r < .3 ? COL.rgrass2 : COL.rgrass) : (r < .3 ? COL.jgrass : COL.grass2)); } }
+    else if (t >= 3) { const r = hash(X * 3 + 11, Y * 7 + 5), bc = biomeCol(kindAt(X, Y), t, r, X, Y); if (bc) col = pk(bc); }
+    if (!col) { const lo = Math.min(T[i - 1], T[i + 1], T[i - M], T[i + M]); if (lo < t && !(t === 2 && lo === 1)) col = t === 5 ? gr : RIM[t] || 0; }
+    const p = y * 2 * N + x * 2;
+    if (col) { D32[p] = D32[p + 1] = D32[p + N] = D32[p + N + 1] = col; }
+    else { const tx = T32[t], u = (X * 2) & 127, v = (Y * 2) & 127, q = v * 128 + u; D32[p] = tx[q]; D32[p + 1] = tx[q + 1]; D32[p + N] = tx[q + 128]; D32[p + N + 1] = tx[q + 129]; }
+  }
+  const set = (X, Y, col) => { const x = X - x0, y = Y - y0; if (x < 0 || y < 0 || x >= CHK || y >= CHK) return; for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) { const p = ((y * 2 + dy) * N + x * 2 + dx) * 4; D[p] = col[0]; D[p + 1] = col[1]; D[p + 2] = col[2]; } };
+  for (let y = -2; y < CHK + 2; y++) for (let x = -3; x < CHK + 3; x++) { // water sparkles stay; textured grass has its own tufts
+    const X = x0 + x, Y = y0 + y; if (hash(X * 5 + 3, Y * 11 + 7) > 1 / 220) continue;
+    if (tAt(X, Y) === 0 && tAt(X + 3, Y) === 0) { set(X, Y, COL.water3); set(X + 1, Y - 1, COL.water3); set(X + 2, Y - 1, COL.water3); set(X + 3, Y, COL.water3); }
+  }
+  g.putImageData(im, 0, 0); g.imageSmoothingEnabled = false;
+  decals.query(x0, y0, x0 + CHK - 1, y0 + CHK - 1, d => {
+    if (d.path) { g.setTransform(2, 0, 0, 2, 0, 0); g.fillStyle = '#f4f1d8'; g.fillRect(d.x - x0, d.y - y0, 4, 3); g.fillStyle = '#d9d4b4'; g.fillRect(d.x - x0, d.y - y0 + 3, 4, 1); return; }
+    const s = S[d.k], a = WART && WART[d.k];
+    if (a && (d.k === 'dock' || d.k === 'wreck')) { const sp = WSPEC[d.k], im = a.f[0]; g.setTransform(1, 0, 0, 1, 0, 0);
+      const cxw = d.x + s.o.w / 2, cyw = d.k === 'dock' ? d.y + s.o.h / 2 : d.y + s.o.h; g.drawImage(im, Math.round((cxw - x0) * 2 - sp[1] / 2), Math.round((cyw - y0) * 2 - (d.k === 'dock' ? sp[2] / 2 : sp[2]))); return; }
+    g.setTransform(2, 0, 0, 2, 0, 0); g.drawImage(s.img, d.x - x0, d.y - y0);
+  });
+  WCH.set(key, c); if (WCH.size > 40) WCH.delete(WCH.keys().next().value);
+  return c;
+}
+const chunkReady = (cx, cy) => TEXR ? WCH.has(cx * 4096 + cy) : chunks.has(cx * 4096 + cy);
+XT.world = { ready: () => !!WART && !!TEXR, names: () => Object.keys(WART || {}), tex: () => Object.keys(TEX) };
+// test hook: put a build or wall down without builder mode
+XT.world.add = (kind, x, y) => { const B = BUILDS.find(b => b.id === kind); const w = B ? B.w : 8, h = B ? B.h : 8;
+  if (WALLHP[kind]) return addWall(x, y, 8, 8, kind, WALLHP[kind], 0, kind === 'gate' ? { gate: true } : {});
+  const o = { kind, x, y, w, h, layer: 0, hp: buildHP(kind), cd: 0, ht: 0 }; G.builds.push(o); buildGrid.add(o, x, y, x + w - 1, y + h - 1); return 1; };
+
+// ---- x_ag_hud.js ----
+// ================= weapons, icons and HUD (sprite handoff v8) =================
+var IMGP = k => `img/${k}.png`;
+var WPNS = ['spear', 'machete', 'baxe', 'club', 'katana', 'trident', 'staff', 'sling', 'bow', 'xbow', 'pistol', 'knife', 'bomb'];
+var ICN = { coins: 'coins', wood: 'wood', stone: 'stone', fiber: 'fiber', scrap: 'scrap', food: 'food', bandage: 'bandage', stew: 'stew', arrow: 'arrow', shot: 'shot', knife: 'knife', bomb: 'bomb',
+  pick: 'pick', shovel: 'shovel', axe: 'axe', rod: 'rod', lantern: 'lantern', raft: 'raft', sail: 'sail', spear2: 'spear', spear3: 'spear' };
+for (const w of WPNS) ICN[w] = w;
+// 32 px icons for the hotbar, the bag and the recipe lists; 24 px for counters
+function icon32(k) { const n = ICN[k]; return n ? IMGP('ic_' + n + '_32') : null; }
+const icon24 = k => ICN[k] ? IMGP('ic_' + ICN[k] + '_24') : null;
+for (const w of WPNS) PIU['w_' + w] = IMGP('ic_' + w + '_32');
+Object.assign(PIU, { a_arrow: IMGP('ic_arrow_32'), a_shot: IMGP('ic_shot_32'), i_band: IMGP('ic_bandage_32'), i_fish: IMGP('ic_stew_32'), raftI: IMGP('ic_raft_32'), sailI: IMGP('ic_sail_32'),
+  t_pick: IMGP('ic_pick_32'), t_shovel: IMGP('ic_shovel_32'), t_axe: IMGP('ic_axe_32'), t_rod: IMGP('ic_rod_32'), t_lantern: IMGP('ic_lantern_32') });
+for (const t of TOOLS) if (icon24(t.id)) TOOLIMG[t.id] = icon24(t.id);
+if (ITEMDEF.raft) ITEMDEF.raft.ic = IMGP('ic_raft_32'); if (ITEMDEF.sail) ITEMDEF.sail.ic = IMGP('ic_sail_32');
+for (const k in IC) IC[k] = IMGP('ic_' + k + '_24');
+for (const it of ITEMS || []) if (it.id === 'arrow' || it.id === 'shot') it.ic = IMGP('ic_' + it.id + '_32');
+const fmtN = n => n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, '') + 'K' : n;
+// ---- weapons in the hand: one sprite each, pointing right, pivot on the grip ----
+var WHAND = {};
+{ const HP = { spear: [5, 3], machete: [4, 3], baxe: [4, 11], club: [6, 5], katana: [6, 6], trident: [5, 5], staff: [5, 6], sling: [4, 6], bow: [2, 16], xbow: [9, 11], pistol: [8, 3], knife: [5, 2], bomb: [2, 4] };
+  for (const id in HP) { const im = new Image(); im.onload = () => { WHAND[id] = { img: im, px: HP[id][0], py: HP[id][1] }; }; im.src = 'sprites/wh_' + id + '.png'; } }
+function drawWeaponV2(p, bob, Wo) {
+  const W = Wo || curWeapon(), hx = p.x + p.face * 5, hy = p.y - 6 - bob;
+  const s = WHAND[W.id.startsWith('spear') ? 'spear' : W.id]; if (!s) return false;
+  if (W.type === 'Thrown' && p.atk > 0) return true; // the projectile is in flight
+  const aim = Math.atan2(p.fy, p.fx); let a = aim, reach = 0;
+  if (W.type === 'Melee' || W.type === 'Magic') {
+    if (p.atk > 0 && W.swing) a = aim + (p.atk / .22 - .5) * 2.4 * p.face; // slash arc
+    else if (p.atk > 0) reach = p.atk > .11 ? 4 : 1; // thrust: slide forward
+    else a = -Math.PI / 2 + p.face * .35; // carried upright, tilted forward
+  }
+  ctx.save(); ctx.imageSmoothingEnabled = false;
+  ctx.translate(Math.round((hx + Math.cos(a) * reach) * RS) / RS, Math.round((hy + Math.sin(a) * reach) * RS) / RS);
+  ctx.rotate(a); if (Math.cos(a) < 0) ctx.scale(1, -1); ctx.scale(V2PX, V2PX);
+  ctx.drawImage(s.img, -s.px, -s.py, s.img.width, s.img.height); ctx.restore(); return true;
+}
+// ---- speech bubbles: smaller, pivot on the tail tip, at most 3 (nearest to you) ----
+var BUB = {}, BUBF = [], BUBOK = null;
+for (const k of ['ex', 'coin', 'ham', 'heart', 'skull']) { const im = new Image(); im.onload = () => { const c = mk(20, 22, g => g.drawImage(im, 0, 0)); c.nosh = 1; BUB['b_' + k] = c; }; im.src = 'sprites/ui_b_' + k + '.png'; }
+function bubbleAt(k, x, y) {
+  const c = BUB[k], s = S[k]; if (!c || !s) return false;
+  const bx = x + s.o.ox + s.o.w / 2, by = y + s.o.oy + s.o.h, d = Math.hypot(bx - G.p.x, by - G.p.y), id = Math.round(bx) + ',' + Math.round(by);
+  BUBF.push([d, id]); if (BUBOK && !BUBOK.has(id) && BUBOK.size >= 3) return true;
+  wDrawImg(c, bx, by, 9, 21); return true;
+}
+function bubbleFrame() { if (!BUBF.length && !BUBOK) return; BUBF.sort((a, b) => a[0] - b[0]); BUBOK = new Set(BUBF.slice(0, 3).map(b => b[1])); BUBF = []; }
+function wDrawImg(im, wx, wy, ix, iy) { const x = Math.round((wx - ix * .5) * RS) / RS, y = Math.round((wy - iy * .5) * RS) / RS; ctx.save(); ctx.translate(x, y); ctx.scale(.5, .5); ctx.drawImage(im, 0, 0); ctx.restore(); }
+// ---- HUD bits ----
+function hudV2(night, cave, left) {
+  const dial = document.querySelector('#phase .dial'); if (!dial) return;
+  const pct = night ? 100 * Math.min(1, left / (G.waveTotal || 1)) : 100 * (1 - G.t / G.dayLen);
+  dial.style.setProperty('--p', Math.max(0, pct).toFixed(1)); $('pleft').textContent = night && !cave ? left : '';
+  document.body.classList.toggle('night', night && !cave);
+}
+$('mute').innerHTML = '<img src="img/ic_sound_32.png" alt=""><em>M</em>';
+XT.hud = { wh: () => Object.keys(WHAND), bub: () => Object.keys(BUB), icon32 };
+
+// ---- x_ah_attack.js ----
+// ================= the hero's attack animations (sprite handoff v9) and the spear combo (v2) =================
+var ATKS = { machete: ['hero_machete-slash', 'hero_machete-backslash'], baxe: ['hero_baxe-chop'], club: ['hero_club-smash'], katana: ['hero_katana-slash', 'hero_katana-upslash'], trident: ['hero_trident-lunge'],
+  staff: ['hero_staff-cast'], sling: ['hero_sling-shoot'], bow: ['hero_bow-shoot'], xbow: ['hero_xbow-shoot'], pistol: ['hero_pistol-fire'], knife: ['hero_knife-throw'], bomb: ['hero_bomb-lob'] };
+var AREL = { sling: 4, bow: 4, xbow: 3, pistol: 3, knife: 2, bomb: 4 }, AIMP = { baxe: 5, club: 5 };
+var PEND = []; // shots and hits waiting for their animation frame
+const isSpear = W => W && W.id && W.id.startsWith('spear');
+function later(t, fn) { PEND.push({ t: time + t, fn, g: G }); }
+function pendTick() { if (!PEND.length) return; const now = PEND.filter(q => q.g === G && q.t <= time); PEND = PEND.filter(q => q.g === G && q.t > time); for (const q of now) q.fn(); }
+// start the weapon's own sheet; returns how long until a shot should leave the hand
+function heroAtkStart(p, W) {
+  const L = ATKS[W.id]; if (!L || !V2READY || p !== G.p) return 0;
+  const prev = p._wa; let k = L[0]; if (L.length > 1 && prev && prev.id === W.id && time - prev.end < .6 && prev.k === L[0]) k = L[1];
+  const s = V2[k]; p._wa = { k, id: W.id, t0: time, end: time + s.n / s.fps };
+  if (AIMP[W.id]) later((AIMP[W.id] - 1) / s.fps, () => { G.shake = Math.max(G.shake, .1); });
+  return AREL[W.id] ? (AREL[W.id] - 1) / s.fps : 0;
+}
+// a shot that leaves on the release frame (same values as the instant one)
+function shotOut(s, delay) { if (delay > 0) later(delay, () => G.shots.push(s)); else G.shots.push(s); }
+const heroAnimOn = p => !!(p._wa && time < p._wa.end && V2[p._wa.k]);
+// the sheet already has the weapon in it: no hand sprite while it plays, or while the spear is held (armed sheets)
+function heroHasWeapon(p) { if (p !== G.p || !V2READY) return false; if (heroAnimOn(p)) return true; return isSpear(curWeapon()) && !SPEAR.fly && !SPEAR.out && !p.fish && !p.boat; }
+// ---- the spear: thrust -> sweep -> spin, and a throw on its own button ----
+var SPEAR = { fly: null, out: null, tip: 0 };
+const SPM = ['hero_thrust', 'hero_sweep', 'hero_spin'];
+function spearAttack(p, W, bonus) {
+  if (SPEAR.fly || SPEAR.out) { // empty-handed: a shove
+    p.atk = .22; p.cd = .45; for (const z of G.zs) { if (z.layer !== p.layer) continue; const dx = z.x - p.x, dy = z.y - p.y, d = Math.hypot(dx, dy); if (d < 10) hurtZombie(z, 1, dx, dy, d, 6); }
+    G.zs = G.zs.filter(z => z.hp > 0); if (!SPEAR.tip) { SPEAR.tip = 1; toast('Your spear is on the ground. Walk over it to pick it up'); } return; }
+  const prev = p._wa; let m = 0;
+  if (prev && prev.id === 'spear') { const i = SPM.indexOf(prev.k), s = V2[prev.k], f = Math.floor((time - prev.t0) * s.fps); if (i >= 0 && i < 2 && (f >= s.n - 2 || time - prev.end < .25)) m = i + 1; }
+  const k = SPM[m], s = V2[k]; p._wa = { k, id: 'spear', t0: time, end: time + s.n / s.fps, lock: 1 };
+  p.atk = .22; p.cd = Math.max(.12, (s.n - 2) / s.fps); sfx(m === 2 ? 180 : 230, .06, 'square', .03, -100); if (!aimOn()) meleeTurn(W);
+  const af = s.combat.active_frames, fx = p.fx, fy = p.fy, dmg = W.dmg + bonus + (m === 2 ? 1 : 0);
+  later((af[0] - 1) / s.fps, () => {
+    if (G.p !== p) return; const R = (s.combat.reach_px || s.combat.radius_px) * V2PX;
+    for (const z of G.zs) { if (z.layer !== p.layer || z.hp <= 0) continue;
+      const dx = z.x - p.x, dy = (z.y - p.y) / .6, d = Math.hypot(dx, dy); let hit = false; // N/S reach is 0.6x (the camera tilt)
+      if (m === 0) { const along = dx * fx + dy * fy, side = Math.abs(dx * fy - dy * fx); hit = (along > -2 && along < R && side < s.combat.width_px * V2PX * .5 + 3) || d < 6; }
+      else if (m === 1) hit = d < R && (dx * fx + dy * fy) > -3;
+      else hit = d < R;
+      if (hit) { hurtZombie(z, dmg, z.x - p.x, z.y - p.y, Math.max(1, Math.hypot(z.x - p.x, z.y - p.y)), W.kb + (m === 2 ? 4 : 0)); if (W.stun) z.stun = W.stun; } }
+    G.zs = G.zs.filter(z => z.hp > 0); if (m === 2) G.shake = Math.max(G.shake, .08); });
+}
+function spearThrow() {
+  const p = G.p, W = curWeapon(); if (!running || paused || !isSpear(W) || SPEAR.fly || SPEAR.out || p.cd > 0 || p.boat || G.build || heroLocked(p) || !V2READY) return;
+  const s = V2.hero_throw, sp = s.combat; if (!aimOn()) { const z = aimTarget({ ...W, range: 90 }); if (z) { const dx = z.x - p.x, dy = z.y - p.y, d = Math.hypot(dx, dy) || 1; p.fx = dx / d; p.fy = dy / d; } }
+  p._wa = { k: 'hero_throw', id: 'spear', t0: time, end: time + s.n / s.fps, lock: 1 }; p.cd = s.n / s.fps; sfx(300, .08, 'triangle', .04, -200);
+  const fx = p.fx, fy = p.fy, dmg = (W.dmg + pdmg() - 1 + wBonus(W)) * 2, L = p.layer;
+  later((sp.spawn_projectile_on_frame - 1) / s.fps, () => { const v = sp.suggested_speed_px_per_s * V2PX * 2;
+    SPEAR.fly = { x: p.x + fx * sp.spawn_offset_px.forward * V2PX, y: p.y + fy * 3, h: 10, vx: fx * v, vy: fy * v, t: 0, life: .75, dmg, layer: L, a: Math.atan2(fy, fx) }; SPEAR.tip = 0; });
+}
+function spearTick(dt) {
+  const f = SPEAR.fly, p = G.p;
+  if (f) { f.t += dt; const nx = f.x + f.vx * dt, ny = f.y + f.vy * dt;
+    const solid = f.layer === 1 ? cSolidPx(nx, ny) : (wallAt(nx, ny, false, 0) || tAt(nx, ny) < 1);
+    let hitZ = null; for (const z of G.zs) if (z.layer === f.layer && z.hp > 0 && Math.abs(z.x - nx) < 6 && Math.abs(z.y - ny) < 6) { hitZ = z; break; }
+    if (hitZ) { hurtZombie(hitZ, f.dmg, f.vx, f.vy, Math.hypot(f.vx, f.vy), 10); G.zs = G.zs.filter(z => z.hp > 0); }
+    if (hitZ || solid || f.t >= f.life) { SPEAR.out = { x: hitZ ? hitZ.x : f.x, y: hitZ ? hitZ.y + 2 : f.y, layer: f.layer, a: f.a, t: time }; SPEAR.fly = null; if (!hitZ) sfx(140, .05, 'square', .03); }
+    else { f.x = nx; f.y = ny; } }
+  const o = SPEAR.out;
+  if (o) { if (o.layer === p.layer && Math.hypot(o.x - p.x, o.y - p.y) < 9) { SPEAR.out = null; sfx(520, .06, 'square', .04, 120); }
+    else if (time - o.t > 25 || o.layer !== p.layer || Math.hypot(o.x - p.x, o.y - p.y) > 320 || p.boat) { SPEAR.out = null; toast('You fetch your spear back'); } }
+  if (!isSpear(curWeapon()) && (SPEAR.fly || SPEAR.out)) { SPEAR.fly = null; SPEAR.out = null; }
+}
+function spearDraw(L) {
+  const f = SPEAR.fly, o = SPEAR.out;
+  if (f && f.layer === G.p.layer) L.push([f.y, () => { v2shadow(f.x, f.y, 4, 1.2, .25); const s = V2.spearfly_fly; if (!s) return; const row = ((Math.round(Math.atan2(f.vx, f.vy) / (Math.PI / 4)) % 8) + 8) % 8; v2draw('spearfly_fly', Math.floor(f.t * s.fps) % s.n, row, f.x, f.y - f.h); }]);
+  if (o && o.layer === G.p.layer) L.push([o.y, () => { const w = WHAND.spear; if (!w) return; ctx.save(); ctx.translate(Math.round(o.x * RS) / RS, Math.round((o.y - 1) * RS) / RS); ctx.rotate(Math.cos(o.a) < 0 ? Math.PI - .25 : .25); ctx.scale(Math.cos(o.a) < 0 ? -V2PX : V2PX, V2PX); ctx.drawImage(w.img, -24, -3, w.img.width, w.img.height); ctx.restore();
+    if (Math.floor(time * 3) % 3 === 0) px(o.x + 3, o.y - 3, '#fff6c2'); }]);
+}
+const heroLocked = p => !!(p._wa && p._wa.lock && time < p._wa.end);
+// T on the keyboard, Y on a pad, the small button by A on touch screens
+addEventListener('keydown', e => { if ((e.key === 't' || e.key === 'T') && !e.repeat && !e.ctrlKey && !e.metaKey && G && document.activeElement?.tagName !== 'INPUT') spearThrow(); });
+var TBTN = el('button', { class: 'btn', id: 'tbtn', 'aria-label': 'Throw the spear (T)', hidden: '' }, $('touch'));
+TBTN.innerHTML = '<img src="img/ic_spear_32.png" alt="">'; TBTN.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); spearThrow(); });
+setInterval(() => { if (!G) return; const on = isSpear(curWeapon()) && !SPEAR.fly && !SPEAR.out && !G.build; if (TBTN.hidden === on) TBTN.hidden = !on; }, 250);
+let padY = false; setInterval(() => { const gp = navigator.getGamepads && [...navigator.getGamepads()].find(g => g); const b = !!(gp && gp.buttons[3] && gp.buttons[3].pressed); if (b && !padY) spearThrow(); padY = b; }, 50);
+XT.atk = { wa: () => G.p._wa && { ...G.p._wa, on: heroAnimOn(G.p) }, spear: () => ({ fly: !!SPEAR.fly, out: SPEAR.out && { ...SPEAR.out } }), thr: () => spearThrow(), pend: () => PEND.length };
+XT.attack = () => attack();
+
+// ---- x_ai_cast.js ----
+// ================= the cast: 24 characters from the old atlas as 8-direction sheets (sprite handoff v3-v5) =================
+var CAST = { walker: 1, drowned: 1, bloater: 1, climber: 1, burrower: 1, spitter: 1, frost: 1, magma: 1, creeper: 1, sailor: 1, ghost: 1, crab: 1, king: 1, hive: 1, captain: 1,
+  farmer: 1, builder: 1, guard: 1, scav: 1, medic: 1, trader: 1, hurt: 1, goat: 1, dog: 1 };
+const castSheets = spr => spr === 'ghost' ? ['ghost_float', 'ghost_float'] : [spr + '_idle', spr + '_walk'];
+// draw o as spr with its pivot on (x, y); clip sinks the feet into water by that many world units
+function castDraw(o, spr, x, y, white, clip) {
+  if (!V2READY || !CAST[spr]) return null; const [idle, walk] = castSheets(spr); if (!V2[idle]) return null;
+  const atk = o._an && o._an.endsWith('_attack'), row = atk && o._adx != null ? v2row(o, o._adx, o._ady) : v2move(o);
+  const [k, f] = v2frame(o, (o._mv > 0 || o.moving > 0) && !atk ? walk : idle), s = V2[k], big = s.fw >= 96;
+  if (!clip) v2shadow(x, y, big ? 9 : 4.5, big ? 2.6 : 1.6, spr === 'ghost' ? .18 : .3);
+  if (clip) { ctx.save(); ctx.beginPath(); ctx.rect(x - 60, y - 120, 120, 120); ctx.clip(); v2draw(k, f, row, x, y + clip, white); ctx.restore(); }
+  else v2draw(k, f, row, x, y, white);
+  return true;
+}
+// enemy attack: play the sheet once and land the hit on its active frame, if you are still in reach
+function zAttack(z, tgt, hit) {
+  const k = z.type + '_attack', s = V2READY && V2[k]; if (!s) { hit(); return; }
+  z._adx = tgt.x - z.x; z._ady = tgt.y - z.y; v2play(z, k);
+  const af = s.combat && s.combat.active_frames ? s.combat.active_frames[0] : 3, reach = Math.max(9, (s.combat?.reach_px || s.combat?.radius_px || 18) * V2PX + 3);
+  later((af - 1) / s.fps, () => { if (z.hp <= 0 || !G.zs.includes(z) || z.stun > 0) return; if (tgt.layer != null && tgt !== G.p && tgt.layer !== z.layer) return;
+    const L = tgt === G.p ? G.p.layer : (tgt.layer || 0); if (L !== z.layer || Math.hypot(tgt.x - z.x, tgt.y - z.y) > reach) return; hit(); });
+}
+// the dog: walk, dig, and idle variants picked at random (sit, lie, stand)
+function drawDogV2(d) {
+  if (!V2READY || !V2.dog_idle) return false; const row = v2move(d);
+  let base = d.mode === 'dig' ? 'dog_dig' : d.moving > 0 || d._mv > 0 ? 'dog_walk' : null;
+  if (!base) { if (!d._iv || time > d._ivt) { const opts = d.mode === 'wild' ? ['dog_sit', 'dog_lie'] : ['dog_idle', 'dog_sit', 'dog_lie']; d._iv = opts[Math.floor(rand() * opts.length)]; d._ivt = time + 5 + rand() * 6; } base = d._iv; }
+  v2shadow(d.x, d.y, 4, 1.4, .25); const [k, f] = v2frame(d, base); return v2draw(k, f, row, d.x, d.y - (d.bite > 0 ? 1 : 0));
+}
+// the goat: graze plays once and holds its last frame while it eats
+function drawGoatV2(a) {
+  if (!V2READY || !V2.goat_idle) return false; const row = v2move(a);
+  v2shadow(a.x, a.y, 4.5, 1.5, .25);
+  if (a.peck > 0) { const s = V2.goat_graze; if (!a._gz) a._gz = time; return v2draw('goat_graze', Math.min(s.n - 1, Math.floor((time - a._gz) * s.fps)), row, a.x, a.y); }
+  a._gz = 0; const [k, f] = v2frame(a, a.moving > 0 || a._mv > 0 ? 'goat_walk' : 'goat_idle'); return v2draw(k, f, row, a.x, a.y);
+}
+// the spitter's glob in flight
+function drawGlob(a, xx, yy, k) {
+  const s = V2READY && V2.spit_fly; if (!s) return false; const gx = a.x0 + (a.x1 - a.x0) * k, gy = a.y0 + 10 + (a.y1 - a.y0 - 10) * k;
+  v2shadow(gx, gy, 2.5, .9, .2); const row = ((Math.round(Math.atan2(a.x1 - a.x0, a.y1 - a.y0) / (Math.PI / 4)) % 8) + 8) % 8;
+  return v2draw('spit_fly', Math.floor(a.t * s.fps) % s.n, row, xx, yy);
+}
+XT.cast = { ready: () => V2READY, has: k => !!V2[k] };
+
 // ---- x_b_world.js ----
 // ================= islands: biomes, beacons, landmarks, the signal fire =================
 const BIOME = {
@@ -2462,7 +2855,7 @@ function showVictory() {
 
 // ---- drawing ----
 function xDrawWorld(L) {
-  drawDog(L); drawMate(L); drawRanch(L); choirDraw(L);
+  drawDog(L); drawMate(L); drawRanch(L); choirDraw(L); spearDraw(L);
   const p = G.p, f = Math.floor(time * 6) % 2, bob = Math.floor(time * 2) % 2, night = G.phase !== 'day';
   for (let i = 1; i < ISLES.length; i++) { const s = ISLES[i], B = s.bc; if (!B || !vis(B.x, B.y, 80)) continue;
     for (const [spr, x, y] of s.deco) L.push([y, () => at(spr, x, y)]);
@@ -2475,9 +2868,9 @@ function xDrawWorld(L) {
   if (vis(O.x + 60, O.y + 120, 120)) {
     L.push([BOARD.y, () => { at('x_board', BOARD.x, BOARD.y); }]);
     L.push([STASH.y, () => G.x.stash ? at(G.x.stash > 1 ? 'x_stash2' : 'x_stash', STASH.x, STASH.y) : site(STASH.x, STASH.y, 14, 7)]);
-    L.push([WORK.y, () => G.x.work ? (at('x_workshop', WORK.x, WORK.y), at('flame' + f, WORK.x - 11, WORK.y - 9)) : site(WORK.x, WORK.y, 28, 12)]);
+    L.push([WORK.y, () => G.x.work ? (at('x_workshop', WORK.x, WORK.y), WART && WART.workshop || at('flame' + f, WORK.x - 11, WORK.y - 9)) : site(WORK.x, WORK.y, 28, 12)]);
     const h = G.x.hut || 1;
-    if (h >= 2) L.push([O.y + 105, () => { ctx.fillStyle = '#2b2a33'; ctx.fillRect(O.x + 27, O.y + 60, 7, 11); ctx.fillStyle = '#8d8a99'; ctx.fillRect(O.x + 28, O.y + 61, 5, 10); ctx.fillStyle = '#b0adbb'; ctx.fillRect(O.x + 28, O.y + 61, 5, 2);
+    if (h >= 2) L.push([O.y + 105, () => { if (WART && WART.hut2) { if (rand() < .08) G.parts.push({ x: O.x + 30, y: O.y + 59, vx: 3 + rand() * 4, vy: -14, life: .9, col: '#d9d4b4', layer: 0 }); return; } ctx.fillStyle = '#2b2a33'; ctx.fillRect(O.x + 27, O.y + 60, 7, 11); ctx.fillStyle = '#8d8a99'; ctx.fillRect(O.x + 28, O.y + 61, 5, 10); ctx.fillStyle = '#b0adbb'; ctx.fillRect(O.x + 28, O.y + 61, 5, 2);
       ctx.fillStyle = '#2b2a33'; ctx.fillRect(O.x + 7, O.y + 54, 1, 18); ctx.fillStyle = h >= 3 ? '#ffd24a' : '#e5484d'; ctx.fillRect(O.x + 8, O.y + 54 + (f ? 1 : 0), 6, 3); ctx.fillRect(O.x + 8, O.y + 57, 4 + f, 1);
       if (h >= 3) { ctx.fillStyle = '#6a6778'; ctx.fillRect(O.x + 3, O.y + 101, 36, 3); ctx.fillStyle = '#b0adbb'; for (let x = 4; x < 38; x += 5) ctx.fillRect(O.x + x, O.y + 101, 3, 1); at('torch', O.x + 41, O.y + 103); }
       if (rand() < .08) G.parts.push({ x: O.x + 30, y: O.y + 59, vx: 3 + rand() * 4, vy: -14, life: .9, col: '#d9d4b4', layer: 0 }); }]);
@@ -2603,7 +2996,8 @@ function zAI(z, dt, humans, far) {
       z.cdA -= dt; z.face = tgt.x > z.x ? 1 : -1;
       if (td < range * .55) { const d = td || 1; const nx = z.x - (tgt.x - z.x) / d * z.spd * .6 * dt, ny = z.y - (tgt.y - z.y) / d * z.spd * .6 * dt; if (!wallAt(nx, ny, false, 0) && tAt(nx, ny) >= 1) { z.x = nx; z.y = ny; } }
       if (z.cdA <= 0) { z.cdA = z.type === 'hive' ? 3.4 : 2.4; const n = z.type === 'hive' ? 5 : 1;
-        for (let k = 0; k < n; k++) { const sx = tgt.x + (n > 1 ? (rand() - .5) * 60 : 0), sy = tgt.y + (n > 1 ? (rand() - .5) * 40 : 0); (G.x.acid = G.x.acid || []).push({ x0: z.x, y0: z.y - 10, x1: sx, y1: sy, t: 0, dur: .8 + k * .08 }); }
+        for (let k = 0; k < n; k++) { const sx = tgt.x + (n > 1 ? (rand() - .5) * 60 : 0), sy = tgt.y + (n > 1 ? (rand() - .5) * 40 : 0); (G.x.acid = G.x.acid || []).push({ x0: z.x, y0: z.y - 10, x1: sx, y1: sy, t: z.type === 'spitter' && V2READY && V2.spitter_attack ? -.375 : 0, dur: .8 + k * .08 }); }
+        if (V2READY && V2[z.type + '_attack']) { z._adx = tgt.x - z.x; z._ady = tgt.y - z.y; v2play(z, z.type + '_attack'); }
         if (Math.abs(z.x - p.x) < 220 && Math.abs(z.y - p.y) < 180) sfx(400, .15, 'sawtooth', .04, -300); }
       const kd = Math.min(1, dt * 10); z.x += z.kx * kd; z.y += z.ky * kd; z.kx -= z.kx * kd; z.ky -= z.ky * kd;
       return true;
@@ -2975,7 +3369,7 @@ function drawZombies(L, layer) {
       if (z.boss) { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(z.x, z.y, 14, 4, 0, 0, 6.29); ctx.fill(); }
       if (hy) { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(Math.round(z.x) - 4, Math.round(z.y) - 1, 8, 2); }
       const sq = z.flash > 0 && !water; if (sq) { ctx.save(); ctx.translate(z.x, z.y); ctx.scale(1.2, .8); ctx.translate(-z.x, -z.y); }
-      const r = z.type === 'stalker' ? drawStalker(z) : feet8(z.type, z.x, z.y - hy, heading(z), z.flash > 0, water && z.type !== 'stalker' ? 7 : 0);
+      const r = z.type === 'stalker' ? drawStalker(z) : castDraw(z, z.type, z.x, z.y - hy, z.flash > 0, water ? 7 : 0) || feet8(z.type, z.x, z.y - hy, heading(z), z.flash > 0, water && z.type !== 'stalker' ? 7 : 0);
       if (sq) ctx.restore();
       ctx.globalAlpha = 1;
       if (water) { px(z.x - 6, z.y, '#eef9fb'); px(z.x + 5, z.y, '#eef9fb'); }
@@ -2993,7 +3387,7 @@ function xDrawTop(layer) {
       ctx.fillStyle = o.kind === 'lava' ? 'rgba(255,106,46,.35)' : 'rgba(229,72,77,.3)'; ctx.beginPath(); ctx.ellipse(o.x, o.y, o.r * k, o.r * .75 * k, 0, 0, 6.29); ctx.fill();
       if (o.kind === 'lava') { const h = (1 - k) * 90; ctx.fillStyle = '#2b2a33'; ctx.fillRect(Math.round(o.x) - 2, Math.round(o.y - h) - 2, 5, 5); ctx.fillStyle = '#ff9a2e'; ctx.fillRect(Math.round(o.x) - 1, Math.round(o.y - h) - 1, 3, 3); } }
     for (const a of x.acid) { const k = Math.min(1, a.t / a.dur), xx = a.x0 + (a.x1 - a.x0) * k, yy = a.y0 + (a.y1 - a.y0) * k - Math.sin(k * Math.PI) * 24;
-      ctx.fillStyle = '#2b2a33'; ctx.fillRect(Math.round(xx) - 2, Math.round(yy) - 2, 4, 4); ctx.fillStyle = '#bfe05a'; ctx.fillRect(Math.round(xx) - 1, Math.round(yy) - 1, 2, 2); px(a.x1, a.y1, 'rgba(191,224,90,.6)'); }
+      if (a.t < 0) continue; if (!drawGlob(a, xx, yy, k)) { ctx.fillStyle = '#2b2a33'; ctx.fillRect(Math.round(xx) - 2, Math.round(yy) - 2, 4, 4); ctx.fillStyle = '#bfe05a'; ctx.fillRect(Math.round(xx) - 1, Math.round(yy) - 1, 2, 2); } px(a.x1, a.y1, 'rgba(191,224,90,.6)'); }
     for (const b of G.bags) if (b.grave && b.layer === 0 && vis(b.x, b.y)) at('b_skull', b.x - 5, b.y - 21 - bob);
     for (let i = 1; i < ISLES.length; i++) { const B = ISLES[i].bc; if (B && !x.beacons[i] && vis(B.x, B.y) && Math.hypot(p.x - B.x, p.y - B.y) < 90) at('b_ex', B.x - 5, B.y - (ISLES[i].lh ? 56 : 30) - bob); }
     if (vis(BOARD.x, BOARD.y) && x.jobs.some(j => jobProg(j) >= jobGoal(j))) at('b_coin', BOARD.x - 5, BOARD.y - 26 - bob); else if (vis(BOARD.x, BOARD.y) && x.offerDay !== G.day && G.phase === 'day') at('b_ex', BOARD.x - 5, BOARD.y - 26 - bob);
@@ -3014,7 +3408,7 @@ function xLights(lights, fl) {
   if (x.ship) { const q = shipPos(x.ship); lights.push([q.x, q.y - 20, 60, 'warm']); }
   for (const z of G.zs) if (z.layer === 0 && Math.abs(z.x - p.x) < 260 && Math.abs(z.y - p.y) < 220) { if (z.type === 'magma') lights.push([z.x, z.y - 6, 18, 'fire']); else if (z.type === 'ghost') lights.push([z.x, z.y - 6, 14, 'ghost']); }
   if (G.isle > 0 && ISLES[G.isle].kind === 'light') nodeGrid.query(p.x - 220, p.y - 180, p.x + 220, p.y + 180, n => { if (n.k === 'lily' && n.hp > 0) lights.push([n.x, n.y - 3, 12, 'ghost']); });
-  for (const a of x.acid) lights.push([a.x1, a.y1, 8, 'acid']);
+  for (const a of x.acid) if (a.t >= 0) lights.push([a.x1, a.y1, 8, 'acid']);
   if (x.night === 'fog') for (const L of lights) L[2] *= .68;
 }
 const nightAlpha = () => Math.max(.25, Math.min(.92, (({ fog: .86, blood: .8, final: .8 })[G.x.night] || .76) + .07 * wxNow().oc - .55 * wxFlashI()));
@@ -3284,7 +3678,7 @@ function shCanvas(c, g) { if (!c || c.width !== VW || c.height !== VH) { c = doc
 let SHX = { sun: null, pts: [], ox: 0, oy: 0 }; let SHF = 0, SHL = null;
 function caster(img, x, y) {
   const w = img.width, h = img.height;
-  if (h < 5 || w > 140 || NOSH.has(img) || ctx.globalAlpha < .7) return;
+  if (h < 5 || w > 140 || img.nosh || NOSH.has(img) || ctx.globalAlpha < .7) return;
   const sil = silOf(img), M = worldM(), Y0 = y + h, fx = x + w / 2;
   const wx = M.a * fx + M.c * Y0 + M.e - SHX.ox, wy = M.b * fx + M.d * Y0 + M.f - SHX.oy;
   const sun = SHX.sun;
@@ -3675,12 +4069,13 @@ function swayOff(x, y) {
   return (dir * w * 1.4 + osc * (.7 + 1.3 * w) + dir * gust * (.4 + 2 * w)) * (RMOT.matches ? .35 : 1);
 }
 function swayAt(k, x, y, flex) {
-  const s = S[k], X = Math.round(x + s.o.ox), Y = Math.round(y + s.o.oy), h = s.o.h; let off = swayOff(x, y) * flex * Math.min(1.4, h / 24);
+  const s = S[k], X = Math.round(x + s.o.ox), Y = Math.round(y + s.o.oy), W = wSway(k, x, y), h = W ? W.h : s.o.h; let off = swayOff(x, y) * flex * Math.min(1.4, h / 24);
   // grass and bushes bend away when you walk through them
   if (flex >= 1.5 || k === 'berry') { const p = G.p, dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy * 1.6); if (d < 14 && p.layer === 0) off += Math.sign(dx || 1) * (14 - d) / 14 * 4; }
-  if (Math.abs(off) < .3) { ctx.drawImage(s.img, X, Y); return; }
-  const k2 = off / h, Y0 = Y + h;
-  ctx.save(); ctx.transform(1, 0, -k2, 1, k2 * Y0, 0); ctx.drawImage(s.img, X, Y); ctx.restore();
+  const draw = () => W ? wAt(k, x, y) : ctx.drawImage(s.img, X, Y);
+  if (Math.abs(off) < .3) { draw(); return; }
+  const k2 = off / h, Y0 = W ? W.y0 : Y + h;
+  ctx.save(); ctx.transform(1, 0, -k2, 1, k2 * Y0, 0); draw(); ctx.restore();
 }
 XT.swayOff = (x, y) => swayOff(x, y);
 
@@ -3871,7 +4266,7 @@ const RIM = new Map();
 function rimOf(img, side, col) {
   let m = RIM.get(img); if (!m) { m = {}; RIM.set(img, m); } const key = side + col; if (m[key]) return m[key];
   const w = img.width, h = img.height, c = document.createElement('canvas'); c.width = w; c.height = h;
-  const g = c.getContext('2d'); g.drawImage(img, 0, 0); const src = g.getImageData(0, 0, w, h), out = g.createImageData(w, h), D = src.data, O = out.data;
+  const g = c.getContext('2d'); g.drawImage(img, 0, 0); let src; try { src = g.getImageData(0, 0, w, h); } catch (e) { g.clearRect(0, 0, w, h); m[key] = c; return c; } const out = g.createImageData(w, h), D = src.data, O = out.data;
   const [r, gg, b] = col.split(',').map(Number), A = (x, y) => x < 0 || y < 0 || x >= w || y >= h ? 0 : D[(y * w + x) * 4 + 3];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (!A(x, y)) continue; const edge = !A(x + side, y), top = !A(x, y - 1);
     if (edge || top && !A(x + side, y - 1)) { const p = (y * w + x) * 4; O[p] = r; O[p + 1] = gg; O[p + 2] = b; O[p + 3] = edge ? 255 : 150; } }
@@ -4128,7 +4523,7 @@ function cookContext() {
 // ---- HUD: belly bar ----
 {
   const tr = $('tr'), h = el('div', { class: 'panel', id: 'belly', role: 'img', 'aria-label': 'Belly' });
-  tr.insertBefore(h, $('phase'));
+  $('crew') ? $('crew').after(h) : tr.insertBefore(h, $('phase'));
   h.innerHTML = `<img class="ico" src="${PIU.f_meal_roast}" alt=""><span class="bar"><i></i></span><em></em>`;
 }
 function bellyHud() {
@@ -4384,8 +4779,8 @@ function drawDog(L) {
   L.push([d.y, () => {
     const f = d.face < 0 ? 1 : 0, mode = d.mode, k = mode === 'dig' ? 'dig' : mode === 'wild' ? (Math.floor(d.t * .5) % 4 === 0 ? 'lie' : 'sit') : d.moving > 0 ? (Math.floor(d.moving * 9) % 2 ? 'a' : 'b') : 'sit';
     const im = DOGI[k][f], hop = d.bite > 0 ? -2 : 0;
-    ctx.fillStyle = 'rgba(43,42,51,.22)'; ctx.fillRect(Math.round(d.x - 5), Math.round(d.y - 1), 10, 2);
-    ctx.drawImage(im, Math.round(d.x - im.width / 2), Math.round(d.y - im.height + hop));
+    if (!drawDogV2(d)) { ctx.fillStyle = 'rgba(43,42,51,.22)'; ctx.fillRect(Math.round(d.x - 5), Math.round(d.y - 1), 10, 2);
+    ctx.drawImage(im, Math.round(d.x - im.width / 2), Math.round(d.y - im.height + hop)); }
     if (mode === 'wild') at('b_ex', d.x - 5, d.y - 20 - Math.floor(time * 2) % 2);
     if (d.bark > 0) { const bx = Math.round(d.x + d.face * 6), by = Math.round(d.y - 13); ctx.fillStyle = '#2b2a33'; ctx.fillRect(bx - 1, by - 1, 5, 7); ctx.fillStyle = '#ffffff'; ctx.fillRect(bx, by, 3, 3); ctx.fillRect(bx + 1, by + 4, 1, 1); ctx.fillRect(bx + 1, by, 1, 3); }
     if (G.x.dog && mode !== 'wild' && G.phase !== 'day') { ctx.fillStyle = '#e5484d'; ctx.fillRect(Math.round(d.x - 2 * d.face), Math.round(d.y - 7), 2, 1); }
@@ -4985,7 +5380,7 @@ function applySeason(force) {
   if (!SBASE.tree) { SBASE.tree = S.tree; SBASE.jtree = S.jtree; }
   S.tree = treeSkin('tree', s) || SBASE.tree; S.jtree = treeSkin('jtree', s) || SBASE.jtree;
   LCOLS.tree = E.leaf || SBASE.leaf; LCOLS.jtree = E.leaf || SBASE.jleaf;
-  chunks.clear();
+  chunks.clear(); WCH.clear();
   seasonHud(true);
 }
 // crops: in-season ones grow faster, winter slows nearly everything
@@ -5011,11 +5406,11 @@ const SICON = {
   autumn: pat(['..b..', '.oxo.', 'oxoxo', '.oxo.', '..o..']),
   winter: pat(['..w..', 'w.w.w', '.www.', 'wwIww', '.www.', 'w.w.w', '..w..']),
 };
-{ const b = el('div', { class: 'panel', id: 'season', role: 'status', html: '<img class="ico" alt=""><span></span>' }); $('phase').after(b); }
+if (!$('season')) { const b = el('div', { class: 'panel', id: 'season', role: 'status', html: '<img class="ico" alt=""><span></span>' }); $('phase').after(b); }
 function seasonHud(force) {
   const b = $('season'); if (!G || !G.x) return;
   const s = seasonK(), k = s + seasonDay() + (G.visit ? 'v' : ''); if (b.dataset.k === k && !force) return; b.dataset.k = k;
-  b.querySelector('img').src = SICON[s].toDataURL(); b.querySelector('span').textContent = `${SEAS[s].n.toUpperCase()} ${seasonDay()}/${SLEN}`;
+  b.querySelector('img').src = 'img/ic_' + s + '_24.png'; b.querySelector('span').textContent = `${SEAS[s].n.toUpperCase()} ${seasonDay()}/${SLEN}`;
   b.dataset.s = s; b.title = SEAS[s].d; b.setAttribute('aria-label', `${SEAS[s].n}, day ${seasonDay()} of ${SLEN}. ${SEAS[s].d}`);
 }
 function seasonHTML() {
@@ -5184,6 +5579,7 @@ function drawRanch(L) {
   }
 }
 function drawAnimal(a) {
+  if (a.k === 'goat' && drawGoatV2(a)) { if (a.mode === 'follow' && Math.floor(time * 2) % 2) px(a.x, a.y - 14, '#ff8fb1'); return; }
   if (a.k === 'hen' && drawChicken(a)) { if (a.mode === 'follow' && Math.floor(time * 2) % 2) px(a.x, a.y - 10, '#ff8fb1'); return; }
   const f = a.face < 0 ? 1 : 0, step = a.moving > 0 && Math.floor(time * 8) % 2;
   const im = a.k === 'hen' ? (a.peck > 0 && Math.floor(time * 5) % 2 ? RANI.peck : step ? RANI.hen2 : RANI.hen) : (a.peck > 0 ? RANI.graze : step ? RANI.goat2 : RANI.goat);
@@ -5193,7 +5589,7 @@ function drawAnimal(a) {
 }
 function ranchDrawBuild(b, L) {
   if (b.kind === 'henhouse') L.push([b.y + 13, () => { at('henhouse', b.x, b.y - 1); const pn = penOf(b); if (pn.out > 0) { const n = Math.min(3, pn.out); for (let i = 0; i < n; i++) ctx.drawImage(RANI.egg[0], b.x + 10 + i * 3, b.y + 13); } }]);
-  else if (b.kind === 'goatpen') { L.push([b.y + 4, () => ctx.drawImage(RANI.penback[0], b.x, b.y)]); L.push([b.y + 16, () => { ctx.drawImage(RANI.penfront[0], b.x, b.y + 12); const pn = penOf(b); if (pn.out > 0) ctx.drawImage(RANI.milk[0], b.x + 18, b.y + 7); }]); }
+  else if (b.kind === 'goatpen') { L.push([b.y + 4, () => wBottom('penback', b.x + 12, b.y + 12, false, 0) || ctx.drawImage(RANI.penback[0], b.x, b.y)]); L.push([b.y + 16, () => { wBottom('penfront', b.x + 12, b.y + 17, false, 0) || ctx.drawImage(RANI.penfront[0], b.x, b.y + 12); const pn = penOf(b); if (pn.out > 0) ctx.drawImage(RANI.milk[0], b.x + 18, b.y + 7); }]); }
 }
 function ranchMini(g) { g.fillStyle = '#ffffff'; for (const a of WILD) if (a.mode === 'wild' && G.x.mapAnimals) g.fillRect(a.x / MMS | 0, a.y / MMS | 0, 1, 1); }
 XT.ranch = () => ({ wild: WILD.map(a => [a.k, a.mode, a.x | 0, a.y | 0]), pens: JSON.parse(JSON.stringify(G.x.pens || {})), flock: G.x.flock });

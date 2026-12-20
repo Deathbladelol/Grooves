@@ -18,20 +18,28 @@
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="hud.css">
 </head>
 <body>
 <header><h1>Last Light Harbor</h1><span class="keys">Move WASD · Act Space · Bag I · Craft C · Build B · Use item E · Ability Q · Dig G · Map M</span></header>
 <div id="frame">
 <canvas id="c" aria-label="Game view"></canvas>
 <div class="hud">
-<div id="tl"><div class="panel" id="res"></div><div class="panel" id="tools" hidden></div><div class="panel" id="relics" hidden></div></div>
-<div id="tr">
-<div class="panel" id="hearts" role="img" aria-label="Health"></div>
-<div class="panel" id="phase"><img class="ico" id="i-phase" alt=""><span id="ptext">DAY 1</span><span class="bar"><i id="pbar"></i></span></div>
-<div class="panel" id="crew"><img class="ico" id="i-crew" alt=""><span id="crewn">0/0</span></div>
-<div class="panel" id="wpn" aria-label="Weapon"></div>
-<button class="panel" id="mapbox" aria-label="Map: tap to enlarge"><canvas id="mm"></canvas><span>Tap to close</span></button>
+<div id="tl">
+<div class="panel" id="vitals">
+<div id="phase"><span class="dial"><img class="ico" id="i-phase" alt=""><i id="pleft"></i></span></div>
+<div id="hearts" role="img" aria-label="Health"></div>
+<div id="daytext"><span id="ptext">DAY 1</span><small id="season" role="status"><img alt=""><span></span></small></div>
 </div>
+<div class="panel" id="res"></div>
+</div>
+<div id="tr">
+<button class="panel" id="mapbox" aria-label="Map: tap to enlarge"><canvas id="mm"></canvas><span>Tap to close</span></button>
+<div class="panel" id="crew"><img class="ico" id="i-crew" alt=""><span id="crewn">0/0</span></div>
+<div class="panel" id="tools" hidden></div>
+<div class="panel" id="relics" hidden></div>
+</div>
+<div class="panel" id="wpn" aria-label="Weapon"></div>
 <div class="panel" id="toast" role="status"></div>
 <div class="panel" id="act"></div>
 <div id="hot" role="toolbar" aria-label="Hotbar"></div>
@@ -40,12 +48,12 @@
 <div id="touch"><div id="stick"><i></i></div><button class="btn" id="abtn" aria-label="Action">A</button></div>
 <button class="btn" id="qbtn" aria-label="Ability (Q)" hidden></button>
 <div id="mini">
-<button class="btn" id="pause" aria-label="Pause">II</button>
-<button class="btn" id="mute" aria-label="Sound on or off">♪</button>
-<button class="btn" id="bbag">Bag</button>
-<button class="btn" id="bcraft">Craft</button>
-<button class="btn" id="bbuild">Build</button>
-<button class="btn" id="bdig">Dig</button>
+<button class="btn" id="pause" aria-label="Pause (P)"><img src="img/ic_pause_32.png" alt=""><em>P</em></button>
+<button class="btn" id="mute" aria-label="Sound on or off (M)"><img src="img/ic_sound_32.png" alt=""><em>M</em></button>
+<button class="btn" id="bbag" aria-label="Bag (I)"><img src="img/ic_bag_32.png" alt=""><em>I</em></button>
+<button class="btn" id="bcraft" aria-label="Craft (C)"><img src="img/ic_saw_32.png" alt=""><em>C</em></button>
+<button class="btn" id="bbuild" aria-label="Build (B)"><img src="img/ic_hammer_32.png" alt=""><em>B</em></button>
+<button class="btn" id="bdig" aria-label="Dig (G)"><img src="img/ic_shovel_32.png" alt=""><em>G</em></button>
 </div>
 <div class="over" id="login"><div class="card login">
 <h2>Last Light Harbor</h2>

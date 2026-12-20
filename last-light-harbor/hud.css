@@ -1,0 +1,110 @@
+/* Last Light Harbor HUD v2. Drop-in for the HUD rules in style.css (same element ids).
+   Every frame and icon is a Blender render at 1 image px = 1 CSS px (crisp at any device pixel ratio).
+   Image paths assume the files sit in img/ next to style.css. */
+:root{
+  --line:#1a1224;            /* the same outline colour as every v2 sprite */
+  --ink:#fff7e6;             /* text on dark panels: 12.7:1 by day, 13.8:1 by night (worst case: bright sand behind the panel) */
+  --ink-2:#e8d6b0;           /* secondary text: 9.4:1 / 10.2:1 */
+  --fill:rgba(36,22,24,.9);  /* panel body by day */
+  --fill-night:rgba(16,18,38,.9);
+  --parch:#f2e8d0;           /* toast and prompt body */
+  --parch-ink:#2b1d14;       /* 13.4:1 on --parch */
+  --gold:#ffd24a;
+  --danger:#ff5a4a;
+  --icon-sm:24px;            /* counters, hearts, dial */
+  --icon-md:32px;            /* hotbar, buttons */
+}
+.hud{font:600 16px/1.15 'Pixelify Sans',system-ui,sans-serif;color:var(--ink)}
+.hud img,.hud .ico,#mini img,#qbtn img{image-rendering:pixelated}
+
+/* ---- panels: wooden frame with brass corners (9-slice), dark body */
+.panel{border:8px solid transparent;border-image:url(img/ui_panel.png) 8/8px stretch;border-radius:0;
+  background:var(--fill) padding-box;box-shadow:none;color:var(--ink);text-shadow:1px 1px 0 var(--line);
+  padding:1px 4px;display:flex;align-items:center;gap:6px}
+body.night .panel,.panel.night{border-image-source:url(img/ui_panel_night.png);background-color:var(--fill-night)}
+.ico{width:var(--icon-sm);height:var(--icon-sm)}
+
+/* ---- top left: vitals (hearts + day dial) and the resource ledger */
+#tl,#tr{position:absolute;top:6px;display:flex;flex-direction:column;gap:4px}
+#tl{left:6px;align-items:flex-start}
+#tr{right:6px;align-items:flex-end}
+#vitals{display:grid;grid-template-columns:auto auto;grid-template-rows:auto auto;column-gap:8px;row-gap:1px;align-items:center;padding:2px 6px 2px 2px}
+#hearts{display:flex;gap:1px;flex-wrap:wrap;max-width:calc(10 * 25px);grid-column:2;border:0;background:none;padding:0}
+#hearts .ico{width:24px;height:24px}
+#hearts.low .ico:not(.empty){animation:beat .6s steps(2) infinite}
+@keyframes beat{50%{transform:translateY(-2px)}}
+#phase{grid-row:1/3;grid-column:1;border:0;background:none;padding:0}
+#phase .dial{position:relative;width:40px;height:40px;display:grid;place-items:center}
+#phase .dial::before{content:"";position:absolute;inset:6px;border-radius:50%;
+  background:conic-gradient(var(--arc,var(--gold)) calc(var(--p,100) * 1%),#140e16 0)}
+#phase .dial::after{content:"";position:absolute;inset:0;background:url(img/ui_ring.png)}
+#phase.night .dial{--arc:var(--danger)}
+#pleft{position:absolute;right:-5px;bottom:-3px;z-index:2;font-style:normal;font-size:12px;line-height:12px;padding:0 3px 1px;color:#fff;background:#a8202a;box-shadow:0 0 0 1px var(--line),inset 0 1px 0 #e2504a;text-shadow:1px 1px 0 var(--line)}
+#pleft:empty{display:none}
+#i-phase{position:relative;z-index:1;width:24px;height:24px}
+#daytext{grid-column:2;display:flex;align-items:center;gap:4px;font-size:16px;letter-spacing:.5px}
+#daytext small{display:inline-flex;align-items:center;gap:2px;color:var(--ink-2);font-size:13px;font-weight:500}
+#daytext small img{width:24px;height:24px;margin:-4px -2px}
+#res{display:grid;grid-template-columns:repeat(2,auto);gap:0 10px;padding:1px 6px 1px 2px}
+#res span,#tools span,#relics span{display:inline-flex;align-items:center;gap:2px;min-width:3.2ch}
+#res span{font-variant-numeric:tabular-nums}
+
+/* ---- top right: map, crew, tools, relics */
+#mapbox{padding:0;border-width:8px;pointer-events:auto;cursor:pointer}
+#mapbox #mm,#mapbox img{display:block;width:110px;height:110px;image-rendering:pixelated}
+#crew{padding:0 6px 0 2px}
+#tools,#relics{gap:2px;flex-wrap:wrap;max-width:160px;padding:1px 2px}
+
+/* ---- bottom: hotbar of Blender slots, weapon plate above it */
+#hot{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);display:flex;gap:2px;pointer-events:auto}
+.slot{position:relative;width:46px;height:46px;padding:0;border:0;border-radius:0;background:url(img/ui_slot.png);
+  box-shadow:none;display:flex;align-items:center;justify-content:center;cursor:pointer;font:inherit}
+#hot .slot{background:url(img/ui_slot.png)}
+.slot.on,#hot .slot.on{background:url(img/ui_slot_on.png)}
+.slot img{width:32px;height:32px}
+.slot em{position:absolute;left:6px;top:3px;font-style:normal;font-size:12px;color:var(--ink-2);text-shadow:1px 1px 0 var(--line)}
+.slot.on em{color:var(--gold)}
+.slot span{position:absolute;right:5px;bottom:2px;font-size:13px;color:#fff;text-shadow:1px 1px 0 var(--line),-1px 0 0 var(--line),0 -1px 0 var(--line)}
+.slot.wpn::after{content:"";position:absolute;left:50%;top:-5px;width:12px;height:4px;transform:translateX(-50%);background:var(--gold);box-shadow:0 0 0 1px var(--line)}
+.slot:focus-visible,#qbtn:focus-visible,#mini .btn:focus-visible,#mapbox:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#wpn{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);font-size:13px;padding:0 6px 0 2px;white-space:nowrap}
+#wpn.empty span{color:var(--danger)}
+
+/* ---- prompts and toasts: parchment body, same frame */
+#act,#toast{--fill:var(--parch);background:var(--parch) padding-box;color:var(--parch-ink);text-shadow:none;box-shadow:none}
+body.night #act,body.night #toast{border-image-source:url(img/ui_panel.png);background-color:var(--parch)}
+#act{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);font-size:14px;white-space:nowrap}
+#act b{display:inline-block;min-width:10px;padding:0 3px 2px;margin-right:2px;color:var(--parch-ink);font-size:12px;
+  border:6px solid transparent;border-image:url(img/ui_key.png) 6 fill/6px stretch;line-height:6px}
+#toast{position:absolute;left:50%;top:10px;transform:translateX(-50%);font-size:15px;white-space:nowrap;opacity:0;transition:opacity .25s steps(3)}
+#toast.on{opacity:1}
+
+/* ---- ability: brass ring button */
+#qbtn{position:absolute;right:10px;bottom:62px;width:48px;height:48px;padding:0;border:0;border-radius:50%;
+  background:radial-gradient(circle,#2a1e26 0 14px,transparent 14.5px),url(img/ui_ring.png) center no-repeat;
+  display:grid;place-items:center;pointer-events:auto;box-shadow:none}
+#qbtn img{width:24px;height:24px}
+#qbtn span{position:absolute;inset:8px;border-radius:50%;display:grid;place-items:center;background:rgba(20,14,22,.7);font-size:14px;color:var(--ink)}
+#qbtn::after{content:"Q";position:absolute;right:-2px;bottom:-2px;width:10px;line-height:6px;font-size:11px;color:var(--parch-ink);
+  border:6px solid transparent;border-image:url(img/ui_key.png) 6 fill/6px stretch;text-align:center}
+
+/* ---- small buttons: icon squares with a key hint (aria-label stays on the button) */
+#mini{position:absolute;left:6px;bottom:6px;display:flex;gap:2px;pointer-events:auto}
+#mini .btn{position:relative;width:48px;height:48px;min-width:0;min-height:0;padding:0;font-size:0;border:8px solid transparent;
+  border-image:url(img/ui_panel.png) 8/8px stretch;background:var(--fill) padding-box;box-shadow:none;border-radius:0;display:grid;place-items:center}
+#mini .btn img{width:32px;height:32px;margin:-8px}
+#mini .btn em{position:absolute;right:-6px;bottom:-7px;font-style:normal;font-size:11px;color:var(--ink-2);text-shadow:1px 1px 0 var(--line)}
+#mini .btn:active,.slot:active{transform:translateY(1px)}
+
+@media (prefers-reduced-motion:reduce){#hearts.low .ico{animation:none}#toast{transition:none}}
+@media (min-width:1800px) and (min-height:1000px){.hud,#mini,#qbtn{zoom:2}}   /* whole-number scale only */
+
+/* ---- fitting the HUD v2 into this game's layout (touch screens, builder mode, the guide box) ---- */
+body.touch #act{bottom:96px}
+body.building #act,body.touch.building #act{bottom:58px}
+#mini{flex-wrap:nowrap;max-width:none;gap:2px}
+#mini .btn[hidden]{display:none}
+body[data-tsize] #mini .btn{min-height:0;min-width:0;font-size:0}
+#belly{padding:1px 6px 1px 2px}
+@media(max-height:500px){#res{grid-template-columns:repeat(3,auto)}#vitals{padding:0 4px 0 0}#hearts .ico{width:24px;height:24px}}
+@media(max-height:500px){#coach{max-height:calc(100vh - 318px);min-height:48px;overflow-y:auto}body.touch #tools,body.touch #relics{display:none}}
