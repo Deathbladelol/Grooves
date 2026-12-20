@@ -1167,7 +1167,7 @@ function context() {
     const tx = Math.floor((p.x + p.fx * 7) / CT), ty = Math.floor((p.y - 3 + p.fy * 7) / CT), t = cAt(tx, ty);
     const ld = nearest(G.holes, p.x, p.y, 7, h => [h.cx, h.cy + 4]);
     if (ld && !(t >= 1 && t <= 3 && G.tools.pick && Math.hypot(p.x - ld.cx, p.y - ld.cy - 4) > 4) && time - (p.mined || 0) > .6) return { t: 'Climb up', fn: () => goUp(ld) };
-    if (t >= 1 && t <= 3) return G.tools.pick ? { t: t === 2 ? 'Mine ore' : t === 3 ? 'Mine gem' : 'Mine wall', fn: () => mineTile(tx, ty) } : { t: 'Need a pickaxe to mine', fn: attack };
+    if (t >= 1 && t <= 3) return G.tools.pick ? { t: t === 2 ? 'Mine ore' : t === 3 ? 'Mine gem' : 'Mine wall', gather: 1, fn: () => mineTile(tx, ty) } : { t: 'Need a pickaxe to mine', fn: attack };
     if (t === 4) return { t: 'Bedrock: too hard', fn: attack };
     return { t: 'Attack', fn: attack };
   }
@@ -1199,7 +1199,7 @@ function context() {
   let nd = null; nodeGrid.query(p.x - 14, p.y - 20, p.x + 14, p.y + 10, n => { if (n.hp <= 0) return; const by = n.k === 'tree' ? n.y + 12 : n.y + 2, d = Math.hypot(n.x - p.x, (by - p.y) * 1.2); if (d < 13 && (!nd || d < nd.d)) nd = { n, d }; });
   if (nd) { const n = nd.n, N = NODE[n.k];
     if (N.need && !G.tools[N.need]) return { t: 'Need a pickaxe', fn: attack };
-    return { t: N.label, fn: () => { p.atk = .2; n.shake = .2; n.hp -= (n.k === 'tree' && G.tools.axe) || (n.k === 'rock' && G.relics.miner) ? 3 : 1; sfx(n.k === 'tree' ? 180 : 240, .06); coopNode(n);
+    return { t: N.label, gather: 1, fn: () => { p.atk = .2; n.shake = .2; n.hp -= (n.k === 'tree' && G.tools.axe) || (n.k === 'rock' && G.relics.miner) ? 3 : 1; sfx(n.k === 'tree' ? 180 : 240, .06); coopNode(n);
       burst(n.x, n.y + (n.k === 'tree' ? 6 : 0), n.k === 'tree' ? '#8a4e2b' : n.k === 'rock' ? '#9095a8' : '#4fa04a', 4, 20);
       if (n.hp <= 0) { const g = { ...N.give }; if (n.k === 'rock' && (n.rich || rand() < .25)) g.scrap = n.rich ? 1 + (rand() * 2 | 0) : 1; toast(gain(g)); if (n.k === 'tree') burst(n.x, n.y, '#3d8a43', 10, 35); } } }; }
   if (G.tools.rod) { const wx = p.x + p.fx * 8, wy = p.y + p.fy * 8; if (tAt(wx, wy) <= 2 || (dockAt(p.x, p.y) && tAt(p.x + 7, p.y) <= 1)) return { t: p.fish > 0 ? 'Fishing…' : 'Fish', fn: () => { if (p.fish <= 0) { p.fish = 1.6 + rand() * 1.6; sfx(500, .08, 'triangle', .04); } } }; }
@@ -1931,6 +1931,11 @@ function aimMouse() { return SET.aim !== false && INPUT === 'kb' && mouse.on && 
 function aimPad() { return INPUT === 'pad' && performance.now() - AIM.pt < 250; }
 function aimOn() { return !!G && !G.build && (aimPad() || aimMouse() || aimTouch()); }
 function aimFace(p) {
+  if (AS && G.ctx && G.ctx.gather && !G.build) { // holding A on a tree, rock or cave wall keeps chopping/mining
+    if (AS.aim) { p.fx = AIM.tx; p.fy = AIM.ty; if (Math.abs(p.fx) > .2) p.face = p.fx > 0 ? 1 : -1; }
+    const now = performance.now(); if (AS.aim || now - AS.t0 > 300) { AS.tap = false; if (now - (AS.g || 0) > 320) { AS.g = now; G.ctx.fn(); } }
+    return; }
+  if (AS && !AS.aim && G.ctx && G.ctx.fn === attack && performance.now() - AS.t0 > 300) { AS.tap = false; attack(); }
   if (aimTouch()) { p.fx = AIM.tx; p.fy = AIM.ty; if (Math.abs(p.fx) > .2) p.face = p.fx > 0 ? 1 : -1; attack(); return; }
   if (aimPad()) { p.fx = AIM.px; p.fy = AIM.py; }
   else if (aimMouse()) {
@@ -1973,7 +1978,7 @@ const zInReach = r => { const p = G.p; return G.zs.some(z => z.layer === p.layer
 const ABTN = $('abtn'), AKNOB = el('i', { class: 'aknob', 'aria-hidden': 'true' }, ABTN);
 function aKnob(dx, dy) { AKNOB.style.transform = dx || dy ? `translate(${dx}px,${dy}px)` : ''; ABTN.classList.toggle('aiming', !!(dx || dy)); }
 function aDown(e) {
-  if (AS) return; AS = { id: e.pointerId, x0: e.clientX, y0: e.clientY, aim: false, tap: true };
+  if (AS) return; AS = { id: e.pointerId, x0: e.clientX, y0: e.clientY, aim: false, tap: true, t0: performance.now() };
   try { ABTN.setPointerCapture(e.pointerId); } catch (er) {}
   // in a fight a tap swings at once (turning to the closest zombie); other actions wait for the release, so a drag can still become aiming
   if (!G.build && G.ctx && G.ctx.fn === attack && curWeapon().type === 'Melee' && zInReach(18)) { attack(); AS.tap = false; }
@@ -1990,7 +1995,7 @@ ABTN.addEventListener('pointerup', aUp); ABTN.addEventListener('pointercancel', 
 // first fight on a touch screen: say the A button can aim
 let aTold = false;
 setInterval(() => { if (aTold || !G || !running || paused || !document.body.classList.contains('touch') || G.x.tipAim || !G.ctx || G.ctx.fn !== attack) return; aTold = true; toast('Tip: drag the A button to aim your attacks'); }, 1000);
-XT.aim = { touch: () => AS && { ...AS },  scr: (x, y) => { const r = cv.getBoundingClientRect(); return [r.left + (x - camX) * SC, r.top + (y - camY) * SC]; }, AIM, aimOn, aimAssist, meleeTurn, face: () => G && [G.p.fx, G.p.fy, pdir(G.p)] };
+XT.aim = { as: () => AS && { ...AS, now: performance.now() }, touch: () => AS && { ...AS },  scr: (x, y) => { const r = cv.getBoundingClientRect(); return [r.left + (x - camX) * SC, r.top + (y - camY) * SC]; }, AIM, aimOn, aimAssist, meleeTurn, face: () => G && [G.p.fx, G.p.fy, pdir(G.p)] };
 
 // ---- x_ad_v2.js ----
 // ================= v2 character sprites: 8-direction sheets with real animation frames =================
