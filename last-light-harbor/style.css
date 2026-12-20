@@ -423,3 +423,19 @@ html.standalone :is(#tlogout,#plogout,#pboard,#tboard,#acctbar){display:none!imp
 #coopov .cwait.on{color:#6b3a22;animation:iblink 1.6s ease-in-out infinite}
 #coopov .codein{font:700 36px/1.2 'Pixelify Sans',monospace;letter-spacing:.3em;text-align:center;text-transform:uppercase;padding:6px 0 6px .3em}
 #coopov #coopmsg:empty{display:none}
+/* arcade picker and the Dustline Rally screen */
+#arcpick .arccard{max-width:400px}
+#arcpick .cbig{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:10px 14px;gap:2px;min-height:64px}
+#arcpick .cbig b{font-size:20px}
+#arcpick .cbig small{font:400 13.5px/1.3 system-ui,sans-serif}
+#dustline{position:fixed;inset:0;z-index:60;background:#07090c;display:flex;flex-direction:column}
+#dustline[hidden]{display:none}
+#dustline .dlbar{display:flex;align-items:center;gap:12px;padding:6px 10px;background:#2b2a33;color:#f4f1d8;border-bottom:3px solid #a35f2e}
+#dustline .dlbar b{font-size:18px;color:#ffbe3c;font-style:italic}
+#dustline .dlhint{flex:1;font:13px system-ui,sans-serif;color:#b9c0c9}
+#dlslot{flex:1;min-height:0;height:calc(100vh - 48px)}
+#dlslot .dlfall{color:#f4f1d8;font:15px system-ui,sans-serif;padding:20px;text-align:center}
+#dlslot .dlfall a{color:#ffbe3c}
+@media(max-width:600px){#dustline .dlhint{display:none}}
+#dustline .dlbar .btn{width:auto;flex:none;padding:6px 14px}
+#dlslot .dlfall[hidden]{display:none}

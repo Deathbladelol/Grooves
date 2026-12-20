@@ -1172,7 +1172,7 @@ function context() {
   const xc = xContext(); if (xc) return xc;
   const npc = nearest(G.npcs, p.x, p.y, 14, o => [o.x, o.y]);
   if (npc) return { t: `Talk to ${npc.name}`, fn: () => talk(npc) };
-  if (Math.hypot(p.x - ARC.x, p.y - ARC.y - 5) < 10) return { t: 'Play Turbo Dust Rally', fn: openArcade };
+  if (Math.hypot(p.x - ARC.x, p.y - ARC.y - 5) < 10) return { t: 'Play the arcade', fn: openArcPick };
   if (Math.hypot(p.x - CAS.x, p.y - CAS.y - 5) < 10) return { t: 'Lucky Tide Casino', fn: openCasino };
   const bg = nearest(G.bags, p.x, p.y, 11, o => [o.x, o.y], o => o.layer === 0);
   if (bg) return { t: 'Pick up bag', fn: () => pickBag(bg) };
@@ -3774,7 +3774,7 @@ const visibleEl = e => e && !e.hidden && e.offsetParent !== null;
 function padLayer() {
   if (window.Rally && Rally.isOpen) return visibleEl($('rmenu')) ? $('rmenu') : 'race';
   if (window.Casino && Casino.isOpen) return $('casino');
-  for (const id of ['intro', 'tour', 'saves', 'coopov', 'settings', 'board', 'win', 'dead', 'talk', 'menu', 'paused', 'title', 'login']) { const e = $(id); if (e && !e.hidden) return e; }
+  for (const id of ['intro', 'tour', 'arcpick', 'saves', 'coopov', 'settings', 'board', 'win', 'dead', 'talk', 'menu', 'paused', 'title', 'login']) { const e = $(id); if (e && !e.hidden) return e; }
   return null;
 }
 function focusables(root) { return [...root.querySelectorAll('button:not([disabled]),input:not([disabled]),select,[tabindex="0"]')].filter(e => e.offsetParent !== null && !e.closest('[hidden]')); }
@@ -5239,7 +5239,7 @@ const TOUR = [
   { t: 'The camp fire', b: 'The heart of your camp. Cook meals here. At night the dead head straight for it, so keep the fence around camp fixed.', w: () => [FIRE.x, FIRE.y], r: 26 },
   { t: 'The job board', b: 'People post jobs here for coins and loot. Come back whenever you want something to do.', w: () => [BOARD.x, BOARD.y - 4], r: 22 },
   { t: 'The stash', b: 'Keep spare loot safe in here. Later you can upgrade weapons at the workshop on the other side of camp.', w: () => [STASH.x, STASH.y - 2], r: 20 },
-  { t: 'Arcade and casino', b: 'Race in Turbo Dust Rally for coins, or bet your supplies at the Lucky Tide Casino. Walk up and press {act}.', w: () => [(ARC.x + CAS.x) / 2, ARC.y + 6], r: 30 },
+  { t: 'Arcade and casino', b: 'Play Dustline Rally or the classic Turbo Dust Rally (top 3 wins coins), or bet your supplies at the Lucky Tide Casino. Walk up and press {act}.', w: () => [(ARC.x + CAS.x) / 2, ARC.y + 6], r: 30 },
   { t: 'The dock', b: 'Once you craft a raft, launch it from here to sail to six more islands. Each one has a beacon to light.', w: () => [(DOCK.x0 + DOCK.x1) / 2, DOCK.y0 + 10], r: 30 },
   { t: 'You\'re all set!', b: 'Your first goal: fix the broken fence. Follow the yellow arrow, and tap the goal at the top whenever you\'re not sure what to do.\n\nGood luck out there, and keep the fire burning.', last: 1 },
 ];
@@ -5511,6 +5511,53 @@ const INTRO = (() => {
   b.onclick = () => INTRO.play();
 }
 XT.intro = INTRO;
+
+// ---- x_z_dustline.js ----
+// ================= the arcade cabinet: pick Dustline Rally (the player's own 3D racer, shown live) or the classic Turbo Dust Rally =================
+const DUSTLINE = 'https://claude.ai/artifact/69KrGwxgWnFt9kp9xMm5yw';
+let EMBEDNS = null, DLE = null;
+(async () => { try { EMBEDNS = window.claude && window.claude.use ? await window.claude.use('embed') : null; } catch (e) { EMBEDNS = null; } })();
+{
+  const pick = el('div', { class: 'over', id: 'arcpick', hidden: '' }, $('frame'));
+  pick.innerHTML = `<div class="card arccard"><h2>Arcade</h2><p>Pick a game.</p>
+    <button class="btn cbig" id="arcdust"><b>Dustline Rally</b><small>3D rally: race five rivals or chase the clock on eight stages.</small></button>
+    <button class="btn cbig" id="arcturbo"><b>Turbo Dust Rally</b><small>The classic. Finish in the top 3 to win coins once a day.</small></button>
+    <div class="row"><button class="btn" id="arcclose">Leave</button></div></div>`;
+  const ov = el('div', { id: 'dustline', hidden: '', role: 'dialog', 'aria-label': 'Dustline Rally' }, document.body);
+  ov.innerHTML = `<div class="dlbar"><b>Dustline Rally</b><span class="dlhint">Click the game to drive. Keys go to the game while you play.</span><button class="btn small" id="dlleave">Leave arcade</button></div>
+    <div id="dlslot" title="Dustline Rally"><p class="dlfall">Dustline Rally couldn't load here. <a href="${DUSTLINE}" target="_blank" rel="noopener">Open it in a new tab</a>.</p></div>`;
+  const closePick = () => { pick.hidden = true; paused = false; last = performance.now(); };
+  $('arcclose').onclick = closePick;
+  pick.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); closePick(); } });
+  $('arcturbo').onclick = () => { pick.hidden = true; paused = false; openArcade(); };
+  $('arcdust').onclick = () => { pick.hidden = true; openDustline(); };
+  $('dlleave').onclick = () => closeDustline();
+}
+function openArcPick() {
+  if (G.visit) return; paused = true; stopBuild(); for (const k in keys) keys[k] = false; stick.on = false; stick.dx = stick.dy = 0; $('stick').style.display = 'none';
+  sfx(660, .08, 'square', .04); sfx(990, .12, 'square', .04); $('arcpick').hidden = false; $('arcdust').focus({ preventScroll: true });
+}
+async function openDustline() {
+  // on the website there is no live embed: open the game in its own tab
+  if (!EMBEDNS || typeof EMBEDNS.render !== 'function') { paused = false; last = performance.now(); window.open(DUSTLINE, '_blank', 'noopener'); toast('Dustline Rally opened in a new tab'); return; }
+  paused = true; const ov = $('dustline'), slot = $('dlslot'); ov.hidden = false; document.body.classList.add('dlon');
+  if (window.Music) Music.volume = 0; G.x.dustPlays = (G.x.dustPlays || 0) + 1;
+  const fall = slot.querySelector('.dlfall'), bad = st => { fall.hidden = !(st === 'blocked' || st === 'fallback' || st === 'error'); };
+  fall.hidden = true;
+  try {
+    if (!DLE) DLE = await EMBEDNS.render(slot, { server: 'Artifacts', tool: 'render_artifact', input: { slug: DUSTLINE }, editable: false, theme: 'dark' });
+    if (!DLE) fall.hidden = false; else { bad(DLE.status); DLE.onStatus && DLE.onStatus(bad); }
+  } catch (e) { DLE = null; fall.hidden = false; }
+  $('dlleave').focus({ preventScroll: true });
+}
+function closeDustline() {
+  const ov = $('dustline'); if (ov.hidden) return;
+  try { DLE && DLE.remove && DLE.remove(); } catch (e) {} DLE = null;
+  ov.hidden = true; document.body.classList.remove('dlon'); paused = false; last = performance.now();
+  if (window.Music) Music.volume = muted ? 0 : SET.music; hudUpdate(); window.focus(); autosave();
+}
+addEventListener('keydown', e => { if (!$('dustline').hidden && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeDustline(); } }, true);
+XT.arcade = { pick: openArcPick, dust: openDustline, close: closeDustline, get embed() { return !!EMBEDNS; } };
 
 // ================= boot =================
 let CAVE0;
