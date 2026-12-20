@@ -1716,7 +1716,7 @@ function snapshotSave() {
     builds: G.builds.map(b => [b.kind, b.x, b.y, b.w, b.h, b.layer || 0]),
     members: G.members.map(m => [m.name, m.role, m.infected ? 1 : 0, m.hp]), rally: rallyRecs(), x: xSave() };
 }
-function autosave() { if (G && running && !G.visit && !coopGuest() && window.Account?.online) { const sv = snapshotSave(); Account.save(sv); postScore(sv); } else if (window.LLH_STANDALONE) localSave(); }
+function autosave() { if (G && running && !G.visit && window.Account?.online) { const sv = homeSave(); if (sv) { Account.save(sv); if (!coopGuest()) postScore(sv); } } else if (window.LLH_STANDALONE) localSave(); }
 function applySave(sv) {
   start(sv.day || 1, sv.carry);
   G.kills = sv.kills || 0; G.arcadeDay = sv.arcadeDay || 0;
@@ -2873,7 +2873,7 @@ function xHud() {
   ov.innerHTML = `<div class="card win"><h2>Rescued!</h2><p>The ship drops anchor by your dock. Your people climb aboard, singing. Last Light Harbor kept its light.</p><ul id="winstats" class="stats"></ul>
     <div class="row"><button class="btn" id="wincont">Keep playing</button><button class="btn" id="wintitle">Back to title</button></div><p class="fine">Keep playing to take on jobs, bosses and the leaderboard. Your camp stays as it is.</p></div>`;
   $('wincont').onclick = () => { ov.hidden = true; paused = false; G.x.ship = null; toast('The ship will wait in the harbor of your heart. Back to work!'); autosave(); };
-  $('wintitle').onclick = () => { ov.hidden = true; G.x.ship = null; autosave(); running = false; paused = false; pendingSave = snapshotSave(); showTitle(pendingSave); };
+  $('wintitle').onclick = () => { ov.hidden = true; G.x.ship = null; autosave(); running = false; paused = false; pendingSave = homeSave(); showTitle(pendingSave); };
 }
 XT.startTrial = startTrial; XT.trialWin = () => trialWin(); XT.spawnBoss = t => spawnBoss(t); XT.openJobs = () => openJobs(); XT.openStash = () => openStash(); XT.openWorkshop = () => openWorkshop();
 XT.showVictory = () => showVictory(); XT.startRescue = () => startRescue(); XT.ISLES = ISLES; XT.LAVA = LAVA; XT.PYRE = () => PYRE; XT.BOARD = BOARD; XT.STASH = STASH; XT.WORK = WORK; XT.STEPS = STEPS;
@@ -5208,9 +5208,16 @@ let bkT = 0, lsT = 0;
 function updateBackup(dt) { if ((bkT += dt) >= BK_EVERY) { bkT = 0; backupNow('every 5 minutes'); } if (window.LLH_STANDALONE && (lsT += dt) >= 20) { lsT = 0; localSave(); } }
 // the standalone website keeps the current game in this browser (plus the copies above)
 const LS_KEY = 'llh-save-local';
+// what counts as "my game": on a friend's island it is your own home world, with what you carry now, never theirs
+function homeSave() {
+  const s = snapshotSave(); if (!coopGuest()) return s;
+  const own = COOP.own; if (!own) return null;
+  const h = JSON.parse(JSON.stringify(own)); h.carry = s.carry; h.x = { ...(h.x || {}), food: G.x.food, cooped: 1 }; return h;
+}
 function localSave() {
   if (!window.LLH_STANDALONE || !G || !running || G.visit) return false;
-  let s; try { s = JSON.stringify(snapshotSave()); } catch (e) { return false; }
+  const hs = homeSave(); if (!hs) return false;
+  let s; try { s = JSON.stringify(hs); } catch (e) { return false; }
   try { localStorage.setItem(LS_KEY, s); return true; } catch (e) { const l = bkList(); l.splice(0, 3); bkWrite(l); try { localStorage.setItem(LS_KEY, s); return true; } catch (e2) { toast('This browser is out of storage: download a save from the Saves screen'); return false; } }
 }
 addEventListener('pagehide', () => { backupNow('when you left'); localSave(); });
@@ -5265,7 +5272,7 @@ function loadSave(sv, from) {
     });
     $('svdown').disabled = $('svtext').disabled = !(live() || pendingSave);
   }
-  const current = () => live() ? snapshotSave() : pendingSave;
+  const current = () => live() ? homeSave() : pendingSave;
   const exportTxt = () => JSON.stringify({ game: 'last-light-harbor', v: 1, made: new Date().toISOString(), save: current() });
   $('svdown').onclick = () => {
     const s = current(); if (!s) return; if (live()) backupNow('download');
