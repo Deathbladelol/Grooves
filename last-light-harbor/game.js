@@ -2817,10 +2817,10 @@ function shadowLights() {
   if (G.x && (G.x.final || G.x.won)) add(PYRE.x, PYRE.y - 2, 90, .55);
   if (G.tools.lantern) add(p.x, p.y - 1, 64 * (G.relics.owl ? 1.4 : 1), .42);
   out.sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y));
-  return (bl ? [bl, ...out.filter(q => q !== bl)] : out).slice(0, 10);
+  return (bl ? [bl, ...out.filter(q => q !== bl)] : out).slice(0, 6);
 }
 function shCanvas(c, g) { const cv = ctx.canvas; if (!c || c.width !== cv.width || c.height !== cv.height) { c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; } g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, c.width, c.height); g.fillStyle = '#000'; return [c, g]; }
-let SHX = { sun: null, pts: [], ox: 0, oy: 0 };
+let SHX = { sun: null, pts: [], ox: 0, oy: 0 }; let SHF = 0, SHL = null;
 function caster(img, x, y) {
   const w = img.width, h = img.height;
   if (h < 5 || w > 140 || NOSH.has(img) || ctx.globalAlpha < .7) return;
@@ -2855,6 +2855,14 @@ function castShadows(L, ox, oy) {
   if (OFF('shadow')) return;
   const pts = OFF('pts') ? [] : shadowLights(); if (!sun && !pts.length && !water) { waterGlints(sun); return; }
   if (!NOSH) NOSH = new Set(['fire', 'flame0', 'flame1', 'b_ex', 'b_heart', 'b_ham', 'coin', 'spikes', 'hole', 'x_mark'].filter(k => S[k]).map(k => S[k].img));
+  // inland, the shadow layer is rebuilt every other frame; in between, last frame's layer is slid by the camera move
+  const cvs = ctx.canvas; SHF = (SHF + 1) % (sun ? 2 : 3);
+  if (SHF && !water && SHL && SHL.w === cvs.width && SHL.h === cvs.height && Math.abs(SHL.ox - ox) < 40 && Math.abs(SHL.oy - oy) < 40 && !!SHL.sun === !!sun && SHL.np === pts.length && (!sun || Math.abs(SHL.a - sun.a) < .03)) {
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); const dx = ox - SHL.ox, dy = oy - SHL.oy;
+    if (sun && SHC) { ctx.globalAlpha = sun.a; ctx.drawImage(SHC, dx, dy); } if (pts.length && SHN) { ctx.globalAlpha = 1; ctx.drawImage(SHN, dx, dy); }
+    ctx.restore(); waterGlints(sun); return;
+  }
+  SHL = { w: cvs.width, h: cvs.height, ox, oy, sun: !!sun, np: pts.length, a: sun ? sun.a : 0 };
   if (sun) [SHC, SHG] = shCanvas(SHC, SHG); if (pts.length) [SHN, SHNG] = shCanvas(SHN, SHNG);
   SHX = { sun, pts, ox, oy, ref: water };
   const NO = () => {}; for (const k of SHNO) ctx[k] = NO;
@@ -3481,14 +3489,14 @@ function adaptation() {
 const FXOFF = {}; XT.fxoff = FXOFF;
 // automatic quality: if frames start running late, switch off the costliest effects a tier at a
 // time; when there is plenty of headroom again, bring them back
-const QUAL = { tier: 0, ema: 16.7, cost: 2, last: 0, bad: 0, good: 0 }, QT = { bloom: 1, shimmer: 1, caus: 1, foam: 2, rim: 2, refl: 2, pts: 2, sky: 3, sunl: 3, shadow: 3, water: 3 };
+const QUAL = { tier: (navigator.hardwareConcurrency || 8) <= 4 || matchMedia('(pointer:coarse)').matches ? 1 : 0, ema: 16.7, cost: 2, last: 0, bad: 0, good: 0 }, QT = { bloom: 1, shimmer: 1, caus: 1, foam: 2, rim: 2, refl: 2, pts: 2, sky: 3, sunl: 3, shadow: 3, water: 3 };
 const QNAME = ['Full', 'High', 'Medium', 'Low'];
 const OFF = k => !!FXOFF[k] || QUAL.tier >= (QT[k] || 9);
 function qualityTick(renderMs) {
   if (SET.qual !== 'auto' && SET.qual != null && QNAME[+SET.qual]) { QUAL.tier = +SET.qual; return; }
   const now = performance.now(), d = now - QUAL.last; QUAL.last = now; if (!running || paused || d <= 0 || d > 120) return;
   QUAL.ema += (d - QUAL.ema) * .05; QUAL.cost += (renderMs - QUAL.cost) * .05;
-  if (QUAL.ema > 21.5 && SET.shadows) { QUAL.bad += d; QUAL.good = 0; if (QUAL.bad > 2500 && QUAL.tier < 3) { QUAL.tier++; QUAL.bad = 0; QUAL.ema = 16.7; } }
+  if (QUAL.ema > 21.5 && SET.shadows) { QUAL.bad += d; QUAL.good = 0; if (QUAL.bad > (QUAL.tier ? 2000 : 1200) && QUAL.tier < 3) { QUAL.tier++; QUAL.bad = 0; QUAL.ema = 16.7; } }
   else if (QUAL.ema < 18 && QUAL.cost < 5) { QUAL.good += d; QUAL.bad = 0; if (QUAL.good > 10000 && QUAL.tier > 0) { QUAL.tier--; QUAL.good = 0; } }
   else { QUAL.bad = Math.max(0, QUAL.bad - d * .5); QUAL.good = 0; }
 }

@@ -1,6 +1,6 @@
 // Offline play: every file the game needs is kept in the browser after the first visit.
 // A new version of the site gets a new cache name, so players pick up updates on their next visit.
-const CACHE = 'llh-a9a38cf51814';
+const CACHE = 'llh-a9ff3b191e11';
 const FILES = ["./", "account.js", "assets.js", "casino.js", "favicon.png", "fonts/fonts.css", "fonts/latin-ext.woff2", "fonts/latin.woff2", "game.js", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "index.html", "manifest.webmanifest", "music.js", "peerjs.min.js", "racer.js", "style.css", "thumb.jpg"];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('llh-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
