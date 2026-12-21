@@ -2714,7 +2714,7 @@ function gainXP(n, x, y) {
 const LV = el('div', { class: 'over', id: 'lvlup', hidden: '', role: 'dialog', 'aria-label': 'Level up' }, $('talk').parentNode);
 function lvOpen() {
   if (!LVQ || !LV.hidden || !G || !running) return;
-  if (G.x.dead || G.x.grab || ['talk', 'menu', 'paused', 'dead', 'board', 'arcpick', 'saves', 'settings', 'tour'].some(id => $(id) && !$(id).hidden)) { setTimeout(lvOpen, 1200); return; }
+  if (G.x.dead || G.x.grab || choirPend || ['talk', 'menu', 'paused', 'dead', 'board', 'arcpick', 'saves', 'settings', 'tour'].some(id => $(id) && !$(id).hidden)) { setTimeout(lvOpen, 1200); return; }
   const P = G.prog, open = PERKS.filter(k => (P.perks[k.id] || 0) < k.cap), pick = [];
   while (pick.length < 3 && open.length) pick.push(open.splice(Math.floor(rand() * open.length), 1)[0]);
   if (!pick.length) { LVQ = 0; return; }
