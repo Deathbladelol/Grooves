@@ -1,5 +1,5 @@
 // ================= saving the world, leaderboard, visiting friends =================
-const keepX = ['toured', 'beacons', 'visited', 'q', 'jobs', 'offers', 'offerDay', 'kt', 'hut', 'stash', 'box', 'work', 'wlv', 'rare', 'scouted', 'casDay', 'casN', 'deaths', 'signal', 'final', 'won', 'bossKills', 'nightsOk', 'frostHeart', 'jobsDone', 'grave', 'wx', 'food', 'buffs', 'plantPref', 'harvests', 'waters', 'cooked', 'meals', 'stepV', 'tips', 'guideOff', 'pins', 'pinN', 'pinsMade', 'ach', 'caved', 'dog', 'feasts', 'cooped', 'loads', 'dogSpot', 'barks', 'seasons', 'years', 'pens', 'flock', 'animals', 'eggsGot', 'milkGot', 'tamed', 'lostAnimals', 'wildGen', 'choir', 'mined', 'posts', 'postSeen'];
+const keepX = ['toured', 'beacons', 'visited', 'q', 'jobs', 'offers', 'offerDay', 'kt', 'hut', 'stash', 'box', 'work', 'wlv', 'rare', 'scouted', 'casDay', 'casN', 'deaths', 'signal', 'final', 'won', 'bossKills', 'nightsOk', 'frostHeart', 'jobsDone', 'grave', 'wx', 'food', 'buffs', 'plantPref', 'harvests', 'waters', 'cooked', 'meals', 'stepV', 'tips', 'guideOff', 'pins', 'pinN', 'pinsMade', 'ach', 'caved', 'dog', 'feasts', 'cooped', 'loads', 'dogSpot', 'barks', 'seasons', 'years', 'pens', 'flock', 'animals', 'eggsGot', 'milkGot', 'tamed', 'lostAnimals', 'wildGen', 'choir', 'mined', 'posts', 'postSeen', 'fence', 'wallv', 'ppl', 'logs', 'raid', 'captive', 'fin', 'finPick', 'ending', 'templeOpen', 'templeDone', 'templeHint', 'adaTold', 'drill', 'once', 'dustDay'];
 function xSave() {
   const x = G.x, o = {}; for (const k of keepX) if (x[k] !== undefined) o[k] = x[k];
   const now = { crates: new Set(G.crates.map(c => c.id)), gold: new Set(G.gold.map(c => c.id)), spots: new Set(G.spots.map(c => c.id)), cchests: new Set(G.cchests.map(c => c.id)), npcs: new Set(G.npcs.map(c => c.id)) };
@@ -10,7 +10,7 @@ function xSave() {
   o.cells = G.cells.map(c => [c.st, Math.round(c.g), c.crop || 0, Math.round(c.wet || 0)]); o.camp = campWalls().map(w => w.hp);
   o.tam = G.builds.filter(b => b.kind === 'turret').map(b => b.ammo ?? 40);
   if (G.boat) o.boat = [G.boat.x | 0, G.boat.y | 0, G.boat.k]; o.t = Math.round(G.phase === 'day' ? G.t : 0);
-  return o;
+  if (o.captive) o.captive = { m: o.captive.m, s: o.captive.s }; return o;
 }
 function xLoad(s, sv) {
   const x = G.x; for (const k of keepX) if (s[k] !== undefined) x[k] = s[k];
@@ -27,8 +27,9 @@ function xLoad(s, sv) {
   for (const i of x.mined || []) if (i >= 0 && i < CAVE.length) CAVE[i] = 0;
   for (const [bx, by, layer, items, grave] of s.bags || []) G.bags.push({ x: bx, y: by, layer, items: items.map(([id, n]) => ({ id, n })), grave: !!grave });
   (s.cells || []).forEach(([st, g, cr, wet], i) => { if (G.cells[i]) { G.cells[i].st = st; G.cells[i].g = g; G.cells[i].crop = cr && CROPS[cr] ? cr : null; G.cells[i].wet = wet || 0; } });
-  const cw = campWalls(); if ((x.hut || 1) >= 3) for (const w of cw) { w.max += 3; w.hp += 3; }
-  (s.camp || []).forEach((hp, i) => { if (cw[i]) cw[i].hp = Math.max(0, Math.min(cw[i].max, hp)); });
+  const cw = campWalls(), oldW = !s.wallv; x.wallv = 2; fenceApply(true);
+  (s.camp || []).forEach((hp, i) => { if (cw[i] && !oldW) cw[i].hp = Math.max(0, Math.min(cw[i].max, hp)); });
+  if (oldW) for (const w of G.walls) w.hp = w.max; // saves from before the wall change start fully repaired
   (s.tam || []).forEach((a, i) => { const t = G.builds.filter(b => b.kind === 'turret')[i]; if (t) t.ammo = a; });
   if (s.boat) G.boat = { x: s.boat[0], y: s.boat[1], k: s.boat[2], face: 1 };
   if (s.t) G.t = Math.min(G.dayLen - 20, s.t);

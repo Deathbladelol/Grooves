@@ -1,6 +1,6 @@
 // ================= glue: state, update, drawing, HUD, settings =================
 function xNewGame(carry) {
-  G.x = { night: 'normal', beacons: {}, visited: {}, q: 0, jobs: [], offers: [], kt: {}, stepV: STEPV, food: 80, hut: 1, stash: 0, box: [], work: 0, wlv: {}, rare: [], scouted: [], tele: [], acid: [], nums: [], bossSpawned: 0, nightsOk: 0 };
+  G.x = { wallv: 2, night: 'normal', beacons: {}, visited: {}, q: 0, jobs: [], offers: [], kt: {}, stepV: STEPV, food: 80, hut: 1, stash: 0, box: [], work: 0, wlv: {}, rare: [], scouted: [], tele: [], acid: [], nums: [], bossSpawned: 0, nightsOk: 0 };
   G.hs = 0; G.p.slow = 0;
   if (VISIT) G.visit = VISIT;
   if (COOP.joining) G.coop = { guest: 1 };
@@ -40,6 +40,7 @@ function xIsle(i) {
 function xKill(z) {
   const x = G.x; x.kt[z.type] = (x.kt[z.type] || 0) + 1; choirKill(z);
   if (z.type === 'magma') { tele(z.x, z.y - 2, 16, .35, 'lava', 1, z); }
+  if (z.type === 'mother' || z.type === 'warden') { x.bossKills = (x.bossKills || 0) + 1; if (x.boss === z) x.boss = null; for (let k = 0; k < 5; k++) burst(z.x, z.y - 14, ['#fff3c4', '#ffd24a', '#ffffff', '#cfe8ff', '#ff9a2e'][k], 18, 65); G.shake = .5; G.hs = .3; setTimeout(jingle, 300); return z.type === 'mother' ? motherDown() : wardenDown(); }
   if (z.boss) {
     x.bossKills = (x.bossKills || 0) + 1; if (x.boss === z) x.boss = null;
     for (let k = 0; k < 5; k++) burst(z.x, z.y - 12, ['#ffd24a', '#ff9a2e', '#ffffff', '#9cc47f', '#e5484d'][k], 16, 60);
@@ -61,6 +62,7 @@ function xUse(k) {
   return false;
 }
 function xContext() {
+  const hc = hutContext(); if (hc) return hc;
   const p = G.p; if (p.layer !== 0 || p.boat) return null;
   for (let i = 1; i < ISLES.length; i++) { const s = ISLES[i], B = s.bc; if (!B || Math.abs(p.x - B.x) > 60 || Math.abs(p.y - B.y) > 60) continue;
     const tr = G.x.trial;
@@ -91,13 +93,13 @@ function drawZombies(L, layer) {
     if (z.under > 0) { L.push([z.y, () => { ctx.fillStyle = '#8a4e2b'; ctx.fillRect(Math.round(z.x) - 4, Math.round(z.y) - 1, 8, 2); ctx.fillStyle = '#6b3a22'; ctx.fillRect(Math.round(z.x) - 2, Math.round(z.y) - 2 - Math.floor(time * 8) % 2, 4, 1); }]); continue; }
     if (z.type === 'creeper' && !z.awake) { L.push([z.y, () => at('bush', z.x - 6, z.y - 8)]); continue; }
     L.push([z.y, () => {
-      const water = layer === 0 && tAt(z.x, z.y) <= 1 && !z.boss, hy = Math.round(z.hy || 0);
+      const water = layer === 0 && tAt(z.x, z.y) <= 1 && !z.boss && !iced(), hy = Math.round(z.hy || 0);
       if (z.type === 'ghost') ctx.globalAlpha = .45 + Math.sin(time * 5 + z.wob) * .15;
       if (z.boss) { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(z.x, z.y, 14, 4, 0, 0, 6.29); ctx.fill(); }
       if (hy) { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(Math.round(z.x) - 4, Math.round(z.y) - 1, 8, 2); }
       const sq = z.flash > 0 && !water; if (sq) { ctx.save(); ctx.translate(z.x, z.y); ctx.scale(1.2, .8); ctx.translate(-z.x, -z.y); }
-      const r = z.type === 'stalker' ? drawStalker(z) : castDraw(z, z.type, z.x, z.y - hy, z.flash > 0, water ? 7 : 0) || feet8(z.type, z.x, z.y - hy, heading(z), z.flash > 0, water && z.type !== 'stalker' ? 7 : 0);
-      if (sq) ctx.restore();
+      const r = z.type === 'mother' || z.type === 'warden' ? drawLampBoss(z) : z.type === 'stalker' ? drawStalker(z) : castScaled(z, hy, water) || feet8(z.type, z.x, z.y - hy, heading(z), z.flash > 0, water && z.type !== 'stalker' ? 7 : 0);
+      if (sq) ctx.restore(); zExtras(z);
       ctx.globalAlpha = 1;
       if (water) { px(z.x - 6, z.y, '#eef9fb'); px(z.x + 5, z.y, '#eef9fb'); }
       if (z.type === 'magma' && rand() < .15) G.parts.push({ x: z.x + (rand() - .5) * 8, y: z.y - 8, vx: 0, vy: -12, life: .4, col: '#ff9a2e', layer });
@@ -156,7 +158,7 @@ function xAtmos() {
 function hurtFlash() { postFx(); wxFlash(); const t = G.x && G.x.hurtT; if (!t) return; ctx.save(); ctx.globalAlpha = Math.min(1, t * 2.2) * .45; ctx.drawImage(redVig(), 0, 0); ctx.restore(); }
 let rv = null; function redVig() { if (!rv || rv.width !== VW || rv.height !== VH) { rv = mk(VW, VH, g => { const m = Math.max(VW, VH), gr = g.createRadialGradient(VW / 2, VH / 2, m * .25, VW / 2, VH / 2, m * .7); gr.addColorStop(0, 'rgba(229,72,77,0)'); gr.addColorStop(1, 'rgba(229,72,77,1)'); g.fillStyle = gr; g.fillRect(0, 0, VW, VH); }); } return rv; }
 function xMini(g) {
-  const x = G.x; dogMini(g); miniPins(g); coopMini(g); choirMini(g); postsMini(g);
+  const x = G.x; dogMini(g); miniPins(g); coopMini(g); choirMini(g); postsMini(g); storyMini(g); if (TEMP && x.templeOpen && x.templeDone !== 2) { g.fillStyle = '#1a1224'; g.fillRect((TEMP.x / MMS | 0) - 2, (TEMP.y / MMS | 0) - 2, 5, 5); g.fillStyle = '#cfe8ff'; g.fillRect((TEMP.x / MMS | 0) - 1, (TEMP.y / MMS | 0) - 1, 3, 3); }
   for (let i = 1; i < ISLES.length; i++) { const B = ISLES[i].bc; if (!B) continue; g.fillStyle = '#2b2a33'; g.fillRect((B.x / MMS | 0) - 2, (B.y / MMS | 0) - 2, 5, 5); g.fillStyle = x.beacons[i] ? (Math.floor(time * 3) % 2 ? '#ffd24a' : '#ff9a2e') : '#b0adbb'; g.fillRect((B.x / MMS | 0) - 1, (B.y / MMS | 0) - 1, 3, 3); }
   if (litCount() > 0) { g.fillStyle = x.signal ? '#ff9a2e' : '#8d8a99'; g.fillRect((PYRE.x / MMS | 0) - 1, (PYRE.y / MMS | 0) - 1, 2, 2); }
   if (x.grave) { g.fillStyle = '#ffffff'; g.fillRect((x.grave.x / MMS | 0) - 1, (x.grave.y / MMS | 0), 3, 1); g.fillRect((x.grave.x / MMS | 0), (x.grave.y / MMS | 0) - 1, 1, 3); }

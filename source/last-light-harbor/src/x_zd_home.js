@@ -72,7 +72,7 @@ let hk = 2, hox = 0, hoy = 0;
 function drawHome() {
   const H = G.home, { W, H: RH } = roomDim(), lv = G.x.hut || 1, x = homeX();
   hk = Math.max(1, Math.min(4, Math.floor(Math.min(VW / (W + 12), VH / (RH + 26))))); hox = Math.round((VW / hk - W) / 2); hoy = Math.round((VH / hk - RH) / 2) + 4;
-  HG = ctx; ctx.setTransform(1, 0, 0, 1, 0, 0); HR('#120e14', 0, 0, VW, VH); ctx.save(); ctx.scale(hk, hk); ctx.translate(hox, hoy);
+  HG = ctx; ctx.setTransform(RS, 0, 0, RS, 0, 0); ctx.imageSmoothingEnabled = false; HR('#120e14', 0, 0, VW, VH); ctx.save(); ctx.scale(hk, hk); ctx.translate(hox, hoy);
   // walls and floor
   HR('#2b2a33', -3, -3, W + 6, RH + 6);
   if (lv >= 3) { HR('#8d8a99', 0, 0, W, WALLH); for (let r = 0; r < 6; r++) for (let c = 0; c < W; c += 10) HR('#6a6778', c + (r % 2) * 5, r * 4, 1, 4); for (let r = 1; r < 6; r++) HR('#6a6778', 0, r * 4, W, 1); }
@@ -88,7 +88,7 @@ function drawHome() {
   const L = [];
   for (const f of fix) if (!f.wall && FX[f.id]) L.push([f.y + f.h, () => FX[f.id](f.x, f.y, f.w, f.h)]);
   for (const q of x.room) { const d = FBY[q.id]; if (d && !d.wall && !d.rug) L.push([q.y + d.h, () => FD[q.id](q.x, q.y, d.w, d.h)]); }
-  if (!H.sleep) L.push([H.y, () => { const bob = H.moving > 0 ? Math.floor(H.moving * 8) % 2 : 0; feet('survivor', H.x, H.y - bob, H.face < 0); }]);
+  if (!H.sleep) L.push([H.y, () => { const bob = H.moving > 0 ? Math.floor(H.moving * 8) % 2 : 0; if (V2READY) { ctx.save(); ctx.translate(H.x, H.y); ctx.scale(.85, .85); v2draw(H.moving > 0 ? 'hero_walk' : 'hero_idle', Math.floor(time * (H.moving > 0 ? 8 : 2)) % (H.moving > 0 ? 4 : 2), H.row || 0, 0, 0); ctx.restore(); } else feet('survivor', H.x, H.y - bob, H.face < 0); }]);
   else L.push([60, () => { HR('#e8a865', 11, 31, 6, 5); HR('#5a3a22', 11, 30, 6, 2); }]);
   L.sort((a, b) => a[0] - b[0]); for (const [, f] of L) f();
   const P = H.place; if (P) { const d = FBY[P.id], ok = placeOK(P); ctx.globalAlpha = .75; FD[P.id](P.x, P.y, d.w, d.h); ctx.globalAlpha = 1; ctx.strokeStyle = ok ? '#9cff6a' : '#ff5a5a'; ctx.lineWidth = 1; ctx.strokeRect(P.x - .5, P.y - .5, d.w + 1, d.h + 1); }
@@ -148,7 +148,7 @@ function homeMove(dt, mx, my, m) {
   else { mx = 0; my = 0; }
   if (H.place) { const P = H.place, d = FBY[P.id], { W, H: RH } = roomDim(); P.fx = (P.fx ?? P.x) + mx * 45 * dt; P.fy = (P.fy ?? P.y) + my * 45 * dt;
     P.fx = Math.max(0, Math.min(W - d.w, P.fx)); P.fy = Math.max(0, Math.min(RH - d.h, P.fy)); P.x = Math.round(P.fx); P.y = Math.round(P.fy); H.moving = 0; return; }
-  if (mx || my) {
+  if (mx || my) { H.row = ((Math.round(Math.atan2(mx, my) / (Math.PI / 4)) % 8) + 8) % 8;
     const sp = 42 * dt, nx = H.x + mx * sp, ny = H.y + my * sp, { W, H: RH } = roomDim();
     if (!hBlocked(nx, H.y)) H.x = nx; if (!hBlocked(H.x, ny)) H.y = ny; if (Math.abs(mx) > .2) H.face = mx > 0 ? 1 : -1; H.moving += dt;
     if (H.y > RH + 1) return leaveHome();

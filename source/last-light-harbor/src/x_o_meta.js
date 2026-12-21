@@ -142,7 +142,7 @@ const ACH = [
   ['dog', 'Best friend', 'Befriend the dog', () => !!G.x.dog],
   ['pets', 'Good dog', 'Pet the dog 10 times', () => (G.x.dog?.pets || 0) >= 10],
   ['turret', 'Gunsmith', 'Build a scrap turret', () => G.builds.some(b => b.kind === 'turret')],
-  ['fort', 'Fortress', 'Have 40 walls you built standing', () => G.walls.filter(w => (w.kind === 'stake' || w.kind === 'stone' || w.kind === 'gate') && w.hp > 0).length >= 40],
+  ['fort', 'Fortress', 'Have 40 walls you built standing', () => G.walls.filter(w => (w.kind === 'stake' || w.kind === 'metal' || w.kind === 'stone' || w.kind === 'gate') && w.hp > 0).length >= 40],
   ['rich', 'Treasure chest', 'Hold 300 coins at once', () => G.coins >= 300],
   ['jobs', 'Odd jobs', 'Finish 5 jobs from the board', () => (G.x.jobsDone || 0) >= 5],
   ['hut', 'Home sweet home', 'Upgrade the hut to level 3', () => (G.x.hut || 1) >= 3],

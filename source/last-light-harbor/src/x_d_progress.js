@@ -63,7 +63,8 @@ function openPanel(title, html, bind) {
 }
 function refreshPanel() {
   const P = panelFns; if (!P) return;
-  $('tabs').innerHTML = `<h2 class="ptitle">${esc(P.title)}</h2>`;
+  $('tabs').innerHTML = ''; $('menuh').textContent = P.title; $('menu').classList.add('panel1');
+  $('menures').innerHTML = RES.filter(k => k === 'coins' || G.res[k] > 0).map(k => `<span title="${RNAME[k]}">${img(IC[k], RNAME[k])}${fmtN(G.res[k])}</span>`).join('');
   $('menubody').innerHTML = `<div class="recipes">${P.html()}</div>`; P.bind($('menubody')); hudUpdate();
 }
 $('menuclose').addEventListener('click', () => { panelFns = null; });
@@ -73,11 +74,11 @@ const hutBeds = () => G.x ? ((G.x.hut || 1) - 1) * 2 : 0;
 function hutUpHTML() {
   const h = G.x.hut || 1, row = (n, d, c, lv) => `<div class="rec"><div class="pic"><img src="${url(S.hut)}" alt=""></div><div><b>${n}</b><small>${d}</small>${costHTML(c)}</div><button class="btn" data-hut="${lv}" ${has(c) ? '' : 'disabled'}>Build</button></div>`;
   if (h === 1) return row('Hut level 2: chimney and bunks', '+2 beds without tents. You heal an extra heart every morning', HUTUP[2], 2);
-  if (h === 2) return row('Hut level 3: stone hall', '+2 more beds, members get 6 health, guards hit harder, camp fence +3 strength', HUTUP[3], 3);
+  if (h === 2) return row('Hut level 3: stone hall', '+2 more beds, members get 6 health, guards hit harder, camp fence +40 strength', HUTUP[3], 3);
   return '<p><b>Your hut is fully upgraded.</b></p>';
 }
 function bindMenuX(B) {
-  B.querySelectorAll('[data-hut]').forEach(b => b.onclick = () => { const lv = +b.dataset.hut, c = HUTUP[lv]; if (!has(c)) return; pay(c); G.x.hut = lv;
+  B.querySelectorAll('[data-hut]').forEach(b => b.onclick = () => { const lv = +b.dataset.hut, c = HUTUP[lv]; if (!has(c)) return; pay(c); G.x.hut = lv; fenceApply(false);
     if (lv === 3) for (const w of campWalls()) { w.max += 3; w.hp += 3; } jingle(); toast(`Hut upgraded to level ${lv}!`); renderMenu(); autosave(); });
   B.querySelectorAll('[data-help]').forEach(b => b.onclick = () => openHelp());
   B.querySelectorAll('[data-goal]').forEach(b => b.onclick = () => { closeMenu(); });
@@ -113,8 +114,8 @@ const wSpeed = W => ((G.x && G.x.wlv[W.id] >= 3) ? .85 : 1) * (1 - perkN('haste'
 function openWorkshop() {
   openPanel('Workshop', () => {
     const own = WEAPONS.filter(w => w.base || (!w.stackable && invCount(w.id) > 0) || (w.stackable && invCount(w.id) > 0));
-    return `<p>Upgrade your weapons: each level adds +1 damage, and level 3 also makes them 15% faster. Level 2 and 3 need volcanic obsidian and Frostfang ice.</p>` + own.map(w => { const lv = G.x.wlv[w.id] || 0, c = WUP[lv + 1];
-      return `<div class="rec"><div class="pic"><img src="${PIU['w_' + w.id]}" alt=""></div><div><b>${esc(w.n)} ${'★'.repeat(lv)}${'☆'.repeat(3 - lv)}</b><small>Damage ${w.dmg + lv}${lv >= 3 ? ', faster' : ''}</small>${c ? costHTML(c) : ''}</div>${c ? `<button class="btn" data-up="${w.id}" ${has(c) ? '' : 'disabled'}>Upgrade</button>` : '<button class="btn" disabled>Maxed</button>'}</div>`; }).join('');
+    return `<p>Upgrade your weapons: each level adds +1 damage, and level 3 also makes them 15% faster. Level 2 and 3 need volcanic obsidian and Frostfang ice. Level 4 needs moonstones, from cave crystals and the temple under the Mangrove.</p>` + own.map(w => { const lv = G.x.wlv[w.id] || 0, c = WUP[lv + 1];
+      return `<div class="rec"><div class="pic"><img src="${PIU['w_' + w.id]}" alt=""></div><div><b>${esc(w.n)} ${'★'.repeat(lv)}${'☆'.repeat(Math.max(0, 4 - lv))}</b><small>Damage ${w.dmg + lv}${lv >= 3 ? ', faster' : ''}</small>${c ? costHTML(c) : ''}</div>${c ? `<button class="btn" data-up="${w.id}" ${has(c) ? '' : 'disabled'}>Upgrade</button>` : '<button class="btn" disabled>Maxed</button>'}</div>`; }).join('');
   }, B => B.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const id = b.dataset.up, lv = G.x.wlv[id] || 0, c = WUP[lv + 1]; if (!c || !has(c)) return; pay(c); G.x.wlv[id] = lv + 1; sfx(900, .1, 'square', .05); setTimeout(() => sfx(1200, .15, 'square', .05), 90); burst(WORK.x, WORK.y - 8, '#ffd24a', 10, 30); toast(`${WBY[id].n} is now level ${lv + 1}!`); refreshPanel(); }));
 }
 // ---- trader rare goods ----

@@ -10,8 +10,8 @@ function wLoad() {
   const A = {}; let left = Object.keys(WSPEC).length;
   for (const k in WSPEC) { const [n, fw, fh] = WSPEC[k], im = new Image();
     im.onload = () => { const f = []; for (let i = 0; i < n; i++) { const c = mk(fw, fh, g => g.drawImage(im, i * fw, 0, fw, fh, 0, 0, fw, fh)); if (WNOSH[k]) c.nosh = 1; f.push(c); }
-      A[k] = { f, ff: null }; if (!--left) { isleTrees(A); WART = A; } };
-    im.onerror = () => { if (!--left) { isleTrees(A); WART = A; } }; im.src = 'sprites/world_' + k + '.png'; }
+      A[k] = { f, ff: null }; if (!--left) { isleTrees(A); metalArt(A); WART = A; } };
+    im.onerror = () => { if (!--left) { isleTrees(A); metalArt(A); WART = A; } }; im.src = 'sprites/world_' + k + '.png'; }
   const T = { grass: 'grass', grass_spring: 'grass_spring', grass_autumn: 'grass_autumn', grass_winter: 'grass_winter', sand: 'sand', wet: 'wet', shallow: 'shallow', water: 'water' }; let tl = Object.keys(T).length;
   for (const k in T) { const im = new Image(); im.onload = () => { try { const c = mk(128, 128, g => g.drawImage(im, 0, 0)); TEX[k] = c.getContext('2d').getImageData(0, 0, 128, 128).data; } catch (e) {} if (!--tl && TEX.grass && TEX.sand && TEX.water) { T32C.clear(); T32M.clear(); TEXR = 1; WCH.clear(); } };
     im.onerror = () => { --tl; }; im.src = 'sprites/terrain_' + T[k] + '.png'; }
@@ -75,7 +75,7 @@ function chunkCanvas(cx, cy) {
   for (let y = -1; y <= CHK; y++) for (let x = -1; x <= CHK; x++) T[(y + 1) * M + x + 1] = tAt(x0 + x, y0 + y);
   const s = seasonK(), grass = TEX[s === 'summer' ? 'grass' : 'grass_' + s] || TEX.grass, FO = COL.foam, D32 = new Uint32Array(D.buffer);
   const pk = c => (255 << 24 | c[2] << 16 | c[1] << 8 | c[0]) >>> 0, gr = pk(hex(WGRIM[s] || WGRIM.summer));
-  const T32 = [tex32(TEX.water), tex32(TEX.shallow || TEX.water), tex32(TEX.shallow || TEX.water, FO), tex32(TEX.wet || TEX.sand), tex32(TEX.sand), tex32(grass)];
+  const T32 = [tex32(TEX.water), tex32(TEX.shallow || TEX.water), tex32(TEX.shallow || TEX.water, FO), tex32(TEX.wet || TEX.sand), tex32(TEX.sand), tex32(grass)]; if (iced() && iceTex()) { T32[0] = ICET[0]; T32[1] = T32[2] = ICET[1]; }
   const RIM = { 4: pk(WRIM[4]), 3: pk(WRIM[3]), 1: pk(WRIM[1]), 2: pk(WRIM[2]) };
   for (let y = 0; y < CHK; y++) for (let x = 0; x < CHK; x++) {
     const X = x0 + x, Y = y0 + y, i = (y + 1) * M + x + 1, t = T[i], p0 = y * 2 * N + x * 2; let col = 0, tx = T32[t], it = null;

@@ -50,7 +50,7 @@ function padLoop() {
   if (!dx && !dy && Math.hypot(lx, ly) > .55) { if (Math.abs(lx) > Math.abs(ly)) dx = Math.sign(lx); else dy = Math.sign(ly); }
   const dk = dx || dy ? dx + ',' + dy : null, now = performance.now(); let step = false;
   if (dk !== PAD.dir) { PAD.dir = dk; PAD.rep = now + 380; step = !!dk; } else if (dk && now > PAD.rep) { PAD.rep = now + 130; step = true; }
-  const layer = padLayer();
+  const layer = window.Dustline && Dustline.isOpen ? (Dustline.menu || 'race') : padLayer();
   if (layer === 'race') {
     PAD.dx = PAD.dy = 0;
     holdKey('ArrowLeft', lx < -.3 || B[14]); holdKey('ArrowRight', lx > .3 || B[15]); holdKey('ArrowUp', B[0] || B[7]); holdKey('ArrowDown', B[1] || B[6]); holdKey(' ', B[2] || B[5]);

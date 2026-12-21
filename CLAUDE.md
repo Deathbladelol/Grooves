@@ -3,6 +3,9 @@
 `last-light-harbor/` is the built website for the game Last Light Harbor (GitHub Pages). The game is also a
 Claude artifact: https://claude.ai/artifact/Vp1A72sU9Twb7LLkqrh3RM
 
+The editable source is `source/last-light-harbor/` (see its README). Change the source, build, then update both the
+site folder and the artifact. Commit 46b7ed1 is the backup from before the big gameplay update.
+
 ## Sprite handoff
 - Page: https://claude.ai/artifact/7EvC7o8Yg1CQs759L8qSQc
 - Implemented handoff version: 9

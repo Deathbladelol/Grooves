@@ -4,7 +4,7 @@ var CAST = { walker: 1, drowned: 1, bloater: 1, climber: 1, burrower: 1, spitter
 const castSheets = spr => spr === 'ghost' ? ['ghost_float', 'ghost_float'] : [spr + '_idle', spr + '_walk'];
 // draw o as spr with its pivot on (x, y); clip sinks the feet into water by that many world units
 function castDraw(o, spr, x, y, white, clip) {
-  if (!V2READY || !CAST[spr]) return null; const [idle, walk] = castSheets(spr); if (!V2[idle]) return null;
+  if (V2READY) castReady(spr); if (!V2READY || !CAST[spr]) return null; const [idle, walk] = castSheets(spr); if (!V2[idle]) return null;
   const atk = o._an && o._an.endsWith('_attack'), row = atk && o._adx != null ? v2row(o, o._adx, o._ady) : v2move(o);
   const [k, f] = v2frame(o, (o._mv > 0 || o.moving > 0) && !atk ? walk : idle), s = V2[k], big = s.fw >= 96;
   if (!clip) v2shadow(x, y, big ? 9 : 4.5, big ? 2.6 : 1.6, spr === 'ghost' ? .18 : .3);
@@ -41,3 +41,4 @@ function drawGlob(a, xx, yy, k) {
   return v2draw('spit_fly', Math.floor(a.t * s.fps) % s.n, row, xx, yy);
 }
 XT.cast = { ready: () => V2READY, has: k => !!V2[k] };
+function castScaled(z, hy, water) { const k = ZSCALE[z.type] || (z.elite ? 1.25 : 1); if (k === 1) return castDraw(z, z.type, z.x, z.y - hy, z.flash > 0, water ? 7 : 0); ctx.save(); ctx.translate(z.x, z.y - hy); ctx.scale(k, k); ctx.translate(-z.x, -(z.y - hy)); const r = castDraw(z, z.type, z.x, z.y - hy, z.flash > 0, water ? 7 : 0); ctx.restore(); return r; }

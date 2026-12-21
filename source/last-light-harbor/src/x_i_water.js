@@ -164,7 +164,7 @@ function waterGround() {
 }
 // moonlight and starlight glitter on the sea at night (drawn after the darkness so it shows)
 function nightSparkles() {
-  if (G.p.layer !== 0 || G.dark < .5) return; const o = wxNow(); if (o.oc > .7) return;
+  if (G.p.layer !== 0 || G.dark < .5 || iced()) return; const o = wxNow(); if (o.oc > .7) return;
   const st = 7, x0 = Math.floor(camX / st) * st, y0 = Math.floor(camY / st) * st, thr = .022 * (1 - o.oc) * G.dark, tb = Math.floor(time * 2);
   for (let y = y0; y < camY + VH; y += st) for (let x = x0; x < camX + VW; x += st) {
     if (tAt(x, y) > 1) continue; const h = hash(x * 5 + tb * 37 + Math.floor(hash(x, y) * 3), y - tb * 13); if (h > thr) continue;

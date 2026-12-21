@@ -250,9 +250,10 @@ const ITEMS = [
   { id: 'stew', name: 'Fish stew', d: 'Turn 1 fiber + 2 food into a full heal', cost: { food: 2, fiber: 1 }, spr: 'i_fish' },
 ];
 const BUILDS = [
-  { id: 'stake', name: 'Stake wall', d: 'Blocks zombies (4 strength)', cost: { wood: 2 }, w: 8, h: 8, spr: 'f2' },
+  { id: 'stake', name: 'Stake wall', d: 'Blocks zombies (70 strength)', cost: { wood: 2 }, w: 8, h: 8, spr: 'f2' },
   { id: 'gate', name: 'Gate', d: 'You and your people walk through, zombies don\'t', cost: { wood: 4 }, w: 8, h: 8 },
-  { id: 'stone', name: 'Stone wall', d: 'Strong wall (10 strength)', cost: { stone: 4, wood: 1 }, w: 8, h: 8 },
+  { id: 'stone', name: 'Stone wall', d: 'Strong wall (220 strength)', cost: { stone: 4, wood: 1 }, w: 8, h: 8 },
+  { id: 'metal', name: 'Metal wall', d: 'The strongest wall there is (480 strength). Too smooth to climb', cost: { scrap: 3, stone: 2 }, w: 8, h: 8 },
   { id: 'torch', name: 'Torch post', d: 'Lights up the dark. Works underground too', cost: { wood: 2, fiber: 1 }, w: 8, h: 8, spr: 'torch', cave: true },
   { id: 'spikes', name: 'Spike trap', d: 'Hurts zombies that walk over it', cost: { wood: 3, stone: 2 }, w: 8, h: 8, spr: 'spikes' },
   { id: 'tent', name: 'Tent', d: 'A bed for one new member', cost: { wood: 8, fiber: 4 }, w: 16, h: 16, spr: 'tent' },
@@ -269,6 +270,7 @@ const RECRUIT_LINES = [
   'My boat went down off the reef. I\'m good with my hands. Let me in?',
   'I\'m fine, really. Just a scratch from a branch. Can I stay with you?',
   'Please, I can\'t spend another night out here alone.',
+  'I counted six of you by the fire. Seven\'s a better number.', 'I can cook, sort of. I can fight, sort of. I\'m very good at not complaining.', 'Something out there is humming. I would like to be where it isn\'t.', 'I\'ve got nothing to trade but two hands.', 'You\'re the one lighting beacons? Then I\'m with you.', 'Is that real soup? I\'ll do anything for real soup.',
 ];
 const TRADES = [
   [{ wood: 6 }, { stone: 3 }], [{ coins: 10 }, { bandage: 1 }], [{ stone: 4 }, { scrap: 2 }], [{ fiber: 5 }, { coins: 8 }], [{ coins: 15 }, { scrap: 3 }],
@@ -351,7 +353,7 @@ const RELICS = [
   { id: 'storm', name: 'Storm Spear', d: 'Your spear hits every zombie around you' },
 ];
 const ABILS = [
-  { id: 'dash', name: 'Dash', d: 'Burst forward, safe from bites for a moment', cd: 3 },
+  { id: 'dash', name: 'Dash', d: 'A long charge that knocks the dead aside', cd: 3 },
   { id: 'shock', name: 'Shockwave', d: 'Blast nearby zombies back for 2 damage', cd: 10 },
   { id: 'heal', name: 'Healing Song', d: 'Heal 2 hearts for you and nearby members', cd: 45 },
   { id: 'flare', name: 'Decoy Flare', d: 'Zombies chase a flare for 8 seconds', cd: 30 },
@@ -432,16 +434,16 @@ function aimTarget(W) {
   return best;
 }
 function attack() {
-  const p = G.p; if (G.x.grab) return choirStruggle(); if (p.cd > 0) return; const W = curWeapon(), bonus = pdmg() - 1 + wBonus(W);
+  const p = G.p; if (G.home) return; if (G.x.grab) return choirStruggle(); if (p.cd > 0) return; const W = curWeapon(), bonus = pdmg() - 1 + wBonus(W);
   if (W.type === 'Melee') {
     if (isSpear(W) && V2READY) return spearAttack(p, W, bonus);
     p.atk = .22; p.cd = W.cd * wSpeed(W); heroAtkStart(p, W); sfx(W.swing ? 200 : 260, .05, 'square', .03, -100); if (!aimOn()) meleeTurn(W);
-    for (const z of G.zs) {
+    HITW = W.id; for (const z of G.zs) {
       if (z.layer !== p.layer) continue;
       const dx = z.x - p.x, dy = z.y - p.y, d = Math.hypot(dx, dy), dot = d ? (dx * p.fx + dy * p.fy) / d : 1;
       if (d < 7 || (d < W.range && dot > W.arc) || (G.relics.storm && d < Math.max(21, W.range))) { hurtZombie(z, W.dmg + bonus, dx, dy, d, W.kb); if (W.stun) z.stun = W.stun; }
     }
-    G.zs = G.zs.filter(z => z.hp > 0); return;
+    HITW = null; G.zs = G.zs.filter(z => z.hp > 0); return;
   }
   if (ammoLeft(W) < 1) { p.cd = .4; toast(`Out of ${W.ammo === 'stone' ? 'stones' : iname(W.ammo).toLowerCase()}! Craft more in the Weapons tab`); sfx(120, .06); return; }
   const z = aimOn() ? aimAssist(W, W.chain ? .5 : .22) : aimTarget(W);
@@ -454,18 +456,19 @@ function attack() {
     let cur = z, from = { x: p.x, y: p.y - 8 }; const hit = new Set();
     for (let k = 0; k < W.chain && cur; k++) {
       hit.add(cur); G.bolts.push({ x0: from.x, y0: from.y, x1: cur.x, y1: cur.y - 6, t: .18, layer: p.layer });
-      hurtZombie(cur, W.dmg + bonus, cur.x - from.x, cur.y - from.y, 5, 4); from = { x: cur.x, y: cur.y - 6 };
+      HITW = 'staff'; hurtZombie(cur, W.dmg + bonus, cur.x - from.x, cur.y - from.y, 5, 4); from = { x: cur.x, y: cur.y - 6 };
       cur = nearest(G.zs, cur.x, cur.y, 55, o => [o.x, o.y], o => !hit.has(o) && o.layer === p.layer && o.hp > 0);
     }
-    G.zs = G.zs.filter(q => q.hp > 0); sfx(1200, .15, 'sawtooth', .05, -900); G.shake = .08; return;
+    HITW = null; G.zs = G.zs.filter(q => q.hp > 0); sfx(1200, .15, 'sawtooth', .05, -900); G.shake = .08; return;
   }
   const kind = W.id === 'sling' ? 'stone' : W.ammo === 'arrow' ? 'arrow' : W.id;
-  shotOut({ x: p.x + vx * 4, y: p.y - 6 + vy * 4, vx: vx * W.spd, vy: vy * W.spd, dmg: W.dmg + bonus, life: W.range * (1 + perkN('eagle') * .2) / W.spd, pierce: W.pierce || 1, aoe: W.aoe || 0, kind, layer: p.layer, hit: new Set(), t: 0, dur: W.range * (1 + perkN('eagle') * .2) / W.spd }, rel);
+  shotOut({ x: p.x + vx * 4, y: p.y - 6 + vy * 4, vx: vx * W.spd, vy: vy * W.spd, dmg: W.dmg + bonus, life: W.range * (1 + perkN('eagle') * .2) / W.spd, pierce: W.pierce || 1, aoe: W.aoe || 0, kind, wid: W.id, layer: p.layer, hit: new Set(), t: 0, dur: W.range * (1 + perkN('eagle') * .2) / W.spd }, rel);
   if (W.id === 'pistol') { sfx(90, .25, 'sawtooth', .08, -60); G.shake = .12; burst(p.x + vx * 8, p.y - 6 + vy * 8, '#ffd24a', 5, 25); }
   else if (W.id === 'bomb') sfx(300, .1, 'triangle', .04, -150);
   else sfx(W.ammo === 'arrow' ? 700 : 500, .06, 'triangle', .04, -300);
 }
 function boom(x, y, r, dmg, layer) {
+  HITW = 'bomb';
   for (const z of G.zs) if (z.layer === layer && Math.hypot(z.x - x, z.y - 4 - y) < r) hurtZombie(z, dmg, z.x - x, z.y - y, 4, 12);
   if (layer === G.p.layer) { burst(x, y, '#ff9a2e', 16, 45); burst(x, y, '#ffd24a', 8, 30); burst(x, y, '#6a6778', 8, 20); G.shake = .15; }
   if (G.p.layer === layer && Math.hypot(G.p.x - x, G.p.y - 4 - y) < 160) sfx(60, .35, 'sawtooth', .08, -30);
@@ -478,10 +481,10 @@ function updateShots(dt) {
     for (const z of G.zs) { if (z.layer !== s.layer || z.hp <= 0 || s.hit.has(z)) continue;
       if (Math.abs(z.x - s.x) < 6 && Math.abs(z.y - 6 - s.y) < 8) {
         if (s.aoe) { boom(s.x, s.y, s.aoe, s.dmg, s.layer); s.life = 0; break; }
-        s.hit.add(z); hurtZombie(z, s.dmg, s.vx, s.vy, Math.hypot(s.vx, s.vy), s.kind === 'pistol' ? 12 : 6); if (--s.pierce <= 0) { s.life = 0; break; } } }
+        s.hit.add(z); HITW = s.wid; hurtZombie(z, s.dmg, s.vx, s.vy, Math.hypot(s.vx, s.vy), s.kind === 'pistol' ? 12 : 6); if (--s.pierce <= 0) { s.life = 0; break; } } }
     if (s.life <= 0 && s.aoe && !s.done) { s.done = 1; if (s.t >= s.dur - .001) boom(s.x, s.y, s.aoe, s.dmg, s.layer); }
   }
-  G.shots = G.shots.filter(s => s.life > 0); G.zs = G.zs.filter(z => z.hp > 0);
+  HITW = null; G.shots = G.shots.filter(s => s.life > 0); G.zs = G.zs.filter(z => z.hp > 0);
   for (const b of G.bolts) b.t -= dt; G.bolts = G.bolts.filter(b => b.t > 0);
 }
 function drawShots(layer) {
@@ -526,10 +529,10 @@ let G, running = false, paused = false, ready = false;
 let nodeGrid, wallGrid, buildGrid;
 function addWall(x, y, w, h, kind, max, layer = 0, extra = {}) { const s = { x, y, w, h, kind, hp: max, max, layer, ...extra }; G.walls.push(s); wallGrid.add(s, x, y, x + w - 1, y + h - 1); return s; }
 function makeFence() {
-  const wm = 4 + G.wallBonus;
+  const wm = 100 + G.wallBonus;
   for (let x = O.x - 2; x < O.x + 130; x += 8) addWall(x, O.y + 52, 8, 12, 'camp', wm);
   for (let x = O.x - 2; x < O.x + 54; x += 8) addWall(x, O.y + 166, 8, 12, 'camp', wm);
-  addWall(O.x + 57, O.y + 166, 14, 12, 'campgate', 6 + G.wallBonus, 0, { gate: true });
+  addWall(O.x + 54, O.y + 166, 20, 12, 'campgate', 100 + G.wallBonus, 0, { gate: true });
   for (let x = O.x + 74; x < O.x + 130; x += 8) addWall(x, O.y + 166, 8, 12, 'camp', wm);
   for (let y = O.y + 60; y <= O.y + 172; y += 8) { addWall(O.x - 7, y, 5, 8, 'vpost', wm); addWall(O.x + 130, y, 5, 8, 'vpost', wm); }
 }
@@ -557,7 +560,7 @@ function newGame(day = 1, carry) {
   for (const [x, y] of CAMP_TREES) addNode({ k: 'tree', x: O.x + x, y: O.y + y });
   for (const [x, y] of CELLS) G.cells.push({ x: O.x + x, y: O.y + y, st: 0, g: 0 });
   G.cells[0].st = G.cells[1].st = 2;
-  if (day === 1) { G.walls[19].hp = 1; G.walls[27].hp = 2; }
+  if (day === 1) { G.walls[19].hp = 20; G.walls[27].hp = 35; }
   for (const w of wrecks) G.crates.push({ x: w.x, y: w.y, chest: true });
   spawnCrates(260);
   rand = seeded(777); populateIsles(); rand = Math.random; spawnFlot(90);
@@ -602,7 +605,7 @@ function populateIsles() {
         line: RECRUIT_LINES[rand() * RECRUIT_LINES.length | 0], infected: rand() < .15, offers: TRADES.slice().sort(() => rand() - .5).slice(0, 3), quest: (([k2, n2]) => ({ k: k2, n: n2, coins: 14 + (rand() * 14 | 0) }))(QUESTS[rand() * QUESTS.length | 0]) }); }
     if (s.kind === 'palm') npcAt(s, 'trader', { name: 'Coco', spr: 'trader', offers: TRADES.slice().sort(() => rand() - .5).slice(0, 4) });
     if (s.kind === 'jungle') npcAt(s, 'hermit', { name: 'Old Fen', spr: 'elder' });
-    if (s.kind === 'light') npcAt(s, 'recruit', { name: 'Keeper Ada', spr: 'guard', role: 'guard', infected: false, line: 'I have kept this light for twenty years. Take me to your camp and I will guard it like this lighthouse.' });
+    if (0) npcAt(s, 'recruit', { name: 'Keeper Ada', spr: 'guard', role: 'guard', infected: false, line: 'I have kept this light for twenty years. Take me to your camp and I will guard it like this lighthouse.' });
   }
 }
 function spawnFlot(n) { for (let i = 0, k = 0; i < n && k < 2000; k++) { const x = 20 + rand() * (WW - 40), y = 20 + rand() * (WH - 40); if (tAt(x, y) === 0 && isleAt(x, y) < 0) { G.flot.push({ x, y, ph: rand() * 6 }); i++; } } }
@@ -688,7 +691,7 @@ function spawnNPCs(n) {
 // ================= input =================
 const keys = {}; let actPressed = false; const mouse = { on: false, down: false, x: 0, y: 0 };
 addEventListener('keydown', e => {
-  if (window.Rally && Rally.isOpen) return;
+  if ((window.Rally && Rally.isOpen) || (window.Dustline && Dustline.isOpen)) return;
   if (window.Casino && Casino.isOpen) return;
   if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   const k = e.key.toLowerCase();
@@ -797,7 +800,7 @@ function hudUpdate() {
       bb.querySelectorAll('button').forEach(x => x.onclick = () => { if (x.dataset.bb === 'done') stopBuild(); else enterBuild(x.dataset.bb); hudUpdate(); }); }
   }
 }
-const buildIcon = b => b.id === 'stone' ? url(wIcon('swall2') || STONEW[2]) : b.id === 'gate' ? url(GATEB[2]) : b.id === 'bonfire' && wIcon('bonfire') ? url(wIcon('bonfire')) : url(wIcon(b.spr) || S[b.spr] || VPOST[2]);
+const buildIcon = b => b.id === 'metal' ? url(wIcon('metal2') || STONEW[2]) : b.id === 'stone' ? url(wIcon('swall2') || STONEW[2]) : b.id === 'gate' ? url(GATEB[2]) : b.id === 'bonfire' && wIcon('bonfire') ? url(wIcon('bonfire')) : url(wIcon(b.spr) || S[b.spr] || VPOST[2]);
 const TOOLIMG = {}; for (const t of TOOLS) TOOLIMG[t.id] = PIU[t.spr] || url(S[t.spr]);
 const beds = () => G.builds.filter(b => b.kind === 'tent').length + hutBeds();
 function togglePause(force) { if (!$('menu').hidden || !$('talk').hidden || G.visit || G.x?.dead) return; paused = force ?? !paused; $('paused').hidden = !paused; if (paused) autosave(); }
@@ -825,7 +828,7 @@ const costHTML = cost => `<span class="cost">${Object.entries(cost).map(([k, n])
 let tab = 'tools', invPick = null;
 const SHOPUP = [
   ['dmg', 'Sharpening kit', '+1 spear damage', () => G.shopDmg++],
-  ['wall', 'Thicker stakes', 'All walls +2 strength', () => { G.wallBonus += 2; G.walls.forEach(s => { s.max += 2; s.hp += 2; }); }],
+  ['wall', 'Thicker stakes', 'All walls +25 strength', () => { G.wallBonus += 25; G.walls.forEach(s => { s.max += 25; s.hp += 25; }); }],
   ['heart', 'Coconut stew', '+1 max heart and full heal', () => { G.p.max++; G.p.hp = G.p.max; }],
 ];
 function openMenu(t) { if (G.visit) return; if (t) tab = t; invPick = null; if (G.build) stopBuild(); paused = true; $('menu').hidden = false; renderMenu(); }
@@ -835,6 +838,7 @@ function renderMenu() {
   const atHut = Math.hypot(G.p.x - HUTDOOR.x, G.p.y - HUTDOOR.y) < 14 && G.p.layer === 0;
   const tabs = [['bag', 'Bag'], ['tools', 'Tools'], ['weapons', 'Weapons'], ['items', 'Items'], ['build', 'Build'], ['treasure', 'Treasures'], ['camp', 'Community'], ['goals', 'Goals']].concat(atHut ? [['shop', 'Hut shop']] : []);
   if (!tabs.some(t => t[0] === tab)) tab = 'tools';
+  $('menu').classList.remove('panel1');
   const TI = { bag: 'bag', tools: 'pick', weapons: 'machete', items: 'bandage', build: 'hammer', treasure: 'shovel', camp: 'crew', goals: 'lantern', shop: 'coins' };
   $('tabs').innerHTML = tabs.map(([k, n]) => `<button class="btn" role="tab" aria-selected="${k === tab}" data-t="${k}"><img src="img/ic_${TI[k]}_32.png" alt=""><span>${n}</span></button>`).join('');
   $('menuh').textContent = tabs.find(t => t[0] === tab)[1];
@@ -870,7 +874,7 @@ function renderMenu() {
   if (tab === 'items') h = ITEMS.map(t => row(t.spr, t.name, t.d, costHTML(t.cost), `<button class="btn" data-i="${t.id}" ${has(t.cost) ? '' : 'disabled'}>${t.id === 'stew' ? 'Cook & eat' : 'Craft'}</button>`)).join('')
     + row('i_band', `Use a bandage (${G.res.bandage})`, 'Heal 2 hearts now. Key: H', '', `<button class="btn" data-u="1" ${G.res.bandage > 0 && G.p.hp < G.p.max ? '' : 'disabled'}>Use</button>`)
     + row('i_food', `Eat food (${G.res.food})`, 'Heal 1 heart. Key: F', '', `<button class="btn" data-e="1" ${G.res.food > 0 && G.p.hp < G.p.max ? '' : 'disabled'}>Eat</button>`);
-  if (tab === 'build') h = `<p>Builder mode hides you and gives you a cursor: move it with WASD, the mouse or by dragging, and place with Space, a click or A. Build right up against anything. Keys 1-9 switch pieces, 0 demolishes, B or Esc to exit. ${G.p.layer ? 'Underground you can only place torches.' : ''}</p>` + BUILDS.map(b => { const lock = b.bp && !G.bps[b.id]; return row(buildIcon(b), b.name, lock ? 'Find its blueprint as secret loot' : b.d, costHTML(b.cost), `<button class="btn" data-b="${b.id}" ${!lock && (!G.p.layer || b.cave) ? '' : 'disabled'}>${lock ? 'Locked' : 'Build'}</button>`); }).join('');
+  if (tab === 'build') h = fenceRow(row) + `<p>Builder mode hides you and gives you a cursor: move it with WASD, the mouse or by dragging, and place with Space, a click or A. Build right up against anything. Keys 1-9 switch pieces, 0 demolishes, B or Esc to exit. ${G.p.layer ? 'Underground you can only place torches.' : ''}</p>` + BUILDS.map(b => { const lock = b.bp && !G.bps[b.id]; return row(buildIcon(b), b.name, lock ? 'Find its blueprint as secret loot' : b.d, costHTML(b.cost), `<button class="btn" data-b="${b.id}" ${!lock && (!G.p.layer || b.cave) ? '' : 'disabled'}>${lock ? 'Locked' : 'Build'}</button>`); }).join('');
   if (tab === 'camp') {
     const fed = G.members.length;
     h = `<p>${G.members.length} of ${beds()} tent beds used. Each member eats 1 food every morning (you have ${G.res.food}). Build tents to take in more survivors.</p>`
@@ -879,7 +883,7 @@ function renderMenu() {
   }
   if (tab === 'goals') h = goalsHTML();
   if (tab === 'shop') h = `<p>Coins: <b>${G.res.coins}</b></p>` + hutUpHTML() + SHOPUP.map(([k, n, d]) => row('coin', n, d, `<span class="cost"><span class="${G.res.coins >= G.prices[k] ? '' : 'no'}">${img(IC.coins)}${G.prices[k]}</span></span>`, `<button class="btn" data-s="${k}" ${G.res.coins >= G.prices[k] ? '' : 'disabled'}>Buy</button>`)).join('');
-  $('menubody').innerHTML = `<div class="recipes">${h}</div>`;
+  $('menubody').innerHTML = `<div class="recipes">${h}</div>`; $('menubody').querySelector('[data-fence]')?.addEventListener('click', fenceUp);
   const B = $('menubody');
   B.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { const t = TOOLS.find(x => x.id === b.dataset.c); if (!has(t.cost)) return; pay(t.cost); G.tools[t.id] = 1; sfx(660, .15, 'square', .05, 300); toast(`Crafted: ${t.name}`); renderMenu(); });
   B.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const t = ITEMS.find(x => x.id === b.dataset.i); if (!has(t.cost)) return; pay(t.cost);
@@ -922,8 +926,8 @@ function talk(npc) {
     $('trole').textContent = ROLES[npc.role].d; $('ttext').textContent = '"' + npc.line + '"';
     const free = beds() - G.members.length;
     opts.push([free > 0 ? 'Welcome to the camp' : 'Join us (you need a free tent first)', free > 0, () => {
-      G.members.push({ name: npc.name, role: npc.role, x: npc.x, y: npc.y, hp: 4, max: 4, cd: 0, face: 1, infected: npc.infected, tx: FIRE.x, ty: FIRE.y, wt: 0 });
-      leave(`${npc.name} joins your community!`); jingle(); }]);
+      G.members.push({ name: npc.name, role: npc.role, x: npc.x, y: npc.y, hp: 4, max: 4, cd: 0, face: 1, cid: npc.cid, infected: npc.infected, tx: FIRE.x, ty: FIRE.y, wt: 0 });
+      if (npc.cid) pOf(npc.cid).in = 1; leave(`${npc.name} joins your community!`); jingle(); }]);
     opts.push(['Not now', true, close]);
     opts.push(['Sorry, we can\'t take anyone', true, () => leave(`${npc.name} walks off into the trees`)]);
   } else if (npc.kind === 'trader') {
@@ -979,7 +983,7 @@ const dockAt = (x, y) => DOCK && x >= DOCK.x0 && x < DOCK.x1 && y >= DOCK.y0 && 
 function blockedSurface(x, y, who) {
   if (who.boat) return boatBlocked(x, y);
   if (x < 3 || y < 8 || x > WW - 3 || y > WH - 3) return true;
-  if (tAt(x, y) < 3 && !dockAt(x, y)) return true;
+  if (tAt(x, y) < 3 && !dockAt(x, y) && !iced()) return true;
   if (x > O.x + 5 && x < O.x + 38 && y > O.y + 84 && y < O.y + 105) return true;
   if (x > O.x + 39 && x < O.x + 58 && y > O.y + 84 && y < O.y + 105) return true;
   if (Math.hypot(x - FIRE.x, (y - FIRE.y) * 1.4) < 5) return true;
@@ -996,14 +1000,14 @@ const blocked = (x, y, who) => who.layer === 1 ? blockedCave(x, y) : blockedSurf
 const ZT = { walker: { hp: 2, spd: 10, dmg: 1, coin: 1 }, drowned: { hp: 2, spd: 15, dmg: 1, coin: 2 }, bloater: { hp: 6, spd: 7, dmg: 2, coin: 4 } };
 function addZombie(type, x, y, wander, layer, night) {
   const t = ZT[type];
-  const z = { type, x, y, hp: t.hp + Math.floor((G.day - 1) / 4), spd: t.spd * (0.9 + rand() * .25), dmg: t.dmg, coin: t.coin, cd: 0, kx: 0, ky: 0, flash: 0, face: 1, wob: rand() * 6, wander, wa: rand() * 6.28, wt: 0, layer, night, trapT: 0 };
+  const z = { type, x, y, hp: Math.round(zGrow(t.hp) * (1 + .18 * (layer ? 0 : tierAt(x, y)))), spd: t.spd * (0.9 + rand() * .25), dmg: t.dmg, coin: t.coin, cd: 0, kx: 0, ky: 0, flash: 0, face: 1, wob: rand() * 6, wander, wa: rand() * 6.28, wt: 0, layer, night, trapT: 0 };
   zInit(z); G.zs.push(z); return z;
 }
 function spawnNight() {
   const r = rand(); let type = 'walker';
   if (G.day >= 2 && r < .35) type = 'drowned';
   if (G.day >= 3 && r > .85) type = 'bloater';
-  type = nightType(type); if (type === 'burrower') return spawnBurrower();
+  type = dangerType(nightType(type)); if (type === 'burrower') return spawnBurrower();
   if (G.x.night === 'siege') return spawnSiege(type);
   const p = G.p, cx = p.layer === 0 ? p.x : FIRE.x, cy = p.layer === 0 ? p.y : FIRE.y;
   for (let i = 0; i < 80; i++) {
@@ -1022,7 +1026,7 @@ const DEMOLISH = { id: 'demolish', name: 'Demolish', d: 'Remove something you bu
 let buildSel = 'stake';
 const over = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const availBuilds = () => BUILDS.filter(b => (!b.bp || G.bps[b.id]) && (G.p.layer === 0 || b.cave));
-function enterBuild(id) {
+function enterBuild(id) { if (G.home) { if (!cancelPlace()) openFurn(); return; }
   const p = G.p; if (G.visit) return; if (coopGuest()) return toast('Only the host can build on their island');
   if (p.boat) return toast('Go ashore to build');
   const list = availBuilds();
@@ -1058,7 +1062,7 @@ function removeThing(t) {
   coopRemoved(t);
   if (G.walls.includes(t)) {
     G.walls.splice(G.walls.indexOf(t), 1); wallGrid.remove(t);
-    toast(gain(t.kind === 'stone' ? { stone: 2 } : t.kind === 'gate' ? { wood: 2 } : { wood: 1 }));
+    toast(gain(t.kind === 'metal' ? { scrap: 1 } : t.kind === 'stone' ? { stone: 2 } : t.kind === 'gate' ? { wood: 2 } : { wood: 1 }));
   } else {
     G.builds.splice(G.builds.indexOf(t), 1); buildGrid.remove(t);
     if (t.kind === 'plot') G.cells = G.cells.filter(c => !inR(t, c.x + 1, c.y + 1));
@@ -1074,9 +1078,10 @@ function placeBuild(silent) {
   if (!has(b.cost)) { if (!silent) { toast('Not enough materials'); sfx(120, .08); } return; }
   if (!spotOK(r)) { if (!silent) { toast('Can\'t build there'); sfx(120, .08); } return; }
   pay(b.cost); const L = G.p.layer; G.lastSpot = r.x + ',' + r.y;
-  if (b.id === 'stake') addWall(r.x, r.y, 8, 8, 'stake', 4 + G.wallBonus);
-  else if (b.id === 'stone') addWall(r.x, r.y, 8, 8, 'stone', 10 + G.wallBonus);
-  else if (b.id === 'gate') addWall(r.x, r.y, 8, 8, 'gate', 6 + G.wallBonus, 0, { gate: true });
+  if (b.id === 'stake') addWall(r.x, r.y, 8, 8, 'stake', WALLHP.stake + G.wallBonus);
+  else if (b.id === 'metal') addWall(r.x, r.y, 8, 8, 'metal', WALLHP.metal + G.wallBonus);
+  else if (b.id === 'stone') addWall(r.x, r.y, 8, 8, 'stone', WALLHP.stone + G.wallBonus);
+  else if (b.id === 'gate') addWall(r.x, r.y, 8, 8, 'gate', WALLHP.gate + G.wallBonus, 0, { gate: true });
   if (WALLHP[b.id]) coopBuilt(b.id, r, true); else coopBuilt(b.id, r, false);
   if (WALLHP[b.id]) {} else {
     const o = { kind: b.id, ...r, layer: L, hp: buildHP(b.id), cd: 0, ht: 0 };
@@ -1106,6 +1111,7 @@ function waterNear() {
 }
 function launchBoat(k) {
   const p = G.p; if (G.visit) return;
+  if (iced()) return toast('The sea is frozen. You can walk across');
   if (p.layer === 1) return toast('No water down here');
   if (p.boat) return toast('You are already sailing');
   if (!k || !invCount(k)) k = invCount('sail') ? 'sail' : 'raft';
@@ -1124,14 +1130,14 @@ function useAbility() {
   if (G.acd > 0) return toast(`${A.name} is ready in ${Math.ceil(G.acd)}s`);
   if (G.build) stopBuild();
   G.acd = A.cd;
-  if (id === 'dash') { p.dash = .2; p.inv = Math.max(p.inv, .45); sfx(600, .12, 'sawtooth', .04, -400); burst(p.x, p.y - 4, '#ffffff', 8, 20); }
+  if (id === 'dash') { p.dash = .32; p.ram = .34; p.ramId = time; p.inv = Math.max(p.inv, .5); sfx(600, .12, 'sawtooth', .04, -400); burst(p.x, p.y - 4, '#ffffff', 8, 20); }
   if (id === 'shock') { for (const z of G.zs) if (z.layer === p.layer) { const dx = z.x - p.x, dy = z.y - p.y, d = Math.hypot(dx, dy); if (d < 36) { hurtZombie(z, 2, dx, dy, d); z.kx += dx / (d || 1) * 14; z.ky += dy / (d || 1) * 14; } } G.zs = G.zs.filter(z => z.hp > 0); G.ring = { x: p.x, y: p.y - 4, t: .35, layer: p.layer }; G.shake = .15; sfx(80, .3, 'sawtooth', .07, -40); }
   if (id === 'heal') { p.hp = Math.min(p.max, p.hp + 2); for (const m of G.members) if (Math.hypot(m.x - p.x, m.y - p.y) < 70) m.hp = Math.min(m.max, m.hp + 2); jingle(); burst(p.x, p.y - 8, '#ff8fb1', 12, 25); }
   if (id === 'flare') { G.flare = { x: p.x + p.fx * 30, y: p.y + p.fy * 30, t: 8, layer: p.layer }; sfx(900, .3, 'square', .04, -600); }
 }
 
 // --- digging ---
-function dig() {
+function dig() { if (G.home) return;
   const p = G.p; if (G.visit) return;
   if (!G.tools.shovel) return toast('Craft a shovel first (C)');
   if (p.layer === 1) return toast('Use Space to mine walls down here');
@@ -1158,6 +1164,7 @@ function reveal() { const tx = Math.floor(G.p.x / CT), ty = Math.floor(G.p.y / C
 function context() {
   const p = G.p, night = G.phase !== 'day', L = p.layer;
   if (G.visit) return visitContext();
+  if (G.home) return homeContext();
   if (G.build) { if (G.build.id === 'demolish') return { t: demoTarget() ? 'Demolish' : 'Demolish: point at something you built', fn: () => placeBuild() };
     const ok = spotOK(placeSpot()), af = has(G.build.cost); return { t: `${ok && af ? 'Place' : !af ? 'Need materials for' : 'Can\'t place'} ${G.build.name}`, fn: () => placeBuild() }; }
   const W = curWeapon(), wr = W.type === 'Melee' ? 16 : Math.min(W.range, 70);
@@ -1168,6 +1175,7 @@ function context() {
     return { t: 'Attack', fn: attack };
   }
   if (L === 1) {
+    const tc = templeContext(); if (tc) return tc;
     const bg = nearest(G.bags, p.x, p.y, 11, o => [o.x, o.y], o => o.layer === 1);
     if (bg) return { t: 'Pick up bag', fn: () => pickBag(bg) };
     const ch = nearest(G.cchests, p.x, p.y, 12, c => [c.x + 4, c.y + 8]);
@@ -1179,6 +1187,7 @@ function context() {
     if (t === 4) return { t: 'Bedrock: too hard', fn: attack };
     return { t: 'Attack', fn: attack };
   }
+  const sc = storyContext() || postContext() || templeContext(); if (sc) return sc;
   const xc = choirGate(xContext()); if (xc) return xc;
   const cc = choirContext(); if (cc) return cc;
   const npc = nearest(G.npcs, p.x, p.y, 14, o => [o.x, o.y]);
@@ -1201,7 +1210,7 @@ function context() {
     if (rand() < (cr.chest ? .5 : .2)) g[pickOne(['seed_corn', 'seed_corn', 'seed_herb', 'seed_pumpkin'])] = 1 + (rand() < .3 ? 1 : 0);
     toast(gain(g)); burst(cr.x + 4, cr.y + 4, cr.chest ? '#ffd24a' : '#e8a865', 10); sfx(520, .12, 'square', .05, 200); } };
   let seg = null; wallGrid.query(p.x - 14, p.y - 14, p.x + 14, p.y + 14, s => { if (s.hp < s.max) { const [mx, my] = wallMid(s), d = Math.hypot(mx - p.x, my - p.y); if (d < 13 && (!seg || d < seg.d)) seg = { s, d }; } });
-  if (seg) { const s = seg.s, cost = s.kind === 'stone' ? 'stone' : 'wood'; return G.res[cost] > 0 ? { t: `Repair (1 ${cost})`, fn: () => { G.res[cost]--; s.hp = Math.min(s.max, s.hp + (cost === 'stone' ? 4 : 2)); coopWall(s); const [mx, my] = wallMid(s); burst(mx, my, '#e8a865', 6); sfx(300, .07); sfx(380, .07, 'square', .04); } } : { t: `Need ${cost} to repair`, fn: attack }; }
+  if (seg) { const s = seg.s, cost = wallMat(s); return G.res[cost] > 0 ? { t: `Repair (1 ${cost})`, fn: () => { G.res[cost]--; s.hp = Math.min(s.max, s.hp + wallFix(s)); coopWall(s); const [mx, my] = wallMid(s); burst(mx, my, '#e8a865', 6); sfx(300, .07); sfx(380, .07, 'square', .04); } } : { t: `Need ${cost} to repair`, fn: attack }; }
   const cell = nearest(G.cells, p.x, p.y, 10, o => [o.x + 6, o.y + 6]);
   if (cell) { const cc = cellContext(cell, night); if (cc) return cc; }
   let nd = null; nodeGrid.query(p.x - 14, p.y - 20, p.x + 14, p.y + 10, n => { if (n.hp <= 0) return; const by = n.k === 'tree' ? n.y + 12 : n.y + 2, d = Math.hypot(n.x - p.x, (by - p.y) * 1.2); if (d < 13 && (!nd || d < nd.d)) nd = { n, d }; });
@@ -1246,11 +1255,11 @@ function mineTile(tx, ty) {
   const i = ty * CW + tx, t = CAVE[i]; G.p.atk = .2; G.p.mined = time; sfx(240, .06, 'square', .05);
   burst(tx * CT + 4, ty * CT + 4, t === 2 ? '#ff9a2e' : t === 3 ? '#7fe0f0' : '#8d8a99', 4, 20);
   if (--CHP[i] > 0 && !G.relics.miner) return;
-  CAVE[i] = 0; (G.x.mined = G.x.mined || []).push(i); const g = { stone: 1 }; if (t === 2) g.scrap = 1 + (rand() * 2 | 0); if (t === 3) g.coins = 6 + (rand() * 6 | 0);
+  CAVE[i] = 0; (G.x.mined = G.x.mined || []).push(i); const g = { stone: 1 }; if (t === 2) g.scrap = 1 + (rand() * 2 | 0); if (t === 3) { g.coins = 6 + (rand() * 6 | 0); if (rand() < .3) g.moon = 1; }
   toast(gain(g)); if (t === 3) jingle(); reveal();
 }
 function hurtZombie(z, dmg, dx, dy, d, kb = 7) {
-  if (z.hp <= 0 || z.under > 0) return; if (coopGuest()) { coopHit(z, dmg, dx, dy); return; } dmg = xHit(z, dmg); if (dmg <= 0) return;
+  if (z.hp <= 0 || z.under > 0) return; if (coopGuest()) { coopHit(z, dmg, dx, dy); return; } dmg = weaponFx(z, dmg, dx, dy); if (dmg <= 0) { z.kx += dx * 2 / (d || 1); return; } dmg = xHit(z, dmg); if (dmg <= 0) return;
   z.hp -= dmg; z.flash = .12; hitFx(z, z.hp <= 0); const k = kb * (z.kbm ?? 1.35) / (d || 1); z.kx += dx * k; z.ky += dy * k; sfx(150, .08, 'square', .06, -60);
   if (z.layer === G.p.layer) burst(z.x, z.y - 6, '#76a160', 4, 25);
   if (z.hp <= 0) { if (!G.noReward) { G.res.coins += Math.ceil(z.coin * (G.relics.lucky ? 1.5 : 1) * (1 + perkN('greed') * .25)); G.kills++; gainXP(xpOf(z), z.x, z.y - 22); } xKill(z);
@@ -1285,7 +1294,7 @@ function update(dt) {
     if (Math.abs(G.t - (G.dayLen - 30)) < dt) xDusk();
     growCells(dt);
     if (G.t >= G.dayLen) {
-      G.phase = 'night'; G.nightT = 0; G.queue = Math.round((5 + G.day * 3 + Math.floor(G.day * G.day / 3) + G.members.length) * (G.relics.ghost ? .75 : 1)); G.waveTotal = G.queue; G.spawnT = 1; xNightStart();
+      G.phase = 'night'; G.nightT = 0; G.queue = Math.round((waveSize(G.day)) * (G.relics.ghost ? .75 : 1)); G.waveTotal = G.queue; G.spawnT = 1; xNightStart();
       toast(p.layer ? 'Night falls above. Your camp is on its own!' : `Night ${G.day}: they are coming!`); sfx(110, .6, 'sawtooth', .05, -50);
       for (const m of G.members.slice()) if (m.infected) { G.members.splice(G.members.indexOf(m), 1); addZombie('walker', m.x, m.y, false, 0, true); toast(`${m.name} was bitten... and turned!`); }
       for (const n of G.npcs.slice()) if (!n.isl && rand() < .4) { G.npcs.splice(G.npcs.indexOf(n), 1); addZombie('walker', n.x, n.y, true, 0, false); }
@@ -1301,10 +1310,11 @@ function update(dt) {
   let mx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0) + stick.dx + PAD.dx;
   let my = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0) + stick.dy + PAD.dy;
   const m = Math.hypot(mx, my);
-  G.acd = Math.max(0, G.acd - dt); pendTick(); spearTick(dt); postsTick();
+  G.acd = Math.max(0, G.acd - dt); pendTick(); spearTick(dt); postsTick(); dangerTick(dt); storyTick(dt); worldTick(dt);
   if (G.flare) { G.flare.t -= dt; if (G.flare.t <= 0) G.flare = null; }
   if (G.ring) { G.ring.t -= dt; if (G.ring.t <= 0) G.ring = null; }
-  if (choirHeld(dt, mx, my)) p.moving = 0;
+  if (G.home) { homeMove(dt, mx, my, m); p.moving = 0; }
+  else if (choirHeld(dt, mx, my)) p.moving = 0;
   else if (G.build) { const n = Math.max(1, m); updateBuild(dt, m > .15 ? mx / n : 0, m > .15 ? my / n : 0); p.moving = 0; }
   else if (p.dash > 0) {
     p.dash -= dt; const sp = 210 * dt, nx = p.x + p.fx * sp, ny = p.y + p.fy * sp;
@@ -1312,7 +1322,7 @@ function update(dt) {
   } else if (heroLocked(p)) p.moving = 0;
   else if (m > .15) {
     mx /= Math.max(1, m); my /= Math.max(1, m);
-    const sp = (p.boat ? (p.boat === 'sail' ? 115 : 72) * (G.relics.hat ? 1.4 : 1) : 50 * (G.relics.swift ? 1.25 : 1) * (p.slow > 0 ? .55 : 1) * (p.lava ? .7 : 1) * hungerSpeed() * (1 + perkN('swift') * .07)) * dt, nx = p.x + mx * sp, ny = p.y + my * sp;
+    const sp = (p.boat ? (p.boat === 'sail' ? 115 : 72) * boatSpeed(p) * (G.relics.hat ? 1.4 : 1) : 50 * (G.relics.swift ? 1.25 : 1) * (p.slow > 0 ? .55 : 1) * (p.lava ? .7 : 1) * hungerSpeed() * (1 + perkN('swift') * .07)) * dt, nx = p.x + mx * sp, ny = p.y + my * sp;
     if (!blocked(nx, p.y, p)) p.x = nx;
     if (!blocked(p.x, ny, p)) p.y = ny;
     if (!aimOn()) { const n = Math.hypot(mx, my); p.fx = mx / n; p.fy = my / n; if (Math.abs(mx) > .2) p.face = mx > 0 ? 1 : -1; }
@@ -1323,7 +1333,7 @@ function update(dt) {
   choirTick(dt);
   p.inv = Math.max(0, p.inv - dt); p.atk = Math.max(0, p.atk - dt); p.cd = Math.max(0, p.cd - dt);
   if (p.boat) for (const f of G.flot) if (Math.abs(f.x - p.x) < 12 && Math.abs(f.y - p.y) < 12) { G.flot.splice(G.flot.indexOf(f), 1); burst(f.x, f.y, '#e8a865', 8, 20); rollLoot('flot'); break; }
-  if (!p.boat && p.layer === 0 && tAt(p.x, p.y) >= 3) { const i = isleAt(p.x, p.y); if (i >= 0 && i !== G.isle) { G.isle = i; xIsle(i); toast(i ? `${ISLES[i].name}: ${ISLES[i].d}` : 'Home: Harbor Isle'); if (i) sfx(523, .15, 'triangle', .05, 260); } }
+  if (!p.boat && p.layer === 0 && tAt(p.x, p.y) >= 3) { const i = isleAt(p.x, p.y); if (i >= 0 && i !== G.isle) { G.isle = i; xIsle(i); toast(i ? `${ISLES[i].name} · danger ${TIER[ISLES[i].kind]} of 6` : 'Home: Harbor Isle'); if (i) sfx(523, .15, 'triangle', .05, 260); } }
   if (p.fish > 0 && p.boat) { p.fish -= dt; if (p.fish <= 0) { if (rand() < .12) rollLoot('flot'); else { const n = rand() < .4 ? 2 : 1; toast(gain({ food: n }) + ' (deep sea fish)'); sfx(800, .1, 'triangle', .05, 300); } } }
   else if (p.fish > 0) { p.fish -= dt; if (p.fish <= 0) { if (rand() < .75) { G.res.food++; toast('Caught a fish! +1 food'); sfx(800, .1, 'triangle', .05, 300); } else if (rand() < .5) { G.res.scrap++; toast('Fished up some scrap'); } else toast('It got away…'); } }
   G.ctx = context(); if (actPressed) G.ctx.fn(); actPressed = false;
@@ -1355,6 +1365,9 @@ function update(dt) {
     const far = zFar(z, p);
     if (far && !z.night) continue;
     const kd = Math.min(1, dt * 10), kxs = z.kx * kd, kys = z.ky * kd; z.kx -= kxs; z.ky -= kys;
+    if (z.type === 'mother' || z.type === 'warden') { z.x += kxs; z.y += kys; lampBoss(z, dt); continue; }
+    if (shyAI(z, dt)) continue;
+    if (dangerAI(z, dt, humans)) continue;
     if (z.ai && zAI(z, dt, humans, far)) continue;
     if (z.stun > 0) { z.stun -= dt; z.x += kxs; z.y += kys; if (z.layer === G.p.layer && rand() < dt * 8) G.parts.push({ x: z.x + (rand() - .5) * 6, y: z.y - 13, vx: 0, vy: -8, life: .3, col: '#ffd24a', layer: z.layer }); continue; }
     let tgt = null, td = z.wander && G.phase === 'day' ? 70 : 230;
@@ -1363,7 +1376,7 @@ function update(dt) {
     if (tgt) { gx = tgt.x; gy = tgt.y; } else if (z.night && z.layer === 0) { gx = FIRE.x; gy = FIRE.y; }
     if (z.home) { const h = postLeash(z, tgt); if (h === 'stay') continue; if (h) { gx = h[0]; gy = h[1]; tgt = null; } }
     if (G.flare && G.flare.layer === z.layer && !(tgt && td < 12) && Math.hypot(G.flare.x - z.x, G.flare.y - z.y) < 220) { gx = G.flare.x; gy = G.flare.y; tgt = null; }
-    const water = z.layer === 0 && tAt(z.x, z.y) <= 1, sp = z.spd * (water ? .7 : 1) * (z.slowF || 1) * dt;
+    const water = z.layer === 0 && tAt(z.x, z.y) <= 1 && !iced(), sp = z.spd * (water ? .7 : 1) * (z.slowF || 1) * (z.numb > 0 ? .5 : 1) * dt;
     let vx, vy;
     if (gx === undefined) { z.wt -= dt; if (z.wt <= 0) { z.wa = rand() * 6.28; z.wt = 2 + rand() * 2; } vx = Math.cos(z.wa) * sp * .4; vy = Math.sin(z.wa) * sp * .4; if (z.layer === 0 ? tAt(z.x + vx * 20, z.y + vy * 20) < 3 : cSolidPx(z.x + vx * 20, z.y + vy * 20)) z.wa += 3.14; }
     else { const dx = gx - z.x, dy = gy - z.y, d = Math.hypot(dx, dy) || 1; vx = dx / d * sp; vy = dy / d * sp; }
@@ -1372,10 +1385,10 @@ function update(dt) {
     if (z.layer === 1) { if (cSolidPx(nx, z.y)) nx = z.x; if (cSolidPx(nx, ny)) ny = z.y; }
     else {
       const hit = z.ghost ? null : wallAt(nx, ny, false, 0);
-      if (hit && z.type === 'climber') { z.climbT = (z.climbT || 0) + dt; if (z.climbT > .8) { startHop(z, vx, vy); continue; } }
+      if (hit && z.type === 'climber' && wallMat(hit) !== 'scrap') { z.climbT = (z.climbT || 0) + dt; if (z.climbT > (wallMat(hit) === 'stone' ? 5.2 : 2.6)) { startHop(z, vx, vy); continue; } }
       if (hit) {
         if (!wallAt(nx, z.y, false, 0)) ny = z.y; else if (!wallAt(z.x, ny, false, 0)) nx = z.x; else { nx = z.x; ny = z.y; }
-        if (z.cd <= 0) { hit.hp = Math.max(0, hit.hp - z.dmg); z.cd = 1.5; const [hx, hy] = wallMid(hit); const near = p.layer === 0 && Math.abs(hx - p.x) < 140 && Math.abs(hy - p.y) < 140; if (near) { G.shake = .1; sfx(90, .1, 'square', .05, -30); burst(hx, hy, '#c9803f', 4, 25); }
+        if (z.cd <= 0) { hit.hp = Math.max(0, hit.hp - wallPower(z)); z.cd = 1.6; const [hx, hy] = wallMid(hit); const near = p.layer === 0 && Math.abs(hx - p.x) < 140 && Math.abs(hy - p.y) < 140; if (near) { G.shake = .1; sfx(90, .1, 'square', .05, -30); burst(hx, hy, '#c9803f', 4, 25); }
           if (hit.hp === 0 && near) toast(hit.gate ? 'A gate is down!' : 'A wall broke!'); }
       }
       buildGrid.query(nx, ny, nx, ny, b => { if (b.kind === 'spikes' && b.layer === 0 && inR(b, nx, ny) && b.hp > 0) { z.trapT -= dt; if (z.trapT <= 0) { z.trapT = 1; b.hp--; hurtZombie(z, 1, 0, 1, 1); } } });
@@ -1530,7 +1543,8 @@ function drawCursor() {
   const r = placeSpot(), ok = spotOK(r) && has(b.cost);
   ctx.globalAlpha = .45; ctx.fillStyle = ok ? '#ffffff' : '#e5484d'; ctx.fillRect(r.x, r.y, r.w, r.h);
   ctx.globalAlpha = ok ? .75 : .4;
-  if (b.id === 'stake') at('f2', r.x, r.y - 2); else if (b.id === 'stone') wBox('swall2', r.x, r.y) || ctx.drawImage(STONEW[2], r.x - 1, r.y - 3); else if (b.id === 'gate') ctx.drawImage(GATEB[2], r.x - 1, r.y - 3);
+  if (b.id === 'stake') at('f2', r.x, r.y - 2); else if (b.id === 'metal') wBox('metal2', r.x, r.y) || ctx.drawImage(STONEW[2], r.x - 1, r.y - 3);
+  else if (b.id === 'stone') wBox('swall2', r.x, r.y) || ctx.drawImage(STONEW[2], r.x - 1, r.y - 3); else if (b.id === 'gate') ctx.drawImage(GATEB[2], r.x - 1, r.y - 3);
   else if (b.id === 'torch') at('torch', r.x + 4, r.y - 2); else if (b.id === 'spikes') at('spikes', r.x + 1, r.y + 2); else if (b.id === 'tent') at('tent', r.x + 8, r.y + 4);
   else if (b.id === 'tower') at('watchtower', r.x + 1, r.y - 10); else if (b.id === 'cannon') at('cannon', r.x + 1, r.y + 3); else if (b.id === 'bonfire') wPivot('bonfire', r.x + 8, r.y + 8, 0) || at('fire', r.x + 2, r.y + 4);
   ctx.globalAlpha = 1; ctx.strokeStyle = ok ? '#2b2a33' : '#e5484d'; ctx.lineWidth = 1; ctx.strokeRect(r.x + .5, r.y + .5, r.w - 1, r.h - 1);
@@ -1538,6 +1552,7 @@ function drawCursor() {
 }
 function render() {
   bubbleFrame();
+  if (G.home) { drawHome(); if (typeof hurtFlash === 'function') hurtFlash(); drawMini(); blitMini(); return; }
   const tR = performance.now(); PROF.n++;
   const p = G.p, cave = p.layer === 1;
   const MAXX = cave ? CW * CT : WW, MAXY = cave ? CH * CT : WH;
@@ -1558,15 +1573,16 @@ function render() {
     for (const c of G.cchests) if (vis(c.x, c.y)) L.push([c.y + 8, () => { at('crate', c.x, c.y); }]);
     for (const b of G.builds) if (b.layer === 1 && vis(b.x, b.y)) L.push([b.y + 8, () => at('torch', b.x + 4, b.y - 2)]);
     for (const b of G.bags) if (b.layer === 1 && vis(b.x, b.y)) L.push([b.y, () => ctx.drawImage(P.bag, b.x - 4, b.y - 7)]);
-    drawZombies(L, 1); drawPlayer(L);
+    templeCave(L); hitDraw(L); drawZombies(L, 1); drawPlayer(L);
     L.sort((a, b) => a[0] - b[0]).forEach(f => f[1]());
     for (const q of G.parts) if (q.layer === 1) px(q.x, q.y, q.col);
+    bossFx(1);
     const bobY = Math.floor(time * 2) % 2;
     for (const c of G.cchests) if (vis(c.x, c.y)) at('b_ex', c.x, c.y - 12 - bobY);
     drawShots(1); drawFx(1); xDrawTop(1); drawCursor();
     ctx.restore();
     const lights = [[p.x, p.y - 6, (G.tools.lantern ? 56 : 30) * (G.relics.owl ? 1.5 : 1)], ...(G.flare && G.flare.layer === 1 ? [[G.flare.x, G.flare.y, 40]] : []), ...(G.build ? [[G.cur.x, G.cur.y, 26]] : []), ...G.holes.map(h => [h.cx, h.cy - 6, 20]), ...G.builds.filter(b => b.layer === 1).map(b => [b.x + 4, b.y, 34])];
-    darkness(.93, lights, ox, oy);
+    templeLights(lights); darkness(.93, lights, ox, oy);
   } else {
     const c0 = Math.max(0, Math.floor(camX / CHK)), c1 = Math.min(Math.ceil(WW / CHK) - 1, Math.floor((camX + VW) / CHK)), r0 = Math.max(0, Math.floor(camY / CHK)), r1 = Math.min(Math.ceil(WH / CHK) - 1, Math.floor((camY + VH) / CHK));
     for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) ctx.drawImage(chunkCanvas(cx, cy), cx * CHK, cy * CHK, CHK, CHK);
@@ -1578,11 +1594,12 @@ function render() {
     for (const t of G.treasures) if (vis(t.x, t.y) && Math.hypot(t.x - p.x, t.y - p.y) < 60) at('x_mark', t.x - 2, t.y - 2);
     wallGrid.query(camX - 16, camY - 16, camX + VW + 16, camY + VH + 24, s => {
       const st = s.hp <= 0 ? 0 : s.hp / s.max > .55 ? 2 : 1;
-      if (s.kind === 'vpost') L.push([s.y + 8, () => wBox('vpost' + st, s.x, s.y) || ctx.drawImage(VPOST[st], s.x - 1, s.y - 3)]);
+      if (s.kind === 'vpost') L.push([s.y + 8, () => drawFence(s, st) || wBox('vpost' + st, s.x, s.y) || ctx.drawImage(VPOST[st], s.x - 1, s.y - 3)]);
+      else if (s.kind === 'metal') L.push([s.y + 8, () => wBox('metal' + st, s.x, s.y) || ctx.drawImage(STONEW[st], s.x - 1, s.y - 3)]);
       else if (s.kind === 'stone') L.push([s.y + 8, () => wBox('swall' + st, s.x, s.y) || ctx.drawImage(STONEW[st], s.x - 1, s.y - 3)]);
       else if (s.kind === 'gate') L.push([s.y + 8, () => ctx.drawImage(GATEB[st], s.x - 1, s.y - 3)]);
       else if (s.kind === 'stake') L.push([s.y + 8, () => at('f' + st, s.x, s.y - 2)]);
-      else L.push([s.y + 10, () => at((s.gate ? 'g' : 'f') + st, s.x, s.y)]);
+      else L.push([s.y + 10, () => drawFence(s, st) || at((s.gate ? 'g' : 'f') + st, s.x + (s.gate ? 3 : 0), s.y)]);
     });
     buildGrid.query(camX - 24, camY - 30, camX + VW + 24, camY + VH + 30, b => { if (b.layer !== 0) return;
       if (b.kind === 'torch') L.push([b.y + 8, () => at('torch', b.x + 4, b.y - 2)]);
@@ -1609,12 +1626,12 @@ function render() {
     });
     for (const c of G.crates) if (vis(c.x, c.y)) L.push([c.y + 8, () => at('crate', c.x, c.y)]);
     for (const n of G.npcs) if (vis(n.x, n.y)) L.push([n.y, () => { if (!(n.spr === 'elder' && drawElder(n)) && !castDraw(n, n.spr, n.x, n.y)) feet8(n.spr, n.x, n.y, heading(n)); }]);
-    for (const m of G.members) if (vis(m.x, m.y)) L.push([m.y, () => { if (m.inv > 0 && Math.floor(time * 20) % 2) return; if (castDraw(m, ROLES[m.role].spr, m.x, m.y)) return; feet8(ROLES[m.role].spr, m.x, m.y - (m.moving ? Math.floor(m.moving * 8) % 2 : 0), heading(m)); }]);
+    for (const m of G.members) if (!m.aboard && vis(m.x, m.y)) L.push([m.y, () => { if (m.inv > 0 && Math.floor(time * 20) % 2) return; if (castDraw(m, ROLES[m.role].spr, m.x, m.y)) return; feet8(ROLES[m.role].spr, m.x, m.y - (m.moving ? Math.floor(m.moving * 8) % 2 : 0), heading(m)); }]);
     xDrawWorld(L); drawZombies(L, 0); drawPlayer(L);
     { const t0 = performance.now(); castShadows(L, ox, oy); const t1 = performance.now(); drawSorted(L); const t2 = performance.now(); PROF.sh += t1 - t0; PROF.draw += t2 - t1; }
     for (const a of G.arrows) { ctx.fillStyle = a.bullet ? '#ffd24a' : '#8f522b'; ctx.fillRect(Math.round(a.x), Math.round(a.y), 2, 1); }
     for (const q of G.parts) if (q.layer === 0) px(q.x, q.y, q.col);
-    iambDraw();
+    iambDraw(); bossFx(0);
     ctx.fillStyle = '#2b2a33'; for (const o of G.booms) ctx.fillRect(Math.round(o.x) - 1, Math.round(o.y) - 1, 3, 3);
     for (const sp of G.spots) if (vis(sp.x, sp.y) && (G.relics.compass || Math.abs(sp.x - p.x) < 80 && Math.abs(sp.y - p.y) < 80)) { const k = Math.floor(time * 4 + sp.x) % 4; px(sp.x, sp.y - 2, k ? '#fff6c2' : '#ffd24a'); if (k < 2) { px(sp.x - 1, sp.y - 2, '#ffffff'); px(sp.x + 1, sp.y - 2, '#ffffff'); px(sp.x, sp.y - 3, '#ffffff'); px(sp.x, sp.y - 1, '#ffffff'); } if (k === 3) { px(sp.x + 3, sp.y - 5, '#fff6c2'); } }
     drawShots(0); drawFx(0); xDrawTop(0);
@@ -1704,7 +1721,7 @@ function drawMini() {
 let last = performance.now(), hudT = 0;
 function frameLoop(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now; pickMusic();
-  if (G && !(window.Rally && Rally.isOpen)) {
+  if (G && !(window.Rally && Rally.isOpen) && !(window.Dustline && Dustline.isOpen)) {
     if (running && TOURCAM?.title) TOURCAM = null;
     if (running && !paused) { if (G.hs > 0) G.hs -= dt; else { time += dt; update(dt); iambTick(dt); } if ((saveT += dt) > 30) { saveT = 0; autosave(); } }
     else if (!running) titleScene(dt);
@@ -1727,7 +1744,7 @@ addEventListener('resize', fit); fit();
 addEventListener('blur', () => { if (running && !paused) togglePause(true); });
 
 // ================= saves =================
-const WALLHP = { stake: 4, stone: 10, gate: 6 };
+const WALLHP = { stake: 70, stone: 220, gate: 110, metal: 480 };
 let pendingSave = null, saveT = 0;
 function rallyRecs() { const r = {}; for (let i = 0; i < 3; i++) { try { const v = +localStorage.getItem('llh-rally-' + i); if (v) r[i] = v; } catch (e) {} } return r; }
 function snapshotSave() {
@@ -1735,7 +1752,7 @@ function snapshotSave() {
     carry: { inv: G.inv, coins: G.coins, weapon: G.weapon, relics: G.relics, abil: G.abil, equip: G.equip, bps: G.bps, bonusDmg: G.bonusDmg, hp: Math.max(1, Math.ceil(G.p.hp)), max: G.p.max, wallBonus: G.wallBonus, shopDmg: G.shopDmg, prices: G.prices, prog: G.prog },
     walls: G.walls.filter(w => WALLHP[w.kind]).map(w => [w.kind, w.x, w.y, w.layer || 0, w.hp]),
     builds: G.builds.map(b => [b.kind, b.x, b.y, b.w, b.h, b.layer || 0]),
-    members: G.members.map(m => [m.name, m.role, m.infected ? 1 : 0, m.hp]), rally: rallyRecs(), x: xSave() };
+    members: G.members.map(m => [m.name, m.role, m.infected ? 1 : 0, m.hp, { cid: m.cid, lv: m.lv, xp: Math.round(m.xp || 0), post: m.post, follow: m.follow }]), rally: rallyRecs(), x: xSave() };
 }
 function autosave() { if (G && running && !G.visit && window.Account?.online) { const sv = homeSave(); if (sv) { Account.save(sv); if (!coopGuest()) postScore(sv); } } else if (window.LLH_STANDALONE) localSave(); }
 function applySave(sv) {
@@ -1744,7 +1761,7 @@ function applySave(sv) {
   for (const [kind, x, y, layer, hp] of sv.walls || []) if (WALLHP[kind]) { const w = addWall(x, y, 8, 8, kind, WALLHP[kind] + G.wallBonus, layer || 0, kind === 'gate' ? { gate: true } : {}); if (hp != null) w.hp = Math.max(0, Math.min(w.max, hp)); }
   for (const [kind, x, y, w, h, layer] of sv.builds || []) { const o = { kind, x, y, w, h, layer: layer || 0, hp: buildHP(kind), cd: 0, ht: 0 }; G.builds.push(o); buildGrid.add(o, x, y, x + w - 1, y + h - 1);
     if (kind === 'plot') for (const [dx, dy] of [[0, 2], [12, 2], [0, 13], [12, 13]]) G.cells.push({ x: x + dx, y: y + dy, st: 0, g: 0 }); }
-  for (const [name, role, inf, mhp] of sv.members || []) if (ROLES[role]) G.members.push({ name, role, x: FIRE.x + (Math.random() - .5) * 30, y: FIRE.y + 8 + Math.random() * 8, hp: Math.max(1, mhp || 4), max: 4, cd: 0, face: 1, infected: !!inf, tx: FIRE.x, ty: FIRE.y, wt: 0 });
+  for (const [name, role, inf, mhp, ex] of sv.members || []) if (ROLES[role]) G.members.push({ cid: ex && PPL[ex.cid] ? ex.cid : undefined, lv: ex?.lv || 1, xp: ex?.xp || 0, post: ex?.post || null, follow: ex?.follow || 0, name, role, x: FIRE.x + (Math.random() - .5) * 30, y: FIRE.y + 8 + Math.random() * 8, hp: Math.max(1, mhp || 4), max: 4, cd: 0, face: 1, infected: !!inf, tx: FIRE.x, ty: FIRE.y, wt: 0 });
   xLoad(sv.x || {}, sv);
   hudUpdate(); if (!G.visit) toast(`Welcome back! Day ${G.day} at camp.`);
 }
@@ -1773,7 +1790,7 @@ function boot(d) {
     const t0 = performance.now(); let r;
     do { r = gen.next(); } while (!r.done && performance.now() - t0 < 30);
     if (!r.done) { btn.textContent = `Building the island… ${Math.round(r.value * 100)}%`; requestAnimationFrame(step); return; }
-    genCave(); CAVE0 = CAVE.slice(); worldReady(); buildMini(); ready = true;
+    genCave(); CAVE0 = CAVE.slice(); worldReady(); templeGen(); storyGen(); buildMini(); ready = true;
     newGame(1); setPlayLabel(); if (d && d.day) { $('login').hidden = true; start(d.day, d.carry); }
     requestAnimationFrame(frameLoop);
   };

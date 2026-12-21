@@ -93,7 +93,7 @@ function castShadows(L, ox, oy) {
   const sun = sunState();
   wxGround();
   if (!SET.shadows) { waterGlints(sun); return; }
-  const water = OFF('water') ? false : waterBegin(ox, oy, sun);
+  const water = OFF('water') || iced() ? false : waterBegin(ox, oy, sun);
   if (OFF('shadow')) return;
   const pts = OFF('pts') ? [] : shadowLights(); if (!sun && !pts.length && !water) { waterGlints(sun); return; }
   if (!NOSH) NOSH = new Set(['fire', 'flame0', 'flame1', 'b_ex', 'b_heart', 'b_ham', 'coin', 'spikes', 'hole', 'x_mark'].filter(k => S[k]).map(k => S[k].img));
@@ -129,7 +129,7 @@ function castShadows(L, ox, oy) {
 }
 // sun glitter on the sea, brighter and warmer when the sun is low
 function waterGlints(sun) {
-  if (!sun) return;
+  if (!sun || iced()) return;
   const st = 6, x0 = Math.floor(camX / st) * st, y0 = Math.floor(camY / st) * st, thr = (.03 + .06 * sun.low) * (1 - G.dark) * sun.clear;
   const col = sun.low > .6 ? '#ffe3a3' : '#ffffff', col2 = sun.low > .6 ? '#ffbf6b' : '#d9f6ff';
   for (let y = y0; y < camY + VH; y += st) for (let x = x0; x < camX + VW; x += st) {

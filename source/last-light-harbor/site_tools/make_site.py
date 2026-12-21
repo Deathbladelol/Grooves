@@ -6,7 +6,7 @@ if os.path.isdir(out):
     for n in os.listdir(out):
         p = os.path.join(out, n); shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
 os.makedirs(out + '/fonts'); os.makedirs(out + '/icons')
-for f in ['game.js', 'style.css', 'assets.js', 'music.js', 'account.js', 'racer.js', 'casino.js', 'thumb.jpg', 'peerjs.min.js', 'peerjs-LICENSE.txt', 'hud.css', 'theme.css']: shutil.copy(os.path.join(src, f), out)
+for f in ['game.js', 'style.css', 'assets.js', 'music.js', 'account.js', 'racer.js', 'casino.js', 'thumb.jpg', 'peerjs.min.js', 'peerjs-LICENSE.txt', 'hud.css', 'theme.css', 'dustline.js']: shutil.copy(os.path.join(src, f), out)
 shutil.copytree(os.path.join(src, 'sprites'), out + '/sprites', dirs_exist_ok=True)
 shutil.copytree(os.path.join(src, 'img'), out + '/img', dirs_exist_ok=True)
 for f in ['latin.woff2', 'latin-ext.woff2', 'OFL.txt']: shutil.copy(os.path.join(fontdir, f), out + '/fonts')

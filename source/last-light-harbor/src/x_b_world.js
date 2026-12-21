@@ -130,7 +130,7 @@ function trialWin() {
   for (let k = 0; k < 4; k++) burst(s.bc.x, s.bc.y - 14, ['#ffd24a', '#ff9a2e', '#ffffff', '#e5484d'][k], 14, 50);
   banner(`${s.name} beacon is lit!`, `${n} of 6 beacons burn. ${PERK[s.kind]}.` + (n === 6 ? ' All six are lit: build the signal fire by the dock at Harbor Isle!' : ''));
   setTimeout(() => G && running && rollLoot('gold'), 2600);
-  autosave();
+  beaconLit(s.kind); autosave();
 }
 // telegraphed blasts: lava bombs, boss slams
 function tele(x, y, r, dur, kind, dmg = 1, from) { (G.x.tele = G.x.tele || []).push({ x, y, r, t: 0, dur, kind, dmg, from }); }
@@ -142,7 +142,7 @@ function updateTele(dt) {
     if (Math.hypot(p.x - o.x, p.y - o.y) < o.r + 4 && p.layer === 0) { hurtPlayer(o.dmg, null); const d = Math.hypot(p.x - o.x, p.y - o.y) || 1; p.x += (p.x - o.x) / d * 6; p.y += (p.y - o.y) / d * 6; }
     for (const z of G.zs) if (z !== o.from && !z.boss && z.layer === 0 && Math.hypot(z.x - o.x, z.y - o.y) < o.r + 4) hurtZombie(z, 2, z.x - o.x, z.y - o.y, 4, 10);
     for (const m of G.members) if (Math.hypot(m.x - o.x, m.y - o.y) < o.r) { m.hp -= 1; dmgNum(m.x, m.y - 14, 1, '#ff8a8a'); }
-    if (o.kind === 'slam') wallGrid.query(o.x - o.r, o.y - o.r, o.x + o.r, o.y + o.r, w => { const [mx, my] = wallMid(w); if (Math.hypot(mx - o.x, my - o.y) < o.r) w.hp = Math.max(0, w.hp - 3); });
+    if (o.kind === 'slam') wallGrid.query(o.x - o.r, o.y - o.r, o.x + o.r, o.y + o.r, w => { const [mx, my] = wallMid(w); if (Math.hypot(mx - o.x, my - o.y) < o.r) w.hp = Math.max(0, w.hp - 50); });
     if (Math.abs(o.x - p.x) < 200 && Math.abs(o.y - p.y) < 160) { G.shake = .25; sfx(60, .35, 'sawtooth', .08, -30); }
     G.members = G.members.filter(m => m.hp > 0);
   }
@@ -162,7 +162,7 @@ function signalContext() {
 function startRescue() { G.x.ship = { t: 0 }; banner('A ship on the horizon!', 'They saw your signal. Rescue is here.'); }
 function updateShip(dt) {
   const sh = G.x.ship; if (!sh) return; sh.t += dt;
-  if (sh.t > 9 && !sh.shown) { sh.shown = 1; showVictory(); }
+  if (sh.t > 9 && !sh.shown) { sh.shown = 1; finale(); }
 }
 const shipPos = sh => { const k = Math.min(1, sh.t / 8), e = 1 - (1 - k) * (1 - k); return { x: DOCK.x1 + 40 + (1 - e) * 160, y: DOCK.y1 + 18 + (1 - e) * 220 }; };
 function showVictory() {
@@ -174,7 +174,7 @@ function showVictory() {
 
 // ---- drawing ----
 function xDrawWorld(L) {
-  drawDog(L); drawMate(L); drawRanch(L); choirDraw(L); spearDraw(L); postsDraw(L); hitDraw(L);
+  drawDog(L); drawMate(L); drawRanch(L); choirDraw(L); spearDraw(L); postsDraw(L); hitDraw(L); storyDraw(L); templeDraw(L); shyDraw(L); if (flagged().length && vis(HFLAG.x, HFLAG.y)) L.push([HFLAG.y, () => flagAt(HFLAG.x, HFLAG.y, true)]);
   const p = G.p, f = Math.floor(time * 6) % 2, bob = Math.floor(time * 2) % 2, night = G.phase !== 'day';
   for (let i = 1; i < ISLES.length; i++) { const s = ISLES[i], B = s.bc; if (!B || !vis(B.x, B.y, 80)) continue;
     for (const [spr, x, y] of s.deco) L.push([y, () => at(spr, x, y)]);

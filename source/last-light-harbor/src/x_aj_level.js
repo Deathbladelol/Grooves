@@ -12,20 +12,21 @@ var PERKS = [
 ];
 const prog = () => G && G.prog || { xp: 0, lvl: 1, perks: {} };
 const perkN = id => (G && G.prog && G.prog.perks[id]) || 0;
-const xpNeed = l => 30 + (l - 1) * 20; // XP to go from level l to l + 1
+const xpNeed = l => 30 + (l - 1) * 30; // XP to go from level l to l + 1
 function xpOf(z) { if (z.boss) return 60; if (z.elite) return 30; if (z.type === 'stalker') return 14; return 3 + Math.round((z.coin || 1) * 1.5); }
-var LVQ = 0; // level-ups waiting for their perk choice
+var LVMUTE = 0, LVQ = 0; // level-ups waiting for their perk choice
 function gainXP(n, x, y) {
   if (!G || !G.prog || !(n > 0) || G.visit) return; const P = G.prog; P.xp += n;
   if (x != null) dmgNum(x, y, n, '#7fe0f0', '+');
-  while (P.xp >= xpNeed(P.lvl)) { P.xp -= xpNeed(P.lvl); P.lvl++; LVQ++; banner(`Level ${P.lvl}!`, 'Pick a perk'); jingle(); }
+  while (P.xp >= xpNeed(P.lvl)) { P.xp -= xpNeed(P.lvl); P.lvl++; LVQ++; toast(`Level ${P.lvl}! Pick a perk when it's quiet`); jingle(); }
   lvHud(); if (LVQ) setTimeout(lvOpen, 700);
 }
 // ---- the choice ----
 const LV = el('div', { class: 'over', id: 'lvlup', hidden: '', role: 'dialog', 'aria-label': 'Level up' }, $('talk').parentNode);
 function lvOpen() {
-  if (!LVQ || !LV.hidden || !G || !running) return;
-  if (G.x.dead || G.x.grab || choirPend || ['talk', 'menu', 'paused', 'dead', 'board', 'arcpick', 'saves', 'settings', 'tour'].some(id => $(id) && !$(id).hidden)) { setTimeout(lvOpen, 1200); return; }
+  if (!LVQ || !LV.hidden || !G || !running || LVMUTE) return;
+  // wait for a quiet moment: nothing hunting you, no banner on screen
+  if (G.x.dead || G.x.grab || choirPend || G.x.trial || G.build || G.home || (G.x.boss && G.x.boss.hp > 0) || G.x.bannerT > 0 || G.zs.some(z => z.layer === G.p.layer && z.hp > 0 && Math.hypot(z.x - G.p.x, z.y - G.p.y) < 130) || ['talk', 'menu', 'paused', 'dead', 'board', 'arcpick', 'saves', 'settings', 'tour'].some(id => $(id) && !$(id).hidden)) { setTimeout(lvOpen, 1200); return; }
   const P = G.prog, open = PERKS.filter(k => (P.perks[k.id] || 0) < k.cap), pick = [];
   while (pick.length < 3 && open.length) pick.push(open.splice(Math.floor(rand() * open.length), 1)[0]);
   if (!pick.length) { LVQ = 0; return; }
@@ -40,4 +41,4 @@ function lvOpen() {
 function lvHud() { const e = $('lvl'); if (!e || !G || !G.prog) return; const P = G.prog; e.querySelector('b').textContent = 'LV ' + P.lvl; e.querySelector('u').style.width = Math.min(100, 100 * P.xp / xpNeed(P.lvl)).toFixed(0) + '%'; e.title = `Level ${P.lvl}: ${P.xp}/${xpNeed(P.lvl)} XP`; }
 // mending ticks once a second; it also catches up a level-up that waited for a closed menu
 var MENDT = 0; setInterval(() => { if (!G || !running || paused || !G.prog) return; lvHud(); const m = perkN('mend'); if (!m) return; MENDT += 1; if (MENDT >= (m >= 2 ? 40 : 60)) { MENDT = 0; if (G.p.hp < G.p.max && !G.x.dead) { G.p.hp++; hudUpdate(); dmgNum(G.p.x, G.p.y - 20, 1, '#7dd87d', '+'); } } }, 1000);
-XT.level = { prog: () => G.prog && JSON.parse(JSON.stringify(G.prog)), gain: n => gainXP(n), need: xpNeed, pick: i => LV.querySelectorAll('button')[i]?.click(), open: () => !LV.hidden };
+XT.level = { mute: v => { LVMUTE = v; }, force: () => { LVMUTE = 0; if (G) { G.zs.length = 0; G.x.bannerT = 0; } lvOpen(); }, prog: () => G.prog && JSON.parse(JSON.stringify(G.prog)), gain: n => gainXP(n), need: xpNeed, pick: i => LV.querySelectorAll('button')[i]?.click(), open: () => !LV.hidden };

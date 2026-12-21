@@ -13,6 +13,7 @@ function zInit(z) {
   if (['spitter', 'burrower', 'creeper', 'king', 'hive', 'captain', 'stalker'].includes(t)) z.ai = true;
   if (t === 'stalker') { z.cdL = 1.5 + rand(); z.wob = rand() * 6; }
   if (t === 'ghost') z.ghost = true;
+  if (t === 'shield') z.sh = 4;
   if (BOSSN[t]) { z.boss = true; z.kbm = .12; const d = G.day; z.hp = z.max = ZT[t].hp + d * (t === 'captain' ? 3 : 7); z.cdA = 4; z.cdB = 7; }
   else z.max = z.hp;
   if (G.x && G.x.night === 'blood' && z.night) { z.spd *= 1.25; z.coin *= 2; }
@@ -50,12 +51,12 @@ function xNightStart() {
   if (x.night === 'siege') G.queue = Math.round(G.queue * 1.25);
   if (x.night === 'final') { G.queue = Math.round(G.queue * 1.6) + 16; x.nightMax = 300; }
   if (bossTonight()) x.nightMax = Math.max(x.nightMax, 240);
-  G.waveTotal = G.queue; choirNight();
+  G.waveTotal = G.queue; choirNight(); raidNight();
   if (x.night !== 'normal' && !G.p.layer) toast(NIGHTS[x.night][0] + '!');
 }
 const xNightBusy = () => !!(G.x.boss && G.x.boss.hp > 0 && !G.x.boss.trial) || (G.x.night === 'final' && G.x.bossSpawned < 2);
 function xDawn() {
-  const x = G.x; x.nightsOk = (x.nightsOk || 0) + 1; const wasFinal = x.night === 'final'; x.night = 'normal'; choirDawn(); setTimeout(() => gainXP(Math.min(40, 10 + G.day * 2)), 1800);
+  const x = G.x; x.nightsOk = (x.nightsOk || 0) + 1; const wasFinal = x.night === 'final'; x.night = 'normal'; choirDawn(); postDawn(); setTimeout(() => gainXP(Math.min(40, 10 + G.day * 2)), 1800);
   for (const z of G.zs) if (z.boss && !z.trial) z.hp = 0;
   if (x.boss && !x.boss.trial) x.boss = null;
   if (wasFinal && !x.won) setTimeout(startRescue, 1500);
@@ -160,7 +161,7 @@ function updateNight(dt) {
 // ---- camp members' jobs ----
 function xMember(mb, dt, tx, ty, act) {
   const night = G.phase !== 'day', p = G.p, hut = G.x.hut || 1;
-  mb.max = hut >= 3 ? 6 : 4;
+  mb.max = hut >= 3 ? 6 : 4; const mp = memberPlan(mb, dt); if (mp) return mp;
   if (mb.role === 'medic') {
     mb.ht = (mb.ht || 0) - dt;
     const hurt = [p, ...G.members].filter(h => h.hp < h.max && (h !== p || p.layer === 0) && Math.hypot(h.x - FIRE.x, h.y - FIRE.y) < 170);
@@ -171,13 +172,13 @@ function xMember(mb, dt, tx, ty, act) {
     return null;
   }
   if (mb.role === 'builder' && night) {
-    let w = null; const ok = s => s.hp < s.max && G.res[s.kind === 'stone' ? 'stone' : 'wood'] > 0 && !G.zs.some(z => z.layer === 0 && Math.abs(z.x - s.x) < 26 && Math.abs(z.y - s.y) < 26);
+    let w = null; const ok = s => s.hp < s.max && G.res[wallMat(s)] > 0 && !G.zs.some(z => z.layer === 0 && Math.abs(z.x - s.x) < 26 && Math.abs(z.y - s.y) < 26);
     wallGrid.query(FIRE.x - 160, FIRE.y - 160, FIRE.x + 160, FIRE.y + 160, s => { if (ok(s) && (!w || s.hp / s.max < w.hp / w.max)) w = s; });
-    if (w) { const wx = w.x + w.w / 2, wy = w.y + w.h + 3; if (Math.hypot(wx - mb.x, wy - mb.y) < 5 && mb.cd <= 0) return [wx, wy, () => { mb.cd = 2.2; G.res[w.kind === 'stone' ? 'stone' : 'wood']--; w.hp = Math.min(w.max, w.hp + (w.kind === 'stone' ? 4 : 2)); burst(wx, wy - 4, '#e8a865', 4); }]; return [wx, wy, null]; }
+    if (w) { const wx = w.x + w.w / 2, wy = w.y + w.h + 3; if (Math.hypot(wx - mb.x, wy - mb.y) < 5 && mb.cd <= 0) return [wx, wy, () => { mb.cd = 2.2; G.res[wallMat(w)]--; w.hp = Math.min(w.max, w.hp + wallFix(w)); burst(wx, wy - 4, '#e8a865', 4); }]; return [wx, wy, null]; }
   }
   if (mb.role === 'builder' && !night && G.res.stone > 0) {
     let w = null; wallGrid.query(FIRE.x - 300, FIRE.y - 300, FIRE.x + 300, FIRE.y + 300, s => { if (s.hp < s.max && s.kind === 'stone' && (!w || s.hp / s.max < w.hp / w.max)) w = s; });
-    if (w && !act && tx === mb.tx) { const wx = w.x + w.w / 2, wy = w.y + w.h + 3; if (Math.hypot(wx - mb.x, wy - mb.y) < 5 && mb.cd <= 0) return [wx, wy, () => { mb.cd = 2.5; G.res.stone--; w.hp = Math.min(w.max, w.hp + 4); burst(wx, wy - 4, '#b0adbb', 4); }]; return [wx, wy, null]; }
+    if (w && !act && tx === mb.tx) { const wx = w.x + w.w / 2, wy = w.y + w.h + 3; if (Math.hypot(wx - mb.x, wy - mb.y) < 5 && mb.cd <= 0) return [wx, wy, () => { mb.cd = 2.5; G.res.stone--; w.hp = Math.min(w.max, w.hp + wallFix(w)); burst(wx, wy - 4, '#b0adbb', 4); }]; return [wx, wy, null]; }
   }
   if (mb.role === 'guard' && night && act === null) {
     const z = nearest(G.zs, mb.x, mb.y, 60, o => [o.x, o.y], o => o.layer === 0 && !o.under && Math.hypot(o.x - FIRE.x, o.y - FIRE.y) < 200);
@@ -203,17 +204,17 @@ function xDeath() {
   const p = G.p, x = G.x; if (x.dead) return; if (coopGuest()) { coopDown(); return; } x.dead = 1; x.deaths = (x.deaths || 0) + 1;
   const lost = [], bag = [];
   for (let i = 0; i < INV; i++) { const q = G.inv[i]; if (!q) continue; if (WBY[q.id] && !WBY[q.id].stackable) continue; if (q.id.startsWith('sc_') || q.id.startsWith('bp_') || SAFE.has(q.id) || TOOLS.some(t => t.id === q.id)) continue;
-    const n = Math.floor(q.n / 2); if (n > 0) { q.n -= n; bag.push({ id: q.id, n }); } }
+    const n = Math.floor(q.n / 3); if (n > 0) { q.n -= n; bag.push({ id: q.id, n }); } }
   for (const it of bag) { const l = lost.find(o => o.id === it.id); if (l) l.n += it.n; else lost.push({ ...it }); }
-  const cl = Math.floor(G.coins * .25); G.coins -= cl;
+  const cl = Math.floor(G.coins * .1); G.coins -= cl;
   if (bag.length) { G.bags.push({ x: p.x, y: p.y + 3, layer: p.layer, items: bag, grave: 1 }); x.grave = { x: p.x, y: p.y, layer: p.layer }; }
-  let walls = 0; for (const w of G.walls) if (w.layer === 0 && Math.hypot(w.x - FIRE.x, w.y - FIRE.y) < 260 && w.hp > 0) { w.hp = Math.max(0, Math.floor(w.hp * .6)); walls++; }
-  for (const b of G.builds) b.hp = Math.max(1, Math.floor(b.hp * .7));
-  let left = null; if (G.members.length && rand() < .35) { left = G.members.splice(rand() * G.members.length | 0, 1)[0]; }
+  let walls = 0; for (const w of G.walls) if (w.layer === 0 && Math.hypot(w.x - FIRE.x, w.y - FIRE.y) < 260 && w.hp > 0) { w.hp = Math.max(0, Math.floor(w.hp * .85)); walls++; }
+  for (const b of G.builds) b.hp = Math.max(1, Math.floor(b.hp * .9));
+  const left = null;
   if (x.trial) trialEnd();
   const wasNight = G.phase !== 'day';
   const lines = [`You fell on ${wasNight ? 'night' : 'day'} ${G.day}. Your camp dragged you back to the fire.`,
-    lost.length ? `Half your supplies spilled where you fell: ${lost.map(o => `${o.n} ${iname(o.id).toLowerCase()}`).join(', ')}. Find the bag with the skull to get them back.` : 'You carried nothing worth losing.',
+    lost.length ? `A third of your supplies spilled where you fell: ${lost.map(o => `${o.n} ${iname(o.id).toLowerCase()}`).join(', ')}. Find the bag with the skull to get them back.` : 'You carried nothing worth losing.',
     cl ? `${cl} coins are gone.` : '', walls ? 'The dead battered the camp walls while you were down.' : '', left ? `${left.name} lost hope and left the camp.` : '', wasNight ? 'You wake at dawn.' : ''].filter(Boolean);
   $('deadtext').textContent = lines.join(' ');
   $('dead').hidden = false; paused = true; $('wake').focus();

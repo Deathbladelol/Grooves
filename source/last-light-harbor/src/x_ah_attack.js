@@ -32,14 +32,14 @@ function spearAttack(p, W, bonus) {
   p.atk = .22; p.cd = Math.max(.12, (s.n - 2) / s.fps); sfx(m === 2 ? 180 : 230, .06, 'square', .03, -100); if (!aimOn()) meleeTurn(W);
   const af = s.combat.active_frames, fx = p.fx, fy = p.fy, dmg = W.dmg + bonus + (m === 2 ? 1 : 0);
   later((af[0] - 1) / s.fps, () => {
-    if (G.p !== p) return; const R = (s.combat.reach_px || s.combat.radius_px) * V2PX;
+    if (G.p !== p) return; HITW = 'spear'; const R = (s.combat.reach_px || s.combat.radius_px) * V2PX;
     for (const z of G.zs) { if (z.layer !== p.layer || z.hp <= 0) continue;
       const dx = z.x - p.x, dy = (z.y - p.y) / .6, d = Math.hypot(dx, dy); let hit = false; // N/S reach is 0.6x (the camera tilt)
       if (m === 0) { const along = dx * fx + dy * fy, side = Math.abs(dx * fy - dy * fx); hit = (along > -2 && along < R && side < s.combat.width_px * V2PX * .5 + 3) || d < 6; }
       else if (m === 1) hit = d < R && (dx * fx + dy * fy) > -3;
       else hit = d < R;
       if (hit) { hurtZombie(z, dmg, z.x - p.x, z.y - p.y, Math.max(1, Math.hypot(z.x - p.x, z.y - p.y)), W.kb + (m === 2 ? 4 : 0)); if (W.stun) z.stun = W.stun; } }
-    G.zs = G.zs.filter(z => z.hp > 0); if (m === 2) G.shake = Math.max(G.shake, .08); });
+    HITW = null; G.zs = G.zs.filter(z => z.hp > 0); if (m === 2) G.shake = Math.max(G.shake, .08); });
 }
 function spearThrow() {
   const p = G.p, W = curWeapon(); if (!running || paused || !isSpear(W) || SPEAR.fly || SPEAR.out || p.cd > 0 || p.boat || G.build || heroLocked(p) || !V2READY) return;
