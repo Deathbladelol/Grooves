@@ -1,0 +1,178 @@
+// ================= v2 character sprites: 8-direction sheets with real animation frames =================
+// Rows top to bottom: S, SE, E, NE, N, NW, W, SW. Columns are frames. Each sheet's pivot is the feet.
+// The art has twice the pixels of the world art, so each sprite pixel is half a world unit. The main canvas
+// is drawn at RS (2) canvas pixels per world unit, so the new characters keep their detail at the old size.
+const V2META = { // every sheet from the sprite handoff (v1-v9)
+  'hero_idle': { file: 'hero_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'hero_walk': { file: 'hero_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'hero_armedidle': { file: 'hero_armedidle_sheet.png', fw: 64, fh: 64, n: 2, fps: 2, once: false, px: 32, py: 46 },
+  'hero_armedwalk': { file: 'hero_armedwalk_sheet.png', fw: 64, fh: 64, n: 4, fps: 8, once: false, px: 32, py: 46 },
+  'hero_thrust': { file: 'hero_thrust_sheet.png', fw: 96, fh: 96, n: 6, fps: 12, once: true, px: 48, py: 62, combat: {"active_frames": [3, 4], "shape": "line from pivot along facing", "reach_px": 35, "width_px": 10} },
+  'hero_sweep': { file: 'hero_sweep_sheet.png', fw: 96, fh: 96, n: 7, fps: 14, once: true, px: 48, py: 62, combat: {"active_frames": [3, 4], "shape": "half-circle in front of facing", "radius_px": 34} },
+  'hero_spin': { file: 'hero_spin_sheet.png', fw: 96, fh: 96, n: 8, fps: 14, once: true, px: 48, py: 62, combat: {"active_frames": [3, 4, 5, 6], "shape": "full circle around pivot", "radius_px": 34} },
+  'hero_throw': { file: 'hero_throw_sheet.png', fw: 96, fh: 96, n: 6, fps: 12, once: true, px: 48, py: 62, combat: {"spawn_projectile_on_frame": 4, "spawn_offset_px": {"forward": 14, "up": 24}, "projectile": "spearfly_fly_sheet.png", "suggested_speed_px_per_s": 240} },
+  'spearfly_fly': { file: 'spearfly_fly_sheet.png', fw: 64, fh: 64, n: 2, fps: 10, once: false, px: 32, py: 32, combat: {"note": "pivot is the spear's middle; draw it ~20 px above its ground shadow"} },
+  'elder_idle': { file: 'elder_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'elder_walk': { file: 'elder_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 6, once: false, px: 24, py: 38 },
+  'chicken_walk': { file: 'chicken_walk_sheet.png', fw: 24, fh: 24, n: 4, fps: 8, once: false, px: 12, py: 17 },
+  'chicken_peck': { file: 'chicken_peck_sheet.png', fw: 24, fh: 24, n: 3, fps: 8, once: true, px: 12, py: 17 },
+  'stalker_float': { file: 'stalker_float_sheet.png', fw: 64, fh: 64, n: 4, fps: 6, once: false, px: 32, py: 51 },
+  'stalker_lunge': { file: 'stalker_lunge_sheet.png', fw: 64, fh: 64, n: 4, fps: 10, once: true, px: 32, py: 51 },
+  'hero_machete-slash': { file: 'hero_machete-slash_sheet.png', fw: 128, fh: 128, n: 5, fps: 16, once: true, px: 64, py: 78 },
+  'hero_machete-backslash': { file: 'hero_machete-backslash_sheet.png', fw: 128, fh: 128, n: 5, fps: 16, once: true, px: 64, py: 78 },
+  'hero_baxe-chop': { file: 'hero_baxe-chop_sheet.png', fw: 128, fh: 128, n: 6, fps: 12, once: true, px: 64, py: 78 },
+  'hero_club-smash': { file: 'hero_club-smash_sheet.png', fw: 128, fh: 128, n: 7, fps: 10, once: true, px: 64, py: 78 },
+  'hero_katana-slash': { file: 'hero_katana-slash_sheet.png', fw: 128, fh: 128, n: 5, fps: 18, once: true, px: 64, py: 78 },
+  'hero_katana-upslash': { file: 'hero_katana-upslash_sheet.png', fw: 128, fh: 128, n: 5, fps: 18, once: true, px: 64, py: 78 },
+  'hero_trident-lunge': { file: 'hero_trident-lunge_sheet.png', fw: 128, fh: 128, n: 6, fps: 14, once: true, px: 64, py: 78 },
+  'hero_staff-cast': { file: 'hero_staff-cast_sheet.png', fw: 128, fh: 128, n: 6, fps: 10, once: true, px: 64, py: 78 },
+  'hero_sling-shoot': { file: 'hero_sling-shoot_sheet.png', fw: 128, fh: 128, n: 5, fps: 12, once: true, px: 64, py: 78 },
+  'hero_bow-shoot': { file: 'hero_bow-shoot_sheet.png', fw: 128, fh: 128, n: 5, fps: 10, once: true, px: 64, py: 78 },
+  'hero_xbow-shoot': { file: 'hero_xbow-shoot_sheet.png', fw: 128, fh: 128, n: 5, fps: 10, once: true, px: 64, py: 78 },
+  'hero_pistol-fire': { file: 'hero_pistol-fire_sheet.png', fw: 128, fh: 128, n: 5, fps: 10, once: true, px: 64, py: 78 },
+  'hero_knife-throw': { file: 'hero_knife-throw_sheet.png', fw: 128, fh: 128, n: 4, fps: 14, once: true, px: 64, py: 78 },
+  'hero_bomb-lob': { file: 'hero_bomb-lob_sheet.png', fw: 128, fh: 128, n: 6, fps: 10, once: true, px: 64, py: 78 },
+  'walker_idle': { file: 'walker_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'walker_walk': { file: 'walker_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'walker_attack': { file: 'walker_attack_sheet.png', fw: 64, fh: 64, n: 4, fps: 10, once: true, px: 32, py: 46, combat: {"active_frames": [3], "shape": "arc in front of facing", "reach_px": 18} },
+  'drowned_idle': { file: 'drowned_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'drowned_walk': { file: 'drowned_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'drowned_attack': { file: 'drowned_attack_sheet.png', fw: 64, fh: 64, n: 4, fps: 10, once: true, px: 32, py: 46, combat: {"active_frames": [3], "shape": "arc in front of facing", "reach_px": 18} },
+  'bloater_idle': { file: 'bloater_idle_sheet.png', fw: 64, fh: 64, n: 2, fps: 2, once: false, px: 32, py: 44 },
+  'bloater_walk': { file: 'bloater_walk_sheet.png', fw: 64, fh: 64, n: 4, fps: 8, once: false, px: 32, py: 44 },
+  'bloater_attack': { file: 'bloater_attack_sheet.png', fw: 64, fh: 64, n: 4, fps: 8, once: true, px: 32, py: 44, combat: {"active_frames": [3], "shape": "full circle around pivot", "radius_px": 23, "note": "gas burst; can also leave a poison cloud"} },
+  'climber_idle': { file: 'climber_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'climber_walk': { file: 'climber_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'climber_attack': { file: 'climber_attack_sheet.png', fw: 64, fh: 64, n: 4, fps: 10, once: true, px: 32, py: 46, combat: {"active_frames": [3], "shape": "arc in front of facing", "reach_px": 24, "note": "pounce: moves ~12 px forward on 2-3"} },
+  'burrower_idle': { file: 'burrower_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'burrower_walk': { file: 'burrower_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'burrower_attack': { file: 'burrower_attack_sheet.png', fw: 64, fh: 64, n: 4, fps: 10, once: true, px: 32, py: 46, combat: {"active_frames": [3], "shape": "arc in front of facing", "reach_px": 18} },
+  'spitter_idle': { file: 'spitter_idle_sheet.png', fw: 64, fh: 64, n: 2, fps: 2, once: false, px: 32, py: 45 },
+  'spitter_walk': { file: 'spitter_walk_sheet.png', fw: 64, fh: 64, n: 4, fps: 8, once: false, px: 32, py: 45 },
+  'spitter_attack': { file: 'spitter_attack_sheet.png', fw: 64, fh: 64, n: 4, fps: 8, once: true, px: 32, py: 45, combat: {"spawn_projectile_on_frame": 4, "spawn_offset_px": {"forward": 14, "up": 16}, "projectile": "spit_fly_sheet.png", "suggested_speed_px_per_s": 140} },
+  'frost_idle': { file: 'frost_idle_sheet.png', fw: 64, fh: 64, n: 2, fps: 2, once: false, px: 32, py: 50 },
+  'frost_walk': { file: 'frost_walk_sheet.png', fw: 64, fh: 64, n: 4, fps: 8, once: false, px: 32, py: 50 },
+  'frost_attack': { file: 'frost_attack_sheet.png', fw: 96, fh: 96, n: 4, fps: 10, once: true, px: 48, py: 66, combat: {"active_frames": [3, 4], "shape": "line of ice spikes along facing", "reach_px": 34, "width_px": 16, "note": "frozen-fist ground smash; spikes travel out on 3-4: good place to apply a slow or freeze"} },
+  'magma_idle': { file: 'magma_idle_sheet.png', fw: 64, fh: 64, n: 2, fps: 2, once: false, px: 32, py: 50 },
+  'magma_walk': { file: 'magma_walk_sheet.png', fw: 64, fh: 64, n: 4, fps: 8, once: false, px: 32, py: 50 },
+  'magma_attack': { file: 'magma_attack_sheet.png', fw: 96, fh: 96, n: 4, fps: 10, once: true, px: 48, py: 66, combat: {"active_frames": [3], "shape": "full circle in front of facing", "radius_px": 17, "forward_px": 16, "note": "double-fist ground slam, lava eruption: good place to apply burn"} },
+  'creeper_idle': { file: 'creeper_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'creeper_walk': { file: 'creeper_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'creeper_attack': { file: 'creeper_attack_sheet.png', fw: 64, fh: 64, n: 4, fps: 10, once: true, px: 32, py: 46, combat: {"active_frames": [3], "shape": "arc in front of facing", "reach_px": 30, "note": "vine whip: long thin reach"} },
+  'sailor_idle': { file: 'sailor_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'sailor_walk': { file: 'sailor_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'sailor_attack': { file: 'sailor_attack_sheet.png', fw: 64, fh: 64, n: 4, fps: 10, once: true, px: 32, py: 46, combat: {"active_frames": [3], "shape": "arc in front of facing", "reach_px": 22} },
+  'ghost_float': { file: 'ghost_float_sheet.png', fw: 48, fh: 48, n: 4, fps: 6, once: false, px: 24, py: 41 },
+  'ghost_attack': { file: 'ghost_attack_sheet.png', fw: 64, fh: 64, n: 4, fps: 10, once: true, px: 32, py: 49, combat: {"active_frames": [3], "shape": "arc in front of facing", "reach_px": 20} },
+  'crab_idle': { file: 'crab_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'crab_walk': { file: 'crab_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'crab_attack': { file: 'crab_attack_sheet.png', fw: 64, fh: 64, n: 4, fps: 10, once: true, px: 32, py: 46, combat: {"active_frames": [3], "shape": "arc in front of facing", "reach_px": 20, "note": "pincer snap"} },
+  'king_idle': { file: 'king_idle_sheet.png', fw: 96, fh: 96, n: 2, fps: 2, once: false, px: 48, py: 71 },
+  'king_walk': { file: 'king_walk_sheet.png', fw: 96, fh: 96, n: 4, fps: 8, once: false, px: 48, py: 71 },
+  'king_attack': { file: 'king_attack_sheet.png', fw: 96, fh: 96, n: 6, fps: 10, once: true, px: 48, py: 71, combat: {"active_frames": [4], "shape": "full circle around the trident tip, in front", "radius_px": 34, "forward_px": 36, "note": "slam, ice rings: good place to apply a slow"} },
+  'hive_idle': { file: 'hive_idle_sheet.png', fw: 96, fh: 96, n: 2, fps: 2, once: false, px: 48, py: 60 },
+  'hive_walk': { file: 'hive_walk_sheet.png', fw: 96, fh: 96, n: 4, fps: 8, once: false, px: 48, py: 60 },
+  'hive_attack': { file: 'hive_attack_sheet.png', fw: 96, fh: 96, n: 6, fps: 10, once: true, px: 48, py: 60, combat: {"active_frames": [3, 4], "shape": "full circle around pivot", "radius_px": 30, "note": "spore burst"} },
+  'captain_idle': { file: 'captain_idle_sheet.png', fw: 96, fh: 96, n: 2, fps: 2, once: false, px: 48, py: 70 },
+  'captain_walk': { file: 'captain_walk_sheet.png', fw: 96, fh: 96, n: 4, fps: 8, once: false, px: 48, py: 70 },
+  'captain_attack': { file: 'captain_attack_sheet.png', fw: 96, fh: 96, n: 6, fps: 12, once: true, px: 48, py: 70, combat: {"active_frames": [3, 4], "shape": "half-circle in front of facing", "radius_px": 40} },
+  'farmer_idle': { file: 'farmer_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'farmer_walk': { file: 'farmer_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'builder_idle': { file: 'builder_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'builder_walk': { file: 'builder_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'guard_idle': { file: 'guard_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'guard_walk': { file: 'guard_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'scav_idle': { file: 'scav_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'scav_walk': { file: 'scav_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'medic_idle': { file: 'medic_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'medic_walk': { file: 'medic_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'trader_idle': { file: 'trader_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'trader_walk': { file: 'trader_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'hurt_idle': { file: 'hurt_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
+  'hurt_walk': { file: 'hurt_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
+  'goat_idle': { file: 'goat_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 34 },
+  'goat_walk': { file: 'goat_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 34 },
+  'goat_graze': { file: 'goat_graze_sheet.png', fw: 48, fh: 48, n: 3, fps: 6, once: true, px: 24, py: 34 },
+  'dog_idle': { file: 'dog_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 31 },
+  'dog_walk': { file: 'dog_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 31 },
+  'dog_sit': { file: 'dog_sit_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 31 },
+  'dog_dig': { file: 'dog_dig_sheet.png', fw: 48, fh: 48, n: 2, fps: 8, once: false, px: 24, py: 31 },
+  'dog_lie': { file: 'dog_lie_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 31 },
+  'spit_fly': { file: 'spit_fly_sheet.png', fw: 24, fh: 24, n: 2, fps: 10, once: false, px: 12, py: 12, combat: {"note": "pivot is the glob's middle; draw it ~16 px above its ground shadow"} },
+};
+const V2 = {}; let V2READY = 0;
+const V2PX = .5; // world units per sprite pixel
+{
+  let left = 0; const done = () => { if (--left === 0) { V2READY = 1; v2Derived(); } };
+  for (const k in V2META) { left++; const im = new Image(); im.onload = done; im.onerror = () => { console.warn('sprite sheet failed to load', V2META[k].file); }; im.src = 'sprites/' + V2META[k].file; V2[k] = { ...V2META[k], img: im }; }
+}
+// white copies for hit flashes, and a recoloured hero for the co-op friend (blue jacket to red, like before)
+function v2Derived() {
+  for (const k of ['stalker_float', 'stalker_lunge']) { const s = V2[k]; s.white = whiteOf(s.img); }
+  for (const k of ['hero_idle', 'hero_walk']) try { const s = V2[k], c = mk(s.img.width, s.img.height, g => g.drawImage(s.img, 0, 0)), g = c.getContext('2d'), im = g.getImageData(0, 0, c.width, c.height), d = im.data;
+    for (let i = 0; i < d.length; i += 4) { const r = d[i], gg = d[i + 1], b = d[i + 2]; if (d[i + 3] && b > r + 30 && b > gg) { d[i] = b; d[i + 1] = Math.round(gg * .75); d[i + 2] = Math.round(r * .7); } }
+    g.putImageData(im, 0, 0); V2['mate' + k.slice(4)] = { ...s, img: c }; } catch (e) { V2['mate' + k.slice(4)] = V2[k]; }
+}
+// facing row from a screen-space vector (x right, y down); keeps the last row when there is no movement
+function v2row(o, dx, dy) {
+  if (Math.abs(dx) > 1e-4 || Math.abs(dy) > 1e-4) o._r = ((Math.round(Math.atan2(dx, dy) / (Math.PI / 4)) % 8) + 8) % 8;
+  return o._r || 0;
+}
+// row from how far something moved since it was last drawn (for things whose code only keeps x and y)
+function v2move(o) {
+  if (o._vx == null) { o._vx = o.x; o._vy = o.y; }
+  const dx = o.x - o._vx, dy = o.y - o._vy, d = Math.hypot(dx, dy); o._vx = o.x; o._vy = o.y;
+  o._mv = d > .02 && d < 30 ? .15 : Math.max(0, (o._mv || 0) - .016); // still "walking" for a moment between steps
+  return d > .02 && d < 30 ? v2row(o, dx, dy) : (o._r || 0);
+}
+// animation state: loops run on; a one-shot plays through once, then falls back to the base loop
+function v2play(o, name) { o._an = name; o._at = time; }
+function v2frame(o, base) {
+  if (o._an) { const s = V2[o._an], f = Math.floor((time - o._at) * s.fps); if (f >= 0 && f < s.n) return [o._an, f]; o._an = null; }
+  if (o._base !== base) { o._base = base; o._bt = time; }
+  const s = V2[base]; return [base, Math.floor(Math.max(0, time - o._bt) * s.fps) % s.n];
+}
+// draw one frame with its pivot on (x, y), snapped to whole canvas pixels, nearest-neighbour only
+function v2draw(k, f, row, x, y, white) {
+  const s = V2[k]; if (!s || !V2READY) return false;
+  const w = s.fw * V2PX, h = s.fh * V2PX, dx = Math.round((x - s.px * V2PX) * RS) / RS, dy = Math.round((y - s.py * V2PX) * RS) / RS;
+  ctx.drawImage(white ? (s.white || (s.white = whiteOf(s.img))) : s.img, f * s.fw, row * s.fh, s.fw, s.fh, dx, dy, w, h);
+  return true;
+}
+// soft dark ellipse on the ground at the pivot (the sheets have no shadow of their own)
+function v2shadow(x, y, rx, ry, a = .3) {
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, `rgba(18,12,28,${a})`); g.addColorStop(.7, `rgba(18,12,28,${a * .7})`); g.addColorStop(1, 'rgba(18,12,28,0)');
+  ctx.save(); ctx.translate(x, y); ctx.scale(rx, ry); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 1, 0, 6.283); ctx.fill(); ctx.restore();
+}
+// ---- the characters ----
+function drawHero(p, y, opts = {}) {
+  const x = opts.x ?? p.x, row = v2row(p, opts.fx ?? p.fx, opts.fy ?? p.fy), walking = (opts.moving ?? p.moving) > 0;
+  if (!opts.noShadow) v2shadow(x, y, 4.5, 1.6);
+  if (!opts.mate && p === G.p && heroAnimOn(p)) { const a = p._wa, s = V2[a.k]; return v2draw(a.k, Math.min(s.n - 1, Math.floor((time - a.t0) * s.fps)), row, x, y); } // the weapon's own attack sheet
+  const armed = !opts.mate && p === G.p && !opts.noShadow && heroHasWeapon(p), base = (opts.mate ? 'mate' : armed ? 'hero_armed' : 'hero') + (walking ? (armed ? 'walk' : '_walk') : (armed ? 'idle' : '_idle'));
+  const [k, f] = v2frame(p, base); return v2draw(k, f, row, x, y);
+}
+function drawElder(n) {
+  const row = v2move(n), [k, f] = v2frame(n, n._mv > 0 ? 'elder_walk' : 'elder_idle');
+  v2shadow(n.x, n.y, 4.5, 1.6); return v2draw(k, f, row, n.x, n.y);
+}
+function drawChicken(a) {
+  const row = v2move(a);
+  // peck now and then while the game's peck timer runs (a one-shot, replayed after a short pause)
+  if (a.peck > 0 && !a._an && (!a._pk || time - a._pk > .75)) { a._pk = time; v2play(a, 'chicken_peck'); }
+  v2shadow(a.x, a.y, 3, 1.1, .25);
+  const walking = a.moving > 0 || a._mv > 0, [k, f] = v2frame(a, 'chicken_walk');
+  // no idle sheet: hold walk frame 1 when standing
+  return v2draw(k, k === 'chicken_walk' && !walking ? 0 : f, row, a.x, a.y);
+}
+function drawStalker(z) {
+  const lunging = z._an === 'stalker_lunge', row = lunging && z.ldx != null ? v2row(z, z.ldx, z.ldy) : v2move(z);
+  const bob = Math.sin(time * 3 + (z.wob || 0)); v2shadow(z.x, z.y, 6 - bob * .6, 1.8 - bob * .2, .32);
+  const [k, f] = v2frame(z, 'stalker_float');
+  if (z.type === 'stalker' && G.phase !== 'day' && z.layer === 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(ctx, z.x, z.y - 14, 9, [[0, 'rgba(120,60,200,.18)'], [1, 'rgba(120,60,200,0)']]); ctx.restore(); }
+  v2draw(k, f, row, z.x, z.y, z.flash > 0);
+  return { dx: z.x, dy: z.y, img: { eyes: [] } };
+}
+XT.v2 = { V2, ready: () => V2READY, row: (dx, dy) => v2row({}, dx, dy), addZ: (t, x, y) => addZombie(t, x, y, false, 0, true), wild: () => WILD, rs: () => RS };
+// test/export hooks: the art of a sprite in a facing, and the animals' frames, as data URLs
+XT.art = { dir: (k, d) => { const [key, f] = spr8(k, d), sp = S[key]; return sp ? (f ? sp.flip : sp.img).toDataURL() : null; }, animals: () => ({ goat: ['goat', 'goat2', 'graze'].map(n => RANI[n][0].toDataURL()), dog: ['a', 'b', 'sit', 'dig', 'lie'].map(n => DOGI[n][0].toDataURL()) }) };

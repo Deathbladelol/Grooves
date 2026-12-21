@@ -1,0 +1,112 @@
+// ================= world art (sprite handoff v6-v9) =================
+// New environment sprites at 1 sprite pixel = 0.5 world units. at() and swayAt() look here first,
+// so every old atlas key keeps its place, y-sort and shadow; anything not loaded yet falls back to the old art.
+var WSPEC = {"tree":[1,42,49,0,21,46,"b",[-9,-9,19,23]],"tree2":[1,39,48,0,19,45,"b",[-9,-9,19,23]],"tree3":[1,35,52,0,17,49,"b",[-9,-9,19,23]],"bigtree":[1,68,73,0,33,68,"b",[-13,-13,27,31]],"tree_spring":[1,43,50,0,22,47,"b",[-9,-9,19,23]],"tree2_spring":[1,39,49,0,19,46,"b",[-9,-9,19,23]],"tree3_spring":[1,35,53,0,17,50,"b",[-9,-9,19,23]],"bigtree_spring":[1,69,75,0,33,70,"b",[-13,-13,27,31]],"tree_autumn":[1,42,49,0,21,46,"b",[-9,-9,19,23]],"tree2_autumn":[1,39,48,0,19,45,"b",[-9,-9,19,23]],"tree3_autumn":[1,35,52,0,17,49,"b",[-9,-9,19,23]],"bigtree_autumn":[1,68,73,0,33,68,"b",[-13,-13,27,31]],"tree_winter":[1,48,51,0,24,48,"b",[-9,-9,19,23]],"tree2_winter":[1,44,49,0,22,46,"b",[-9,-9,19,23]],"tree3_winter":[1,41,53,0,20,50,"b",[-9,-9,19,23]],"bigtree_winter":[1,73,73,0,35,68,"b",[-13,-13,27,31]],"stump":[1,12,12,0,6,8,"b",[-3,-1,7,5]],"bush":[1,31,21,0,15,17,"b",[-7,-5,15,11]],"berry":[1,31,22,0,15,17,"b",[-7,-5,15,11]],"fibergrass":[1,19,19,0,9,14,"b",[-1,-8,9,10]],"rock":[1,16,12,0,9,9,"b",[-1,-1,9,7]],"bigrock":[1,23,17,0,12,13,"b",[-1,-1,12,9]],"pebble":[1,9,6,0,5,4,"b",[-1,-1,6,5]],"palm":[1,50,63,0,14,59,"p",null],"palm2":[1,54,64,0,36,60,"p",null],"palm3":[1,56,63,0,23,59,"p",null],"f2":[1,18,25,0,9,23,"b",[-1,-1,9,12]],"vpost2":[1,12,31,0,6,26,"b",[-1,-3,7,12]],"g2":[1,28,19,0,14,19,"b",[-1,2,16,8]],"swall2":[1,18,21,0,9,18,"b",[-1,-3,10,12]],"f1":[1,18,26,0,9,24,"b",[-1,-1,9,12]],"vpost1":[1,12,20,0,6,15,"b",[-1,-3,7,12]],"g1":[1,28,20,0,14,19,"b",[-1,2,16,8]],"swall1":[1,20,19,0,11,13,"b",[-1,-3,10,12]],"f0":[1,22,16,0,10,9,"b",[-1,5,9,6]],"vpost0":[1,12,14,0,6,9,"b",[-1,-3,7,12]],"g0":[1,28,17,0,14,8,"b",[-1,6,16,4]],"swall0":[1,19,15,0,9,8,"b",[-1,-3,10,12]],"hut":[1,82,84,0,41,61,"b",[-2,-1,38,35]],"hut2":[1,82,84,0,41,61,"b",[-2,-1,38,35]],"hut3":[1,82,97,0,41,61,"b",[-2,-1,38,35]],"fire":[1,24,15,0,12,9,"b",[-6,-2,15,9]],"flame":[4,10,17,8,5,16,"b",[0,0,7,6]],"torch":[4,6,30,8,3,29,"b",[-2,-2,5,15]],"barrel":[1,18,26,0,9,21,"b",[-1,-1,9,10]],"barrelw":[1,18,28,0,9,23,"b",[-1,-1,9,10]],"crate":[1,20,27,0,10,20,"b",[-1,-1,10,10]],"cell0":[1,26,14,0,13,8,"c",[0,0,12,9]],"cell1":[1,26,15,0,13,9,"c",[0,0,12,9]],"cell2":[1,26,16,0,13,10,"c",[0,0,12,9]],"cell3":[1,26,18,0,13,12,"c",[0,0,12,9]],"tent":[1,46,38,0,23,28,"b",[-11,-1,23,12]],"board":[1,30,30,0,15,29,"p",null],"stash":[1,28,22,0,14,17,"p",null],"stash2":[1,28,22,0,14,17,"p",null],"workshop":[1,62,71,0,28,58,"p",null],"goldchest":[1,29,21,0,10,13,"b",[-1,-1,11,8]],"arcade":[8,31,58,8,15,52,"b",[-7,-18,14,19]],"casino":[8,29,50,8,14,44,"b",[-7,-18,14,19]],"henhouse":[1,32,39,0,16,27,"b",[0,-1,18,17]],"penback":[1,52,31,0,26,24,"b",null],"penfront":[1,52,15,0,26,6,"b",null],"hole":[1,28,14,0,14,8,"c",[-6,-4,13,9]],"ladder":[1,28,26,0,14,18,"b",[-1,-1,8,16]],"watchtower":[1,42,77,0,21,63,"b",[-2,-5,19,32]],"spikes":[1,22,14,0,11,10,"c",[-1,-1,11,7]],"cannon":[1,35,27,0,18,21,"b",[0,0,14,11]],"turret":[1,32,26,0,16,19,"b",[1,2,16,13]],"flood":[1,16,31,0,8,28,"b",[-3,-11,9,14]],"floodOn":[1,16,31,0,8,28,"b",[-3,-11,9,14]],"wire":[1,22,11,0,11,10,"c",null],"bonfire":[1,36,23,0,18,15,"p",null],"bigflame":[4,18,29,8,9,26,"b",null],"dock":[1,38,99,0,19,51,"c",[-2,-1,16,42]],"wreck":[1,50,19,0,25,13,"b",[-1,-1,20,11]],"plank":[1,24,11,0,12,8,"b",[-1,1,13,9]],"raft":[1,38,22,0,18,12,"b",null],"hull":[1,36,14,0,18,9,"b",null],"sail":[1,21,32,0,9,31,"b",null],"ship":[1,135,100,0,59,95,"b",[-33,-44,66,46]],"pyre":[1,38,35,0,19,27,"p",null]}; // name: [frames, fw, fh, fps, pivotX, pivotY, align b|c|p, oldBox]
+var WART = null, WTV = null, TEXR = null, TEX = {}, WCH = new Map();
+var WMAP = { x_board: 'board', x_stash: 'stash', x_stash2: 'stash2', x_workshop: 'workshop', x_ship: 'ship', x_pyre: 'pyre', flame0: 'flame', flame1: 'flame' };
+var WSEAS = { tree: 1, tree2: 1, tree3: 1, bigtree: 1 };
+var WNOSH = { fire: 1, flame: 1, bigflame: 1, spikes: 1, hole: 1, wire: 1, cell0: 1, cell1: 1, cell2: 1, cell3: 1, dock: 1, wreck: 1, plank: 1, penfront: 0 };
+function wLoad() {
+  const A = {}; let left = Object.keys(WSPEC).length;
+  for (const k in WSPEC) { const [n, fw, fh] = WSPEC[k], im = new Image();
+    im.onload = () => { const f = []; for (let i = 0; i < n; i++) { const c = mk(fw, fh, g => g.drawImage(im, i * fw, 0, fw, fh, 0, 0, fw, fh)); if (WNOSH[k]) c.nosh = 1; f.push(c); }
+      A[k] = { f, ff: null }; if (!--left) { isleTrees(A); WART = A; } };
+    im.onerror = () => { if (!--left) { isleTrees(A); WART = A; } }; im.src = 'sprites/world_' + k + '.png'; }
+  const T = { grass: 'grass', grass_spring: 'grass_spring', grass_autumn: 'grass_autumn', grass_winter: 'grass_winter', sand: 'sand', wet: 'wet', shallow: 'shallow', water: 'water' }; let tl = Object.keys(T).length;
+  for (const k in T) { const im = new Image(); im.onload = () => { try { const c = mk(128, 128, g => g.drawImage(im, 0, 0)); TEX[k] = c.getContext('2d').getImageData(0, 0, 128, 128).data; } catch (e) {} if (!--tl && TEX.grass && TEX.sand && TEX.water) { T32C.clear(); T32M.clear(); TEXR = 1; WCH.clear(); } };
+    im.onerror = () => { --tl; }; im.src = 'sprites/terrain_' + T[k] + '.png'; }
+}
+wLoad();
+function wName(k, x, y) {
+  if (!WART) return null; let n = WMAP[k] || k;
+  if (k === 'tree') { const t = WTV || { x, y }; n = ['tree', 'tree2', 'tree3'][Math.floor(hash(Math.round(t.x) * 3 + 17, Math.round(t.y) * 5 + 3) * 2.999)]; }
+  else if (ISLETREE[k]) { const t = WTV || { x, y }, v = ['tree', 'tree2', 'tree3'][Math.floor(hash(Math.round(t.x) * 3 + 17, Math.round(t.y) * 5 + 3) * 2.999)], sn = k === 'jtree' ? seasonK() : ''; n = sn === 'winter' || sn === 'autumn' ? v + '_' + sn : ISLETREE[k] + v; }
+  else if (k === 'hut') { const h = G && G.x ? G.x.hut || 1 : 1; n = h >= 3 ? 'hut3' : h === 2 ? 'hut2' : 'hut'; }
+  if (WSEAS[n]) { const s = seasonK(); if (s !== 'summer') n += '_' + s; }
+  return WART[n] ? n : null;
+}
+// draw a world sprite with image point (ix, iy) on world point (wx, wy); 3-argument drawImage so castShadows sees it
+function wDraw(n, wx, wy, ix, iy, fi = 0, flip = false) {
+  const a = WART && WART[n]; if (!a) return false; const sp = WSPEC[n]; let im;
+  if (flip) { a.ff = a.ff || a.f.map(c => { const d = flipped(c); d.nosh = c.nosh; return d; }); im = a.ff[fi % sp[0]]; ix = sp[1] - ix; } else im = a.f[fi % sp[0]];
+  const x = Math.round((wx - ix * .5) * RS) / RS, y = Math.round((wy - iy * .5) * RS) / RS;
+  ctx.save(); ctx.translate(x, y); ctx.scale(.5, .5); ctx.drawImage(im, 0, 0); ctx.restore(); return true;
+}
+const wFrame = (n, x, y) => { const sp = WSPEC[n]; return sp[0] > 1 ? Math.floor(time * sp[3] + hash(Math.round(x) + 7, Math.round(y) + 13) * sp[0]) : 0; };
+// where an old at(k, x, y) call lands: [worldX, worldY, imageX, imageY]
+function wAnchor(n, k, x, y) {
+  const sp = WSPEC[n], s = S[k], o = sp[7] || (s ? [s.o.ox, s.o.oy, s.o.w, s.o.h] : [0, 0, 0, 0]);
+  if (sp[6] === 'p') return [x, y + (n.startsWith('palm') ? 1 : 0), sp[4], sp[5]];
+  if (sp[6] === 'c') return [x + o[0] + o[2] / 2, y + o[1] + o[3] / 2, sp[1] / 2, sp[2] / 2];
+  return [x + o[0] + o[2] / 2, y + o[1] + o[3], sp[1] / 2, sp[2]];
+}
+function wAt(k, x, y) { const n = wName(k, x, y); if (!n) return false; let [ax, ay, ix, iy] = wAnchor(n, k, x, y);
+  if (n === 'hut2' || n === 'hut3') { const h = WSPEC.hut, sp = WSPEC[n]; ay = ay - (h[2] - h[5]) * .5; ix = sp[4]; iy = sp[5]; } /* every hut level shares the level-1 pivot */ return wDraw(n, ax, ay, ix, iy, wFrame(n, x, y)); }
+// draw by a name whose old box is relative to (x, y) (fence posts, stone walls)
+function wBox(n, x, y) { if (!WART || !WART[n]) return false; const sp = WSPEC[n], o = sp[7]; return wDraw(n, x + o[0] + o[2] / 2, y + o[1] + o[3], sp[1] / 2, sp[2]); }
+function wPivot(n, x, y, fi) { if (!WART || !WART[n]) return false; const sp = WSPEC[n]; return wDraw(n, x, y, sp[4], sp[5], fi == null ? wFrame(n, x, y) : fi); }
+function wBottom(n, x, y, flip, fi) { if (!WART || !WART[n]) return false; const sp = WSPEC[n]; return wDraw(n, x, y, sp[1] / 2, sp[2], fi == null ? wFrame(n, x, y) : fi, flip); }
+// sway height and base for swayAt
+function wSway(k, x, y) { const n = wName(k, x, y); if (!n) return null; const sp = WSPEC[n]; return { h: sp[2] * .5, y0: wAnchor(n, k, x, y)[1] }; }
+// first frame as a picture (builder bar, recipes)
+function wIcon(k) { const n = wName(k, 0, 0); return n ? WART[n].f[0] : null; }
+// ---- the boats ----
+function wBoat(x, y, k, face, rider, bob) {
+  if (!WART || !WART.raft || !WART.hull) return false; const f = face < 0, d = f ? -1 : 1;
+  if (k === 'raft') { wBottom('raft', x, y + 2 + bob, f, 0); if (rider) rider(y - 1 + bob); return true; }
+  if (WART.sail) { const sp = WSPEC.sail; wDraw('sail', x - 3 * d, y - 3 + bob, sp[4], sp[5], 0, f); } // mast foot on the deck, behind the hull centre
+  if (rider) rider(y + 1 + bob);
+  wBottom('hull', x, y + 1 + bob, f, 0); return true;
+}
+// ---- the ground: 2 px per world unit, seamless textures with lips where tiles meet ----
+var WRIM = { 4: [0xe9, 0xd0, 0x8e], 3: [0xf4, 0xec, 0xd0], 1: [0x5a, 0xae, 0xd2], 2: [0x5a, 0xae, 0xd2] };
+var T32C = new Map(), T32M = new Map();
+// a texture as packed pixels (optionally mixed 3:1 with a colour, for the foam line)
+function tex32(t, mix) { const C = mix ? T32M : T32C; if (C.has(t)) return C.get(t); const o = new Uint32Array(128 * 128);
+  for (let i = 0; i < 128 * 128; i++) { const q = i * 4; let r = t[q], g = t[q + 1], b = t[q + 2]; if (mix) { r = (r + mix[0] * 3) >> 2; g = (g + mix[1] * 3) >> 2; b = (b + mix[2] * 3) >> 2; } o[i] = (255 << 24 | b << 16 | g << 8 | r) >>> 0; }
+  C.set(t, o); return o; }
+var WGRIM = { summer: '#8fae44', spring: '#7cae46', autumn: '#a68a3c', winter: '#b8c6d8' };
+function chunkCanvas(cx, cy) {
+  if (!TEXR) return chunkCanvasOld(cx, cy);
+  const key = cx * 4096 + cy; let c = WCH.get(key);
+  if (c) { WCH.delete(key); WCH.set(key, c); return c; }
+  const N = CHK * 2, M = CHK + 2; c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d'), im = g.createImageData(N, N), D = im.data, x0 = cx * CHK, y0 = cy * CHK, T = new Uint8Array(M * M);
+  for (let y = -1; y <= CHK; y++) for (let x = -1; x <= CHK; x++) T[(y + 1) * M + x + 1] = tAt(x0 + x, y0 + y);
+  const s = seasonK(), grass = TEX[s === 'summer' ? 'grass' : 'grass_' + s] || TEX.grass, FO = COL.foam, D32 = new Uint32Array(D.buffer);
+  const pk = c => (255 << 24 | c[2] << 16 | c[1] << 8 | c[0]) >>> 0, gr = pk(hex(WGRIM[s] || WGRIM.summer));
+  const T32 = [tex32(TEX.water), tex32(TEX.shallow || TEX.water), tex32(TEX.shallow || TEX.water, FO), tex32(TEX.wet || TEX.sand), tex32(TEX.sand), tex32(grass)];
+  const RIM = { 4: pk(WRIM[4]), 3: pk(WRIM[3]), 1: pk(WRIM[1]), 2: pk(WRIM[2]) };
+  for (let y = 0; y < CHK; y++) for (let x = 0; x < CHK; x++) {
+    const X = x0 + x, Y = y0 + y, i = (y + 1) * M + x + 1, t = T[i], p0 = y * 2 * N + x * 2; let col = 0, tx = T32[t], it = null;
+    if (t >= 3) { let kind = kindAt(X, Y);
+      if (kind === 'iron' && t >= 4 && lavaAt(X, Y) >= 0) { for (let j = 0; j < 4; j++) { const xx = X + (j & 1) / 2, yy = Y + (j >> 1) / 2, q = lavaAt(xx, yy), n = vn(xx / 3.1 + 40, yy / 2.3 + 9); D32[p0 + (j & 1) + (j >> 1) * N] = pk(q < 0 || q > .8 ? LAVA_C[hash(xx * 2, yy * 2) < .5 ? 3 : 4] : n > .62 ? LAVA_C[3] : n > .54 ? LAVA_C[0] : n < .3 ? LAVA_C[2] : LAVA_C[1]); } continue; }
+      if (!ISLEPAL[kind]) kind = t === 5 && kind !== 'frost' && jungle(X, Y) + (hash(X * 3 + 11, Y * 7 + 5) - .5) * .16 > .66 && !(X > O.x - 45 && X < O.x + 175 && Y > O.y + 10 && Y < O.y + 215) ? 'dense' : null;
+      if (kind) { it = isleTex(kind, T32); tx = it[t]; } }
+    { const lo = Math.min(T[i - 1], T[i + 1], T[i - M], T[i + M]); if (lo < t && !(t === 2 && lo === 1)) col = it && t === 5 ? it.rim5 : it && t === 4 && it.rim4 ? it.rim4 : t === 5 ? gr : RIM[t] || 0; }
+    const p = y * 2 * N + x * 2;
+    if (col) { D32[p] = D32[p + 1] = D32[p + N] = D32[p + N + 1] = col; }
+    else { const u = (X * 2) & 127, v = (Y * 2) & 127, q = v * 128 + u; D32[p] = tx[q]; D32[p + 1] = tx[q + 1]; D32[p + N] = tx[q + 128]; D32[p + N + 1] = tx[q + 129]; }
+  }
+  const set = (X, Y, col) => { const x = X - x0, y = Y - y0; if (x < 0 || y < 0 || x >= CHK || y >= CHK) return; for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) { const p = ((y * 2 + dy) * N + x * 2 + dx) * 4; D[p] = col[0]; D[p + 1] = col[1]; D[p + 2] = col[2]; } };
+  for (let y = -2; y < CHK + 2; y++) for (let x = -3; x < CHK + 3; x++) { // water sparkles stay; textured grass has its own tufts
+    const X = x0 + x, Y = y0 + y; if (hash(X * 5 + 3, Y * 11 + 7) > 1 / 220) continue;
+    if (tAt(X, Y) === 0 && tAt(X + 3, Y) === 0) { set(X, Y, COL.water3); set(X + 1, Y - 1, COL.water3); set(X + 2, Y - 1, COL.water3); set(X + 3, Y, COL.water3); }
+  }
+  g.putImageData(im, 0, 0); g.imageSmoothingEnabled = false;
+  decals.query(x0, y0, x0 + CHK - 1, y0 + CHK - 1, d => {
+    if (d.path) { g.setTransform(2, 0, 0, 2, 0, 0); g.fillStyle = '#f4f1d8'; g.fillRect(d.x - x0, d.y - y0, 4, 3); g.fillStyle = '#d9d4b4'; g.fillRect(d.x - x0, d.y - y0 + 3, 4, 1); return; }
+    const s = S[d.k], a = WART && WART[d.k];
+    if (a && (d.k === 'dock' || d.k === 'wreck')) { const sp = WSPEC[d.k], im = a.f[0]; g.setTransform(1, 0, 0, 1, 0, 0);
+      const cxw = d.x + s.o.w / 2, cyw = d.k === 'dock' ? d.y + s.o.h / 2 : d.y + s.o.h; g.drawImage(im, Math.round((cxw - x0) * 2 - sp[1] / 2), Math.round((cyw - y0) * 2 - (d.k === 'dock' ? sp[2] / 2 : sp[2]))); return; }
+    g.setTransform(2, 0, 0, 2, 0, 0); g.drawImage(s.img, d.x - x0, d.y - y0);
+  });
+  WCH.set(key, c); if (WCH.size > 40) WCH.delete(WCH.keys().next().value);
+  return c;
+}
+const chunkReady = (cx, cy) => TEXR ? WCH.has(cx * 4096 + cy) : chunks.has(cx * 4096 + cy);
+XT.world = { ready: () => !!WART && !!TEXR, names: () => Object.keys(WART || {}), tex: () => Object.keys(TEX) };
+// test hook: put a build or wall down without builder mode
+XT.world.add = (kind, x, y) => { const B = BUILDS.find(b => b.id === kind); const w = B ? B.w : 8, h = B ? B.h : 8;
+  if (WALLHP[kind]) return addWall(x, y, 8, 8, kind, WALLHP[kind], 0, kind === 'gate' ? { gate: true } : {});
+  const o = { kind, x, y, w, h, layer: 0, hp: buildHP(kind), cd: 0, ht: 0 }; G.builds.push(o); buildGrid.add(o, x, y, x + w - 1, y + h - 1); return 1; };

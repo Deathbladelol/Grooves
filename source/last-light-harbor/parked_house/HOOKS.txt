@@ -1,0 +1,11 @@
+src/game.src.js: '  if (G.build)' -> '  if (G.home) { homeMove(dt, mx, my, m); p.moving = 0; }
+  else if (G.build)'
+src/game.src.js: '' -> '  if (G.home) return homeContext();
+'
+src/game.src.js: '' -> ' if (G.home) { if (!cancelPlace()) openFurn(); return; }'
+src/game.src.js: 'if (G.visit) return;' -> 'if (G.visit || G.home) return;'
+src/game.src.js: '' -> '  if (G.home) { drawHome(); drawMini(); blitMini(); return; }
+'
+src/x_e_glue.js: '' -> '  const hc = hutContext(); if (hc) return hc;
+'
+src/x_k_farm.js: '* seasonHunger();' -> '* seasonHunger() * restHunger();'
