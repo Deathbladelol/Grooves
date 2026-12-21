@@ -1,0 +1,72 @@
+# Last Light Harbor art handoff, version 12
+
+For Claude: these are your instructions. For people: tell Claude "look at the updated handoff, pull request #0".
+
+This pull request is only a delivery box. **Do not merge it.** It is updated in place whenever there is new art.
+
+## Get the files
+
+```
+git fetch origin pull/0/head && git checkout FETCH_HEAD -- handoff    # brings only the handoff/ folder into your working tree
+git reset -q handoff                                                    # keep it out of your commits (delete the folder when done)
+```
+
+If that is not possible, the same files are at `https://raw.githubusercontent.com/savagesquiid/Grooves/art-handoff/handoff/README.md` (and the other paths next to it).
+
+## Where things go
+
+The game is on the branch `claude/loving-franklin-yzmlbk`. PNGs go to `last-light-harbor/sprites/` and `last-light-harbor/img/`. Make code changes in `source/last-light-harbor/` (the `src/` modules, `index.html`, `hud.css`) and rebuild the site the way that folder's README describes, so the source and the built site stay the same.
+
+## Instructions
+
+```text
+This folder is the art handoff for Last Light Harbor, version 12. Everything you need is in it.
+
+STATUS (checked against the live game on 2026-12-20): versions 1 to 9 are already in the game: characters, spear combat, the whole cast, the world art, the workshop, weapons/icons/HUD, the arcade and slot cabinets and every weapon attack. Their data has been taken out of the handoff. Four things are left, in this order:
+  1. TREES (v10): 16 new tree sprites. Not in the game yet.
+  2. GRASS (v12): darker grass textures and the matching colours.
+  3. MENUS AND LANDSCAPE (v11): the in-game menu kit and landscape-only play on phones.
+  4. TOOLS (v12): the equipped weapon always stays in his hand; tools show only while their job is done.
+
+BEFORE YOU START: read the "Sprite handoff" note in the project's CLAUDE.md. It records the handoff version already implemented. 9 (or no note, since the game is at 9): do all four. 10: GRASS, MENUS, TOOLS. 11: GRASS and TOOLS. 12: nothing to do; tell the user. Below 9: the data you need is no longer here, ask the user for llh-handoff-v9.zip.
+
+READING THIS FOLDER: the data is `handoff.json`. Every picture is a real PNG in `sprites/` or `img/` with its final file name, and every code file is a real file. Nothing has to be decoded: where a step below says "decode", just copy the file.
+
+TREES (v10):
+T1. For each entry in trees.sprites, base64-decode png_base64 and save it as sprites/<file> (world_tree.png ... world_bigtree_winter.png), overwriting the old one.
+T2. The new trees are a few pixels bigger. Update each tree's entry in WSPEC (or wherever the game keeps world sprite sizes and pivots) with width, height and pivot from the JSON. Do not keep the old sizes (live_game_size_now shows what is there today).
+T3. Nothing else changes: same names, same pivot placement (bottom-centre of the trunk on the old spot), same variant hash (tree3 is now a pine), same season names.
+T4. Run the game, look at the camp and the forest in all four seasons, and show the user.
+
+GRASS (v12):
+G1. Decode grass.textures over sprites/terrain_grass.png, terrain_grass_spring.png and terrain_grass_autumn.png (winter is unchanged).
+G2. In game.js set the colours in grass.colours_in_game_js (WGRIM, COL.grass/grass2/tuft, SEAS.spring.pal and SEAS.autumn.pal), so the grass lips and any flat-coloured grass match the new textures. Clear any cached ground chunks (WCH / T32C) if they were built before the textures loaded.
+G3. Look at the camp in summer, spring and autumn and show the user.
+
+MENUS AND LANDSCAPE (v11):
+U1. Save ui.files: write each entry's "text" exactly as it is to its "file" (ui-kit.css next to style.css, ui-kit.js next to game.js). Decode ui.icons into img/ (ic_<name>_24.png and ic_<name>_32.png). The kit also uses icons the game already has (ui.also_uses_existing).
+U2. index.html: make the three changes in ui.index_html (viewport-fit=cover, the stylesheet link after hud.css, the script before </body>).
+U3. manifest.webmanifest: ui.manifest_webmanifest ("orientation": "landscape").
+U4. game.js: do ui.game_js. The important one: pause the game when a phone turns to portrait (LLH_UI.onPortrait). Also LB/RB flip menu pages on a gamepad.
+U5. Don't rename the ids and classes in ui.markup_it_relies_on. Don't add scrolling to any card: if you add a menu with a long list, add its selector to TARGETS in ui-kit.js (ui.paged_lists).
+U6. Test at phone landscape sizes (812x375 and 667x375), on a portrait phone (the turn-sideways screen should cover the game and pause it) and on desktop: the title, pause, every menu tab (Bag, Tools, Weapons, Items, Build, Treasures, Community, Goals), settings, saves, multiplayer, the arcade picker, a conversation and the death screen. No card may scroll; long lists show "1 / 3" page buttons. Show the user.
+U7. Follow ui.design_rules for any menu you add later.
+
+TOOLS (v12):
+K1. Read tools.rule: it is a deliberate game mechanic. The equipped weapon is always in his hand, whatever hotbar slot is selected. Tools are never drawn except during their own job.
+K2. Decode tools.sheets into sprites/ (hero_axe-chop_sheet.png and so on). They are laid out like the v9 attack sheets: 128 px frames, 8 rows, pivot (64, 78).
+K3. Follow tools.how: start each sheet where its "starts_when" says, hide the weapon while it plays, then go straight back to the weapon. Rod: cast once, loop wait while fishing, reel once at the end; delete the old line drawing in drawSpear().
+K4. Test every job in several directions: chop a tree with the axe, mine a rock and a cave wall, dig, fish from the shore (catch and walk away), place a wall and repair one, and attack in the middle of chopping. With each of 2 or 3 different weapons equipped, check the weapon is back in his hand right after every job. Show the user.
+```
+
+## When you are done
+
+Replace the "Sprite handoff" section in the project's CLAUDE.md with this, so next time "look at the updated handoff" is enough:
+
+```markdown
+## Sprite handoff
+- Where: pull request #0 of this repo ("Art handoff"), folder `handoff/`. It stays open and is updated in place; do not merge it.
+- Get the newest version: `git fetch origin pull/0/head && git checkout FETCH_HEAD -- handoff && git reset -q handoff`
+- Implemented handoff version: 12
+- When the user says "look at the updated handoff" (or similar), run the command above, read `handoff/README.md`, and apply every change newer than the implemented version. Then update the version number here and delete the `handoff/` folder again.
+```

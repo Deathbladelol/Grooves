@@ -1,0 +1,640 @@
+{
+ "handoff_version": 12,
+ "handoff_url": "https://github.com/Deathbladelol/Grooves/pull/0",
+ "status": {
+  "checked_against_live_game": "2026-12-20",
+  "game_url": "https://deathbladelol.github.io/Grooves/last-light-harbor/",
+  "already_in_the_game": [
+   {
+    "version": 1,
+    "what": "Wanderer, Elder, Chicken and Shadow Stalker: 8-direction sheets"
+   },
+   {
+    "version": 2,
+    "what": "Spear combat: armed idle/walk, thrust, sweep, spin, throw, flying spear"
+   },
+   {
+    "version": 3,
+    "what": "The Last Light Harbor cast: 24 characters plus the spitter's glob"
+   },
+   {
+    "version": 4,
+    "what": "Magma-dead redesign"
+   },
+   {
+    "version": 5,
+    "what": "Frost-dead redesign"
+   },
+   {
+    "version": 6,
+    "what": "World art and textured terrain for the home island"
+   },
+   {
+    "version": 7,
+    "what": "Workshop as a smithy"
+   },
+   {
+    "version": 8,
+    "what": "Weapons in the hand, 45 icons, speech bubbles and the wooden HUD (hud.css)"
+   },
+   {
+    "version": 9,
+    "what": "Animated arcade and slot cabinets, and an attack animation for every weapon"
+   }
+  ],
+  "to_do": [
+   {
+    "version": 10,
+    "what": "Trees redone: leaf-clump crowns in deeper greens, darker bark, and tree3 is now a layered pine. 16 sprites (4 trees x 4 seasons), a few pixels bigger than before."
+   },
+   {
+    "version": 11,
+    "what": "In-game menus and landscape play: a drop-in menu kit (ui-kit.css + ui-kit.js + 8 new pixel icons) that restyles every menu, splits long lists into pages so nothing scrolls, fixes the bag slots, and locks phones to landscape."
+   },
+   {
+    "version": 12,
+    "what": "Tools only while you use them: the equipped weapon stays in his hand; the axe, pickaxe, shovel, fishing rod and hammer appear only for their own job (7 new animations), then he goes straight back to the weapon. Also darker, calmer grass on the starting island."
+   }
+  ],
+  "older_data": "The sprite data for v1-v9 was removed from this page because the game already has it. If a file is ever lost, ask the user for llh-handoff-v9.zip."
+ },
+ "trees": {
+  "changed_in": 10,
+  "status": "NOT in the game yet: the live sprites/world_tree*.png and world_bigtree*.png are still the v6 trees.",
+  "how": "Overwrite sprites/world_<name>.png with each entry. The new trees are a few pixels wider/taller than the old ones, so also update each tree's entry in WSPEC (width, height and pivot) from this data; never hard-code the old 42x49 etc. Placement is unchanged: the pivot (bottom-centre of the trunk) goes where it went before, y-sort and the variant hash stay as they are.",
+  "scale": "1 sprite pixel = 0.5 world units (V2PX), nearest-neighbour.",
+  "sprites": [
+   {
+    "name": "tree",
+    "file": "world_tree.png",
+    "width": 46,
+    "height": 49,
+    "pivot": {
+     "x": 23,
+     "y": 46
+    },
+    "live_game_size_now": [
+     42,
+     49
+    ],
+    "replaces": "atlas 'tree' (S.tree)",
+    "note": "Pick tree / tree2 / tree3 per tree with a stable hash of its position so the forest varies (since v10, tree3 is a pine). Summer look.",
+    "in_this_folder": "sprites/world_tree.png"
+   },
+   {
+    "name": "tree_spring",
+    "file": "world_tree_spring.png",
+    "width": 46,
+    "height": 49,
+    "pivot": {
+     "x": 23,
+     "y": 46
+    },
+    "live_game_size_now": [
+     43,
+     50
+    ],
+    "replaces": "'tree' in spring",
+    "note": "Season skin: in applySeason use this instead of tree when the season is spring (replaces treeSkin's recolour). Same placement as tree.",
+    "in_this_folder": "sprites/world_tree_spring.png"
+   },
+   {
+    "name": "tree_autumn",
+    "file": "world_tree_autumn.png",
+    "width": 46,
+    "height": 49,
+    "pivot": {
+     "x": 23,
+     "y": 46
+    },
+    "live_game_size_now": [
+     42,
+     49
+    ],
+    "replaces": "'tree' in autumn",
+    "note": "Season skin: in applySeason use this instead of tree when the season is autumn (replaces treeSkin's recolour). Same placement as tree.",
+    "in_this_folder": "sprites/world_tree_autumn.png"
+   },
+   {
+    "name": "tree_winter",
+    "file": "world_tree_winter.png",
+    "width": 46,
+    "height": 50,
+    "pivot": {
+     "x": 23,
+     "y": 47
+    },
+    "live_game_size_now": [
+     48,
+     51
+    ],
+    "replaces": "'tree' in winter",
+    "note": "Season skin: in applySeason use this instead of tree when the season is winter (replaces treeSkin's recolour). Same placement as tree.",
+    "in_this_folder": "sprites/world_tree_winter.png"
+   },
+   {
+    "name": "tree2",
+    "file": "world_tree2.png",
+    "width": 41,
+    "height": 49,
+    "pivot": {
+     "x": 20,
+     "y": 47
+    },
+    "live_game_size_now": [
+     39,
+     48
+    ],
+    "replaces": "atlas 'tree' (S.tree)",
+    "note": "Pick tree / tree2 / tree3 per tree with a stable hash of its position so the forest varies (since v10, tree3 is a pine). Summer look.",
+    "in_this_folder": "sprites/world_tree2.png"
+   },
+   {
+    "name": "tree2_spring",
+    "file": "world_tree2_spring.png",
+    "width": 41,
+    "height": 49,
+    "pivot": {
+     "x": 20,
+     "y": 47
+    },
+    "live_game_size_now": [
+     39,
+     49
+    ],
+    "replaces": "'tree2' in spring",
+    "note": "Season skin: in applySeason use this instead of tree2 when the season is spring (replaces treeSkin's recolour). Same placement as tree2.",
+    "in_this_folder": "sprites/world_tree2_spring.png"
+   },
+   {
+    "name": "tree2_autumn",
+    "file": "world_tree2_autumn.png",
+    "width": 41,
+    "height": 49,
+    "pivot": {
+     "x": 20,
+     "y": 47
+    },
+    "live_game_size_now": [
+     39,
+     48
+    ],
+    "replaces": "'tree2' in autumn",
+    "note": "Season skin: in applySeason use this instead of tree2 when the season is autumn (replaces treeSkin's recolour). Same placement as tree2.",
+    "in_this_folder": "sprites/world_tree2_autumn.png"
+   },
+   {
+    "name": "tree2_winter",
+    "file": "world_tree2_winter.png",
+    "width": 41,
+    "height": 50,
+    "pivot": {
+     "x": 20,
+     "y": 48
+    },
+    "live_game_size_now": [
+     44,
+     49
+    ],
+    "replaces": "'tree2' in winter",
+    "note": "Season skin: in applySeason use this instead of tree2 when the season is winter (replaces treeSkin's recolour). Same placement as tree2.",
+    "in_this_folder": "sprites/world_tree2_winter.png"
+   },
+   {
+    "name": "tree3",
+    "file": "world_tree3.png",
+    "width": 40,
+    "height": 53,
+    "pivot": {
+     "x": 20,
+     "y": 50
+    },
+    "live_game_size_now": [
+     35,
+     52
+    ],
+    "replaces": "atlas 'tree' (S.tree)",
+    "note": "Pick tree / tree2 / tree3 per tree with a stable hash of its position so the forest varies (since v10, tree3 is a pine). Summer look.",
+    "in_this_folder": "sprites/world_tree3.png"
+   },
+   {
+    "name": "tree3_spring",
+    "file": "world_tree3_spring.png",
+    "width": 40,
+    "height": 53,
+    "pivot": {
+     "x": 20,
+     "y": 50
+    },
+    "live_game_size_now": [
+     35,
+     53
+    ],
+    "replaces": "'tree3' in spring",
+    "note": "Season skin: in applySeason use this instead of tree3 when the season is spring (replaces treeSkin's recolour). Same placement as tree3.",
+    "in_this_folder": "sprites/world_tree3_spring.png"
+   },
+   {
+    "name": "tree3_autumn",
+    "file": "world_tree3_autumn.png",
+    "width": 40,
+    "height": 53,
+    "pivot": {
+     "x": 20,
+     "y": 50
+    },
+    "live_game_size_now": [
+     35,
+     52
+    ],
+    "replaces": "'tree3' in autumn",
+    "note": "Season skin: in applySeason use this instead of tree3 when the season is autumn (replaces treeSkin's recolour). Same placement as tree3.",
+    "in_this_folder": "sprites/world_tree3_autumn.png"
+   },
+   {
+    "name": "tree3_winter",
+    "file": "world_tree3_winter.png",
+    "width": 40,
+    "height": 54,
+    "pivot": {
+     "x": 20,
+     "y": 51
+    },
+    "live_game_size_now": [
+     41,
+     53
+    ],
+    "replaces": "'tree3' in winter",
+    "note": "Season skin: in applySeason use this instead of tree3 when the season is winter (replaces treeSkin's recolour). Same placement as tree3.",
+    "in_this_folder": "sprites/world_tree3_winter.png"
+   },
+   {
+    "name": "bigtree",
+    "file": "world_bigtree.png",
+    "width": 73,
+    "height": 74,
+    "pivot": {
+     "x": 35,
+     "y": 69
+    },
+    "live_game_size_now": [
+     68,
+     73
+    ],
+    "replaces": "atlas 'bigtree'",
+    "note": "Summer look.",
+    "in_this_folder": "sprites/world_bigtree.png"
+   },
+   {
+    "name": "bigtree_spring",
+    "file": "world_bigtree_spring.png",
+    "width": 73,
+    "height": 75,
+    "pivot": {
+     "x": 35,
+     "y": 70
+    },
+    "live_game_size_now": [
+     69,
+     75
+    ],
+    "replaces": "'bigtree' in spring",
+    "note": "Season skin: in applySeason use this instead of bigtree when the season is spring (replaces treeSkin's recolour). Same placement as bigtree.",
+    "in_this_folder": "sprites/world_bigtree_spring.png"
+   },
+   {
+    "name": "bigtree_autumn",
+    "file": "world_bigtree_autumn.png",
+    "width": 73,
+    "height": 74,
+    "pivot": {
+     "x": 35,
+     "y": 69
+    },
+    "live_game_size_now": [
+     68,
+     73
+    ],
+    "replaces": "'bigtree' in autumn",
+    "note": "Season skin: in applySeason use this instead of bigtree when the season is autumn (replaces treeSkin's recolour). Same placement as bigtree.",
+    "in_this_folder": "sprites/world_bigtree_autumn.png"
+   },
+   {
+    "name": "bigtree_winter",
+    "file": "world_bigtree_winter.png",
+    "width": 73,
+    "height": 74,
+    "pivot": {
+     "x": 35,
+     "y": 69
+    },
+    "live_game_size_now": [
+     73,
+     73
+    ],
+    "replaces": "'bigtree' in winter",
+    "note": "Season skin: in applySeason use this instead of bigtree when the season is winter (replaces treeSkin's recolour). Same placement as bigtree.",
+    "in_this_folder": "sprites/world_bigtree_winter.png"
+   }
+  ]
+ },
+ "ui": {
+  "added_in": 11,
+  "what": "A drop-in skin for the menus the game already builds (.over > .card, .tabs, .recipes/.rec, .inv/.slot, .row, .field, .chk ...). It does not change game logic. ui-kit.css restyles; ui-kit.js splits long lists into pages (no scrolling anywhere), and on phones locks landscape and shows a 'turn your phone sideways' screen in portrait.",
+  "files": [
+   {
+    "file": "ui-kit.css",
+    "where": "next to style.css (the CSS points at img/...)",
+    "in_this_folder": "ui-kit.css"
+   },
+   {
+    "file": "ui-kit.js",
+    "where": "next to game.js",
+    "in_this_folder": "ui-kit.js"
+   }
+  ],
+  "icons": [
+   {
+    "name": "chest",
+    "use": "Treasures tab, Saves buttons",
+    "file_24": "img/ic_chest_24.png",
+    "file_32": "img/ic_chest_32.png"
+   },
+   {
+    "name": "flag",
+    "use": "Goals tab",
+    "file_24": "img/ic_flag_24.png",
+    "file_32": "img/ic_flag_32.png"
+   },
+   {
+    "name": "gear",
+    "use": "Settings buttons",
+    "file_24": "img/ic_gear_24.png",
+    "file_32": "img/ic_gear_32.png"
+   },
+   {
+    "name": "scroll",
+    "use": "Watch intro / Show me around",
+    "file_24": "img/ic_scroll_24.png",
+    "file_32": "img/ic_scroll_32.png"
+   },
+   {
+    "name": "trophy",
+    "use": "Leaderboard buttons",
+    "file_24": "img/ic_trophy_24.png",
+    "file_32": "img/ic_trophy_32.png"
+   },
+   {
+    "name": "book",
+    "use": "Help",
+    "file_24": "img/ic_book_24.png",
+    "file_32": "img/ic_book_32.png"
+   },
+   {
+    "name": "play",
+    "use": "Play / Continue / Resume / Wake up",
+    "file_24": "img/ic_play_24.png",
+    "file_32": "img/ic_play_32.png"
+   },
+   {
+    "name": "restart",
+    "use": "New game / Start over",
+    "file_24": "img/ic_restart_24.png",
+    "file_32": "img/ic_restart_32.png"
+   }
+  ],
+  "also_uses_existing": [
+   "img/ui_slot.png",
+   "img/ui_slot_on.png",
+   "img/ic_bag_32.png",
+   "img/ic_pick_32.png",
+   "img/ic_spear_32.png",
+   "img/ic_bandage_32.png",
+   "img/ic_hammer_32.png",
+   "img/ic_crew_24.png",
+   "img/ic_crew_32.png",
+   "img/ic_sound_24.png"
+  ],
+  "index_html": [
+   "In <head>, change the viewport meta to: <meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">",
+   "After <link rel=\"stylesheet\" href=\"hud.css\">, add: <link rel=\"stylesheet\" href=\"ui-kit.css\">",
+   "Just before </body> (after game.js), add: <script src=\"ui-kit.js\" defer></script>"
+  ],
+  "manifest_webmanifest": "Set \"orientation\": \"landscape\" (it is \"any\" now). Installed (home-screen) copies then open sideways.",
+  "game_js": [
+   "Pause on portrait: LLH_UI.onPortrait = isPortrait => { if (isPortrait && playing) openPause(); };  (use the game's own pause function; do not auto-resume when the phone turns back).",
+   "Gamepad: while any .over is open, LB / RB call LLH_UI.page(-1) / LLH_UI.page(1) to flip pages. Keyboard PageUp/PageDown and [ ] already work.",
+   "If code changes a menu's content without touching the DOM tree (rare), call LLH_UI.relayout().",
+   "Optional bug fix: unfound relics in the Treasures tab get <img src=\"data:\"> (a broken image). The kit hides it and draws a '?' slot, but giving them a real placeholder icon is cleaner."
+  ],
+  "paged_lists": "ui-kit.js pages these (TARGETS at the top of the file): '#title .card > ul' (how to play), '#menubody > .recipes' (every menu tab), '#settings' body, 'ol.board', '#svlist', '#winstats', '#topts'. A new menu with a long list: add its selector there; never make a card scroll.",
+  "landscape": "Phones: the first tap goes fullscreen and calls screen.orientation.lock('landscape') (works on Android Chrome). iPhone Safari cannot lock, so in portrait (coarse pointer, width <= 600 px) #llh-rotate covers the game with 'Turn your phone sideways'. On short screens (height <= 500 px) the page header is hidden and the frame goes edge to edge with safe-area padding.",
+  "markup_it_relies_on": "#title/#paused/#menu/#settings/#talk/#dead/#win/#saves/#coopov/#arcpick ids, #tabs [data-t=bag|tools|weapons|items|build|treasure|camp|goals], #menubody, #menuclose, the button ids on the title and pause cards (play, fresh, tintro, tsettings, tboard, tcoop, tsaves, resume, phelp, ptour, restart, mus, psettings, pboard, pcoop, psaves, wake, again, wincont). Renaming any of these means updating ui-kit.css.",
+  "design_rules": [
+   "Every menu is a parchment card with a wooden name plate (the card's first h2).",
+   "One green 'go' button per screen (the thing you most likely want); red only for actions that lose progress (start over, erase, log out).",
+   "Touch targets at least 44 px (40 px inside dense lists), 8 px apart.",
+   "Pixel icons from img/ (24 px in buttons, 32 px in tabs and slots); never emoji.",
+   "Nothing scrolls: long content is split into pages (buttons, swipe, PageUp/PageDown, [ ]).",
+   "Pixelify Sans for labels and buttons; the system font for body text, never below 12.5 px.",
+   "Animations are short (under 0.2 s) and switch off with prefers-reduced-motion."
+  ]
+ },
+ "tools": {
+  "added_in": 12,
+  "rule": "The weapon he has equipped (curWeapon()) is ALWAYS the thing in his hand: standing, walking, attacking, and no matter which hotbar slot is selected. This is on purpose. A tool is never drawn just because it is owned or selected; it appears ONLY while its own job is being done, as the sheets below, and the moment the job's animation ends he is holding his weapon again.",
+  "how": [
+   "Each sheet is like the v9 attack sheets: 8 rows (S, SE, E, NE, N, NW, W, SW), 128 px frames, pivot (64, 78) = his feet. The tool is drawn inside the sheet.",
+   "When a job in the list starts: stop drawing the weapon (skip drawWeapon / drawWeaponV2 and the armed sheets) and play the tool's sheet from frame 1 with its own timer at its fps, the row from his facing (p.fx, p.fy). Use the same mechanism as the weapon attacks (p._wa with lock), so heroAnimOn() / heroHasWeapon() already hide the weapon while it plays.",
+   "When a once-sheet ends, go straight back to the normal sheets for the equipped weapon (armed idle/walk for the spear). Nothing is left in his hand.",
+   "Gathering no longer sets p.atk = .2 for a tool job (that played the weapon's swing). Keep p.atk only where no tool is used (a tree without an axe, bushes, fiber): those still use the weapon swing, as now.",
+   "Apply the hit (node hp, mineTile, sound, burst) on impact_frame for the best feel, or keep it instant; either works. Holding or pressing the action again repeats the sheet from frame 1 after it ends.",
+   "Movement is locked while a once-sheet plays. Fishing: moving already cancels it (p.fish = 0): cut straight back to the weapon, no reel.",
+   "If a zombie comes and the player attacks during a tool sheet, cancel the tool sheet at once and attack with the weapon.",
+   "On a boat, use the same rod sheets if the hero is drawn full-body in the boat; if not, keep the boat fishing as it is."
+  ],
+  "sheets": [
+   {
+    "file": "hero_axe-chop_sheet.png",
+    "tool": "axe",
+    "move": "chop",
+    "frames": 6,
+    "fps": 14,
+    "playback": "once",
+    "seconds": 0.43,
+    "impact_frame": 4,
+    "starts_when": "Chopping a tree while G.tools.axe is owned (the tree node action in context()).",
+    "frame_width": 128,
+    "frame_height": 128,
+    "pivot": {
+     "x": 64,
+     "y": 78
+    },
+    "in_this_folder": "sprites/hero_axe-chop_sheet.png"
+   },
+   {
+    "file": "hero_pick-mine_sheet.png",
+    "tool": "pick",
+    "move": "mine",
+    "frames": 6,
+    "fps": 12,
+    "playback": "once",
+    "seconds": 0.5,
+    "impact_frame": 5,
+    "starts_when": "Mining a rock node, and mineTile() in the caves (walls, ore, gems).",
+    "frame_width": 128,
+    "frame_height": 128,
+    "pivot": {
+     "x": 64,
+     "y": 78
+    },
+    "in_this_folder": "sprites/hero_pick-mine_sheet.png"
+   },
+   {
+    "file": "hero_shovel-dig_sheet.png",
+    "tool": "shovel",
+    "move": "dig",
+    "frames": 7,
+    "fps": 12,
+    "playback": "once",
+    "seconds": 0.58,
+    "impact_frame": 3,
+    "starts_when": "dig() (G key / the dig button): play it, then run the dig itself (treasure or the hole and goDown) when the sheet ends.",
+    "frame_width": 128,
+    "frame_height": 128,
+    "pivot": {
+     "x": 64,
+     "y": 78
+    },
+    "in_this_folder": "sprites/hero_shovel-dig_sheet.png"
+   },
+   {
+    "file": "hero_rod-cast_sheet.png",
+    "tool": "rod",
+    "move": "cast",
+    "frames": 5,
+    "fps": 12,
+    "playback": "once",
+    "seconds": 0.42,
+    "release_frame": 4,
+    "starts_when": "Starting to fish (p.fish is set). Then go straight into rod-wait.",
+    "frame_width": 128,
+    "frame_height": 128,
+    "pivot": {
+     "x": 64,
+     "y": 78
+    },
+    "in_this_folder": "sprites/hero_rod-cast_sheet.png"
+   },
+   {
+    "file": "hero_rod-wait_sheet.png",
+    "tool": "rod",
+    "move": "wait",
+    "frames": 2,
+    "fps": 3,
+    "playback": "loop",
+    "seconds": 0.67,
+    "starts_when": "While p.fish > 0. Frame 2 is the bobber dipping. The line and bobber are in the sprite: delete the old fishing line in drawSpear().",
+    "frame_width": 128,
+    "frame_height": 128,
+    "pivot": {
+     "x": 64,
+     "y": 78
+    },
+    "in_this_folder": "sprites/hero_rod-wait_sheet.png"
+   },
+   {
+    "file": "hero_rod-reel_sheet.png",
+    "tool": "rod",
+    "move": "reel",
+    "frames": 4,
+    "fps": 12,
+    "playback": "once",
+    "seconds": 0.33,
+    "starts_when": "Once, when p.fish runs out (catch or miss), at the same moment as the toast.",
+    "frame_width": 128,
+    "frame_height": 128,
+    "pivot": {
+     "x": 64,
+     "y": 78
+    },
+    "in_this_folder": "sprites/hero_rod-reel_sheet.png"
+   },
+   {
+    "file": "hero_hammer-build_sheet.png",
+    "tool": "hammer",
+    "move": "build",
+    "frames": 6,
+    "fps": 16,
+    "playback": "once",
+    "seconds": 0.38,
+    "impact_frames": [
+     3,
+     5
+    ],
+    "starts_when": "placeBuild() when something is placed, and repairing a wall (Repair action).",
+    "frame_width": 128,
+    "frame_height": 128,
+    "pivot": {
+     "x": 64,
+     "y": 78
+    },
+    "in_this_folder": "sprites/hero_hammer-build_sheet.png"
+   }
+  ]
+ },
+ "grass": {
+  "changed_in": 12,
+  "what": "The grass textures are about 15% darker and a little less yellow, so the island is calmer and the characters, trees and buildings stand out. Summer, spring and autumn change; winter, sand, wet sand and water stay the same.",
+  "textures": [
+   {
+    "file": "terrain_grass.png",
+    "in_this_folder": "sprites/terrain_grass.png"
+   },
+   {
+    "file": "terrain_grass_spring.png",
+    "in_this_folder": "sprites/terrain_grass_spring.png"
+   },
+   {
+    "file": "terrain_grass_autumn.png",
+    "in_this_folder": "sprites/terrain_grass_autumn.png"
+   }
+  ],
+  "colours_in_game_js": [
+   {
+    "where": "WGRIM (the grass lip where grass meets sand/path)",
+    "set": {
+     "summer": "#78953f",
+     "spring": "#67963e",
+     "autumn": "#92773a"
+    },
+    "winter": "unchanged"
+   },
+   {
+    "where": "COL (flat grass colours, line 65)",
+    "set": {
+     "grass": "#97b44f",
+     "grass2": "#89a744",
+     "tuft": "#5f8436"
+    },
+    "note": "leave jgrass, dgrass and rgrass (other islands) alone"
+   },
+   {
+    "where": "SEAS.spring.pal",
+    "set": {
+     "grass": "#8dba56",
+     "grass2": "#7fae4c",
+     "tuft": "#4c8231"
+    }
+   },
+   {
+    "where": "SEAS.autumn.pal",
+    "set": {
+     "grass": "#b49f50",
+     "grass2": "#bd8b44",
+     "tuft": "#8c5828"
+    }
+   }
+  ]
+ }
+}
