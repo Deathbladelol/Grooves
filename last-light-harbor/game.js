@@ -753,7 +753,7 @@ function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add(
 const img = (src, alt = '') => `<img class="ico" src="${src}" alt="${alt}">`;
 function hudUpdate() {
   const r = G.res;
-  const shown = RES.filter(k => k === 'coins' || k === 'wood' || r[k] > 0 || ['stone', 'fiber', 'food'].includes(k));
+  const shown = RES.filter(k => k === 'coins' || k === 'wood' || r[k] > 0 || (!PHONEHUD.matches && ['stone', 'fiber', 'food'].includes(k)));
   const resKey = shown.map(k => k + r[k]).join();
   if ($('res').dataset.k !== resKey) { $('res').dataset.k = resKey; $('res').innerHTML = shown.map(k => `<span title="${RNAME[k]}">${img(IC[k], RNAME[k])}${fmtN(r[k])}</span>`).join(''); }
   const owned = TOOLS.filter(t => G.tools[t.id] && (t.spr.startsWith('t_') || t.boat));
@@ -2552,6 +2552,10 @@ function hudV2(night, cave, left) {
 }
 $('mute').innerHTML = '<img src="img/ic_sound_32.png" alt=""><em>M</em>';
 XT.hud = { wh: () => Object.keys(WHAND), bub: () => Object.keys(BUB), icon32 };
+// phones: fewer counters (only what you have), and the guide box opens on a tap
+var PHONEHUD = matchMedia('(pointer:coarse) and (max-height:520px),(pointer:coarse) and (max-width:560px)');
+PHONEHUD.addEventListener?.('change', () => { $('res').dataset.k = ''; if (G) hudUpdate(); });
+document.addEventListener('click', e => { const c = e.target.closest && e.target.closest('#coach'); if (c && !e.target.closest('button')) c.classList.toggle('open'); });
 
 // ---- x_ah_attack.js ----
 // ================= the hero's attack animations (sprite handoff v9) and the spear combo (v2) =================
