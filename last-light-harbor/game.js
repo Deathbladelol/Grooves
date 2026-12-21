@@ -226,6 +226,7 @@ const jingle = () => { sfx(523, .12, 'triangle', .06); setTimeout(() => sfx(659,
 // ================= data =================
 const RES = ['coins', 'wood', 'stone', 'fiber', 'scrap', 'food', 'bandage'];
 const RNAME = { coins: 'coins', wood: 'wood', stone: 'stone', fiber: 'fiber', scrap: 'scrap', food: 'food', bandage: 'bandage' };
+const PERMA = { tree: 1, rock: 1, pebble: 1 }; // cleared for good: never regrow
 const NODE = {
   tree: { hp: 3, block: [4, 3, 11], label: 'Chop', give: { wood: 2 } },
   rock: { hp: 3, block: [6, 3, 0], label: 'Mine', give: { stone: 3 }, need: 'pick' },
@@ -1241,7 +1242,7 @@ function mineTile(tx, ty) {
   const i = ty * CW + tx, t = CAVE[i]; G.p.atk = .2; G.p.mined = time; sfx(240, .06, 'square', .05);
   burst(tx * CT + 4, ty * CT + 4, t === 2 ? '#ff9a2e' : t === 3 ? '#7fe0f0' : '#8d8a99', 4, 20);
   if (--CHP[i] > 0 && !G.relics.miner) return;
-  CAVE[i] = 0; const g = { stone: 1 }; if (t === 2) g.scrap = 1 + (rand() * 2 | 0); if (t === 3) g.coins = 6 + (rand() * 6 | 0);
+  CAVE[i] = 0; (G.x.mined = G.x.mined || []).push(i); const g = { stone: 1 }; if (t === 2) g.scrap = 1 + (rand() * 2 | 0); if (t === 3) g.coins = 6 + (rand() * 6 | 0);
   toast(gain(g)); if (t === 3) jingle(); reveal();
 }
 function hurtZombie(z, dmg, dx, dy, d, kb = 7) {
@@ -1257,7 +1258,7 @@ function sunrise() {
   const p = G.p;
   G.phase = 'day'; G.t = 0; G.res.coins += 5; if (p.hp < p.max) p.hp++;
   const burnt = G.zs.filter(z => z.night).length; G.zs = G.zs.filter(z => !z.night);
-  for (const n of G.nodes) if (n.hp <= 0 && rand() < (n.k === 'tree' ? .5 : n.k === 'rock' ? .2 : .6)) n.hp = n.max;
+  for (const n of G.nodes) if (n.hp <= 0 && !PERMA[n.k] && rand() < .6) n.hp = n.max; // trees, rocks and stones you clear stay cleared
   if (G.crates.filter(c => !c.chest).length < 220) spawnCrates(40);
   for (const w of wrecks) if (rand() < .4 && !G.crates.some(c => c.chest && c.x === w.x)) G.crates.push({ x: w.x, y: w.y, chest: true });
   spawnWanderers(); if (G.npcs.filter(n => !n.isl).length < 7) spawnNPCs(2 + (rand() * 2 | 0));
@@ -3513,11 +3514,12 @@ XT.addZombie = (t, x, y, n) => addZombie(t, x, y, false, 0, !!n); XT.touchPillar
 
 // ---- x_f_social.js ----
 // ================= saving the world, leaderboard, visiting friends =================
-const keepX = ['toured', 'beacons', 'visited', 'q', 'jobs', 'offers', 'offerDay', 'kt', 'hut', 'stash', 'box', 'work', 'wlv', 'rare', 'scouted', 'casDay', 'casN', 'deaths', 'signal', 'final', 'won', 'bossKills', 'nightsOk', 'frostHeart', 'jobsDone', 'grave', 'wx', 'food', 'buffs', 'plantPref', 'harvests', 'waters', 'cooked', 'meals', 'stepV', 'tips', 'guideOff', 'pins', 'pinN', 'pinsMade', 'ach', 'caved', 'dog', 'feasts', 'cooped', 'loads', 'dogSpot', 'barks', 'seasons', 'years', 'pens', 'flock', 'animals', 'eggsGot', 'milkGot', 'tamed', 'lostAnimals', 'wildGen', 'choir'];
+const keepX = ['toured', 'beacons', 'visited', 'q', 'jobs', 'offers', 'offerDay', 'kt', 'hut', 'stash', 'box', 'work', 'wlv', 'rare', 'scouted', 'casDay', 'casN', 'deaths', 'signal', 'final', 'won', 'bossKills', 'nightsOk', 'frostHeart', 'jobsDone', 'grave', 'wx', 'food', 'buffs', 'plantPref', 'harvests', 'waters', 'cooked', 'meals', 'stepV', 'tips', 'guideOff', 'pins', 'pinN', 'pinsMade', 'ach', 'caved', 'dog', 'feasts', 'cooped', 'loads', 'dogSpot', 'barks', 'seasons', 'years', 'pens', 'flock', 'animals', 'eggsGot', 'milkGot', 'tamed', 'lostAnimals', 'wildGen', 'choir', 'mined'];
 function xSave() {
   const x = G.x, o = {}; for (const k of keepX) if (x[k] !== undefined) o[k] = x[k];
   const now = { crates: new Set(G.crates.map(c => c.id)), gold: new Set(G.gold.map(c => c.id)), spots: new Set(G.spots.map(c => c.id)), cchests: new Set(G.cchests.map(c => c.id)), npcs: new Set(G.npcs.map(c => c.id)) };
   o.gone = []; for (const k in x.ids0) for (const id of x.ids0[k]) if (!now[k].has(id)) o.gone.push(id);
+  o.nodes = G.nodes.filter(n => n.hp < n.max).map(n => [Math.round(n.x), Math.round(n.y), Math.max(0, n.hp)]); // chopped, broken and half-chopped
   o.holes = G.holes.map(h => [h.x, h.y]); o.treasures = G.treasures.map(t => [t.x, t.y]);
   o.bags = G.bags.filter(b => b.items.length).slice(-30).map(b => [b.x | 0, b.y | 0, b.layer, b.items.map(i => [i.id, i.n]), b.grave ? 1 : 0]);
   o.cells = G.cells.map(c => [c.st, Math.round(c.g), c.crop || 0, Math.round(c.wet || 0)]); o.camp = campWalls().map(w => w.hp);
@@ -3536,6 +3538,8 @@ function xLoad(s, sv) {
   for (const [hx, hy] of s.holes || []) { const tx = Math.max(2, Math.min(CW - 3, Math.floor(hx / CS / CT))), ty = Math.max(2, Math.min(CH - 3, Math.floor(hy / CS / CT)));
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) CAVE[(ty + j) * CW + tx + i] = 0; G.holes.push({ x: hx, y: hy, cx: tx * CT + 4, cy: ty * CT + 6 }); }
   for (const [tx, ty] of s.treasures || []) G.treasures.push({ x: tx, y: ty });
+  if (s.nodes && s.nodes.length) { const hp = new Map(s.nodes.map(([x, y, h]) => [x + ',' + y, h])); for (const n of G.nodes) { const h = hp.get(Math.round(n.x) + ',' + Math.round(n.y)); if (h != null) n.hp = Math.min(n.max, h); } }
+  for (const i of x.mined || []) if (i >= 0 && i < CAVE.length) CAVE[i] = 0;
   for (const [bx, by, layer, items, grave] of s.bags || []) G.bags.push({ x: bx, y: by, layer, items: items.map(([id, n]) => ({ id, n })), grave: !!grave });
   (s.cells || []).forEach(([st, g, cr, wet], i) => { if (G.cells[i]) { G.cells[i].st = st; G.cells[i].g = g; G.cells[i].crop = cr && CROPS[cr] ? cr : null; G.cells[i].wet = wet || 0; } });
   const cw = campWalls(); if ((x.hut || 1) >= 3) for (const w of cw) { w.max += 3; w.hp += 3; }
@@ -3613,6 +3617,7 @@ $('visitleave').onclick = leaveVisit;
 addEventListener('keydown', e => { if (e.key === 'Escape' && G && G.visit && running && $('board').hidden) { e.preventDefault(); e.stopImmediatePropagation(); leaveVisit(); } }, true);
 function titleX() { backupTitle(); }
 XT.visitCamp = (id, n) => visitCamp(id, n); XT.leaveVisit = () => leaveVisit(); XT.openBoard = f => openBoard(f); XT.snapshot = () => snapshotSave(); XT.applySave = sv => applySave(sv);
+XT.sunrise = () => sunrise(); XT.mine = (tx, ty) => mineTile(tx, ty); XT.cave = (tx, ty) => cAt(tx, ty);
 
 // ---- x_g_light.js ----
 // ================= sunlight, cast shadows and light play =================
