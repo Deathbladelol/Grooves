@@ -1,0 +1,123 @@
+/* ===== one look for every screen: wood-and-brass frames, parchment pages (same art as the HUD) ===== */
+:root{--paper:#f4e9cf;--paper-2:#e9d9b3;--paper-line:#c9ae7c;--ink-d:#2b1d14;--ink-m:#5d4633;--go:#4c8a35;--go-hi:#7cb955;--go-lo:#2f5f22}
+header{display:none}
+#frame{margin:0;border:0;border-radius:0;box-shadow:none}
+body:not(.touch) #tbtn{display:none}
+body:has(#title:not([hidden])) :is(.hud,#mini,#qbtn,#touch),body:has(#login:not([hidden])) :is(.hud,#mini,#qbtn,#touch){display:none!important}
+
+/* pages */
+.over{background:rgba(9,8,18,.5);backdrop-filter:none;-webkit-backdrop-filter:none}
+.card{border:16px solid transparent;border-image:url(img/ui_panel.png) 8/16px stretch;border-radius:0;background:var(--paper) padding-box;box-shadow:0 18px 50px rgba(0,0,0,.5);color:var(--ink-d);padding:12px 14px;image-rendering:pixelated;scrollbar-color:#8a5a34 transparent;scrollbar-width:thin}
+body.night .card{border-image-source:url(img/ui_panel_night.png)}
+.card h2{color:var(--ink-d);font-size:28px}
+.card p,.card small{color:var(--ink-m)}
+.card p b,.card small b{color:var(--ink-d)}
+
+/* buttons: wood by default, green for the thing you most likely want */
+.card .btn,.rec .btn{border:2px solid #1a1224;border-radius:3px;background:linear-gradient(#a8683a,#8a5029);box-shadow:inset 0 2px 0 #cf9159,inset 0 -3px 0 #623516;text-shadow:1px 1px 0 #1a1224;font-weight:600}
+.card .btn:active:not([disabled]){box-shadow:inset 0 2px 0 #623516}
+:is(#play,#resume,#lgo,#wake,#cjoin):not([disabled]),.rec .btn:is([data-c],[data-w],[data-am],[data-i],[data-u],[data-e],[data-b],[data-hut],[data-up]):not([disabled]){background:linear-gradient(#5f9f43,var(--go))!important;box-shadow:inset 0 2px 0 var(--go-hi),inset 0 -3px 0 var(--go-lo)!important}
+.card .btn[disabled]{opacity:1;background:#d3c197;color:#806a4d;text-shadow:none;box-shadow:none;border-color:#b89c6c}
+.card .btn.on,.card .btn[aria-pressed=true]{outline:2px solid var(--gold);outline-offset:1px}
+.card input:not([type=checkbox]):not([type=range]){border:2px solid #1a1224;border-radius:3px;background:#fffaf0;color:var(--ink-d)}
+
+/* rows and slots */
+.rec{background:#fbf3df;border:0;border-radius:3px;box-shadow:0 0 0 1px var(--paper-line),0 2px 0 var(--paper-line);padding:8px 10px;grid-template-columns:48px minmax(0,1fr) auto}
+.rec .pic{width:48px;height:48px;border:0;border-radius:0;background:url(img/ui_slot.png) center/48px 48px}
+.rec .pic img{max-width:32px;max-height:32px}
+.rec b{font-size:17px;font-weight:600;line-height:1.15}
+.cost{font-size:15px;gap:10px}.cost .ico{width:24px;height:24px;margin:-4px 0}
+.cost .no{color:#b3261e}.cost .no .ico{opacity:.55}
+.inv{grid-template-columns:repeat(10,46px);gap:4px;max-width:none;width:auto;justify-content:center}
+.inv .slot,.inv .slot.hb{width:46px;height:46px;background:url(img/ui_slot.png)!important;border:0;box-shadow:none}
+.inv .slot.hb{box-shadow:0 0 0 2px var(--gold)}.inv .slot.on{background:url(img/ui_slot_on.png)!important}
+#portrait{background:#3a2a24;border:2px solid #1a1224;border-radius:0;box-shadow:0 0 0 2px var(--paper-line)}
+#trole{color:#93501f}
+
+/* the big menu: tabs down the side, fixed size so it doesn't jump between pages */
+#menu .card.wide{max-width:940px;height:min(640px,100%);display:grid;grid-template:auto minmax(0,1fr)/172px minmax(0,1fr);gap:8px 16px;overflow:hidden;position:relative}
+#menu .tabs{grid-row:1/3;flex-direction:column;flex-wrap:nowrap;gap:3px;margin:-12px 0 -12px -14px;padding:10px 0 10px 8px;background:#3b2620;box-shadow:inset -3px 0 0 #1a1224;overflow:auto;scrollbar-width:none}
+#menu .tabs .btn{display:flex;align-items:center;gap:8px;min-height:44px;padding:2px 8px;text-align:left;background:none;border:0;border-radius:3px 0 0 3px;box-shadow:none;color:#e8d6b0;font-size:16px;flex:0 0 auto}
+#menu .tabs .btn img{width:32px;height:32px}
+#menu .tabs .btn:hover{background:rgba(255,255,255,.07)}
+#menu .tabs .btn[aria-selected=true]{background:var(--paper);color:var(--ink-d);text-shadow:none}
+.mhead{display:flex;align-items:center;gap:14px;padding-right:92px;min-height:40px}
+#menures{display:flex;flex-wrap:wrap;gap:0 12px;font-size:16px;color:var(--ink-m)}#menures span{display:inline-flex;align-items:center}
+#menures .ico{width:24px;height:24px}
+#menubody{overflow:auto;padding:2px 6px 8px 2px;scrollbar-width:thin;scrollbar-color:#b08a55 transparent}
+#menubody .recipes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#menubody .recipes>:not(.rec){grid-column:1/-1}
+#menuclose{position:absolute;right:10px;top:10px;min-height:38px;padding:2px 12px;font-size:15px}
+
+/* title and login: the camp at dusk, menu on the left */
+#title,#login{background:linear-gradient(90deg,rgba(10,7,20,.88),rgba(10,7,20,.62) 32%,rgba(10,7,20,0) 62%),linear-gradient(rgba(255,120,60,.2),rgba(80,40,110,.16) 45%,rgba(14,12,40,.34));justify-content:flex-start;padding:0 0 0 max(28px,6vw)}
+#title .card{max-width:392px;background:none;border:0;box-shadow:none;padding:0;gap:14px;max-height:100%;padding:16px 4px;scrollbar-width:none}
+#title .card>h2,#title .logo h2,#login .card>h2{margin:0;padding:0;border:0;background:none;text-align:left;color:#ffd97a;font-size:66px;line-height:.86;letter-spacing:0;text-shadow:0 3px 0 #a4441f,0 6px 0 #1a1224,0 0 34px rgba(255,150,60,.5)}
+#title .logo h2 span{display:block}
+#title .logo p{color:#f3e3c2;font:500 18px/1.35 'Pixelify Sans',system-ui,sans-serif;margin-top:16px}
+#title .card p{color:#e4d3b2}#title .card p b{color:#ffd97a}
+#title .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#title .row .btn{min-height:44px;font-size:16px}
+#title #play{grid-column:1/-1;order:-3;min-height:58px;font-size:24px}#title #tcoop{order:-2}#title #fresh{order:-1}
+#title #play[disabled]{font-size:18px}
+#howto{color:#f3e3c2}#howto summary{cursor:pointer;font-size:16px;padding:6px 0;text-decoration:underline;text-underline-offset:4px}
+#howto summary:focus-visible{outline:2px solid var(--gold)}
+#title .card #howto ul{columns:1;padding:10px 12px 10px 28px;background:rgba(16,10,22,.86);max-height:34vh;overflow:auto;font-size:14px}
+#login .card{max-width:400px;padding:14px 16px;gap:8px}
+#login .card>h2{font-size:34px;text-align:center;text-shadow:0 2px 0 #a4441f,0 4px 0 #1a1224}
+#login #lguest{order:-1;font:600 17px 'Pixelify Sans',system-ui;color:#fff;text-decoration:none;text-shadow:1px 1px 0 #1a1224;padding:10px;border:2px solid #1a1224;border-radius:3px;background:linear-gradient(#5f9f43,var(--go));box-shadow:inset 0 2px 0 var(--go-hi),inset 0 -3px 0 var(--go-lo)}
+#login .card>h2{order:-2}
+
+/* pause */
+#paused .card{max-width:360px}
+#paused .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#paused #resume{grid-column:1/-1;min-height:54px;font-size:21px}
+
+/* level up: three cards side by side */
+#lvlup .card{max-width:680px;text-align:center}
+.lvopts{grid-template-columns:repeat(3,1fr);gap:10px}
+.lvopts .btn{align-items:center;justify-content:center;text-align:center;min-height:128px;gap:8px;padding:12px}
+.lvopts .btn b{font-size:20px;font-weight:600}.lvopts .btn small{color:#ffeccb;font-size:14px;line-height:1.35}
+
+/* builder bar */
+#bbar{justify-content:safe center;gap:3px;scrollbar-width:thin}
+#bbar .bb:first-child,#bbar .bb:last-child{margin:0}
+.bb{width:76px;min-width:0;max-width:none;height:72px;border:8px solid transparent;border-image:url(img/ui_panel.png) 8/8px stretch;border-radius:0;background:var(--fill) padding-box;color:var(--ink);box-shadow:none;padding:0;justify-content:space-between}
+.bb b{font-size:11px;font-weight:500;letter-spacing:-.3px;max-width:72px;overflow:hidden;text-overflow:ellipsis;margin:0 -4px}
+.bb img{height:26px}.bb em{color:var(--gold);left:-2px;top:-3px;font-size:12px}
+.bb small{display:flex;justify-content:center;color:var(--ink-2);font:500 12px 'Pixelify Sans',system-ui;margin-bottom:-3px}
+.bb small i{display:inline-flex;align-items:center;font-style:normal}.bb small .ico{width:16px;height:16px;margin:0}
+.bb.on{background:#6b4320 padding-box;border-color:transparent;box-shadow:0 0 0 2px var(--gold)}
+.bb.no{filter:saturate(.5)}.bb.no small{color:#ff9d8f}
+.bb.done{justify-content:center;background:#8a5029 padding-box}
+body.building #act,body.touch.building #act{bottom:90px}
+
+/* HUD tidying */
+@media (min-width:561px){#toast{top:14px}#achpop{top:62px}}
+body.building #wpn{display:none}
+#tl:has(#coach:not([hidden])) #goal{display:none}
+#coach{max-width:300px;background:var(--paper) padding-box;box-shadow:none;padding:4px 8px 6px}
+#coach .btn{border:2px solid #1a1224;border-radius:3px;background:linear-gradient(#a8683a,#8a5029);box-shadow:inset 0 2px 0 #cf9159,inset 0 -2px 0 #623516;text-shadow:1px 1px 0 #1a1224;font-weight:600;font-size:13px;min-height:32px;padding:2px 10px}
+
+@media (max-width:760px),(max-height:520px){
+  .card{border-width:8px;border-image-width:8px;padding:8px 10px}
+  #menu.over{padding:4px}
+  #menu .card.wide{height:100%;grid-template:auto auto minmax(0,1fr)/minmax(0,1fr);gap:4px}
+  #menu .tabs{grid-row:auto;flex-direction:row;margin:-8px -10px 0;padding:4px 60px 0 4px;box-shadow:inset 0 -3px 0 #1a1224}
+  #menu .tabs .btn{border-radius:3px 3px 0 0;padding:2px 8px;font-size:14px}#menu .tabs .btn img{width:24px;height:24px}
+  #menu .tabs .btn:not([aria-selected=true]) span{display:none}
+  .mhead{min-height:26px;padding-right:0}.mhead h2{display:none}#menures{font-size:14px}
+  #menuclose{right:4px;top:4px;font-size:13px;padding:2px 8px;min-height:44px}
+  .inv{grid-template-columns:repeat(auto-fit,46px);width:100%}
+  #title,#login{padding-left:20px}
+  #title .logo h2{font-size:44px}#title .logo p{font-size:14px;margin-top:10px}#title .card{gap:8px}
+  #title #play{min-height:46px;font-size:20px}#title .row{gap:5px}
+  .lvopts .btn{min-height:84px;padding:6px}.lvopts .btn b{font-size:15px}.lvopts .btn small{font-size:12px}
+}
+@media (max-width:760px){#menubody .recipes{grid-template-columns:1fr}.lvopts{grid-template-columns:1fr}.lvopts .btn{min-height:56px}
+  #title,#login{background:linear-gradient(rgba(10,7,20,.8),rgba(10,7,20,.35));justify-content:center;padding:0 16px}#title .logo h2{text-align:center;font-size:52px}#title .logo p{text-align:center}}
+@media (max-height:520px) and (min-width:761px){#title .card{max-width:560px}#title .logo h2 span{display:inline}#title .row{grid-template-columns:repeat(4,1fr)}#title .row .btn{font-size:14px;padding:4px}#title .logo h2{font-size:42px}#title #play{font-size:20px}#login .card .fine{display:none}}
+
+#login .card>h2{line-height:1.1;margin-bottom:4px}
+.over:not([hidden])~#banner,.hud:has(~ #lvlup:not([hidden])) #banner{opacity:0}
+.ltabs .btn:not(.on),.card .btn.small:not(.on):not([disabled]):is([aria-pressed=false]){background:#d3c197;color:#4d3826;text-shadow:none;box-shadow:inset 0 -2px 0 #b39a6a}

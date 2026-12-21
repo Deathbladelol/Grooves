@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="hud.css">
+<link rel="stylesheet" href="theme.css">
 </head>
 <body>
 <header><h1>Last Light Harbor</h1><span class="keys">Move WASD · Act Space · Bag I · Craft C · Build B · Use item E · Ability Q · Dig G · Map M</span></header>
@@ -56,7 +57,7 @@
 <button class="btn" id="bdig" aria-label="Dig (G)"><img src="img/ic_shovel_32.png" alt=""><em>G</em></button>
 </div>
 <div class="over" id="login"><div class="card login">
-<h2>Last Light Harbor</h2>
+<h2><span>Last Light</span> <span>Harbor</span></h2>
 <p>Log in to keep your island progress, so you can pick up where you left off on any device.</p>
 <div class="ltabs" role="group" aria-label="Account"><button type="button" class="btn small on" id="l_in" aria-pressed="true">Log in</button><button type="button" class="btn small" id="l_new" aria-pressed="false">Create account</button></div>
 <form id="lform" autocomplete="on">
@@ -71,9 +72,10 @@
 <button type="button" class="linkbtn" id="lguest">Play as a guest (progress isn't saved)</button>
 </div></div>
 <div class="over" id="title" hidden><div class="card">
-<h2>Last Light Harbor</h2>
-<p>You washed up on a huge island in a sea of six more. The drowned walk out of the sea every night.</p>
-<ul>
+<div class="logo"><h2><span>Last Light</span> <span>Harbor</span></h2><p>Build by day. Hold the light by night. Find a way home.</p></div>
+<p id="acctbar" hidden>Logged in as <b id="whoami"></b> · <span id="savestat"></span></p>
+<div class="row"><button class="btn" id="play" disabled>Building the island… 0%</button><button class="btn" id="fresh" hidden>New game</button><button class="btn" id="tlogout">Switch account</button></div>
+<details id="howto"><summary>How to play</summary><ul>
 <li><b>Gather:</b> chop trees, pick up stones, cut fiber grass, pick berries, loot crates and wreck chests.</li>
 <li><b>Craft</b> (C): a pickaxe, shovel, axe, fishing rod and lantern, then build walls, gates, torches, spike traps, tents, farm plots and watchtowers.</li>
 <li><b>Dig</b> (G) with a shovel to break into the caves below. Mine ore and gems, but watch for crawlers.</li>
@@ -90,16 +92,15 @@
 <li><b>Seasons:</b> every 4 days the season turns. Spring rain, long summer days, windy autumns and snowy winters change your crops, your hunger and the dead that come ashore.</li>
 <li><b>Farm and ranch:</b> grow corn, pumpkins and herbs, cook meals at the fire, and lead wild hens and goats home to a henhouse or goat pen for eggs and milk.</li>
 <li><b>Settings</b> has volume, text size, colour vision, effects quality and your own keys. <b>Saves</b> keeps your game in this browser and lets you download it as a file to move it to another device.</li>
-</ul>
-<p id="acctbar" hidden>Logged in as <b id="whoami"></b> · <span id="savestat"></span></p>
+</ul></details>
 <p id="best"></p>
-<div class="row"><button class="btn" id="play" disabled>Building the island… 0%</button><button class="btn" id="fresh" hidden>New game</button><button class="btn" id="tlogout">Switch account</button></div>
 </div></div>
 <div class="over" id="paused" hidden><div class="card"><h2>Paused</h2><div class="row"><button class="btn" id="resume">Resume</button><button class="btn" id="restart">Restart</button><button class="btn" id="mus">Music: on</button><button class="btn" id="plogout" hidden>Save &amp; log out</button></div><p id="psave" class="fine"></p></div></div>
 <div class="over" id="menu" hidden><div class="card wide">
 <div class="tabs" role="tablist" id="tabs"></div>
+<div class="mhead"><h2 id="menuh"></h2><div id="menures"></div></div>
 <div id="menubody"></div>
-<button class="btn" id="menuclose">Close</button>
+<button class="btn" id="menuclose" aria-label="Close">Close</button>
 </div></div>
 <div class="over" id="talk" hidden><div class="card">
 <div class="who"><canvas id="portrait" width="14" height="16"></canvas><div><h2 id="tname"></h2><span id="trole"></span></div></div>

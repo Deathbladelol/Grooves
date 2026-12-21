@@ -793,7 +793,7 @@ function hudUpdate() {
     const list = availBuilds().concat([DEMOLISH]);
     const k = G.build.id + '|' + list.map(b => b.id + has(b.cost)).join() + '|' + ['wood', 'stone', 'fiber', 'scrap'].map(r => G.res[r]).join();
     if (bb.dataset.k !== k) { bb.dataset.k = k;
-      bb.innerHTML = list.map((b, i) => `<button class="bb${b === G.build || b.id === G.build.id ? ' on' : ''}${has(b.cost) ? '' : ' no'}" data-bb="${b.id}" title="${b.name}: ${b.d}"><em>${b.id === 'demolish' ? 0 : i + 1}</em><img src="${b.id === 'demolish' ? PIU.flare : buildIcon(b)}" alt=""><b>${b.name}</b><small>${Object.entries(b.cost).map(([r, n]) => `${n} ${r}`).join(' ') || 'refunds half'}</small></button>`).join('') + '<button class="bb done" data-bb="done"><b>Done</b><small>Esc</small></button>';
+      bb.innerHTML = list.map((b, i) => `<button class="bb${b === G.build || b.id === G.build.id ? ' on' : ''}${has(b.cost) ? '' : ' no'}" data-bb="${b.id}" title="${b.name}: ${b.d}"><em>${b.id === 'demolish' ? 0 : i + 1}</em><img src="${b.id === 'demolish' ? PIU.flare : buildIcon(b)}" alt=""><b>${b.name}</b><small>${Object.entries(b.cost).map(([r, n]) => `<i>${n}${img(IC[r], RNAME[r])}</i>`).join('') || 'refunds half'}</small></button>`).join('') + '<button class="bb done" data-bb="done"><b>Done</b><small>Esc</small></button>';
       bb.querySelectorAll('button').forEach(x => x.onclick = () => { if (x.dataset.bb === 'done') stopBuild(); else enterBuild(x.dataset.bb); hudUpdate(); }); }
   }
 }
@@ -835,7 +835,10 @@ function renderMenu() {
   const atHut = Math.hypot(G.p.x - HUTDOOR.x, G.p.y - HUTDOOR.y) < 14 && G.p.layer === 0;
   const tabs = [['bag', 'Bag'], ['tools', 'Tools'], ['weapons', 'Weapons'], ['items', 'Items'], ['build', 'Build'], ['treasure', 'Treasures'], ['camp', 'Community'], ['goals', 'Goals']].concat(atHut ? [['shop', 'Hut shop']] : []);
   if (!tabs.some(t => t[0] === tab)) tab = 'tools';
-  $('tabs').innerHTML = tabs.map(([k, n]) => `<button class="btn" role="tab" aria-selected="${k === tab}" data-t="${k}">${n}</button>`).join('');
+  const TI = { bag: 'bag', tools: 'pick', weapons: 'machete', items: 'bandage', build: 'hammer', treasure: 'shovel', camp: 'crew', goals: 'lantern', shop: 'coins' };
+  $('tabs').innerHTML = tabs.map(([k, n]) => `<button class="btn" role="tab" aria-selected="${k === tab}" data-t="${k}"><img src="img/ic_${TI[k]}_32.png" alt=""><span>${n}</span></button>`).join('');
+  $('menuh').textContent = tabs.find(t => t[0] === tab)[1];
+  $('menures').innerHTML = RES.filter(k => k === 'coins' || G.res[k] > 0).map(k => `<span title="${RNAME[k]}">${img(IC[k], RNAME[k])}${fmtN(G.res[k])}</span>`).join('');
   $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => { tab = b.dataset.t; renderMenu(); });
   const row = (sprk, name, d, extra, btn) => `<div class="rec"><div class="pic"><img src="${sprk.startsWith('data:') ? sprk : PIU[sprk] || url(wIcon(sprk) || S[sprk] || VPOST[2])}" alt=""></div><div><b>${name}</b><small>${d}</small>${extra || ''}</div>${btn}</div>`;
   let h = '';
@@ -843,7 +846,7 @@ function renderMenu() {
     return row(t.spr, t.name, t.d, costHTML(t.cost), own ? '<button class="btn" disabled>Owned</button>' : `<button class="btn" data-c="${t.id}" ${has(t.cost) && !locked ? '' : 'disabled'}>${locked ? (t.bp ? 'Need blueprint' : 'Locked') : 'Craft'}</button>`); }).join('');
   if (tab === 'bag') {
     const q = invPick != null ? G.inv[invPick] : null;
-    h = `<p>Tap an item, then tap another slot to move it. The top row is your hotbar (keys 1-5, E or tap again to use). Stacks hold up to 200.</p><div class="inv">${G.inv.map((q2, i) => `<button class="slot${i < HOT ? ' hb' : ''}${i === invPick ? ' on' : ''}" data-slot="${i}" aria-label="Slot ${i + 1}${q2 ? ': ' + iname(q2.id) + ' ' + q2.n : ' empty'}">${q2 ? `<img src="${itemIcon(q2.id)}" alt=""><span>${q2.n > 1 ? q2.n : ''}</span>` : ''}</button>`).join('')}</div>`
+    h = `<p>Tap an item, then tap another slot to move it. The first five, in gold, are your hotbar (keys 1-5, E or tap again to use). Stacks hold up to 200.</p><div class="inv">${G.inv.map((q2, i) => `<button class="slot${i < HOT ? ' hb' : ''}${i === invPick ? ' on' : ''}" data-slot="${i}" aria-label="Slot ${i + 1}${q2 ? ': ' + iname(q2.id) + ' ' + q2.n : ' empty'}">${q2 ? `<img src="${itemIcon(q2.id)}" alt=""><span>${q2.n > 1 ? q2.n : ''}</span>` : ''}</button>`).join('')}</div>`
       + (q ? `<div class="rec"><div class="pic"><img src="${itemIcon(q.id)}" alt=""></div><div><b>${iname(q.id)} × ${q.n}</b><small>${ITEMDEF[q.id]?.d || TOOLS.find(t => t.id === q.id)?.d || ''}</small></div><div class="row"><button class="btn" data-use="1">Use</button>${q.n > 1 ? '<button class="btn" data-split="1">Split</button>' : ''}<button class="btn" data-drop="1">Drop</button></div></div>` : `<p>Coins: <b>${G.coins}</b> · ${G.inv.filter(Boolean).length}/${INV} slots used</p>`);
   }
   if (tab === 'weapons') {
@@ -1248,7 +1251,7 @@ function mineTile(tx, ty) {
 }
 function hurtZombie(z, dmg, dx, dy, d, kb = 7) {
   if (z.hp <= 0 || z.under > 0) return; if (coopGuest()) { coopHit(z, dmg, dx, dy); return; } dmg = xHit(z, dmg); if (dmg <= 0) return;
-  z.hp -= dmg; z.flash = .12; const k = kb * (z.kbm ?? 1.35) / (d || 1); z.kx += dx * k; z.ky += dy * k; sfx(150, .08, 'square', .06, -60);
+  z.hp -= dmg; z.flash = .12; hitFx(z, z.hp <= 0); const k = kb * (z.kbm ?? 1.35) / (d || 1); z.kx += dx * k; z.ky += dy * k; sfx(150, .08, 'square', .06, -60);
   if (z.layer === G.p.layer) burst(z.x, z.y - 6, '#76a160', 4, 25);
   if (z.hp <= 0) { if (!G.noReward) { G.res.coins += Math.ceil(z.coin * (G.relics.lucky ? 1.5 : 1) * (1 + perkN('greed') * .25)); G.kills++; gainXP(xpOf(z), z.x, z.y - 22); } xKill(z);
     if (G.relics.fang && ++G.fangN % 5 === 0 && G.p.hp < G.p.max) { G.p.hp++; burst(G.p.x, G.p.y - 8, '#e5484d', 5, 15); } if (z.layer === G.p.layer) { burst(z.x, z.y - 5, '#9cc47f', 10, 40); burst(z.x, z.y - 5, '#ffd24a', 3, 25); } }
@@ -1611,6 +1614,7 @@ function render() {
     { const t0 = performance.now(); castShadows(L, ox, oy); const t1 = performance.now(); drawSorted(L); const t2 = performance.now(); PROF.sh += t1 - t0; PROF.draw += t2 - t1; }
     for (const a of G.arrows) { ctx.fillStyle = a.bullet ? '#ffd24a' : '#8f522b'; ctx.fillRect(Math.round(a.x), Math.round(a.y), 2, 1); }
     for (const q of G.parts) if (q.layer === 0) px(q.x, q.y, q.col);
+    iambDraw();
     ctx.fillStyle = '#2b2a33'; for (const o of G.booms) ctx.fillRect(Math.round(o.x) - 1, Math.round(o.y) - 1, 3, 3);
     for (const sp of G.spots) if (vis(sp.x, sp.y) && (G.relics.compass || Math.abs(sp.x - p.x) < 80 && Math.abs(sp.y - p.y) < 80)) { const k = Math.floor(time * 4 + sp.x) % 4; px(sp.x, sp.y - 2, k ? '#fff6c2' : '#ffd24a'); if (k < 2) { px(sp.x - 1, sp.y - 2, '#ffffff'); px(sp.x + 1, sp.y - 2, '#ffffff'); px(sp.x, sp.y - 3, '#ffffff'); px(sp.x, sp.y - 1, '#ffffff'); } if (k === 3) { px(sp.x + 3, sp.y - 5, '#fff6c2'); } }
     drawShots(0); drawFx(0); xDrawTop(0);
@@ -1701,7 +1705,9 @@ let last = performance.now(), hudT = 0;
 function frameLoop(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now; pickMusic();
   if (G && !(window.Rally && Rally.isOpen)) {
-    if (running && !paused) { if (G.hs > 0) G.hs -= dt; else { time += dt; update(dt); } if ((saveT += dt) > 30) { saveT = 0; autosave(); } }
+    if (running && TOURCAM?.title) TOURCAM = null;
+    if (running && !paused) { if (G.hs > 0) G.hs -= dt; else { time += dt; update(dt); iambTick(dt); } if ((saveT += dt) > 30) { saveT = 0; autosave(); } }
+    else if (!running) titleScene(dt);
     render();
     hudT -= dt; if (hudT <= 0) { hudUpdate(); hudT = .12; }
     const a = $('act'), t = running && G.ctx ? G.ctx.t : '';
@@ -2400,8 +2406,8 @@ function wLoad() {
   const A = {}; let left = Object.keys(WSPEC).length;
   for (const k in WSPEC) { const [n, fw, fh] = WSPEC[k], im = new Image();
     im.onload = () => { const f = []; for (let i = 0; i < n; i++) { const c = mk(fw, fh, g => g.drawImage(im, i * fw, 0, fw, fh, 0, 0, fw, fh)); if (WNOSH[k]) c.nosh = 1; f.push(c); }
-      A[k] = { f, ff: null }; if (!--left) { WART = A; } };
-    im.onerror = () => { if (!--left) WART = A; }; im.src = 'sprites/world_' + k + '.png'; }
+      A[k] = { f, ff: null }; if (!--left) { isleTrees(A); WART = A; } };
+    im.onerror = () => { if (!--left) { isleTrees(A); WART = A; } }; im.src = 'sprites/world_' + k + '.png'; }
   const T = { grass: 'grass', grass_spring: 'grass_spring', grass_autumn: 'grass_autumn', grass_winter: 'grass_winter', sand: 'sand', wet: 'wet', shallow: 'shallow', water: 'water' }; let tl = Object.keys(T).length;
   for (const k in T) { const im = new Image(); im.onload = () => { try { const c = mk(128, 128, g => g.drawImage(im, 0, 0)); TEX[k] = c.getContext('2d').getImageData(0, 0, 128, 128).data; } catch (e) {} if (!--tl && TEX.grass && TEX.sand && TEX.water) { T32C.clear(); T32M.clear(); TEXR = 1; WCH.clear(); } };
     im.onerror = () => { --tl; }; im.src = 'sprites/terrain_' + T[k] + '.png'; }
@@ -2410,6 +2416,7 @@ wLoad();
 function wName(k, x, y) {
   if (!WART) return null; let n = WMAP[k] || k;
   if (k === 'tree') { const t = WTV || { x, y }; n = ['tree', 'tree2', 'tree3'][Math.floor(hash(Math.round(t.x) * 3 + 17, Math.round(t.y) * 5 + 3) * 2.999)]; }
+  else if (ISLETREE[k]) { const t = WTV || { x, y }, v = ['tree', 'tree2', 'tree3'][Math.floor(hash(Math.round(t.x) * 3 + 17, Math.round(t.y) * 5 + 3) * 2.999)], sn = k === 'jtree' ? seasonK() : ''; n = sn === 'winter' || sn === 'autumn' ? v + '_' + sn : ISLETREE[k] + v; }
   else if (k === 'hut') { const h = G && G.x ? G.x.hut || 1 : 1; n = h >= 3 ? 'hut3' : h === 2 ? 'hut2' : 'hut'; }
   if (WSEAS[n]) { const s = seasonK(); if (s !== 'summer') n += '_' + s; }
   return WART[n] ? n : null;
@@ -2467,13 +2474,15 @@ function chunkCanvas(cx, cy) {
   const T32 = [tex32(TEX.water), tex32(TEX.shallow || TEX.water), tex32(TEX.shallow || TEX.water, FO), tex32(TEX.wet || TEX.sand), tex32(TEX.sand), tex32(grass)];
   const RIM = { 4: pk(WRIM[4]), 3: pk(WRIM[3]), 1: pk(WRIM[1]), 2: pk(WRIM[2]) };
   for (let y = 0; y < CHK; y++) for (let x = 0; x < CHK; x++) {
-    const X = x0 + x, Y = y0 + y, i = (y + 1) * M + x + 1, t = T[i]; let col = 0;
-    if (t === 5) { const kind = kindAt(X, Y); if (kind === 'iron' || kind === 'jungle' || jungle(X, Y) > .6) { const r = hash(X * 3 + 11, Y * 7 + 5); col = pk(kind === 'iron' ? (r < .3 ? COL.rgrass2 : COL.rgrass) : (r < .3 ? COL.jgrass : COL.grass2)); } }
-    else if (t >= 3) { const r = hash(X * 3 + 11, Y * 7 + 5), bc = biomeCol(kindAt(X, Y), t, r, X, Y); if (bc) col = pk(bc); }
-    if (!col) { const lo = Math.min(T[i - 1], T[i + 1], T[i - M], T[i + M]); if (lo < t && !(t === 2 && lo === 1)) col = t === 5 ? gr : RIM[t] || 0; }
+    const X = x0 + x, Y = y0 + y, i = (y + 1) * M + x + 1, t = T[i], p0 = y * 2 * N + x * 2; let col = 0, tx = T32[t], it = null;
+    if (t >= 3) { let kind = kindAt(X, Y);
+      if (kind === 'iron' && t >= 4 && lavaAt(X, Y) >= 0) { for (let j = 0; j < 4; j++) { const xx = X + (j & 1) / 2, yy = Y + (j >> 1) / 2, q = lavaAt(xx, yy), n = vn(xx / 3.1 + 40, yy / 2.3 + 9); D32[p0 + (j & 1) + (j >> 1) * N] = pk(q < 0 || q > .8 ? LAVA_C[hash(xx * 2, yy * 2) < .5 ? 3 : 4] : n > .62 ? LAVA_C[3] : n > .54 ? LAVA_C[0] : n < .3 ? LAVA_C[2] : LAVA_C[1]); } continue; }
+      if (!ISLEPAL[kind]) kind = t === 5 && kind !== 'frost' && jungle(X, Y) + (hash(X * 3 + 11, Y * 7 + 5) - .5) * .16 > .66 && !(X > O.x - 45 && X < O.x + 175 && Y > O.y + 10 && Y < O.y + 215) ? 'dense' : null;
+      if (kind) { it = isleTex(kind, T32); tx = it[t]; } }
+    { const lo = Math.min(T[i - 1], T[i + 1], T[i - M], T[i + M]); if (lo < t && !(t === 2 && lo === 1)) col = it && t === 5 ? it.rim5 : it && t === 4 && it.rim4 ? it.rim4 : t === 5 ? gr : RIM[t] || 0; }
     const p = y * 2 * N + x * 2;
     if (col) { D32[p] = D32[p + 1] = D32[p + N] = D32[p + N + 1] = col; }
-    else { const tx = T32[t], u = (X * 2) & 127, v = (Y * 2) & 127, q = v * 128 + u; D32[p] = tx[q]; D32[p + 1] = tx[q + 1]; D32[p + N] = tx[q + 128]; D32[p + N + 1] = tx[q + 129]; }
+    else { const u = (X * 2) & 127, v = (Y * 2) & 127, q = v * 128 + u; D32[p] = tx[q]; D32[p + 1] = tx[q + 1]; D32[p + N] = tx[q + 128]; D32[p + N + 1] = tx[q + 129]; }
   }
   const set = (X, Y, col) => { const x = X - x0, y = Y - y0; if (x < 0 || y < 0 || x >= CHK || y >= CHK) return; for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) { const p = ((y * 2 + dy) * N + x * 2 + dx) * 4; D[p] = col[0]; D[p + 1] = col[1]; D[p + 2] = col[2]; } };
   for (let y = -2; y < CHK + 2; y++) for (let x = -3; x < CHK + 3; x++) { // water sparkles stay; textured grass has its own tufts
@@ -2793,6 +2802,91 @@ function postsMini(g) { if (!G || !G.x) return; for (const o of POSTS) { const s
   g.fillStyle = '#1a1324'; g.fillRect((o.x / MMS | 0) - 2, (o.y / MMS | 0) - 2, 4, 4); g.fillStyle = postDone(o) ? '#4fa04a' : (Math.floor(time * 2) % 2 ? '#e5484d' : '#ff8a8a'); g.fillRect((o.x / MMS | 0) - 1, (o.y / MMS | 0) - 1, 2, 2); } }
 XT.posts = { list: () => POSTS.map(o => ({ ...o, done: postDone(o) })), active: () => Object.keys(POSTA), tick: () => postsTick() };
 
+// ---- x_al_isles.js ----
+// ================= outer islands in the new art: tinted ground, lava, trees per biome; ambience; combat punch =================
+const ISLEPAL = { // [grass low, high], [sand low, high], [wet low, high]
+  frost: [null, ['#b4c6d9', '#eef4fa'], ['#9db3c9', '#c9d8e6']],
+  iron: [['#544d5a', '#7a727c'], ['#574e48', '#8f847a'], ['#443d3a', '#655c55']],
+  jungle: [['#3c7836', '#6aa643'], null, null],
+  palm: [['#abcc57', '#cde276'], null, null],
+  reef: [['#b3b16a', '#d2d291'], null, null],
+  dense: [['#7fae45', '#a3cc58'], null, null], // thick woods on the home island
+  light: [['#6f7f79', '#9aa992'], ['#aaa28a', '#ddd6bd'], null],
+};
+const ISLEAUT = { jungle: ['#6f5226', '#b89a48'], palm: ['#ad8f3a', '#dfce6c'], reef: ['#9a8648', '#d8c48a'] };
+const lumOf = (r, g, b) => r * .3 + g * .59 + b * .11;
+function tintTex(tex, lo, hi) {
+  lo = hex(lo); hi = hex(hi); const L = []; for (let i = 0; i < tex.length; i += 4) L.push(lumOf(tex[i], tex[i + 1], tex[i + 2]));
+  const S2 = L.slice().sort((a, b) => a - b), a = S2[S2.length * .02 | 0], b = S2[S2.length * .98 | 0] || a + 1, o = new Uint8ClampedArray(tex.length);
+  for (let i = 0; i < L.length; i++) { const k = Math.max(0, Math.min(1.15, (L[i] - a) / (b - a || 1))); for (let c = 0; c < 3; c++) o[i * 4 + c] = lo[c] + (hi[c] - lo[c]) * k; o[i * 4 + 3] = 255; }
+  return o;
+}
+var ISLET = new Map();
+// packed ground textures for one biome in the current season: { 5, 4, 3, rim5, rim4 }
+function isleTex(kind, base) {
+  const s = seasonK(), key = kind + s; let r = ISLET.get(key); if (r) return r;
+  const P = ISLEPAL[kind], pk = c => { c = hex(c); return (255 << 24 | c[2] << 16 | c[1] << 8 | c[0]) >>> 0; };
+  const g = kind === 'frost' || (s === 'winter' && kind !== 'iron' && kind !== 'light') ? null : (s === 'autumn' && ISLEAUT[kind]) || P[0];
+  r = { 5: g ? tex32(tintTex(TEX.grass, g[0], g[1])) : tex32(TEX.grass_winter || TEX.grass), 4: P[1] ? tex32(tintTex(TEX.sand, ...P[1])) : base[4], 3: P[2] ? tex32(tintTex(TEX.wet || TEX.sand, ...P[2])) : base[3],
+    rim5: pk(g ? g[0] : '#a9bbd0'), rim4: P[1] ? pk(P[1][0]) : 0 };
+  ISLET.set(key, r); return r;
+}
+// new-art trees for the other islands, recoloured from the home trees (falls back to the old ones if pixels can't be read)
+const TREEPAL = { ashtree: ['#26222c', '#8b8592', .02], ghosttree: ['#372a55', '#bda9e2', 0], jtree: ['#17482a', '#6fb34a', 0] };
+function isleTrees(A) {
+  for (const v of ['tree', 'tree2', 'tree3']) {
+    if (A[v + '_winter']) { A['snow' + v] = A[v + '_winter']; WSPEC['snow' + v] = WSPEC[v + '_winter']; }
+    for (const k in TREEPAL) try { const [lo, hi, em] = TREEPAL[k], a = hex(lo), b = hex(hi), src = A[v].f[0];
+      const c = mk(src.width, src.height, g => { g.drawImage(src, 0, 0); const im = g.getImageData(0, 0, src.width, src.height), d = im.data;
+        for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; const L = lumOf(d[i], d[i + 1], d[i + 2]);
+          if (d[i + 1] > d[i] && d[i + 1] > d[i + 2] && L > 34) { const t = Math.max(0, Math.min(1, (L - 60) / 130)); for (let q = 0; q < 3; q++) d[i + q] = a[q] + (b[q] - a[q]) * t; if (em && hash(i, 7) < em) { d[i] = 255; d[i + 1] = 138; d[i + 2] = 58; } }
+          else if (k === 'ashtree') { d[i] *= .55; d[i + 1] *= .5; d[i + 2] *= .55; } }
+        g.putImageData(im, 0, 0); });
+      const n = k.replace('tree', v); A[n] = { f: [c], ff: null }; WSPEC[n] = WSPEC[v]; } catch (e) {}
+  }
+}
+const ISLETREE = { snowtree: 'snow', ashtree: 'ash', ghosttree: 'ghost', jtree: 'j' };
+// ---- ambience: snow on Frostfang, embers on Ironback, spores in the Mangrove, wisps by the lighthouse, butterflies at home ----
+var IAMB = [];
+const IAMBK = { frost: [70, ['#ffffff', '#dfeaf6']], iron: [34, ['#ff9a2e', '#ff5f2e', '#8d8590']], jungle: [30, ['#d9f27a', '#a8e05a']], light: [22, ['#cdbcf5', '#e8e2ff']], palm: [8, ['#ffd24a', '#ff8fb1']], home: [7, ['#ffe07a', '#ffffff', '#ff9ec0']], reef: [8, ['#ffffff', '#bfe9f5']] };
+function iambTick(dt) {
+  const p = G.p; if (p.layer !== 0 || p.boat || SET.shadows === false) { IAMB.length = 0; return; }
+  const kind = ISLES[Math.max(0, isleAt(p.x, p.y))].kind, K = IAMBK[kind]; if (!K) { IAMB.length = 0; return; }
+  if (IAMB.kind !== kind) { IAMB.length = 0; IAMB.kind = kind; }
+  const night = G.phase !== 'day', fly = kind === 'home' || kind === 'palm' || kind === 'reef', want = fly && (night || wxNow().rain > .1) ? 0 : K[0];
+  if (IAMB.length < want && rand() < .6) IAMB.push({ x: camX + rand() * VW, y: camY + rand() * VH, l: 3 + rand() * 5, t: 0, ph: rand() * 6.28, c: K[1][rand() * K[1].length | 0] });
+  for (const a of IAMB) { a.t += dt; const w = Math.sin(a.ph + a.t * 1.7);
+    if (kind === 'frost') { a.x += (-9 + w * 7) * dt; a.y += 17 * dt; } else if (kind === 'iron') { a.x += (5 + w * 6) * dt; a.y -= 11 * dt; }
+    else if (fly) { a.x += Math.cos(a.ph + a.t * .7) * 15 * dt; a.y += (Math.sin(a.ph * 2 + a.t * 1.1) * 9 + w * 6) * dt; } else { a.x += w * 5 * dt; a.y += Math.cos(a.ph + a.t) * 3 * dt; } }
+  for (let i = IAMB.length - 1; i >= 0; i--) { const a = IAMB[i]; if (a.t > a.l || a.x < camX - 20 || a.x > camX + VW + 20 || a.y < camY - 20 || a.y > camY + VH + 20) IAMB.splice(i, 1); }
+}
+function iambDraw() {
+  const k = IAMB.kind, fly = k === 'home' || k === 'palm' || k === 'reef'; ctx.save();
+  for (const a of IAMB) { ctx.globalAlpha = Math.min(1, a.t * 2, (a.l - a.t) * 1.5) * (k === 'light' || k === 'jungle' ? .75 : .95); ctx.fillStyle = a.c;
+    if (fly) { const w = Math.floor(a.t * 11) % 2 ? 1.5 : .75; ctx.fillRect(a.x - w, a.y, w, 1.5); ctx.fillRect(a.x + .5, a.y, w, 1.5); } else ctx.fillRect(Math.round(a.x * 2) / 2, Math.round(a.y * 2) / 2, k === 'frost' && a.ph > 3 ? 1.5 : 1, k === 'frost' && a.ph > 3 ? 1.5 : 1); }
+  ctx.restore();
+}
+// ---- hits: a short freeze, a white spark, and bodies that fall and fade ----
+var HITFX = [], FALLEN = [];
+function hitFx(z, dead) {
+  if (z.layer !== G.p.layer) return; HITFX.push({ x: z.x, y: z.y - 8, a: rand() * 3, t: time, big: dead });
+  if (!COOP.role) G.hs = Math.max(G.hs || 0, dead ? .06 : .03);
+  if (dead && V2READY) { const k = z.type === 'stalker' ? 'stalker_float' : castSheets(z.type)[0]; if (V2[k]) FALLEN.push({ k, r: z._r || 0, x: z.x, y: z.y, t: time, layer: z.layer, s: z.kx > 0 ? 1 : -1 }); }
+}
+function hitDraw(L) {
+  FALLEN = FALLEN.filter(f => time - f.t < .55); HITFX = HITFX.filter(h => time - h.t < .13);
+  for (const f of FALLEN) if (f.layer === G.p.layer) L.push([f.y - 1, () => { const q = (time - f.t) / .55; ctx.save(); ctx.globalAlpha *= Math.max(0, 1 - q * q); ctx.translate(f.x + f.s * q * 5, f.y); ctx.rotate(f.s * Math.min(1, q * 2.2) * 1.35); v2draw(f.k, 0, f.r, 0, 0, q < .15); ctx.restore(); }]);
+  if (HITFX.length) L.push([1e9, () => { for (const h of HITFX) { const q = (time - h.t) / .13, n = h.big ? 6 : 4, r0 = 2 + q * (h.big ? 8 : 5), r1 = r0 + (1 - q) * (h.big ? 9 : 6); ctx.strokeStyle = q < .5 ? '#ffffff' : '#ffe07a'; ctx.lineWidth = h.big ? 1.5 : 1; ctx.beginPath();
+    for (let i = 0; i < n; i++) { const a = h.a + i / n * 6.283, c = Math.cos(a), s = Math.sin(a) * .8; ctx.moveTo(h.x + c * r0, h.y + s * r0); ctx.lineTo(h.x + c * r1, h.y + s * r1); } ctx.stroke(); } }]);
+}
+
+// ---- x_am_shell.js ----
+// ================= title scene: the camp at dusk behind the menu =================
+function titleScene(dt) {
+  time += dt; G.phase = 'day'; G.t = G.dayLen * .9; G.dark = .66 + Math.sin(time * .15) * .05;
+  const w = VW > 420 ? VW * .17 : 0; TOURCAM = { x: O.x + 62 - w + Math.sin(time * .08) * 10, y: O.y + 118 + Math.cos(time * .06) * 6, title: 1 };
+}
+
 // ---- x_b_world.js ----
 // ================= islands: biomes, beacons, landmarks, the signal fire =================
 const BIOME = {
@@ -2970,7 +3064,7 @@ function showVictory() {
 
 // ---- drawing ----
 function xDrawWorld(L) {
-  drawDog(L); drawMate(L); drawRanch(L); choirDraw(L); spearDraw(L); postsDraw(L);
+  drawDog(L); drawMate(L); drawRanch(L); choirDraw(L); spearDraw(L); postsDraw(L); hitDraw(L);
   const p = G.p, f = Math.floor(time * 6) % 2, bob = Math.floor(time * 2) % 2, night = G.phase !== 'day';
   for (let i = 1; i < ISLES.length; i++) { const s = ISLES[i], B = s.bc; if (!B || !vis(B.x, B.y, 80)) continue;
     for (const [spr, x, y] of s.deco) L.push([y, () => at(spr, x, y)]);
@@ -3762,7 +3856,7 @@ function sunState() {
   const s = G.phase === 'dawn' ? 0 : Math.max(0, Math.min(1, G.t / (G.dayLen - 6)));
   const P = sunPos(s);
   // ground shadow of a point 1 unit high: away from the sun, length 1/tan(elevation), capped for very low sun
-  let gx = -P.east / P.up, gy = P.north / P.up; const L = Math.hypot(gx, gy), MAXL = 2.6;
+  let gx = -P.east / P.up, gy = P.north / P.up; const L = Math.hypot(gx, gy), MAXL = 1.35; // longer than this and dawn shadows turn into streaks
   if (L > MAXL) { gx *= MAXL / L; gy *= MAXL / L; }
   const elev = P.up / Math.cos(SUN_TILT), low = 1 - elev;   // 0 at the highest sun, 1 on the horizon
   const wx = wxNow(), clear = 1 - .88 * wx.oc;
