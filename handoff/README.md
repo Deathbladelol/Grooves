@@ -1,13 +1,13 @@
 # Last Light Harbor art handoff, version 12
 
-For Claude: these are your instructions. For people: tell Claude "look at the updated handoff, pull request #0".
+For Claude: these are your instructions. For people: tell Claude "look at the updated handoff, pull request #1".
 
 This pull request is only a delivery box. **Do not merge it.** It is updated in place whenever there is new art.
 
 ## Get the files
 
 ```
-git fetch origin pull/0/head && git checkout FETCH_HEAD -- handoff    # brings only the handoff/ folder into your working tree
+git fetch origin pull/1/head && git checkout FETCH_HEAD -- handoff    # brings only the handoff/ folder into your working tree
 git reset -q handoff                                                    # keep it out of your commits (delete the folder when done)
 ```
 
@@ -65,8 +65,8 @@ Replace the "Sprite handoff" section in the project's CLAUDE.md with this, so ne
 
 ```markdown
 ## Sprite handoff
-- Where: pull request #0 of this repo ("Art handoff"), folder `handoff/`. It stays open and is updated in place; do not merge it.
-- Get the newest version: `git fetch origin pull/0/head && git checkout FETCH_HEAD -- handoff && git reset -q handoff`
+- Where: pull request #1 of this repo ("Art handoff"), folder `handoff/`. It stays open and is updated in place; do not merge it.
+- Get the newest version: `git fetch origin pull/1/head && git checkout FETCH_HEAD -- handoff && git reset -q handoff`
 - Implemented handoff version: 12
 - When the user says "look at the updated handoff" (or similar), run the command above, read `handoff/README.md`, and apply every change newer than the implemented version. Then update the version number here and delete the `handoff/` folder again.
 ```
