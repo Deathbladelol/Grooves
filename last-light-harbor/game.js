@@ -460,7 +460,7 @@ function attack() {
     G.zs = G.zs.filter(q => q.hp > 0); sfx(1200, .15, 'sawtooth', .05, -900); G.shake = .08; return;
   }
   const kind = W.id === 'sling' ? 'stone' : W.ammo === 'arrow' ? 'arrow' : W.id;
-  shotOut({ x: p.x + vx * 4, y: p.y - 6 + vy * 4, vx: vx * W.spd, vy: vy * W.spd, dmg: W.dmg + bonus, life: W.range / W.spd, pierce: W.pierce || 1, aoe: W.aoe || 0, kind, layer: p.layer, hit: new Set(), t: 0, dur: W.range / W.spd }, rel);
+  shotOut({ x: p.x + vx * 4, y: p.y - 6 + vy * 4, vx: vx * W.spd, vy: vy * W.spd, dmg: W.dmg + bonus, life: W.range * (1 + perkN('eagle') * .2) / W.spd, pierce: W.pierce || 1, aoe: W.aoe || 0, kind, layer: p.layer, hit: new Set(), t: 0, dur: W.range * (1 + perkN('eagle') * .2) / W.spd }, rel);
   if (W.id === 'pistol') { sfx(90, .25, 'sawtooth', .08, -60); G.shake = .12; burst(p.x + vx * 8, p.y - 6 + vy * 8, '#ffd24a', 5, 25); }
   else if (W.id === 'bomb') sfx(300, .1, 'triangle', .04, -150);
   else sfx(W.ammo === 'arrow' ? 700 : 500, .06, 'triangle', .04, -300);
@@ -548,6 +548,7 @@ function newGame(day = 1, carry) {
     walls: [], builds: [], nodes: [], cells: [], crates: [], zs: [], parts: [], arrows: [], members: [], npcs: [], holes: [], treasures: [], cchests: [],
     queue: 0, spawnT: 0, shake: 0, build: null,
     prices: carry?.prices ?? { dmg: 15, wall: 20, heart: 25 },
+    prog: carry?.prog ? JSON.parse(JSON.stringify(carry.prog)) : { xp: 0, lvl: 1, perks: {} },
   };
   G.res = makeRes(); G.tools = makeTools();
   if (!carry?.inv) { give('wood', 6); give('food', 2); }
@@ -1205,7 +1206,7 @@ function context() {
     if (N.need && !G.tools[N.need]) return { t: 'Need a pickaxe', fn: attack };
     return { t: N.label, gather: 1, fn: () => { p.atk = .2; n.shake = .2; n.hp -= (n.k === 'tree' && G.tools.axe) || (n.k === 'rock' && G.relics.miner) ? 3 : 1; sfx(n.k === 'tree' ? 180 : 240, .06); coopNode(n);
       burst(n.x, n.y + (n.k === 'tree' ? 6 : 0), n.k === 'tree' ? '#8a4e2b' : n.k === 'rock' ? '#9095a8' : '#4fa04a', 4, 20);
-      if (n.hp <= 0) { const g = { ...N.give }; if (n.k === 'rock' && (n.rich || rand() < .25)) g.scrap = n.rich ? 1 + (rand() * 2 | 0) : 1; toast(gain(g)); if (n.k === 'tree') burst(n.x, n.y, '#3d8a43', 10, 35); } } }; }
+      if (n.hp <= 0) { const g = { ...N.give }; if (rand() < perkN('forage') * .35) for (const k in g) { g[k]++; break; } if (n.k === 'rock' && (n.rich || rand() < .25)) g.scrap = n.rich ? 1 + (rand() * 2 | 0) : 1; toast(gain(g)); if (n.k === 'tree') burst(n.x, n.y, '#3d8a43', 10, 35); } } }; }
   if (G.tools.rod) { const wx = p.x + p.fx * 8, wy = p.y + p.fy * 8; if (tAt(wx, wy) <= 2 || (dockAt(p.x, p.y) && tAt(p.x + 7, p.y) <= 1)) return { t: p.fish > 0 ? 'Fishing…' : 'Fish', fn: () => { if (p.fish <= 0) { p.fish = 1.6 + rand() * 1.6; sfx(500, .08, 'triangle', .04); } } }; }
   if (!night && Math.hypot(p.x - HUTDOOR.x, p.y - HUTDOOR.y) < 9) return { t: 'Hut shop', fn: () => openMenu('shop') };
   if (!night && Math.hypot(p.x - FIRE.x, p.y - FIRE.y) < 13) return { t: 'Rest until dark', fn: () => { G.t = Math.max(G.t, G.dayLen - 4); toast('Night is coming...'); } };
@@ -1249,7 +1250,7 @@ function hurtZombie(z, dmg, dx, dy, d, kb = 7) {
   if (z.hp <= 0 || z.under > 0) return; if (coopGuest()) { coopHit(z, dmg, dx, dy); return; } dmg = xHit(z, dmg); if (dmg <= 0) return;
   z.hp -= dmg; z.flash = .12; const k = kb * (z.kbm ?? 1.35) / (d || 1); z.kx += dx * k; z.ky += dy * k; sfx(150, .08, 'square', .06, -60);
   if (z.layer === G.p.layer) burst(z.x, z.y - 6, '#76a160', 4, 25);
-  if (z.hp <= 0) { if (!G.noReward) { G.res.coins += G.relics.lucky ? Math.ceil(z.coin * 1.5) : z.coin; G.kills++; } xKill(z);
+  if (z.hp <= 0) { if (!G.noReward) { G.res.coins += Math.ceil(z.coin * (G.relics.lucky ? 1.5 : 1) * (1 + perkN('greed') * .25)); G.kills++; gainXP(xpOf(z), z.x, z.y - 22); } xKill(z);
     if (G.relics.fang && ++G.fangN % 5 === 0 && G.p.hp < G.p.max) { G.p.hp++; burst(G.p.x, G.p.y - 8, '#e5484d', 5, 15); } if (z.layer === G.p.layer) { burst(z.x, z.y - 5, '#9cc47f', 10, 40); burst(z.x, z.y - 5, '#ffd24a', 3, 25); } }
 }
 
@@ -1308,7 +1309,7 @@ function update(dt) {
   } else if (heroLocked(p)) p.moving = 0;
   else if (m > .15) {
     mx /= Math.max(1, m); my /= Math.max(1, m);
-    const sp = (p.boat ? (p.boat === 'sail' ? 115 : 72) * (G.relics.hat ? 1.4 : 1) : 50 * (G.relics.swift ? 1.25 : 1) * (p.slow > 0 ? .55 : 1) * (p.lava ? .7 : 1) * hungerSpeed()) * dt, nx = p.x + mx * sp, ny = p.y + my * sp;
+    const sp = (p.boat ? (p.boat === 'sail' ? 115 : 72) * (G.relics.hat ? 1.4 : 1) : 50 * (G.relics.swift ? 1.25 : 1) * (p.slow > 0 ? .55 : 1) * (p.lava ? .7 : 1) * hungerSpeed() * (1 + perkN('swift') * .07)) * dt, nx = p.x + mx * sp, ny = p.y + my * sp;
     if (!blocked(nx, p.y, p)) p.x = nx;
     if (!blocked(p.x, ny, p)) p.y = ny;
     if (!aimOn()) { const n = Math.hypot(mx, my); p.fx = mx / n; p.fy = my / n; if (Math.abs(mx) > .2) p.face = mx > 0 ? 1 : -1; }
@@ -1724,7 +1725,7 @@ let pendingSave = null, saveT = 0;
 function rallyRecs() { const r = {}; for (let i = 0; i < 3; i++) { try { const v = +localStorage.getItem('llh-rally-' + i); if (v) r[i] = v; } catch (e) {} } return r; }
 function snapshotSave() {
   return { v: 2, day: G.day, best, kills: G.kills, arcadeDay: G.arcadeDay || 0,
-    carry: { inv: G.inv, coins: G.coins, weapon: G.weapon, relics: G.relics, abil: G.abil, equip: G.equip, bps: G.bps, bonusDmg: G.bonusDmg, hp: Math.max(1, Math.ceil(G.p.hp)), max: G.p.max, wallBonus: G.wallBonus, shopDmg: G.shopDmg, prices: G.prices },
+    carry: { inv: G.inv, coins: G.coins, weapon: G.weapon, relics: G.relics, abil: G.abil, equip: G.equip, bps: G.bps, bonusDmg: G.bonusDmg, hp: Math.max(1, Math.ceil(G.p.hp)), max: G.p.max, wallBonus: G.wallBonus, shopDmg: G.shopDmg, prices: G.prices, prog: G.prog },
     walls: G.walls.filter(w => WALLHP[w.kind]).map(w => [w.kind, w.x, w.y, w.layer || 0, w.hp]),
     builds: G.builds.map(b => [b.kind, b.x, b.y, b.w, b.h, b.layer || 0]),
     members: G.members.map(m => [m.name, m.role, m.infected ? 1 : 0, m.hp]), rally: rallyRecs(), x: xSave() };
@@ -2684,6 +2685,51 @@ function drawGlob(a, xx, yy, k) {
 }
 XT.cast = { ready: () => V2READY, has: k => !!V2[k] };
 
+// ---- x_aj_level.js ----
+// ================= experience and levels: XP from fights, nights and goals; a perk to pick on every level =================
+var PERKS = [
+  { id: 'heart', n: 'Big heart', d: '+1 max heart (and heal 1)', cap: 5 },
+  { id: 'might', n: 'Heavy hands', d: '+1 damage with every weapon', cap: 3 },
+  { id: 'haste', n: 'Quick strikes', d: 'Attack 8% faster', cap: 3 },
+  { id: 'swift', n: 'Light feet', d: 'Move 7% faster', cap: 3 },
+  { id: 'eagle', n: 'Eagle eye', d: 'Arrows, shots and throws fly 20% farther', cap: 2 },
+  { id: 'greed', n: 'Treasure hunter', d: '+25% coins from kills', cap: 3 },
+  { id: 'tough', n: 'Thick skin', d: 'Longer safe time after you get hit', cap: 2 },
+  { id: 'mend', n: 'Mending', d: 'Heal 1 heart every minute (faster when taken twice)', cap: 2 },
+  { id: 'forage', n: 'Forager', d: 'Chopping and mining often gives 1 extra', cap: 2 },
+];
+const prog = () => G && G.prog || { xp: 0, lvl: 1, perks: {} };
+const perkN = id => (G && G.prog && G.prog.perks[id]) || 0;
+const xpNeed = l => 30 + (l - 1) * 20; // XP to go from level l to l + 1
+function xpOf(z) { if (z.boss) return 60; if (z.type === 'stalker') return 14; return 3 + Math.round((z.coin || 1) * 1.5); }
+var LVQ = 0; // level-ups waiting for their perk choice
+function gainXP(n, x, y) {
+  if (!G || !G.prog || !(n > 0) || G.visit) return; const P = G.prog; P.xp += n;
+  if (x != null) dmgNum(x, y, n, '#7fe0f0', '+');
+  while (P.xp >= xpNeed(P.lvl)) { P.xp -= xpNeed(P.lvl); P.lvl++; LVQ++; banner(`Level ${P.lvl}!`, 'Pick a perk'); jingle(); }
+  lvHud(); if (LVQ) setTimeout(lvOpen, 700);
+}
+// ---- the choice ----
+const LV = el('div', { class: 'over', id: 'lvlup', hidden: '', role: 'dialog', 'aria-label': 'Level up' }, $('talk').parentNode);
+function lvOpen() {
+  if (!LVQ || !LV.hidden || !G || !running) return;
+  if (G.x.dead || G.x.grab || ['talk', 'menu', 'paused', 'dead', 'board', 'arcpick', 'saves', 'settings', 'tour'].some(id => $(id) && !$(id).hidden)) { setTimeout(lvOpen, 1200); return; }
+  const P = G.prog, open = PERKS.filter(k => (P.perks[k.id] || 0) < k.cap), pick = [];
+  while (pick.length < 3 && open.length) pick.push(open.splice(Math.floor(rand() * open.length), 1)[0]);
+  if (!pick.length) { LVQ = 0; return; }
+  const have = PERKS.filter(k => P.perks[k.id]).map(k => `${k.n}${P.perks[k.id] > 1 ? ' ×' + P.perks[k.id] : ''}`).join(', ');
+  LV.innerHTML = `<div class="card"><h2>Level ${P.lvl - LVQ + 1}</h2><p>Choose one perk. It lasts for the rest of the game.</p><div class="opts lvopts">${pick.map((k, i) => `<button class="btn" data-k="${k.id}"><b>${k.n}${P.perks[k.id] ? ` (${P.perks[k.id] + 1})` : ''}</b><small>${k.d}</small></button>`).join('')}</div>${have ? `<p class="fine">Your perks: ${have}</p>` : ''}</div>`;
+  LV.hidden = false; paused = true; LV.querySelector('button').focus();
+  LV.querySelectorAll('button').forEach(b => b.onclick = () => { const id = b.dataset.k; P.perks[id] = (P.perks[id] || 0) + 1; if (id === 'heart') { G.p.max++; G.p.hp = Math.min(G.p.max, G.p.hp + 1); }
+    LVQ--; LV.hidden = true; paused = false; sfx(880, .12, 'square', .05, 300); toast(`${PERKS.find(k => k.id === id).n}!`); hudUpdate(); lvHud(); if (LVQ) setTimeout(lvOpen, 300); autosave(); });
+}
+// ---- HUD: level badge and bar next to the day ----
+{ const d = $('daytext'); if (d) el('span', { id: 'lvl', html: '<b>LV 1</b><i><u></u></i>' }, d); }
+function lvHud() { const e = $('lvl'); if (!e || !G || !G.prog) return; const P = G.prog; e.querySelector('b').textContent = 'LV ' + P.lvl; e.querySelector('u').style.width = Math.min(100, 100 * P.xp / xpNeed(P.lvl)).toFixed(0) + '%'; e.title = `Level ${P.lvl}: ${P.xp}/${xpNeed(P.lvl)} XP`; }
+// mending ticks once a second; it also catches up a level-up that waited for a closed menu
+var MENDT = 0; setInterval(() => { if (!G || !running || paused || !G.prog) return; lvHud(); const m = perkN('mend'); if (!m) return; MENDT += 1; if (MENDT >= (m >= 2 ? 40 : 60)) { MENDT = 0; if (G.p.hp < G.p.max && !G.x.dead) { G.p.hp++; hudUpdate(); dmgNum(G.p.x, G.p.y - 20, 1, '#7dd87d', '+'); } } }, 1000);
+XT.level = { prog: () => G.prog && JSON.parse(JSON.stringify(G.prog)), gain: n => gainXP(n), need: xpNeed, pick: i => LV.querySelectorAll('button')[i]?.click(), open: () => !LV.hidden };
+
 // ---- x_b_world.js ----
 // ================= islands: biomes, beacons, landmarks, the signal fire =================
 const BIOME = {
@@ -2944,7 +2990,7 @@ function xNightStart() {
 }
 const xNightBusy = () => !!(G.x.boss && G.x.boss.hp > 0 && !G.x.boss.trial) || (G.x.night === 'final' && G.x.bossSpawned < 2);
 function xDawn() {
-  const x = G.x; x.nightsOk = (x.nightsOk || 0) + 1; const wasFinal = x.night === 'final'; x.night = 'normal'; choirDawn();
+  const x = G.x; x.nightsOk = (x.nightsOk || 0) + 1; const wasFinal = x.night === 'final'; x.night = 'normal'; choirDawn(); setTimeout(() => gainXP(Math.min(40, 10 + G.day * 2)), 1800);
   for (const z of G.zs) if (z.boss && !z.trial) z.hp = 0;
   if (x.boss && !x.boss.trial) x.boss = null;
   if (wasFinal && !x.won) setTimeout(startRescue, 1500);
@@ -3078,7 +3124,7 @@ function xMember(mb, dt, tx, ty, act) {
 // ---- getting hurt, falling ----
 function hurtPlayer(d, z) {
   const p = G.p; if (p.inv > 0 || G.visit || G.x.dead) return false; if (G.x.grab && z === G.x.grab.z) return false;
-  p.hp -= d; p.inv = 1; G.x.hurtT = .4; G.x.lastHurt = time;
+  p.hp -= d; p.inv = 1 + perkN('tough') * .35; G.x.hurtT = .4; G.x.lastHurt = time;
   if (G.build) { stopBuild(); toast('You are under attack!'); }
   G.shake = .22; sfx(120, .2, 'sawtooth', .07, -60); burst(p.x, p.y - 6, '#e5484d', 6, 30); dmgNum(p.x, p.y - 18, d, '#ff5a5f');
   const warm = G.x.buffs?.warm > 0;
@@ -3156,7 +3202,7 @@ const STEPS = [
 ];
 function checkGoal() {
   const s = STEPS[G.x.q]; if (!s || !s.done()) return;
-  const got = Object.keys(s.r).length ? gain(s.r) : ''; G.x.q++; jingle();
+  const got = Object.keys(s.r).length ? gain(s.r) : ''; G.x.q++; jingle(); gainXP(12);
   toast(`Goal done: ${s.t}${got ? ' · ' + got : ''}`); $('goal').classList.add('pop'); setTimeout(() => $('goal').classList.remove('pop'), 700);
 }
 // ---- job board ----
@@ -3247,8 +3293,8 @@ function openStash() {
 // ---- workshop: weapon upgrades ----
 const WORK_COST = { wood: 25, stone: 15, scrap: 8 };
 const WUP = [null, { coins: 30, scrap: 5 }, { coins: 70, scrap: 10, obsidian: 4 }, { coins: 150, scrap: 20, obsidian: 6, ice: 6 }];
-const wBonus = W => (G.x && G.x.wlv[W.id] || 0) + (G.x && lit('iron') ? 1 : 0);
-const wSpeed = W => (G.x && G.x.wlv[W.id] >= 3) ? .85 : 1;
+const wBonus = W => (G.x && G.x.wlv[W.id] || 0) + (G.x && lit('iron') ? 1 : 0) + perkN('might');
+const wSpeed = W => ((G.x && G.x.wlv[W.id] >= 3) ? .85 : 1) * (1 - perkN('haste') * .08);
 function openWorkshop() {
   openPanel('Workshop', () => {
     const own = WEAPONS.filter(w => w.base || (!w.stackable && invCount(w.id) > 0) || (w.stackable && invCount(w.id) > 0));
@@ -4641,7 +4687,7 @@ const visibleEl = e => e && !e.hidden && e.offsetParent !== null;
 function padLayer() {
   if (window.Rally && Rally.isOpen) return visibleEl($('rmenu')) ? $('rmenu') : 'race';
   if (window.Casino && Casino.isOpen) return $('casino');
-  for (const id of ['intro', 'tour', 'arcpick', 'saves', 'coopov', 'settings', 'board', 'win', 'dead', 'talk', 'menu', 'paused', 'title', 'login']) { const e = $(id); if (e && !e.hidden) return e; }
+  for (const id of ['lvlup', 'intro', 'tour', 'arcpick', 'saves', 'coopov', 'settings', 'board', 'win', 'dead', 'talk', 'menu', 'paused', 'title', 'login']) { const e = $(id); if (e && !e.hidden) return e; }
   return null;
 }
 function focusables(root) { return [...root.querySelectorAll('button:not([disabled]),input:not([disabled]),select,[tabindex="0"]')].filter(e => e.offsetParent !== null && !e.closest('[hidden]')); }
@@ -5180,7 +5226,7 @@ function coopApply(e) {
   else if (host && t === 'wr') { let w = null; wallGrid.query(+e[2], +e[3], +e[2], +e[3], s => { if (s.x === +e[2] && s.y === +e[3]) w = s; }); if (w) w.hp = num(e[4], 0, w.max); }
   else if (host && t === 'cell') { const c = G.cells[+e[2]]; if (c) { c.st = num(e[3], 0, 3) | 0; c.crop = Object.keys(CROPS)[num(e[4], 0, 3) | 0]; if (c.crop === 'carrot') c.crop = null; c.wet = e[5] ? WET : c.wet; c.g = 0; } }
   else if (!host && t === 'bt') { if (!G.x.dead) hurtPlayer(num(e[2], 0, 6), { type: String(e[3]) }); }
-  else if (!host && t === 'kc') { G.res.coins += num(e[2], 0, 50) | 0; G.kills++; }
+  else if (!host && t === 'kc') { G.res.coins += num(e[2], 0, 50) | 0; G.kills++; gainXP(4); }
   else if (!host && t === 'b') { const B = BUILDS.find(b => b.id === e[2]); if (B) { const o = { kind: B.id, x: +e[3], y: +e[4], w: B.w, h: B.h, layer: e[5] ? 1 : 0, hp: buildHP(B.id), cd: 0, ht: 0 }; G.builds.push(o); buildGrid.add(o, o.x, o.y, o.x + o.w - 1, o.y + o.h - 1); if (B.id === 'plot') for (const [dx, dy] of [[0, 2], [12, 2], [0, 13], [12, 13]]) G.cells.push({ x: o.x + dx, y: o.y + dy, st: 0, g: 0 }); } }
   else if (!host && t === 'wa') { if (WALLHP[e[2]]) addWall(+e[3], +e[4], 8, 8, e[2], WALLHP[e[2]] + G.wallBonus, e[5] ? 1 : 0, e[2] === 'gate' ? { gate: true } : {}); }
   else if (!host && t === 'rm') { const x = +e[2], y = +e[3]; const w = G.walls.find(s => s.x === x && s.y === y); if (w) { G.walls.splice(G.walls.indexOf(w), 1); wallGrid.remove(w); } else { const b = G.builds.find(s => s.x === x && s.y === y); if (b) { G.builds.splice(G.builds.indexOf(b), 1); buildGrid.remove(b); if (b.kind === 'plot') G.cells = G.cells.filter(c => !inR(b, c.x + 1, c.y + 1)); } } }
