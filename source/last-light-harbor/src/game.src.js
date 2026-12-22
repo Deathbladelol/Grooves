@@ -583,6 +583,7 @@ function invAdd(k, n) {
 function invRemove(k, n) { for (let i = INV - 1; i >= 0 && n > 0; i--) { const q = G.inv[i]; if (q && q.id === k) { const a = Math.min(n, q.n); q.n -= a; n -= a; if (!q.n) G.inv[i] = null; } } }
 function give(k, n) { const left = invAdd(k, n); if (left > 0) { dropBag([{ id: k, n: left }]); toast('Bag is full! Extra dropped on the ground'); } }
 function dropBag(items) {
+  if (bagAway(items)) return;
   const p = G.p, near = G.bags.find(b => b.layer === p.layer && Math.hypot(b.x - p.x, b.y - p.y) < 10);
   if (near) near.items.push(...items); else G.bags.push({ x: p.x, y: p.y + 3, layer: p.layer, items });
 }
@@ -1147,13 +1148,11 @@ function dig() { if (G.home) return;
   if (tAt(p.x, p.y) < 4) return toast('Too wet to dig here');
   if (p.x > CAMP.x0 && p.x < CAMP.x1 && p.y > CAMP.y0 && p.y < CAMP.y1) return toast('Not inside camp');
   const tr = G.treasures.find(t => Math.hypot(t.x - p.x, t.y - p.y) < 14), stp = !tr && !DIGNOW && stumpNear(p.x, p.y, 14); if (stp) return digStump(stp); if (toolDig(p, !!tr)) return;
-  if (tr) { G.treasures.splice(G.treasures.indexOf(tr), 1); const c = 25 + (rand() * 25 | 0), s = 2 + (rand() * 3 | 0); G.res.coins += c; G.res.scrap += s; burst(p.x, p.y, '#ffd24a', 16, 40); jingle(); return toast(`Buried treasure! +${c} coins, +${s} scrap`); }
+  if (tr) { G.treasures.splice(G.treasures.indexOf(tr), 1); coopDug(tr); const c = 25 + (rand() * 25 | 0), s = 2 + (rand() * 3 | 0); G.res.coins += c; G.res.scrap += s; burst(p.x, p.y, '#ffd24a', 16, 40); jingle(); return toast(`Buried treasure! +${c} coins, +${s} scrap`); }
   const near = G.holes.find(h => Math.hypot(h.x - p.x, h.y - p.y) < 30);
   if (near) return toast('There is already a hole close by');
   const hx = Math.round(p.x), hy = Math.round(p.y + 4);
-  const tx = Math.max(2, Math.min(CW - 3, Math.floor(hx / CS / CT))), ty = Math.max(2, Math.min(CH - 3, Math.floor(hy / CS / CT)));
-  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) CAVE[(ty + j) * CW + tx + i] = 0;
-  G.holes.push({ x: hx, y: hy, cx: tx * CT + 4, cy: ty * CT + 6 });
+  holeHere(hx, hy); coopHole(hx, hy);
   fxAdd('dirt', hx, hy) || burst(hx, hy, '#8a4e2b', 14, 30); sfx(120, .25, 'sawtooth', .05, -40);
   toast('You dug down into a cave!');
   goDown(G.holes[G.holes.length - 1]);
@@ -1255,15 +1254,16 @@ function openCasino() {
     onExit: () => { paused = false; last = performance.now(); hudUpdate(); autosave(); } });
 }
 function pickBag(bg) {
+  if (bagAsk(bg)) return;
   const got = []; bg.items = bg.items.map(it => { const left = invAdd(it.id, it.n); if (left < it.n) got.push(`${it.n - left} ${iname(it.id)}`); return { id: it.id, n: left }; }).filter(it => it.n > 0);
-  if (!bg.items.length) G.bags.splice(G.bags.indexOf(bg), 1);
+  if (!bg.items.length) { G.bags.splice(G.bags.indexOf(bg), 1); bagGone(bg); }
   toast(got.length ? 'Picked up ' + got.join(', ') + (bg.items.length ? ' (bag full)' : '') : 'Your bag is full'); sfx(520, .1, 'square', .04, 150);
 }
 function mineTile(tx, ty) {
   const i = ty * CW + tx, t = CAVE[i]; G.p.mined = time; sfx(240, .06, 'square', .05);
   if (!fxMine(tx, ty, t, CHP[i] <= 1 || !!G.relics.miner)) burst(tx * CT + 4, ty * CT + 4, t === 2 ? '#ff9a2e' : t === 3 ? '#7fe0f0' : '#8d8a99', 4, 20);
   if (--CHP[i] > 0 && !G.relics.miner) return;
-  CAVE[i] = 0; (G.x.mined = G.x.mined || []).push(i); const g = { stone: 1 }; if (t === 2) g.scrap = 1 + (rand() * 2 | 0); if (t === 3) { g.coins = 6 + (rand() * 6 | 0); if (rand() < .3) g.moon = 1; }
+  CAVE[i] = 0; (G.x.mined = G.x.mined || []).push(i); coopMine(i); const g = { stone: 1 }; if (t === 2) g.scrap = 1 + (rand() * 2 | 0); if (t === 3) { g.coins = 6 + (rand() * 6 | 0); if (rand() < .3) g.moon = 1; }
   toast(gain(g)); if (t === 3) jingle(); reveal();
 }
 function hurtZombie(z, dmg, dx, dy, d, kb = 7) {
@@ -1363,7 +1363,7 @@ function update(dt) {
     }
     const xo = xMember(mb, dt, tx, ty, act); if (xo) { tx = xo[0]; ty = xo[1]; act = xo[2]; }
     const dx = tx - mb.x, dy = ty - mb.y, d = Math.hypot(dx, dy);
-    if (d > 2) { const s = Math.min(d, (G.phase === 'day' ? 24 : 30) * dt); const nx = mb.x + dx / d * s, ny = mb.y + dy / d * s; if (tAt(nx, ny) >= 3) { mb.x = nx; mb.y = ny; } mb.face = dx > 0 ? 1 : -1; mb.moving = (mb.moving || 0) + dt; } else mb.moving = 0;
+    if (d > 2) { const s = Math.min(d, (G.phase === 'day' ? 24 : 30) * dt); const nx = mb.x + dx / d * s, ny = mb.y + dy / d * s; if (tAt(nx, ny) >= 3) { mb.x = nx; mb.y = ny; } else if (tAt(nx, mb.y) >= 3) mb.x = nx; else if (tAt(mb.x, ny) >= 3) mb.y = ny; mb.face = dx > 0 ? 1 : -1; mb.moving = (mb.moving || 0) + dt; } else mb.moving = 0;
     if (act) act();
   }
   for (const n of G.npcs) { n.wt -= dt; if (n.wt <= 0) { n.wt = 2 + rand() * 3; n.wa = rand() < .5 ? -1 : rand() * 6.28; } if (n.wa >= 0) { const nx = n.x + Math.cos(n.wa) * 8 * dt, ny = n.y + Math.sin(n.wa) * 8 * dt; if (tAt(nx, ny) >= 4) { n.x = nx; n.y = ny; n.face = Math.cos(n.wa) > 0 ? 1 : -1; } } }

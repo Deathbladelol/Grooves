@@ -59,7 +59,7 @@ const crMade = m => crList(m.made), crMadeY = m => crList(m.madeY);
 const CRS = new WeakMap(), crS = m => { let s = CRS.get(m); if (!s) CRS.set(m, s = { w: .3 + rand(), bad: new Set(), at: 0, why: '', say: '' }); return s; };
 const crBusy = (o, m) => G.members.some(q => q !== m && CRS.get(q)?.j?.o === o);
 const crSafe = (x, y, r = 75) => !G.zs.some(z => !z.layer && z.hp > 0 && !z.under && Math.abs(z.x - x) < r && Math.abs(z.y - y) < r);
-const crWalk = (x, y) => tAt(x, y) >= 3, crDry = (x0, y0, x1, y1) => { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 12); for (let i = 1; i <= n; i++) if (!crWalk(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n)) return false; return true; };
+const crWalk = (x, y) => tAt(x, y) >= 3, crDry = (x0, y0, x1, y1) => { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0)); for (let i = 1; i <= n; i++) if (!crWalk(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n)) return false; return true; };
 const crTent = m => { const t = G.builds.filter(b => b.kind === 'tent'), b = t[G.members.indexOf(m) % Math.max(1, t.length)]; return b ? [b.x + 8, b.y + 16] : [FIRE.x + 8, FIRE.y + 6]; };
 function crFarmAt() { const b = G.builds.find(b => !b.layer && ['barn', 'trough', 'henhouse', 'goatpen'].includes(b.kind)); if (b) return [b.x + b.w / 2, b.y + b.h + 8]; const a = herd().find(a => a.mode === 'farm'); if (a) return [a.hx, a.hy]; const c = G.cells[0]; return c ? [c.x + 6, c.y + 20] : null; }
 function crNode(m, k, r, ok) { const s = crS(m); let b = null, bd = 1e9; nodeGrid.query(FIRE.x - r, FIRE.y - r, FIRE.x + r, FIRE.y + r, n => { if (n.k !== k || (ok ? !ok(n) : n.hp <= 0) || s.bad.has(n)) return; const d = Math.hypot(n.x - m.x, n.y - m.y) + Math.hypot(n.x - FIRE.x, n.y - FIRE.y) * .6; if (d < bd && Math.hypot(n.x - FIRE.x, n.y - FIRE.y) < r && crWalk(n.x, n.y + 4) && crSafe(n.x, n.y) && !crBusy(n, m) && crDry(FIRE.x, FIRE.y, n.x, n.y + 4)) { bd = d; b = n; } }); return b; }
@@ -180,22 +180,32 @@ function crRoute(x, y, tx, ty) {
   for (let i = 0; i < 4; i++) { const c = K[i]; if (crCross(x, y, ...c)) continue; let d = 1e9, nx = t; if (!crCross(...c, tx, ty)) d = D(c, t); else for (const j of [i + 1 & 3, i + 3 & 3]) { const e = K[j], f = crCross(...e, tx, ty) ? 400 + D(e, t) : D(e, t); if (D(c, e) + f < d) { d = D(c, e) + f; nx = e; } } const m = D([x, y], c); if (m + d < wd) { wd = m + d; w = m < 3 ? nx : c; } }
   return w || [x < O.x + 64 ? O.x - 16 : O.x + 145, y];
 }
-// a spot you can walk straight to from here that has a dry way to the fire; the remembered one if it still will do
-function crWayOut(m, c) {
-  if (c && Math.hypot(c[0] - m.x, c[1] - m.y) > 3 && crDry(m.x, m.y, c[0], c[1])) return c; let b = null, bd = 1e9;
-  for (let a = 0; a < 6.28; a += .26) for (let r = 24; r < 720; r += 24) { const x = m.x + Math.cos(a) * r, y = m.y + Math.sin(a) * r; if (!crWalk(x, y) || !crWalk(x - Math.cos(a) * 12, y - Math.sin(a) * 12)) break; const d = r + Math.hypot(x - FIRE.x, y - FIRE.y); if (d < bd && crDry(x, y, FIRE.x, FIRE.y)) { b = [x, y]; bd = d; } }
-  return b || c;
+// how far every dry place is from the fire, on foot, in steps of 8. Made once a day (ice comes and goes); who is cut off follows it home
+let CRF = null, CRFK = 0; const CRFR = 125, CRFN = CRFR * 2 + 1;
+function crField() {
+  if (CRF && CRFK === G.day && CRF.g === G) return CRF; const D = new Uint16Array(CRFN * CRFN), P = (i, j) => [FIRE.x + 6 + (i - CRFR) * 8, FIRE.y + 9 + (j - CRFR) * 8], Q = [CRFR * CRFN + CRFR]; D[Q[0]] = 1;
+  for (let h = 0; h < Q.length; h++) { const n = Q[h], i = n % CRFN, j = n / CRFN | 0, [x, y] = P(i, j); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const u = i + a, v = j + b, k = v * CRFN + u; if (u < 0 || v < 0 || u >= CRFN || v >= CRFN || D[k]) continue; const [X, Y] = P(u, v); if (crDry(x, y, X, Y)) { D[k] = D[n] + 1; Q.push(k); } } }
+  CRFK = G.day; return CRF = { D, P, g: G };
+}
+// the furthest point on that way home that can be walked to in a straight line
+function crWayOut(m) {
+  const { D, P } = crField(), ci = Math.round((m.x - FIRE.x - 6) / 8) + CRFR, cj = Math.round((m.y - FIRE.y - 9) / 8) + CRFR; let n = 0, best = 1e9;
+  for (let r = 0; r < 4 && !n; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const u = ci + i, v = cj + j, k = v * CRFN + u; if (u < 0 || v < 0 || u >= CRFN || v >= CRFN || !D[k] || D[k] >= best) continue; const [x, y] = P(u, v); if (crDry(m.x, m.y, x, y)) { best = D[k]; n = k; } }
+  if (!n) return null; let c = P(n % CRFN, n / CRFN | 0);
+  if (Math.hypot(c[0] - m.x, c[1] - m.y) < 3) { m.x = c[0]; m.y = c[1]; } // as good as there: from the exact spot the next one is always in reach
+  for (let s = 0; s < 60 && D[n] > 1; s++) { const k = [n + 1, n - 1, n + CRFN, n - CRFN].find(q => D[q] === D[n] - 1); if (!k) break; n = k; const q = P(n % CRFN, n / CRFN | 0); if (crDry(m.x, m.y, q[0], q[1])) c = q; }
+  return c;
 }
 // water in the way: every place people work has a dry way to the fire, so go back towards it until the way is clear
 function crAround(m, q, dt) {
   const s = crS(m); if (!crWalk(m.x, m.y) && !dockAt(m.x, m.y) && !dockAt(q[0], q[1])) { // wet feet: the nearest dry ground first
     for (let r = 4; r < 60; r += 4) for (let a = 0; a < 6.28; a += .39) { const x = m.x + Math.cos(a) * r, y = m.y + Math.sin(a) * r; if (crWalk(x, y)) { const k = Math.min(r, 24 * dt) / r; m.x += (x - m.x) * k; m.y += (y - m.y) * k; s.vt = 0; return [x, y, null, q[3]]; } } }
-  if ((s.vt = (s.vt || 0) - dt) <= 0) { s.vt = .3; const fire = crDry(m.x, m.y, FIRE.x, FIRE.y); if (fire) s.cr = [m.x, m.y];
-    s.via = Math.hypot(q[0] - m.x, q[1] - m.y) < 30 || dockAt(m.x, m.y) || dockAt(q[0], q[1]) || crDry(m.x, m.y, q[0], q[1]) ? 0 : fire ? 1 : (s.cr = crWayOut(m, s.cr)) ? 2 : 0; }
+  if ((s.vt = (s.vt || 0) - dt) <= 0) { s.vt = .3; const fire = crDry(m.x, m.y, FIRE.x + 6, FIRE.y + 9);
+    s.via = Math.hypot(q[0] - m.x, q[1] - m.y) < 30 || dockAt(m.x, m.y) || dockAt(q[0], q[1]) || crDry(m.x, m.y, q[0], q[1]) ? 0 : fire ? 1 : (s.cr = crWayOut(m)) ? 2 : 0; }
   if (s.via) { s.mt = 0; const t = s.via === 1 ? [FIRE.x + 6, FIRE.y + 9] : s.cr; return [t[0], t[1], q[2], q[3]]; } return q;
 }
 function crPlan(m, dt) { // long ways are jogged, and the dock counts as ground
-  let q = crPlan1(m, dt); if (!q) return q; if (!q[3] || Math.hypot(q[0] - FIRE.x, q[1] - FIRE.y) < 12) q = crAround(m, q, dt); if (!q[3]) { const w = crRoute(m.x, m.y, q[0], q[1]); if (w) { q = [w[0], w[1], q[2]]; crS(m).mt = 0; } } const dx = q[0] - m.x, dy = q[1] - m.y, d = Math.hypot(dx, dy), dk = dockAt(m.x, m.y) || dockAt(q[0], q[1]); if (d > 2 && (d > 45 || dk)) { const k = Math.min(d, 20 * dt * (dockAt(m.x, m.y) && !crWalk(m.x, m.y) ? 1.6 : 1)) / d, x = m.x + dx * k, y = m.y + dy * k; if (crWalk(x, y) || dockAt(x, y)) { m.x = x; m.y = y; } }
+  let q = crPlan1(m, dt); if (!q) return q; if (!q[3] || Math.hypot(q[0] - FIRE.x, q[1] - FIRE.y) < 12) q = crAround(m, q, dt); if (!q[3]) { const w = crRoute(m.x, m.y, q[0], q[1]); if (w) { q = [w[0], w[1], q[2]]; crS(m).mt = 0; } } const dx = q[0] - m.x, dy = q[1] - m.y, d = Math.hypot(dx, dy), dk = dockAt(m.x, m.y) || dockAt(q[0], q[1]); if (d > 2 && (d > 45 || dk)) { const k = Math.min(d, 20 * dt * (dockAt(m.x, m.y) && !crWalk(m.x, m.y) ? 1.6 : 1)) / d, x = m.x + dx * k, y = m.y + dy * k, go = (x, y) => (crWalk(x, y) || dockAt(x, y)) && (m.x = x, m.y = y, true); go(x, y) || go(x, m.y) || go(m.x, y); }
   return q;
 }
 function crPlan1(m, dt) {

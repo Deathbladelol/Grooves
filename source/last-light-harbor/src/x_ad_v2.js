@@ -212,7 +212,7 @@ function v2draw(k, f, row, x, y, white) {
   const s = V2[k]; if (!s || !V2READY) return false;
   const w = s.fw * V2PX, h = s.fh * V2PX, dx = Math.round((x - s.px * V2PX) * RS) / RS, dy = Math.round((y - s.py * V2PX) * RS) / RS;
   ctx.drawImage(white ? (s.white || (s.white = whiteOf(s.img))) : s.img, f * s.fw, row * s.fh, s.fw, s.fh, dx, dy, w, h);
-  if (!white && ALH[k]) alDraw(k, f, row, dx, dy);
+  if (!white) { if (ALH[k]) alDraw(k, f, row, dx, dy); else if (SHLOOK && k.startsWith('mate')) alDraw('hero' + k.slice(4), f, row, dx, dy, SHLOOK, SHAL); }
   return true;
 }
 // soft dark ellipse on the ground at the pivot (the sheets have no shadow of their own)

@@ -54,18 +54,20 @@ function updateWeather(dt) {
   const w = wxState(); if (!w || G.visit) return;
   const o = wxNow();
   CLX += dt * 7 * (1 + 2.4 * o.wind) * o.dir; CLY += dt * 3 * (1 + o.wind);
+  if (wxShared()) wxFollow(w); else {
   if (w.tk !== w.k) { w.amt -= dt / 6; if (w.amt <= 0) { const prev = w.k; w.k = w.tk; w.amt = 0; wxAnnounce(w.k, prev); } }
   else w.amt = Math.min(1, w.amt + dt / 6);
   if ((w.T -= dt) <= 0) { const k = wxPick(w); w.T = w.then ? 12 + rand() * 10 : 40 + rand() * 65; if (k !== w.k) { w.tk = k; if (rand() < .35) w.dir = -w.dir; } }
   if (w.k === 'fog' && G.phase === 'day' && G.t > G.dayLen * .5 && w.tk === 'fog') { w.tk = 'clear'; w.T = 40 + rand() * 30; }   // the sun burns the fog off
   // the ground soaks up rain and dries in the sun
   w.wet = Math.max(0, Math.min(1, (w.wet || 0) + dt * (o.rain > .1 ? o.rain * .07 : -(G.phase === 'day' ? .012 + .01 * (1 - o.oc) : .003))));
+  }
   if (o.rain > .1) {
     const p = G.p; if (p.fish > .15) p.fish = Math.max(.1, p.fish - dt * .8 * o.rain);
   }
   updateWater(dt);
   if (BOLT) { BOLT.t += dt; if (BOLT.t > .9) BOLT = null; }
-  if (o.bolt && G.p.layer === 0) { w.bt = (w.bt ?? 3) - dt; if (w.bt <= 0) { w.bt = 4 + rand() * 9; strike(); } }
+  if (wxShared()) wxFarBolt(dt, o); else if (o.bolt && G.p.layer === 0) { w.bt = (w.bt ?? 3) - dt; if (w.bt <= 0) { w.bt = 4 + rand() * 9; strike(); } }
 }
 function wxAnnounce(k, prev) {
   if (G.visit || G.p.layer !== 0) return;
@@ -73,12 +75,12 @@ function wxAnnounce(k, prev) {
   const snow = wxNow().snow; toast(snow && (k === 'rain' || k === 'storm') ? (k === 'storm' ? 'A blizzard howls in! Lightning flickers in the snow' : 'Snow starts to fall') : WXMSG[k]);
 }
 // ---- lightning ----
-function strike() {
+function strike(at) { // at: the host's lightning, seen by a friend. It hurts nobody a second time
   const p = G.p; let tx = 0, ty = 0, z = null;
   const zs = G.zs.filter(q => q.layer === 0 && q.hp > 0 && !q.under && !q.dormant && vis(q.x, q.y, -12) && Math.hypot(q.x - p.x, q.y - p.y) > 32);
-  if (zs.length && rand() < .6) { z = zs[Math.floor(rand() * zs.length)]; tx = z.x; ty = z.y; }
+  if (at) { tx = at[0]; ty = at[1]; } else if (zs.length && rand() < .6) { z = zs[Math.floor(rand() * zs.length)]; tx = z.x; ty = z.y; }
   else for (let i = 0; i < 12; i++) { tx = camX + 12 + rand() * (VW - 24); ty = camY + 24 + rand() * (VH - 36); if (Math.hypot(tx - p.x, ty - p.y) > 50) break; }
-  const far = !z && rand() < .4;
+  const far = at ? !!at[2] || !vis(tx, ty, 40) : !z && rand() < .4; if (!at) coopBolt(tx, ty, far);
   let pts = null, fork = null;
   if (!far) {
     pts = []; const sx = tx + (rand() - .5) * 60, sy = camY - 30, n = 10;
@@ -91,7 +93,7 @@ function strike() {
   thunder(far ? 1.4 + rand() * 1.6 : .08 + dist / 420, far ? .45 : 1);
   if (far) return; fxAdd('strike', tx, ty, { layer: 0 });
   if (z) XT.hurt(z, 40 + G.day * 4);
-  for (const q of G.zs) if (q !== z && q.layer === 0 && q.hp > 0 && Math.hypot(q.x - tx, q.y - ty) < 16) XT.hurt(q, 20);
+  if (!at) for (const q of G.zs) if (q !== z && q.layer === 0 && q.hp > 0 && Math.hypot(q.x - tx, q.y - ty) < 16) XT.hurt(q, 20);
   for (let i = 0; i < 20; i++) G.parts.push({ x: tx, y: ty - 2, vx: (rand() - .5) * 80, vy: -30 - rand() * 60, life: .3 + rand() * .5, col: i % 3 ? '#fff6c2' : '#9fe8ff', layer: 0 });
   SCORCH.push({ x: tx, y: ty, t: time }); if (SCORCH.length > 14) SCORCH.shift();
   nodeGrid.query(tx - 16, ty - 24, tx + 16, ty + 16, n => { if (n.k === 'tree' && n.hp > 0) n.shake = .7; });

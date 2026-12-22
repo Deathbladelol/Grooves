@@ -141,10 +141,10 @@ function evPush(...a) { if (!COOP.mate && COOP.role !== 'guest') return; COOP.ev
 const r1 = v => Math.round(v * 10) / 10;
 function coopSend(force) {
   const n = COOP.named; if (!n) return;
-  const p = G.p, me = [Math.round(p.x), Math.round(p.y), p.face, p.moving > 0 ? 1 : 0, p.layer, p.boat ? 1 : 0, p.atk > 0 ? 1 : 0, G.weapon || 'spear', Math.ceil(p.hp), p.max];
+  const p = G.p, me = [Math.round(p.x), Math.round(p.y), p.face, p.moving > 0 ? 1 : 0, p.layer, shBoat(p), p.atk > 0 ? 1 : 0, G.weapon || 'spear', Math.ceil(p.hp), p.max, shWear(), shRide(p)];
   if (COOP.role === 'host') {
     const o = { r: 'h', c: COOP.code, n: myName(), a: window.Account?.id || null, rdy: COOP.rdyFor, p: me, ev: COOP.ev };
-    o.t = [G.phase === 'day' ? 0 : G.phase === 'night' ? 1 : 2, Math.round(G.phase === 'day' ? G.t : G.phase === 'night' ? G.nightT : G.dawn * 10), G.day, Math.round(G.dark * 100), G.x.night || 'normal']; o.z = o.m = o.wl = []; o.d = null; storySend(o); herdSend(o); wkSend(o);
+    o.t = [G.phase === 'day' ? 0 : G.phase === 'night' ? 1 : 2, Math.round(G.phase === 'day' ? G.t : G.phase === 'night' ? G.nightT : G.dawn * 10), G.day, Math.round(G.dark * 100), G.x.night || 'normal']; o.z = o.m = o.wl = []; o.d = null; storySend(o); herdSend(o); wkSend(o); shareSend(o);
     if (REM) {
       const zs = G.zs.filter(z => z.hp > 0 && !z.under && Math.abs(z.x - REM.x) < 260 && Math.abs(z.y - REM.y) < 200 && z.layer === REM.layer).sort((a, b) => Math.hypot(a.x - REM.x, a.y - REM.y) - Math.hypot(b.x - REM.x, b.y - REM.y)).slice(0, 40);
       o.z = zs.map(z => [z.nid || (z.nid = ++COOP.nid), z.type, Math.round(z.x), Math.round(z.y), z.hp, z.max || z.hp, z.face, z.flash > 0 ? 1 : 0, zFlags(z), z.crew != null ? z.crew + 1 : 0]);
@@ -169,7 +169,7 @@ function coopTick(dt) {
   const q = Array.isArray(pr.p) ? pr.p : null;
   if (q) { const x = num(q[0], 0, WW), y = num(q[1], 0, WH);
     if (!REM) REM = { x, y, hp: 99, max: 99, inv: 0, remote: 1 };
-    Object.assign(REM, { tx: x, ty: y, face: q[2] < 0 ? -1 : 1, moving: q[3] ? 1 : 0, layer: q[4] === 1 ? 1 : 0, boat: !!q[5], atk: !!q[6], w: own(WBY, q[7]) ? q[7] : 'spear', php: num(q[8], 0, 99), pmax: num(q[9], 1, 99, 5) });
+    Object.assign(REM, { tx: x, ty: y, face: q[2] < 0 ? -1 : 1, moving: q[3] ? 1 : 0, layer: q[4] === 1 ? 1 : 0, boat: !!q[5], atk: !!q[6], w: own(WBY, q[7]) ? q[7] : 'spear', php: num(q[8], 0, 99), pmax: num(q[9], 1, 99, 5) }); shMate(REM, q);
     if (Math.hypot(REM.x - x, REM.y - y) > 120) { REM.x = x; REM.y = y; } }
   // events, in order, each once
   const evs = Array.isArray(pr.ev) ? pr.ev.filter(e => Array.isArray(e) && +e[0] > COOP.seen).sort((a, b) => a[0] - b[0]) : [];
@@ -182,7 +182,7 @@ const byNid = id => G.zs.find(z => z.nid === id);
 function nodeAt(x, y) { let r = null; nodeGrid.query(x - 24, y - 24, x + 24, y + 24, n => { if (n.x === x && n.y === y) r = n; }); return r; }
 function goneId(id) { for (const k of ['crates', 'gold', 'spots', 'cchests']) { const i = G[k].findIndex(o => o.id === id); if (i >= 0) G[k].splice(i, 1); } }
 function coopApply(e) {
-  if (wkApply(e)) return; if (storyApply(e) || lootApply(e)) return; const t = e[1], host = COOP.role === 'host'; if (farmEv(t, e, host)) return;
+  if (wkApply(e) || shareApply(e)) return; if (storyApply(e) || lootApply(e)) return; const t = e[1], host = COOP.role === 'host'; if (farmEv(t, e, host)) return;
   if (t === 'n') { const n = nodeAt(+e[2], +e[3]); if (n) { n.hp = num(e[4], -9, 9); n.shake = .2; } }
   else if (t === 'g') goneId(String(e[2]));
   else if (host && t === 'h') { const z = byNid(+e[2]); if (z && z.hp > 0) { const before = z.hp; G.noReward = 1; hurtZombie(z, num(e[3], 0, 30), num(e[4], -50, 50), num(e[5], -50, 50), 5); G.noReward = 0; if (z.hp <= 0 && before > 0) { evPush('kc', z.coin || 1); } G.zs = G.zs.filter(q => q.hp > 0); } }
@@ -211,7 +211,7 @@ function guestMirror(pr) {
     DOG.tx = num(x, 0, WW); DOG.ty = num(y, 0, WH); DOG.face = f < 0 ? -1 : 1; DOG.mv = !!mv; DOG.mode = dig ? 'dig' : 'follow'; } else if (DOG && DOG.mirror) DOG = null;
   if (Array.isArray(pr.wl)) { const m = new Map(pr.wl.filter(Array.isArray).map(a => [a[0] + ',' + a[1], num(a[2], 0, 99)])); const p = G.p; wallGrid.query(p.x - 190, p.y - 150, p.x + 190, p.y + 150, w => { const v = m.get(w.x + ',' + w.y); w.hp = v == null ? w.max : Math.min(w.max, v); }); }
   if (typeof pr.cl === 'string') [...pr.cl.slice(0, 600)].forEach((h, i) => { const c = G.cells[i], v = parseInt(h, 36); if (!c || !(v >= 0)) return; const a = [v & 3, v >> 2 & 3, v & 16]; if (c.st !== a[0]) c.g = 0; c.st = num(a[0], 0, 3) | 0; const k = Object.keys(CROPS)[num(a[1], 0, 3) | 0]; c.crop = k === 'carrot' ? null : k; c.wet = a[2] ? Math.max(c.wet || 0, 1) : 0; });
-  storyMirror(pr); herdMirror(pr); wkMirror(pr);
+  storyMirror(pr); herdMirror(pr); wkMirror(pr); shareMirror(pr);
 }
 // smooth movement between updates, every frame
 function coopFrame(dt) {
@@ -241,15 +241,16 @@ function mateSprite() { if (MATE) return MATE; const s = S.survivor, c = mk(s.im
   g.putImageData(im, 0, 0); MATE = { img: c, flip: flipped(c) }; return MATE; }
 function drawMate(L) {
   const R = REM, tag = $('matetag'); if (!R || !COOP.mate || R.layer !== G.p.layer || !vis(R.x, R.y)) { tag.hidden = true; return; }
-  L.push([R.y, () => { const m = mateSprite(), bob = R.mv > 0 ? Math.floor(R.mv * 8) % 2 : 0, d = heading(R), hn = Math.hypot(R.hx, R.hy) || 1;
+  L.push([R.y, () => { SHLOOK = R.look; try { const m = mateSprite(), bob = R.mv > 0 ? Math.floor(R.mv * 8) % 2 : 0, d = heading(R), hn = Math.hypot(R.hx, R.hy) || 1;
     if (!S.mate) addSpr('mate', m.img, S.survivor.o.ox, S.survivor.o.oy);
-    if (R.boat) drawBoat(R.x, R.y, 'raft', R.face, yy => feet8('mate', R.x, yy, d));
+    if (R.boat) drawBoat(R.x, R.y, R.boat === 2 ? 'sail' : 'raft', R.face, yy => { const bx = R.x - (R.boat === 2 ? R.face * 3 : 0); if (!drawHero(R, yy, { mate: true, x: bx, fx: R.hx / hn, fy: R.hy / hn, moving: 0, noShadow: true })) feet8('mate', bx, yy, d); });
+    else if (R.ride && V2READY) shRider(R, R.hx / hn, R.hy / hn);
     else { v2shadow(R.x, R.y, 4.5, 1.6);
       const wpn = () => drawWeapon({ ...G.p, x: R.x, y: R.y - bob, face: R.hx < -.2 ? -1 : R.hx > .2 ? 1 : R.face, fx: R.hx / hn, fy: R.hy / hn, atk: R.atk ? .2 : 0, fish: 0 }, 0, WBY[R.w] || WBY.spear);
       if (backDir(d)) wpn(); if (!drawHero(R, R.y, { mate: true, fx: R.hx / hn, fy: R.hy / hn, moving: R.mv > 0 ? 1 : 0, noShadow: true })) feet8('mate', R.x, R.y - bob, d); if (!backDir(d)) wpn(); }
-    if (R.pmax) { const w = 12, k = R.php / R.pmax; ctx.fillStyle = '#2b2a33'; ctx.fillRect(Math.round(R.x) - w / 2 - 1, Math.round(R.y) - 23, w + 2, 3); ctx.fillStyle = k > .4 ? '#9cc47f' : '#e5484d'; ctx.fillRect(Math.round(R.x) - w / 2, Math.round(R.y) - 22, Math.max(1, Math.round(w * k)), 1); }
-  }]);
-  const [sx, sy] = camW2S(R.x, R.y - 26);
+    if (R.pmax) { const w = 12, k = R.php / R.pmax, up = R.ride ? 9 : 0; ctx.fillStyle = '#2b2a33'; ctx.fillRect(Math.round(R.x) - w / 2 - 1, Math.round(R.y) - 23 - up, w + 2, 3); ctx.fillStyle = k > .4 ? '#9cc47f' : '#e5484d'; ctx.fillRect(Math.round(R.x) - w / 2, Math.round(R.y) - 22 - up, Math.max(1, Math.round(w * k)), 1); }
+  } finally { SHLOOK = null; } }]);
+  const [sx, sy] = camW2S(R.x, R.y - 26 - (R.ride ? 9 : 0));
   tag.hidden = false; const nm = cleanName(COOP.mp?.n); if (tag.textContent !== nm) tag.textContent = nm; tag.style.transform = `translate(${Math.round(sx)}px,${Math.round(sy)}px) translate(-50%,-100%)`;
 }
 function coopMini(g) { if (REM && COOP.mate && REM.layer === 0 && G.p.layer === 0) { g.fillStyle = Math.floor(time * 3) % 2 ? '#ff9a2e' : '#ffffff'; g.fillRect((REM.x / MMS | 0) - 1, (REM.y / MMS | 0) - 1, 3, 3); } }

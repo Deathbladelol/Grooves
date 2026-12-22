@@ -16,7 +16,7 @@ function storySend(o) {
 }
 // a room message may hold 4 KB. When the island is busy, the longest lists lose their last (furthest, least hurt) entries first
 const COOPMAX = 3900, sizeOf = s => /[^\x00-\x7f]/.test(s) ? new TextEncoder().encode(s).length : s.length;
-const FITS = [['z', 10], ['wl', 10], ['an', 4], ['m', 4], ['n2', 3], ['hz', 4], ['ob', 3], ['wk', 2], ['ev', 12]];
+const FITS = [['z', 10], ['wl', 10], ['an', 4], ['m', 4], ['n2', 3], ['hz', 4], ['ob', 3], ['bg', 3], ['wk', 2], ['ev', 12]];
 function coopFit(o) {
   let n = sizeOf(JSON.stringify(o)); if (n <= COOPMAX) return o;
   for (const floor of [1, 0]) for (let i = 0; i < 40 && n > COOPMAX; i++) {

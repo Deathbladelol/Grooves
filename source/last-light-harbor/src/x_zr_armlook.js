@@ -117,9 +117,9 @@ function alRow(store, k, row, look) {
   t.rows |= 1 << row; return t.c;
 }
 // called by v2draw right after a hero sheet was drawn with its corner at dx, dy
-function alDraw(k, f, row, dx, dy) {
-  if (AL.off) return; const l = alLook(), key = alKey(l); if (key === '||') return; if (key !== AL.key) { AL.key = key; AL.sheets = {}; }
-  try { const c = alRow(AL.sheets, k, row, l), s = V2[k]; if (c) ctx.drawImage(c, f * ALN, row * ALN, ALN, ALN, dx + (s.px - ALX) * V2PX, dy + (s.py - ALY) * V2PX, ALN * V2PX, ALN * V2PX); } catch (e) { AL.off = 1; console.warn('armour cannot be drawn on this device', e); }
+function alDraw(k, f, row, dx, dy, look, A = AL) { // look, A: another player's armour and the place it is kept
+  if (AL.off) return; const l = look || alLook(), key = alKey(l); if (key === '||') return; if (key !== A.key) { A.key = key; A.sheets = {}; }
+  try { const c = alRow(A.sheets, k, row, l), s = V2[k]; if (c) ctx.drawImage(c, f * ALN, row * ALN, ALN, ALN, dx + (s.px - ALX) * V2PX, dy + (s.py - ALY) * V2PX, ALN * V2PX, ALN * V2PX); } catch (e) { AL.off = 1; console.warn('armour cannot be drawn on this device', e); }
 }
 // ---- pictures for menus ----
 // what the hero looks like in these pieces, or null while the sprites are still loading

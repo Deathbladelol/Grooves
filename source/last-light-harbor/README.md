@@ -38,4 +38,6 @@ One artifact version holds at most 512 files, so its world, cave and effect spri
 - `x_zr_armour.js` armour sets and bonuses, `x_zr_armlook.js` how they look (painted over the hero sheets; run
   `art_tools/al_heads.py` and `al_make.py` again when a hero sheet changes).
 - `x_zt_crew.js` roles and tasks of camp people, `x_zt_people.js` their page. `x_zw_faces.js` faces in the talk window.
+- `x_zx_share.js` what two players share in co-op: armour, pony and boat (short codes in `p`), dropped bags (the host owns them, a friend asks
+  for one), dug holes, mined cave walls, dug-up treasure, the host's weather and lightning.
 - What a new part keeps between days goes in `G.x`, and its name in `keepX` (`x_f_social.js`), or it is lost after a load.
