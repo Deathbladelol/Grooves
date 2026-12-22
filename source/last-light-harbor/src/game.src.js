@@ -1310,7 +1310,7 @@ function update(dt) {
   let mx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0) + stick.dx + PAD.dx;
   let my = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0) + stick.dy + PAD.dy;
   const m = Math.hypot(mx, my);
-  G.acd = Math.max(0, G.acd - dt); pendTick(); spearTick(dt); postsTick(); dangerTick(dt); storyTick(dt); worldTick(dt);
+  G.acd = Math.max(0, G.acd - dt); pendTick(); spearTick(dt); postsTick(); dangerTick(dt); storyTick(dt); logTick(dt); worldTick(dt);
   if (G.flare) { G.flare.t -= dt; if (G.flare.t <= 0) G.flare = null; }
   if (G.ring) { G.ring.t -= dt; if (G.ring.t <= 0) G.ring = null; }
   if (G.home) { homeMove(dt, mx, my, m); p.moving = 0; }

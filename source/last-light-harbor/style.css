@@ -1,6 +1,7 @@
 :root{color-scheme:dark;--bg:#123040;--ink:#f4f1d8;--wood:#a35f2e;--wood-hi:#c9803f;--wood-lo:#6b3a22;--line:#2b2a33;--gold:#ffe066}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
+*,*::before,*::after{font-variant-ligatures:none!important} /* the pixel font joins "fi" into a letter that reads like an A */
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 'Pixelify Sans',system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column;-webkit-user-select:none;user-select:none}
 header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;padding:6px 12px 4px}
 h1{margin:0;font-size:20px;font-weight:700;color:#fff;text-shadow:2px 2px 0 #0b1c26}
@@ -389,12 +390,22 @@ html.standalone :is(#tlogout,#plogout,#pboard,#tboard,#acctbar){display:none!imp
 #tour .linkbtn{align-self:center;margin-top:2px}
 @keyframes tpop{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media(max-height:430px){#tour .tcard{padding:8px 10px}#tour .tcard h2{font-size:16px}#tour .tbody p{font-size:12.5px;margin-bottom:3px}}
+/* captain's log */
+.lh{margin:12px 0 2px;font-size:17px;color:#a35f2e}
+.card .lp{margin:0 0 6px;font-family:system-ui,sans-serif;font-size:14px;line-height:1.45}
+.card .why{font-style:italic;color:#6b4a2a}
+#wake{position:absolute;inset:0;z-index:30;background:#05070f;pointer-events:none;transition:opacity 2.8s ease-out}
+#wake.open{opacity:0}
 /* cinematic intro */
 #intro{position:fixed;inset:0;z-index:100;background:#000;overflow:hidden;cursor:pointer;transition:opacity .2s}
 #intro[hidden]{display:none}
 #intro canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;image-rendering:pixelated}
-#intro .icap{position:absolute;left:50%;bottom:12%;transform:translateX(-50%);width:min(90%,720px);text-align:center;color:#f4f1d8;font-size:clamp(16px,3.2vmin,28px);text-shadow:2px 2px 0 #000,0 0 12px rgba(0,0,0,.8);opacity:0;transition:opacity .5s;pointer-events:none}
+#intro::after{content:'';position:absolute;left:0;right:0;bottom:0;height:38%;background:linear-gradient(transparent,rgba(4,6,18,.86) 62%);pointer-events:none}
+#intro>*:not(canvas){z-index:1}
+#intro .icap{position:absolute;left:50%;bottom:max(9%,44px);transform:translateX(-50%);width:min(90%,720px);text-align:center;color:#f4f1d8;font-size:clamp(16px,3.2vmin,28px);text-shadow:2px 2px 0 #000,0 0 12px rgba(0,0,0,.8);opacity:0;transition:opacity .35s;pointer-events:none;line-height:1.35;text-wrap:balance}
 #intro .icap.on{opacity:1}
+#intro .icap.on.in{animation:icapin .5s}
+@keyframes icapin{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}
 #intro .ititle{position:absolute;left:50%;top:22%;transform:translate(-50%,10px) scale(.96);text-align:center;opacity:0;transition:opacity 1.4s,transform 1.8s cubic-bezier(.2,.8,.2,1);pointer-events:none;width:92%}
 #intro .ititle.on{opacity:1;transform:translate(-50%,0) scale(1)}
 #intro .ititle h1{margin:0;font-size:clamp(34px,9vmin,92px);color:#ffe066;letter-spacing:.04em;text-shadow:4px 4px 0 #6b3a22,8px 8px 0 rgba(0,0,0,.45),0 0 30px rgba(255,170,80,.55)}
@@ -402,7 +413,14 @@ html.standalone :is(#tlogout,#plogout,#pboard,#tboard,#acctbar){display:none!imp
 #intro .ipress{position:absolute;left:0;right:0;bottom:7%;margin:0;text-align:center;color:#fff;font-size:clamp(14px,2.6vmin,22px);text-shadow:2px 2px 0 #000;opacity:0;pointer-events:none}
 #intro .ipress.on{animation:iblink 1.6s ease-in-out infinite}
 @keyframes iblink{0%,100%{opacity:.25}50%{opacity:1}}
-#intro .iskip{position:absolute;right:14px;top:14px;opacity:.85}
+#intro .ibtns{position:absolute;right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));display:flex;gap:8px}
+#intro .ibtns .btn{white-space:nowrap;flex:none;width:auto;min-width:max-content}
+#intro .idots{position:absolute;left:0;right:0;bottom:max(16px,2.4%);display:flex;justify-content:center;gap:7px;pointer-events:none}
+#intro .idots i{width:7px;height:7px;background:rgba(244,241,216,.28)}
+#intro .idots i.was{background:rgba(244,241,216,.6)}
+#intro .idots i.on{background:#ffd24a}
+@media(max-height:480px){#intro .icap{bottom:30px}#intro .idots{bottom:12px}#intro::after{height:32%}}
+@media(orientation:portrait){#intro canvas{top:12%;height:52%}#intro::after{display:none}#intro .icap{bottom:auto;top:67%;font-size:20px}#intro .ititle{top:26%}}
 #intro .isnd{position:absolute;left:14px;top:14px;background:rgba(0,0,0,.45);color:#f4f1d8;border:2px solid rgba(244,241,216,.5);border-radius:20px;padding:6px 12px;font:600 14px system-ui,sans-serif;cursor:pointer}
 #intro .isnd[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){#intro .ititle{transition:opacity 1s}}

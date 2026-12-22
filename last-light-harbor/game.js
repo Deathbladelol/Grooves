@@ -1310,7 +1310,7 @@ function update(dt) {
   let mx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0) + stick.dx + PAD.dx;
   let my = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0) + stick.dy + PAD.dy;
   const m = Math.hypot(mx, my);
-  G.acd = Math.max(0, G.acd - dt); pendTick(); spearTick(dt); postsTick(); dangerTick(dt); storyTick(dt); worldTick(dt);
+  G.acd = Math.max(0, G.acd - dt); pendTick(); spearTick(dt); postsTick(); dangerTick(dt); storyTick(dt); logTick(dt); worldTick(dt);
   if (G.flare) { G.flare.t -= dt; if (G.flare.t <= 0) G.flare = null; }
   if (G.ring) { G.ring.t -= dt; if (G.ring.t <= 0) G.ring = null; }
   if (G.home) { homeMove(dt, mx, my, m); p.moving = 0; }
@@ -2714,7 +2714,7 @@ function castDraw(o, spr, x, y, white, clip) {
 }
 // enemy attack: play the sheet once and land the hit on its active frame, if you are still in reach
 function zAttack(z, tgt, hit) {
-  const k = z.type + '_attack', s = V2READY && V2[k]; if (!s) { hit(); return; }
+  const k = (z.crew != null ? 'sailor' : z.type) + '_attack', s = V2READY && V2[k]; if (!s) { hit(); return; }
   z._adx = tgt.x - z.x; z._ady = tgt.y - z.y; v2play(z, k);
   const af = s.combat && s.combat.active_frames ? s.combat.active_frames[0] : 3, reach = Math.max(9, (s.combat?.reach_px || s.combat?.radius_px || 18) * V2PX + 3);
   later((af - 1) / s.fps, () => { if (z.hp <= 0 || !G.zs.includes(z) || z.stun > 0) return; if (tgt.layer != null && tgt !== G.p && tgt.layer !== z.layer) return;
@@ -2741,7 +2741,7 @@ function drawGlob(a, xx, yy, k) {
   return v2draw('spit_fly', Math.floor(a.t * s.fps) % s.n, row, xx, yy);
 }
 XT.cast = { ready: () => V2READY, has: k => !!V2[k] };
-function castScaled(z, hy, water) { const spr = z.type === 'shield' && !(z.sh > 0) ? 'shieldless' : z.type, k = ZSCALE[z.type] || (z.elite ? 1.25 : 1); if (k === 1) return castDraw(z, spr, z.x, z.y - hy, z.flash > 0, water ? 7 : 0); ctx.save(); ctx.translate(z.x, z.y - hy); ctx.scale(k, k); ctx.translate(-z.x, -(z.y - hy)); const r = castDraw(z, spr, z.x, z.y - hy, z.flash > 0, water ? 7 : 0); ctx.restore(); return r; }
+function castScaled(z, hy, water) { const spr = z.type === 'shield' && !(z.sh > 0) ? 'shieldless' : z.crew != null ? 'sailor' : z.type, k = ZSCALE[z.type] || (z.elite ? 1.25 : 1); if (k === 1) return castDraw(z, spr, z.x, z.y - hy, z.flash > 0, water ? 7 : 0); ctx.save(); ctx.translate(z.x, z.y - hy); ctx.scale(k, k); ctx.translate(-z.x, -(z.y - hy)); const r = castDraw(z, spr, z.x, z.y - hy, z.flash > 0, water ? 7 : 0); ctx.restore(); return r; }
 
 // ---- x_aj_level.js ----
 // ================= experience and levels: XP from fights, nights and goals; a perk to pick on every level =================
@@ -3472,6 +3472,7 @@ function hutUpHTML() {
 function bindMenuX(B) {
   B.querySelectorAll('[data-hut]').forEach(b => b.onclick = () => { const lv = +b.dataset.hut, c = HUTUP[lv]; if (!has(c)) return; pay(c); G.x.hut = lv; fenceApply(false);
     if (lv === 3) for (const w of campWalls()) { w.max += 3; w.hp += 3; } jingle(); toast(`Hut upgraded to level ${lv}!`); renderMenu(); autosave(); });
+  B.querySelectorAll('[data-log]').forEach(b => b.onclick = () => openLog());
   B.querySelectorAll('[data-help]').forEach(b => b.onclick = () => openHelp());
   B.querySelectorAll('[data-goal]').forEach(b => b.onclick = () => { closeMenu(); });
   B.querySelectorAll('[data-dogname]').forEach(b => b.onclick = () => renameDog());
@@ -3479,7 +3480,7 @@ function bindMenuX(B) {
 function goalsHTML() {
   const s = STEPS[G.x.q], n = litCount();
   const bc = ISLES.slice(1).map((is, k) => { const i = k + 1, on = G.x.beacons[i]; return `<div class="rec"><div class="pic"><img src="${on ? url(S.x_pyre) : url(S.x_beacon)}" alt=""></div><div><b>${esc(is.name)}${on ? ' · lit' : ''}</b><small>${on ? esc(PERK[is.kind]) : `${esc(TRIAL[is.kind][0])}: ${esc(TRIAL[is.kind][1])} Needs ${esc(costTxt(BEACON_COST[is.kind]))}.`}</small></div></div>`; }).join('');
-  return `<p><b>Goal:</b> ${esc(s.t)}${s.p ? ` (${s.p()})` : ''}</p><p class="fine">${GUIDE[G.x.q] ? fillKeys(GUIDE[G.x.q]) : esc(s.h)}</p><div class="row"><button class="btn small" data-help>More help with this goal</button></div><p><b>Beacons ${n} / 6</b>. Light all six, then build and light the signal fire by the dock to call a rescue ship.</p>${bc}
+  return `<p><b>Goal:</b> ${esc(s.t)}${s.p ? ` (${s.p()})` : ''}</p><p class="fine">${GUIDE[G.x.q] ? fillKeys(GUIDE[G.x.q]) : esc(s.h)}</p>${whyHTML()}<div class="row"><button class="btn small" data-help>More help with this goal</button><button class="btn small" data-log>Captain's log</button></div><p><b>Beacons ${n} / 6</b>. Light all six, then build and light the signal fire by the dock to call a rescue ship.</p>${bc}
     ${seasonHTML()}<p><b>Story</b></p>${STEPS.map((q, k) => `<p class="fine">${k < G.x.q ? '✔' : k === G.x.q ? '▶' : '·'} ${esc(q.t)}</p>`).join('')}${achHTML()}`;
 }
 // ---- stash ----
@@ -3570,7 +3571,7 @@ function xIsle(i) {
   for (const j of G.x.jobs) if (j.t === 'scout' && j.i === i && !G.x.scouted.includes(j.id)) { G.x.scouted.push(j.id); toast(`Scouted ${ISLES[i].name}! Report to the job board`); }
 }
 function xKill(z) {
-  const x = G.x; x.kt[z.type] = (x.kt[z.type] || 0) + 1; choirKill(z);
+  const x = G.x; x.kt[z.type] = (x.kt[z.type] || 0) + 1; choirKill(z); crewKill(z);
   if (z.type === 'magma') { tele(z.x, z.y - 2, 16, .35, 'lava', 1, z); }
   if (z.type === 'mother' || z.type === 'warden') { x.bossKills = (x.bossKills || 0) + 1; if (x.boss === z) x.boss = null; for (let k = 0; k < 5; k++) burst(z.x, z.y - 14, ['#fff3c4', '#ffd24a', '#ffffff', '#cfe8ff', '#ff9a2e'][k], 18, 65); G.shake = .5; G.hs = .3; setTimeout(jingle, 300); return z.type === 'mother' ? motherDown() : wardenDown(); }
   if (z.boss) {
@@ -3771,7 +3772,7 @@ XT.addZombie = (t, x, y, n) => addZombie(t, x, y, false, 0, !!n); XT.touchPillar
 
 // ---- x_f_social.js ----
 // ================= saving the world, leaderboard, visiting friends =================
-const keepX = ['toured', 'beacons', 'visited', 'q', 'jobs', 'offers', 'offerDay', 'kt', 'hut', 'stash', 'box', 'work', 'wlv', 'rare', 'scouted', 'casDay', 'casN', 'deaths', 'signal', 'final', 'won', 'bossKills', 'nightsOk', 'frostHeart', 'jobsDone', 'grave', 'wx', 'food', 'buffs', 'plantPref', 'harvests', 'waters', 'cooked', 'meals', 'stepV', 'tips', 'guideOff', 'pins', 'pinN', 'pinsMade', 'ach', 'caved', 'dog', 'feasts', 'cooped', 'loads', 'dogSpot', 'barks', 'seasons', 'years', 'pens', 'flock', 'animals', 'eggsGot', 'milkGot', 'tamed', 'lostAnimals', 'wildGen', 'choir', 'mined', 'posts', 'postSeen', 'fence', 'wallv', 'ppl', 'logs', 'raid', 'captive', 'fin', 'finPick', 'ending', 'templeOpen', 'templeDone', 'templeHint', 'adaTold', 'drill', 'once', 'dustDay'];
+const keepX = ['tags', 'woke', 'crewDay', 'toured', 'beacons', 'visited', 'q', 'jobs', 'offers', 'offerDay', 'kt', 'hut', 'stash', 'box', 'work', 'wlv', 'rare', 'scouted', 'casDay', 'casN', 'deaths', 'signal', 'final', 'won', 'bossKills', 'nightsOk', 'frostHeart', 'jobsDone', 'grave', 'wx', 'food', 'buffs', 'plantPref', 'harvests', 'waters', 'cooked', 'meals', 'stepV', 'tips', 'guideOff', 'pins', 'pinN', 'pinsMade', 'ach', 'caved', 'dog', 'feasts', 'cooped', 'loads', 'dogSpot', 'barks', 'seasons', 'years', 'pens', 'flock', 'animals', 'eggsGot', 'milkGot', 'tamed', 'lostAnimals', 'wildGen', 'choir', 'mined', 'posts', 'postSeen', 'fence', 'wallv', 'ppl', 'logs', 'raid', 'captive', 'fin', 'finPick', 'ending', 'templeOpen', 'templeDone', 'templeHint', 'adaTold', 'drill', 'once', 'dustDay'];
 function xSave() {
   const x = G.x, o = {}; for (const k of keepX) if (x[k] !== undefined) o[k] = x[k];
   const now = { crates: new Set(G.crates.map(c => c.id)), gold: new Set(G.gold.map(c => c.id)), spots: new Set(G.spots.map(c => c.id)), cchests: new Set(G.cchests.map(c => c.id)), npcs: new Set(G.npcs.map(c => c.id)) };
@@ -6307,12 +6308,13 @@ function openHelp() {
   openPanel('Help', () => {
     const q = G.x.q, s = STEPS[q], rows = helpFor(q);
     const list = rows.map(([ok, t, f, e]) => `<div class="hrow${ok ? ' ok' : ''}"><span class="hk" aria-hidden="true">${ok ? '✔' : '○'}</span><div><b>${keysIn(t)}</b>${e ? `<small>${keysIn(e)}</small>` : ''}</div>${f ? `<button class="btn small" data-show="${esc(f)}">Show me</button>` : ''}</div>`).join('');
-    return `<p class="hgoal"><b>Goal ${q + 1}:</b> ${esc(s.t)}${s.p ? ` (${s.p()})` : ''}</p>${GUIDE[q] ? `<p class="fine">${fillKeys(GUIDE[q])}</p>` : ''}
+    return `<p class="hgoal"><b>Goal ${q + 1}:</b> ${esc(s.t)}${s.p ? ` (${s.p()})` : ''}</p>${GUIDE[q] ? `<p class="fine">${fillKeys(GUIDE[q])}</p>` : ''}${whyHTML()}
       <div class="hlist">${list}</div>
       <p class="fine">"Show me" closes this and puts a <b style="color:#3aa7d8">blue arrow</b> on screen that leads you to the nearest one.</p>
-      <div class="row"><button class="btn small" data-hall>All goals</button><button class="btn small" data-tour>Show me around</button></div>`;
+      <div class="row"><button class="btn small" data-hall>All goals</button><button class="btn small" data-log>Captain's log</button><button class="btn small" data-tour>Show me around</button></div>`;
   }, B => {
     B.querySelectorAll('[data-show]').forEach(b => b.onclick = () => showMe(b.dataset.show));
+    B.querySelector('[data-log]').onclick = () => openLog();
     B.querySelector('[data-hall]').onclick = () => openMenu('goals');
     B.querySelector('[data-tour]').onclick = () => { closeMenu(); startTour(true); };
   });
@@ -6363,7 +6365,7 @@ XT.help = { findT, helpFor, openHelp, showMe, get target() { return HELPT; } };
 // ---- x_w_tour.js ----
 // ================= welcome tour: a friendly walk around the screen and the camp for new players =================
 const TOUR = [
-  { t: 'Welcome to Last Light Harbor!', b: 'The storm is over and you made it to shore. This little camp on Harbor Isle is yours now.\n\nLet\'s take a quick look around so you know where everything is. It takes about a minute.', first: 1 },
+  { t: 'Welcome to Last Light Harbor!', b: 'The Petrel is gone, but you made it to shore. This empty camp on Harbor Isle is yours now, and the whole plan starts here.\n\nLet\'s look around so you know where everything is. It takes about a minute.', first: 1 },
   { t: 'This is you', b: 'Move with {move}. Walk up to anything and press {act} to use it: chop trees, pick things up, talk to people, open chests and fix the fence.', w: () => [G.p.x, G.p.y - 6], r: 22 },
   { t: 'Your supplies', b: 'Wood, stone, fiber, food and coins show up here as you gather them. Everything also goes in your Bag ({bag}): 30 slots that hold up to 200 each.', e: ['res'] },
   { t: 'Health and hunger', b: 'Hearts are your health. The bowl is your belly: eat food ({eat}) or cook a meal at the fire. With a full belly you heal on your own.', e: ['hearts', 'belly'] },
@@ -6466,121 +6468,150 @@ setInterval(() => {
 XT.tour = { start: startTour, end: tourEnd, next: () => tourGo(1), get i() { return tourI; }, get list() { return tourList; } };
 
 // ---- x_x_intro.js ----
-// ================= cinematic intro: plays every time the game opens (skippable, can be turned off in Settings) =================
+// ================= the intro: who you are, how you got here and what you have to do =================
+// The whole story plays the first time (and from "Watch intro"). After that a short version recaps your own game.
 window.INTRO_ON = false;
 const INTRO = (() => {
-  const W = 320, H = 180, HZ = 112;
+  const W = 384, H = 216, HZ = 128;
   const ov = el('div', { id: 'intro', role: 'dialog', 'aria-label': 'Intro', hidden: '' }, document.body);
   ov.innerHTML = `<canvas width="${W}" height="${H}"></canvas><div class="icap" aria-live="polite"></div>
-    <div class="ititle"><h1>Last Light Harbor</h1><p>Keep the fire burning.</p></div><p class="ipress"></p>
-    <button class="isnd" type="button">♪ Tap for sound</button><button class="btn small iskip" type="button">Skip ›</button>`;
-  const cv = ov.querySelector('canvas'), g = cv.getContext('2d'), cap = ov.querySelector('.icap'), ttl = ov.querySelector('.ititle'), press = ov.querySelector('.ipress'), snd = ov.querySelector('.isnd'), skip = ov.querySelector('.iskip');
+    <div class="ititle"><h1>Last Light Harbor</h1><p>Keep the fire burning.</p></div><p class="ipress"></p><div class="idots" aria-hidden="true"></div>
+    <button class="isnd" type="button">♪ Tap for sound</button><div class="ibtns"><button class="btn small inext" type="button">Next ›</button><button class="btn small iskip" type="button">Skip intro</button></div>`;
+  const Q = s => ov.querySelector(s), cv = Q('canvas'), g = cv.getContext('2d'), cap = Q('.icap'), ttl = Q('.ititle'), press = Q('.ipress'), snd = Q('.isnd'), skip = Q('.iskip'), next = Q('.inext'), dots = Q('.idots');
   const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
-  const STARS = Array.from({ length: 90 }, () => [rnd() * W, rnd() * (HZ - 8), rnd() * 6, rnd() < .15]);
-  const WAVES = Array.from({ length: 70 }, () => [rnd(), rnd(), rnd()]);
-  const CLOUDS = Array.from({ length: 9 }, () => [rnd() * 420 - 50, 6 + rnd() * 40, 30 + rnd() * 50, rnd()]);
-  const RAIN = Array.from({ length: 120 }, () => [rnd() * W, rnd() * H, .7 + rnd() * .6]);
-  const ZOMS = [[70, .2], [112, .0], [196, .45], [236, .15], [268, .6]];
+  const STARS = Array.from({ length: 110 }, () => [rnd() * W, rnd() * (HZ - 8), rnd() * 6, rnd() < .15]);
+  const WAVES = Array.from({ length: 90 }, () => [rnd(), rnd(), rnd()]);
+  const CLOUDS = Array.from({ length: 11 }, () => [rnd() * 480 - 50, 6 + rnd() * 44, 34 + rnd() * 56, rnd()]);
+  const RAIN = Array.from({ length: 150 }, () => [rnd() * W, rnd() * H, .7 + rnd() * .6]);
+  const LOST = Array.from({ length: 40 }, (_, i) => { const a = i * 2.4, r = 62 + (i * 37 % 40); return [192 + Math.cos(a) * r * 1.35, 86 + Math.sin(a) * r * .72]; });
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const CAPS = [[.8, 'The storm took the ship, and everyone on it…'], [5.9, '…but the sea left you one more chance.'], [10.3, 'Every night, the drowned walk out of the sea.'], [13.6, 'So you light a fire.'], [15.2, '']];
-  const END = 22, LIGHTNING = [1.1, 3.4, 4.6];
-  let t = 0, last = 0, raf = 0, done = true, capI = -1, ending = 0, ac = null, master = null, fired = {}, onEnd = null, taps = 0;
-  const lerp = (a, b, k) => a + (b - a) * Math.max(0, Math.min(1, k)), ease = k => k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k);
+  let t = 0, clock = 0, si = 0, list = [], last = 0, raf = 0, done = true, capK = '', ending = 0, ac = null, master = null, fired = {}, onEnd = null, wait = 0, full = false;
+  const cl = k => k < 0 ? 0 : k > 1 ? 1 : k, lerp = (a, b, k) => a + (b - a) * cl(k), ease = k => k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k);
   const rect = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
   const mix = (a, b, k) => { const p = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)), A = p(a), B = p(b); return `rgb(${A.map((v, i) => Math.round(lerp(v, B[i], k))).join(',')})`; };
-  // ---------- drawing ----------
-  function sky(dawn, flash) {
+  const glowAt = (x, y, r, rgb, a) => { if (a <= 0) return; const q = g.createRadialGradient(x, y, 1, x, y, r); q.addColorStop(0, `rgba(${rgb},${a})`); q.addColorStop(.4, `rgba(${rgb},${a * .42})`); q.addColorStop(1, `rgba(${rgb},0)`); g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); g.restore(); };
+  // ---------- the game's own sprites ----------
+  const IM = {}; let left = 0;
+  const FILES = { ship: 'world_ship', hut: 'world_hut', f0: 'world_f0', f1: 'world_f1', f2: 'world_f2', plank: 'world_plank', palm: 'world_palm', palm2: 'world_palm2', tree: 'world_tree', crate: 'world_crate', barrel: 'world_barrel', wreck: 'world_wreck', bfire: 'world_bonfire', mother: 'mother_float_sheet', hero: 'hero_idle_sheet', herow: 'hero_walk_sheet', sailor: 'sailor_walk_sheet', drowned: 'drowned_walk_sheet', sand: 'terrain_sand', grass: 'terrain_grass', lh: 'world_lighthouse', lhon: 'world_lighthouseon', b0: 'world_beacon_palm', b1: 'world_beacon_reef', b2: 'world_beacon_jungle', b3: 'world_beacon_frost', b4: 'world_beacon_iron' };
+  function load() { if (IM.ship) return; for (const k in FILES) { left++; const im = IM[k] = new Image(); im.onload = im.onerror = () => left--; im.src = `sprites/${FILES[k]}.png`; } }
+  const ok = k => IM[k] && IM[k].complete && IM[k].naturalWidth > 0;
+  // whole picture, standing on (x, y); sheet frame with its own pivot
+  const dim = {}; const dimmed = (k, d) => { const n = k + Math.round(d * 5); if (!dim[n]) { const c = document.createElement('canvas'), q = c.getContext('2d'), im = IM[k]; c.width = im.width; c.height = im.height; q.drawImage(im, 0, 0); q.globalCompositeOperation = 'source-atop'; q.fillStyle = `rgba(16,24,60,${Math.round(d * 5) / 5})`; q.fillRect(0, 0, c.width, c.height); dim[n] = c; } return dim[n]; };
+  const pic = (k, x, y, w, d) => { if (!ok(k)) return; const im = d > .1 ? dimmed(k, d) : IM[k], q = w ? w / im.width : 1; g.drawImage(im, Math.round(x - im.width * q / 2), Math.round(y - im.height * q), im.width * q, im.height * q); };
+  const frm = (k, f, row, x, y, fw = 48, fh = 48, px = 24, py = 38) => { if (ok(k)) g.drawImage(IM[k], f * fw, row * fh, fw, fh, Math.round(x - px), Math.round(y - py), fw, fh); };
+  const tile = (k, y0, y1) => { if (!ok(k)) { rect(k === 'sand' ? '#eed48f' : '#8fcf5a', 0, y0, W, y1 - y0); return; } g.save(); g.beginPath(); g.rect(0, y0, W, y1 - y0); g.clip(); for (let y = 0; y < H; y += 128) for (let x = 0; x < W; x += 128) g.drawImage(IM[k], x, y); g.restore(); };
+  // ---------- sea and sky ----------
+  function sky(dawn, flash, moon = 1, stars = 1) {
     const gr = g.createLinearGradient(0, 0, 0, HZ);
     gr.addColorStop(0, mix('#070c22', '#3a3f78', dawn)); gr.addColorStop(.7, mix('#13234a', '#c96f6a', dawn)); gr.addColorStop(1, mix('#1d3561', '#ffc27a', dawn));
     g.fillStyle = gr; g.fillRect(0, 0, W, HZ);
-    for (const [x, y, ph, big] of STARS) { const a = (.45 + .55 * Math.sin(t * 2 + ph * 3)) * (1 - dawn); if (a <= .05) continue; g.globalAlpha = a; rect('#f4f1d8', x, y, big ? 2 : 1, 1); }
-    g.globalAlpha = 1 - dawn * .7; const mx = 250, my = 30;
-    const mg = g.createRadialGradient(mx, my, 2, mx, my, 34); mg.addColorStop(0, 'rgba(244,241,216,.35)'); mg.addColorStop(1, 'rgba(244,241,216,0)'); g.fillStyle = mg; g.fillRect(mx - 34, my - 34, 68, 68);
-    rect('#f4f1d8', mx - 6, my - 6, 12, 12); rect('#f4f1d8', mx - 7, my - 4, 14, 8); rect('#dcd6b0', mx - 2, my - 3, 3, 3); rect('#dcd6b0', mx + 2, my + 1, 2, 2); g.globalAlpha = 1;
+    if (stars) for (const [x, y, ph, big] of STARS) { const a = (.45 + .55 * Math.sin(clock * 2 + ph * 3)) * (1 - dawn); if (a <= .05) continue; g.globalAlpha = a; rect('#f4f1d8', x, y, big ? 2 : 1, 1); }
+    g.globalAlpha = 1;
+    if (moon) { const mx = 262, my = 40; glowAt(mx, my, 38, '244,241,216', .3 * (1 - dawn)); g.globalAlpha = 1 - dawn * .8; rect('#f4f1d8', mx - 6, my - 6, 12, 12); rect('#f4f1d8', mx - 7, my - 4, 14, 8); rect('#dcd6b0', mx - 2, my - 3, 3, 3); rect('#dcd6b0', mx + 2, my + 1, 2, 2); g.globalAlpha = 1; }
     if (flash > 0) { g.globalAlpha = flash; rect('#dfe8ff', 0, 0, W, HZ); g.globalAlpha = 1; }
   }
   function clouds(dark, speed) {
-    for (const c of CLOUDS) { const x = ((c[0] + t * speed * (6 + c[3] * 6)) % 470) - 60; g.globalAlpha = dark; rect('#0a1128', x, c[1], c[2], 6); rect('#0a1128', x + 6, c[1] - 4, c[2] - 14, 5); rect('#16224a', x + 4, c[1] + 6, c[2] - 6, 2); }
-    g.globalAlpha = 1;
+    for (const c of CLOUDS) { const x = ((c[0] + clock * speed * (6 + c[3] * 6)) % 540) - 80; g.globalAlpha = dark; rect('#0a1128', x, c[1], c[2], 7); rect('#0a1128', x + 7, c[1] - 5, c[2] - 16, 6); rect('#16224a', x + 5, c[1] + 7, c[2] - 8, 2); } g.globalAlpha = 1;
   }
-  function sea(dawn, glow) {
-    const gr = g.createLinearGradient(0, HZ, 0, H); gr.addColorStop(0, mix('#173a63', '#d08a6a', dawn * .8)); gr.addColorStop(1, mix('#06142a', '#2b4a6e', dawn)); g.fillStyle = gr; g.fillRect(0, HZ, W, H - HZ);
-    for (const [a, b, c] of WAVES) { const d = b * b, y = HZ + 2 + d * (H - HZ - 4), len = 3 + d * 14, x = ((a * 400 + t * (4 + d * 14) * (c < .5 ? 1 : -1)) % 400 + 400) % 400 - 40; g.globalAlpha = .35 + d * .5; rect(c < .3 ? mix('#5fb6d6', '#ffe0a8', dawn) : mix('#2f6f9e', '#f0a070', dawn), x, y, len, 1); }
-    g.globalAlpha = (1 - dawn) * .5; for (let y = HZ + 2; y < H; y += 3) { const w = 4 + (y - HZ) * .25, x = 250 - w / 2 + Math.sin(t * 2 + y) * 3; rect('#f4f1d8', x, y, w, 1); } g.globalAlpha = 1;
-    if (glow) { const fg = g.createRadialGradient(160, 150, 4, 160, 150, 40 + glow * 120); fg.addColorStop(0, `rgba(255,170,80,${.35 * glow})`); fg.addColorStop(1, 'rgba(255,170,80,0)'); g.fillStyle = fg; g.fillRect(0, HZ, W, H - HZ); }
+  function sea(dawn, y0 = HZ, rough = 1) {
+    const gr = g.createLinearGradient(0, HZ, 0, H); gr.addColorStop(0, mix('#173a63', '#d08a6a', dawn * .8)); gr.addColorStop(1, mix('#06142a', '#2b4a6e', dawn)); g.fillStyle = gr; g.fillRect(0, y0, W, H - y0);
+    for (const [a, b, c] of WAVES) { const d = b * b, y = HZ + 2 + d * (H - HZ - 4); if (y < y0) continue; const len = 3 + d * 16, x = ((a * 460 + clock * rough * (4 + d * 14) * (c < .5 ? 1 : -1)) % 460 + 460) % 460 - 40; g.globalAlpha = .35 + d * .5; rect(c < .3 ? mix('#5fb6d6', '#ffe0a8', dawn) : mix('#2f6f9e', '#f0a070', dawn), x, y + Math.sin(clock * 2 + a * 9) * rough, len, 1); } g.globalAlpha = 1;
   }
-  function wreck(x, flash) { // broken ship on the horizon, seen in the lightning
-    g.globalAlpha = .55 + flash * .45; const c = flash > .1 ? '#3a3448' : '#0c1428';
-    g.save(); g.translate(x, HZ - 1); g.rotate(-.18);
-    rect(c, -26, -6, 50, 6); rect(c, -22, -9, 20, 3); rect(c, -6, -34, 2, 28); rect(c, 10, -22, 2, 16); rect(c, -4, -30, 12, 1); rect(c, -14, -26, 10, 9); g.restore(); g.globalAlpha = 1;
+  const rain = a => { if (a <= 0) return; g.globalAlpha = a * .5; for (const r of RAIN) { const x = (r[0] - clock * 70 * r[2]) % W, y = (r[1] + clock * 240 * r[2]) % H; rect('#9fc3e8', (x + W) % W, y, 1, 5); } g.globalAlpha = 1; };
+  // the Petrel, floating; the sea in front hides the bottom of her hull
+  const SHADE = {}; const shaded = d => { const k = Math.round(d * 10); if (!k) return IM.ship; if (!SHADE[k]) { const c = document.createElement('canvas'), q = c.getContext('2d'); c.width = IM.ship.width; c.height = IM.ship.height; q.drawImage(IM.ship, 0, 0); q.globalCompositeOperation = 'source-atop'; q.fillStyle = `rgba(16,24,60,${k / 10})`; q.fillRect(0, 0, c.width, c.height); SHADE[k] = c; } return SHADE[k]; };
+  function petrel(x, y, tilt, s = 1, dark = 0) {
+    if (!ok('ship')) return; const im = shaded(dark), w = im.width * s, h = im.height * s;
+    g.save(); g.translate(Math.round(x), Math.round(y)); g.rotate(tilt); g.drawImage(im, -w / 2, -h + 6, w, h); g.restore();
   }
-  function island(ox, dawn) {
-    const c = mix('#0b1820', '#2b3a3a', dawn), c2 = mix('#122630', '#3d4d44', dawn);
-    g.fillStyle = c; g.beginPath(); g.moveTo(ox + 120, HZ); g.lineTo(ox + 150, HZ - 10); g.lineTo(ox + 190, HZ - 18); g.lineTo(ox + 230, HZ - 22); g.lineTo(ox + 262, HZ - 44); g.lineTo(ox + 290, HZ - 48); g.lineTo(ox + 300, HZ - 30); g.lineTo(ox + 340, HZ - 12); g.lineTo(ox + 380, HZ); g.fill();
-    for (const [px, h, l] of [[160, 22, 1], [176, 28, -1], [204, 26, 1], [222, 31, -1], [318, 22, 1]]) palm(ox + px, HZ - (px < 190 ? 12 : px > 300 ? 18 : 20), h, l, c2);
-    // lighthouse
-    const lx = ox + 280, ly = HZ - 48; rect(c, lx - 4, ly - 30, 8, 30); rect(c, lx - 5, ly - 34, 10, 4); rect(c, lx - 3, ly - 40, 6, 6); rect(c, lx - 4, ly - 42, 8, 2);
-    for (let i = 0; i < 3; i++) rect(mix('#5a2b2b', '#a34a3a', dawn), lx - 4, ly - 26 + i * 9, 8, 3);
-    const a = t * 1.3, lamp = [lx, ly - 37], k = Math.cos(a);
-    g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = (.18 + .22 * Math.abs(k)) * (1 - dawn * .7);
-    const len = 260, sp = .09, dir = k > 0 ? 1 : -1, ang = dir > 0 ? Math.sin(a) * .25 : Math.PI + Math.sin(a) * .25;
-    const bg = g.createLinearGradient(lamp[0], lamp[1], lamp[0] + Math.cos(ang) * len, lamp[1] + Math.sin(ang) * len); bg.addColorStop(0, '#fff6c2'); bg.addColorStop(1, 'rgba(255,246,194,0)');
-    g.fillStyle = bg; g.beginPath(); g.moveTo(lamp[0], lamp[1]); g.lineTo(lamp[0] + Math.cos(ang - sp) * len, lamp[1] + Math.sin(ang - sp) * len); g.lineTo(lamp[0] + Math.cos(ang + sp) * len, lamp[1] + Math.sin(ang + sp) * len); g.fill(); g.restore();
-    rect('#fff6c2', lx - 2, ly - 39, 4, 3);
+  const bow = (x, y, w, dawn) => { for (let i = 0; i < 26; i++) { const u = i / 25 - .5; g.globalAlpha = .8 - Math.abs(u); rect(mix('#bfe3f2', '#fff0d0', dawn), x + u * w, y + Math.sin(clock * 5 + i) * 1.4 + Math.abs(u) * 3, 5, 2); } g.globalAlpha = 1; };
+  function fire(x, y, k, big = 1) {
+    if (k <= 0) return; const f = Math.floor(clock * 10) % 3, h = (5 + 6 * k) * big;
+    for (let i = 0; i < h; i++) { const w = Math.max(1, Math.round((h - i) * .7 + Math.sin(clock * 13 + i))); rect(i < h * .35 ? '#ffe066' : i < h * .7 ? '#ff9a2e' : '#e5484d', x - w / 2 + (i > 3 ? Math.sin(clock * 9 + i + f) : 0), y - 1 - i, w, 1); }
+    for (let i = 0; i < 4; i++) { const ph = (clock * .8 + i * .26 + x * .01) % 1; g.globalAlpha = 1 - ph; rect('#ffb05a', x + Math.sin(i * 7 + clock * 2) * 6 * ph, y - h - ph * 20, 1, 1); } g.globalAlpha = 1;
   }
-  function palm(x, y, h, lean, c) {
-    for (let i = 0; i < h; i++) rect(c, x + Math.round(Math.sin(i / h * 1.4) * 4 * lean), y - i, 2, 1);
-    const tx = x + Math.round(Math.sin(1.4) * 4 * lean), ty = y - h, sw = Math.sin(t * 1.6 + x) * 1.5;
-    for (const [dx, dy] of [[-9, 3], [9, 3], [-6, -3], [7, -3], [-11, 6], [11, 6]]) for (let k = 0; k <= 8; k++) rect(c, tx + dx * k / 8 + sw * k / 8, ty + dy * k / 8 + (k * k) / 20, 2, 1);
+  // ---------- the camp, seen the way the game shows it ----------
+  const LAMPS = [], SHORE = 172;
+  function camp(o) { // night 0..1, lit 0..1 (the fire), hero [x, y, row, walking, lying], dead [[x, y, kind]]
+    tile('sand', 0, H); tile('grass', 0, 118);
+    for (let x = 0; x < W; x += 3) rect('#8fcf5a', x, 116 + Math.round(Math.sin(x * .13) * 2 + Math.sin(x * .05) * 3), 3, 5);
+    const wl = x => SHORE + Math.sin(x * .05 + clock * .9) * 2.5 + Math.sin(x * .021) * 5;
+    for (let x = 0; x < W; x += 2) { const y = Math.round(wl(x)); rect('#d9b36c', x, y - 5, 2, 6); rect('#58b7dd', x, y, 2, H - y); rect('#ffffff', x, y, 2, 2); rect('#8fd6ee', x, y + 3, 2, 3); }
+    for (const [a, b, c] of WAVES) if (b > .55) rect('#a9e2f4', (a * 460 + clock * 5 * (c < .5 ? 1 : -1) + 460) % 460 - 40, 184 + (b - .55) * 66, 6 + c * 8, 1);
+    const L = [];
+    for (const [k, x, y] of [['palm', 58, 134], ['palm2', 92, 108], ['palm', 330, 128], ['palm2', 362, 150], ['tree', 26, 92], ['tree', 128, 66], ['tree', 300, 60], ['tree', 348, 84]]) L.push([y, () => pic(k, x, y + 2)]);
+    L.push([98, () => pic('hut', 232, 98)]);
+    for (let i = 0; i < 9; i++) { const x = 126 + i * 17, bad = i === 1 || i === 2 || i === 6; if (i === 4) continue; L.push([114, () => pic(bad ? 'f0' : i % 3 ? 'f1' : 'f2', x, 114)]); }
+    for (const [k, x, y] of [['plank', 118, 164], ['plank', 252, 168], ['crate', 274, 160], ['barrel', 100, 156]]) L.push([y, () => pic(k, x, y)]);
+    // the fire ring
+    const fx = 188, fy = 138; L.push([fy, () => { for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; rect('#2a2433', fx + Math.cos(a) * 10 - 3, fy - 2 + Math.sin(a) * 5 - 2, 6, 5); rect(i % 2 ? '#8d8a9c' : '#a9a6b6', fx + Math.cos(a) * 10 - 2, fy - 2 + Math.sin(a) * 5 - 1, 4, 3); } rect('#2b1d16', fx - 6, fy - 3, 12, 2); rect('#46301f', fx - 4, fy - 5, 9, 2); if (o.lit > 0) fire(fx, fy - 3, o.lit, 1.5); else { rect('#6d6a75', fx - 3, fy - 2, 6, 1); } }]);
+    for (const [x, y, k, row = 4] of o.dead || []) L.push([y, () => { g.save(); const w = wl(x); if (y > w) { g.beginPath(); g.rect(x - 24, 0, 48, Math.round(w + (y - w) * .1)); g.clip(); } frm(k, Math.floor(clock * 5 + x) % 4, row, x, y); g.restore(); }]);
+    const h = o.hero; if (h) L.push([h[1], () => { if (h[4]) { g.save(); g.translate(Math.round(h[0]), Math.round(h[1] - 5)); g.rotate(Math.PI / 2); frm('hero', 0, 0, 0, 14); g.restore(); } else frm(h[3] ? 'herow' : 'hero', Math.floor(clock * (h[3] ? 8 : 2)) % (h[3] ? 4 : 2), h[2], h[0], h[1]); }]);
+    L.sort((a, b) => a[0] - b[0]).forEach(q => q[1]());
+    if (o.night > 0) { if (!LAMPS[0]) { LAMPS[0] = document.createElement('canvas'); LAMPS[0].width = W; LAMPS[0].height = H; } const c = LAMPS[0].getContext('2d'); c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, W, H); c.fillStyle = `rgba(16,24,66,${.62 * o.night})`; c.fillRect(0, 0, W, H);
+      if (o.lit > 0) { c.globalCompositeOperation = 'destination-out'; const r = 26 + 86 * o.lit + Math.sin(clock * 9) * 2, q = c.createRadialGradient(fx, fy - 6, 4, fx, fy - 6, r); q.addColorStop(0, 'rgba(0,0,0,1)'); q.addColorStop(.5, 'rgba(0,0,0,.75)'); q.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = q; c.fillRect(0, 0, W, H); }
+      g.drawImage(LAMPS[0], 0, 0); if (o.lit > 0) glowAt(fx, fy - 6, 80 * o.lit + 10, '255,150,60', .34 * o.lit);
+      for (const [x, y] of o.dead || []) if (y < wl(x) + 14) { glowAt(x, y - 21, 7, '255,70,60', .5 * o.night); } }
+    if (o.warm > 0) { g.globalAlpha = o.warm; rect('#ff9a5a', 0, 0, W, H); g.globalAlpha = 1; }
   }
-  function raft(x, y) {
-    rect('#3a2414', x - 8, y, 16, 3); rect('#5a3a22', x - 8, y, 16, 1); rect('#1a1420', x - 1, y - 7, 3, 7); rect('#1a1420', x - 2, y - 9, 4, 3); rect('#e8a865', x, y - 9, 2, 1);
-    rect('#2b1c12', x + 5, y - 12, 1, 12); g.globalAlpha = .9; rect('#8f8a7a', x + 6, y - 12, 5, 7); g.globalAlpha = 1;
+  // ---------- scenes: draw(t, at, length); at[i] is when line i starts ----------
+  const FL = [.9, 3.1, 5.2, 7.6, 9.8], flash = () => SET.flash === false || reduce ? 0 : FL.reduce((m, s) => Math.max(m, t > s && t < s + .5 ? (1 - (t - s) / .5) * (t - s < .08 ? .7 : .45) : 0), 0);
+  const thunders = FL.map(s => [s + .25, () => thunder()]);
+  const isle = (x, y, r, c) => { g.fillStyle = '#8a6a3c'; g.beginPath(); g.ellipse(x, y, r + 2, r * .66 + 2, 0, 0, 6.29); g.fill(); g.fillStyle = c; g.beginPath(); g.ellipse(x, y, r, r * .66, 0, 0, 6.29); g.fill(); g.fillStyle = 'rgba(70,48,24,.35)'; g.fillRect(x - r * .4 | 0, y - 1 | 0, r * .5 | 0, 1); g.fillRect(x | 0, y + r * .2 | 0, r * .45 | 0, 1); };
+  const ISL = [[192, 88, 17, '#a9b468'], [132, 58, 11, '#b9bd6a'], [192, 38, 11, '#cfd6cf'], [252, 58, 12, '#8f8175'], [258, 112, 11, '#7f9f5a'], [196, 138, 10, '#b7a970'], [126, 114, 11, '#9c97a6']];
+  const S = {
+    chart: { caps: ['Seven islands lie far out at sea. Supply ships brought them food, letters and lamp oil.', 'Eight winters ago the ships stopped coming. The lighthouse ran out of oil and went dark.', 'Since then, forty ships have sailed out to help. Not one has come back.'],
+      draw(at) {
+        rect('#d9bf8b', 0, 0, W, H); for (let i = 0; i < 160; i++) { g.globalAlpha = .25; rect(i % 2 ? '#c4a56c' : '#e8d3a4', (i * 97) % W, (i * 61) % H, 5 + i % 9, 1); } g.globalAlpha = .3; for (let x = 24; x < W; x += 48) rect('#8a6a3c', x, 0, 1, H); for (let y = 8; y < H; y += 48) rect('#8a6a3c', 0, y, W, 1); g.globalAlpha = 1;
+        g.fillStyle = '#b08a52'; g.beginPath(); g.moveTo(0, 0); g.lineTo(52, 0); g.lineTo(44, 36); g.lineTo(60, 70); g.lineTo(40, 104); g.lineTo(56, 150); g.lineTo(38, 190); g.lineTo(48, H); g.lineTo(0, H); g.fill(); g.strokeStyle = '#6d4c26'; g.lineWidth = 2; g.stroke();
+        for (const [a, b] of [[46, 60], [44, 108], [50, 152]]) { g.strokeStyle = '#7a4a28'; g.lineWidth = 1; g.setLineDash([3, 4]); g.lineDashOffset = -clock * (t < at[1] ? 9 : 0); g.globalAlpha = t < at[1] ? .9 : .35; g.beginPath(); g.moveTo(a, b); g.quadraticCurveTo(110, b - 14, 176, 86); g.stroke(); } g.setLineDash([]); g.globalAlpha = 1;
+        ISL.forEach(([x, y, r, c], i) => { isle(x, y, r, c); const off = at[1] + 1.2 + (i ? i * .45 : 3.4), on = t < off ? 1 : Math.max(0, 1 - (t - off) / .5); rect('#3a2a1c', x - 2, y - 14, 4, 12); rect(on > .3 ? '#fff0a0' : '#5a4a3a', x - 2, y - 18, 4, 4); if (on > 0) glowAt(x, y - 16, 18 + Math.sin(clock * 5 + i) * 1.5, '255,190,60', .8 * on); });
+        const n = Math.floor(cl((t - at[2] - .5) / 3.2) * 40); for (let i = 0; i < n; i++) { const [x, y] = LOST[i]; for (let k = -2; k <= 2; k++) { rect('#a3231d', x + k, y + k, 1, 1); rect('#a3231d', x + k, y - k, 1, 1); } }
+        const k = cl((t - at[1]) / 4) * .45; g.globalAlpha = k; g.globalCompositeOperation = 'multiply'; rect('#5a5c86', 0, 0, W, H); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+      }, ev: at => [...Array.from({ length: 10 }, (_, i) => [at[2] + .5 + i * .32, () => tick1(300 - i * 9)])] },
+    petrel: { caps: ['You are the captain of the Petrel, ship number forty-one.', 'You carry twelve crew, a hold full of lamp oil and one order: find out who is still alive, and light the harbor again.'],
+      draw(at, len) { const k = t / len, y = HZ + 34 + Math.sin(clock * 1.4) * 1.6; sky(.95 - k * .25, 0, 0); glowAt(120, HZ - 4, 90, '255,200,120', .5); rect('#fff0c0', 108, HZ - 12, 24, 12); rect('#fff0c0', 112, HZ - 15, 16, 4); sea(.9 - k * .2); for (let y2 = HZ + 2; y2 < H; y2 += 3) { g.globalAlpha = .35; rect('#ffe9b0', 120 - (y2 - HZ) * .3 + Math.sin(clock * 2 + y2) * 3, y2, 8 + (y2 - HZ) * .5, 1); } g.globalAlpha = 1;
+        const x = lerp(172, 206, k); petrel(x, y, Math.sin(clock * 1.1) * .02); sea2(y - 3, .85); bow(x, y - 3, 150, 1); for (let i = 0; i < 4; i++) { const gx = (clock * 9 + i * 63) % 440 - 30, gy = 30 + i * 11 + Math.sin(clock * 2 + i) * 4, w = Math.sin(clock * 7 + i * 2) > 0 ? -1 : 1; rect('#fdf6e3', gx - 3, gy + w, 3, 1); rect('#fdf6e3', gx + 1, gy + w, 3, 1); rect('#fdf6e3', gx, gy, 1, 1); } }, ev: () => [[1, () => bell()], [1.6, () => bell()]] },
+    storm: { caps: ['On the third night, a storm closed in.', 'Then Jun, your youngest sailor, called down from the mast: "Light ahead, Captain!"', 'It was right where the harbor should be. You steered straight for it.'],
+      draw(at, len) { const f = flash(), y = HZ + 32 + Math.sin(clock * 2.3) * 5, x = lerp(150, 178, t / len), a = Math.sin(clock * 1.9) * .1; sky(0, f, 0, 0); clouds(.95, 2.2); sea(0, HZ, 2.6);
+        const k = ease((t - at[1]) / 1.5); if (k > 0) { const lx = 300 - k * 14; glowAt(lx, HZ - 10, 30 + Math.sin(clock * 3) * 3, '255,200,90', .9 * k); rect('#fff3c4', lx - 1, HZ - 11, 3, 3); for (let i = 0; i < 9; i++) { g.globalAlpha = .55 * k * (1 - i / 10); rect('#ffd97a', lx - 5 - i + Math.sin(clock * 3 + i) * 3, HZ + 3 + i * 5, 10 + i * 2, 1); } g.globalAlpha = 1; }
+        petrel(x, y, a, 1, .62 - f * .5); if (k > 0) { g.save(); g.translate(x, y); g.rotate(a); rect('#1b2348', 6, -85, 4, 7); rect('#f0c08a', 6, -88, 4, 3); rect('#4a2c1a', 6, -89, 4, 1); rect('#1b2348', 10, -84, 5, 1); g.restore(); } sea2(y - 3, .9, 2.6); bow(x, y - 3, 150, 0); rain(1); }, ev: () => thunders },
+    lantern: { caps: ['But it was not the lighthouse. The light was moving.', 'It was a woman carrying a lantern, walking on the water. She was leading you onto the rocks.'],
+      draw(at, len) { const f = flash() * .8, k = ease((t - at[1] + .6) / 2.2), hit = cl((t - len + .55) / .3); sky(0, f, 0, 0); clouds(.95, 1.6); sea(0, HZ, 1.8);
+        for (const [x, h, w] of [[196, 20, 16], [222, 34, 20], [292, 40, 24], [318, 24, 18]]) { g.globalAlpha = .35 + f + k * .5; g.fillStyle = '#101830'; g.beginPath(); g.moveTo(x - w, HZ + 22); g.lineTo(x - w * .3, HZ + 22 - h); g.lineTo(x + w * .2, HZ + 22 - h * .7); g.lineTo(x + w, HZ + 22); g.fill(); g.globalAlpha = 1; rect('#7fb0c9', x - w, HZ + 21 + Math.sin(clock * 3 + x), w * 2, 1); }
+        const x = 252 - (1 - k) * 6 + Math.sin(clock * .7) * 3, y = HZ + 44; if (k > 0) { g.globalAlpha = k; frm('mother', Math.floor(clock * 5) % 4, 7, x, y, 112, 128, 56, 112); g.globalAlpha = 1; }
+        glowAt(x - 22, y - 38, 34 + k * 26 + Math.sin(clock * 6) * 2, '255,190,80', .75 - k * .4); if (k < 1) { g.globalAlpha = 1 - k; rect('#fff3c4', x - 24, y - 40, 4, 4); g.globalAlpha = 1; }
+        for (let i = 0; i < 8; i++) { g.globalAlpha = .5 * (1 - i / 9); rect('#ffd97a', x - 32 - i + Math.sin(clock * 3 + i) * 3, y + 4 + i * 4, 22 + i * 2, 1); } g.globalAlpha = 1;
+        const sx = lerp(58, 118, t / len), sy = HZ + 58; petrel(sx, sy + Math.sin(clock * 2.3) * 3, Math.sin(clock * 1.9) * .07 + hit * .2, 1, .55 - f * .4); sea2(sy - 3, .92, 1.8); bow(sx, sy - 2, 150, 0); rain(.8); if (hit > 0 && !reduce) { g.globalAlpha = hit * .8; rect('#e8f0ff', 0, 0, W, H); g.globalAlpha = 1; } }, ev: (at, len) => [...thunders.slice(0, 3), [at[1] - .3, () => hum()], [len - .45, () => crash()]] },
+    wreck: { caps: ['The Petrel broke in two on the reef. In the dark water you lost sight of your crew, one by one.', 'You held on to a plank until morning.'],
+      draw(at, len) { const d = ease((t - at[1] + 1) / 3) * .8, bob = Math.sin(clock * 1.6) * 1.5; sky(d, 0, 0, 0); clouds(.85 * (1 - d * .6), .7); sea(d, HZ, 1.3);
+        if (ok('ship')) { const im = shaded(.55 * (1 - d * .8)); for (const [sx, w, x, a, dy] of [[0, 70, 150, -.32, 14], [70, 65, 236, .4, 20]]) { g.save(); g.translate(x, HZ + 12 + dy + bob * .5 + t * .7); g.rotate(a); g.drawImage(im, sx, 0, w, 100, -w / 2, -92, w, 100); g.restore(); } }
+        sea2(HZ + 12, 1, 1.3, d); for (const [x, h, w] of [[104, 22, 16], [192, 18, 22], [286, 28, 20]]) { g.fillStyle = mix('#141c36', '#4a4058', d); g.beginPath(); g.moveTo(x - w, HZ + 24); g.lineTo(x - w * .3, HZ + 24 - h); g.lineTo(x + w * .3, HZ + 24 - h * .75); g.lineTo(x + w, HZ + 24); g.fill(); rect('#cfe6f0', x - w, HZ + 23 + Math.sin(clock * 3 + x), w * 2, 1); }
+        const px = lerp(172, 200, t / len), py = 170 + bob * 1.6; for (const [x, y] of [[96, 164], [270, 162], [318, 182], [62, 184]]) pic('plank', x + Math.sin(clock + x) * 3, y + Math.sin(clock * 1.7 + x) * 1.5); g.save(); g.translate(px, py); g.scale(1.6, 1.4); if (ok('plank')) g.drawImage(IM.plank, -12, -6); g.restore(); g.save(); g.translate(Math.round(px + 2), Math.round(py - 6)); g.rotate(Math.PI / 2 - .1); frm('hero', 0, 0, 0, 14); g.restore(); for (let i = 0; i < 12; i++) rect(mix('#bfe3f2', '#fff0d0', d), px - 26 + i * 4.6, py + 3 + Math.sin(clock * 4 + i), 4, 2); rain(1 - d * 1.6); }, ev: () => [[1.2, () => thunder()], [3.4, () => bell(.5)]] },
+    shore: { caps: ['The sea left you here, on Harbor Isle.', 'Somebody lived in this camp once. Now the hut is empty, the fence is broken and the fire is cold.'],
+      draw(at, len) { const up = at[1] - .3, w = ease((t - up - .5) / 3.4), walk = t > up + .5 && w < 1; camp({ night: 0, lit: 0, warm: .16 * (1 - t / len), hero: t < up ? [160, 168, 0, 0, 1] : [lerp(160, 176, w), lerp(166, 148, w), 4, walk] }); }, ev: () => [[.5, () => gull()], [3, () => gull()]] },
+    night: { caps: ['At night, the drowned walk out of the sea. Some of them still wear your crew\'s caps.', 'The dead are drawn to fire. But so are the living, and so are ships. So you light one anyway.'],
+      draw(at, len) { const li = ease((t - at[1] - 3) / 1.2), D = [[150, 0, 'sailor'], [232, .8, 'sailor'], [204, 1.7, 'drowned'], [268, 2.2, 'drowned'], [118, 2.8, 'sailor']].map(([x, d, k]) => { const u = cl((t - .6 - d) / 7.5); return [x + (192 - x) * u * .08, 208 - u * 38 + li * 7, k]; }); camp({ night: ease(t / 1.2 + .3), lit: li, hero: [172, 134, li > 0 ? 0 : 0, 0], dead: D }); }, ev: at => [[1.2, () => groan(0)], [2.4, () => groan(.2)], [4.2, () => groan(.1)], [at[1] + 3, () => whoosh()]] },
+    beacons: { caps: ['Keep this fire burning. Then sail to the other six islands and light their old beacons.', 'Seven lights in a line will bring a rescue ship in safely. But the woman with the lantern wants no one to leave.'],
+      draw(at, len) { const n = beaconRow(0, i => ease((t - 1.6 - i * .62) / .5)); const k = ease((t - at[1] - .3) / 2); if (k > 0) { const sx = lerp(420, 318, ease((t - at[1]) / 5)); petrel(sx, HZ + 26, 0, .42, .4); const m = ease((t - at[1] - 2.6) / 1.6); if (m > 0) { const x = 136 + Math.sin(clock * .5) * 2, y = 196; g.globalAlpha = m; frm('mother', Math.floor(clock * 5) % 4, 1, x, y, 112, 128, 56, 112); g.globalAlpha = 1; glowAt(x + 20, y - 40, 34, '255,190,80', .3 * m); } } }, ev: at => [...[0, 1, 2, 3, 4, 5].map(i => [1.6 + i * .62, () => ting(i)]), [at[1] + 2.7, () => hum()]] },
+    title: { caps: [''], len: 9, title: 1, draw() { const k = ease(t / 5); camp({ night: 1 - k * .45, lit: 1, warm: .1 * k, hero: [170, 142, 1, 0] }); const q = g.createLinearGradient(0, 0, 0, 130); q.addColorStop(0, 'rgba(6,8,26,.82)'); q.addColorStop(.75, 'rgba(6,8,26,.62)'); q.addColorStop(1, 'rgba(6,8,26,0)'); g.fillStyle = q; g.fillRect(0, 0, W, 130); }, ev: () => [[.3, () => chime()]] },
+    // the short version, for people who know the story
+    recapA: { caps: ['A woman with a lantern led forty-one ships onto these rocks. Yours was the last.'], draw(at, len) { S.lantern.draw([0, 1.2], len); }, ev: () => [...thunders.slice(0, 2), [1.4, () => hum()]] },
+    recapB: { caps: () => recapLines(), draw() { const n = RECAP ? RECAP.lit || [] : []; beaconRow(0, i => n.includes(i) ? ease((t - .5 - i * .3) / .5) : 0); }, ev: () => [[1, () => ting(2)]] },
+  };
+  // a strip of sea drawn over the ship's hull, so she sits in the water
+  function sea2(y, a, rough = 1, dawn) { const d = dawn ?? (list[si] === S.petrel ? .8 : 0); g.save(); g.beginPath(); g.rect(0, y, W, H - y); g.clip(); g.globalAlpha = a; sea(d, y, rough); g.restore(); }
+  const ROW = [['b0', 108], ['b1', 134], ['b2', 160], ['lh', 192], ['b3', 226], ['b4', 254]]; // left to right on the horizon
+  const RID = [0, 1, 2, 5, 3, 4]; // the same order as the story: palm, reef, jungle, frost, iron, light
+  function beaconRow(dawn, on) {
+    sky(dawn, 0, 0); clouds(.3, .3); sea(dawn);
+    ROW.forEach(([k, x], j) => { const i = RID[j], q = on(i), hill = k === 'lh' ? 12 : 7, y = HZ - hill + 3; g.fillStyle = '#101c30'; g.beginPath(); g.ellipse(x, HZ + 1, k === 'lh' ? 24 : 16, hill, 0, Math.PI, 0); g.fill(); pic(k === 'lh' && q > .5 ? 'lhon' : k, x, y + 2, k === 'lh' ? 34 : 17, .6 * (1 - q));
+      const ty = k === 'lh' ? y - 62 : y - 25; if (q > 0) { if (k !== 'lh') fire(x, ty + 1, q * .5, .8); glowAt(x, ty, 14 + q * 18 + Math.sin(clock * 7 + i) * 1.5, '255,180,80', .8 * q); for (let r = 0; r < 9; r++) { g.globalAlpha = .5 * q * (1 - r / 10); rect('#ffc36a', x - 4 - r * .4 + Math.sin(clock * 3 + r + i) * 2, HZ + 4 + r * 5, 8 + r * .8, 1); } g.globalAlpha = 1; } });
   }
-  function shore(dawn) {
-    rect(mix('#10233c', '#3b5f80', dawn), 0, 96, W, 30);
-    for (let x = 0; x < W; x += 2) { const y = 122 + Math.round(Math.sin(x * .07 + t * 1.5) * 1.5); rect(mix('#7fb0c9', '#fff3d6', dawn), x, y, 2, 1); }
-    const sg = g.createLinearGradient(0, 124, 0, H); sg.addColorStop(0, mix('#3a3448', '#d9b77a', dawn)); sg.addColorStop(1, mix('#1d1a26', '#a5814e', dawn)); g.fillStyle = sg; g.fillRect(0, 124, W, H - 124);
-    for (let i = 0; i < 40; i++) rect(mix('#2a2633', '#c49a5e', dawn), (i * 53) % W, 130 + (i * 29) % 46, 2, 1);
-  }
-  function zombie(x, rise, sway, fade, glow) {
-    if (fade <= 0) return; const y = 124 + (1 - rise) * 22, s = Math.sin(t * 2 + x) * sway;
-    g.save(); g.beginPath(); g.rect(0, 0, W, 123 + (rise > .95 ? 40 : 0)); g.clip(); g.globalAlpha = fade;
-    const c = '#13201c'; rect(c, x - 3 + s, y - 18, 7, 12); rect(c, x - 2 + s, y - 24, 5, 6); rect(c, x - 3, y - 6, 3, 6); rect(c, x + 1, y - 6, 3, 6); rect(c, x + 3 + s, y - 17, 7, 2); rect(c, x + 2 + s, y - 14, 8, 2);
-    rect(glow, x - 1 + s, y - 22, 1, 1); rect(glow, x + 1 + s, y - 22, 1, 1);
-    g.globalCompositeOperation = 'lighter'; g.globalAlpha = fade * .35; rect(glow, x - 2 + s, y - 23, 5, 3); g.restore();
-  }
-  function fire(k) {
-    const x = 160, y = 152; rect('#3a2414', x - 7, y, 14, 2); rect('#5a3a22', x - 5, y - 1, 10, 2);
-    if (k <= 0) return; const f = Math.floor(t * 10) % 3;
-    const h = 6 + 5 * k; for (let i = 0; i < h; i++) { const w = Math.max(1, Math.round((h - i) * .7 + Math.sin(t * 13 + i) )); rect(i < h * .35 ? '#ffe066' : i < h * .7 ? '#ff9a2e' : '#e5484d', x - w / 2 + (i > 3 ? Math.sin(t * 9 + i + f) : 0), y - 1 - i, w, 1); }
-    for (let i = 0; i < 5; i++) { const ph = (t * .8 + i * .21) % 1; g.globalAlpha = 1 - ph; rect('#ffb05a', x + Math.sin(i * 7 + t * 2) * 6 * ph, y - 10 - ph * 30, 1, 1); } g.globalAlpha = 1;
-  }
-  function rain(a) { if (a <= 0) return; g.globalAlpha = a * .5; for (const r of RAIN) { const x = (r[0] - t * 60 * r[2]) % W, y = (r[1] + t * 220 * r[2]) % H; rect('#9fc3e8', (x + W) % W, y, 1, 4); } g.globalAlpha = 1; }
-  function draw() {
-    const fl = SET.flash === false || reduce ? 0 : LIGHTNING.reduce((m, s) => Math.max(m, t > s && t < s + .5 ? (1 - (t - s) / .5) * (t - s < .08 ? .7 : .45) : 0), 0);
-    if (t < 5.6) { // A: the storm at sea
-      sky(0, fl); clouds(.95, 1.6); sea(0, 0); wreck(90 + t * 2, fl); rain(1 - ease((t - 3) / 2.5));
-    } else if (t < 10.1) { // B: the island and its lighthouse, a raft drifting in
-      const k = (t - 5.6) / 4.5, ox = lerp(30, -40, ease(k));
-      sky(0, 0); clouds(.6, .5); sea(0, 0); island(ox, 0); raft(lerp(30, 120, k) + ox * .3, HZ + 10 + Math.sin(t * 2.2) * 1.5);
-    } else { // C and D: the beach at night, then the fire
-      const k = Math.max(0, t - 13.4), lit = ease(k / 1.2), dawn = ease((t - 14) / 6) * .55;
-      sky(dawn, 0); clouds(.4 * (1 - dawn), .4); rect(mix('#0b1820', '#2b3a3a', dawn), 0, 86, W, 12);
-      for (const x of [20, 60, 260, 300]) palm(x, 97, 18, x > 160 ? -1 : 1, mix('#0b1820', '#2b3a3a', dawn));
-      shore(dawn);
-      if (lit > 0) { const fg = g.createRadialGradient(160, 150, 3, 160, 150, 20 + lit * 110); fg.addColorStop(0, `rgba(255,170,80,${.45 * lit})`); fg.addColorStop(1, 'rgba(255,140,60,0)'); g.fillStyle = fg; g.fillRect(0, 60, W, H - 60); }
-      for (const [x, d] of ZOMS) { const rise = ease((t - 10.4 - d * 1.6) / 1.8), back = ease((t - 13.8 - d * .3) / 1.4); zombie(x, rise * (1 - back), .8, 1 - back * .9, back > 0 ? '#ff9a2e' : '#b8ff6a'); }
-      fire(lit);
-      if (t > 13.4 && t < 13.7 && !reduce) { g.globalAlpha = (13.7 - t) / .3 * .5; rect('#ffd9a0', 0, 0, W, H); g.globalAlpha = 1; }
-    }
-    // dips to black between scenes, and the fade in and out
-    const dip = (c, w) => Math.max(0, 1 - Math.abs(t - c) / w);
-    let blk = Math.max(1 - t / 1.2, dip(5.6, .45), dip(10.1, .45)); if (ending) blk = Math.max(blk, ending);
-    if (blk > 0) { g.globalAlpha = Math.min(1, blk); rect('#000000', 0, 0, W, H); g.globalAlpha = 1; }
-    // letterbox bars
-    const bar = 14 * (1 - ease((t - 15) / 1.5)); if (bar > .5) { rect('#000000', 0, 0, W, bar); rect('#000000', 0, H - bar, W, bar); }
-  }
+  // ---------- your own game, in a sentence or two ----------
+  let RECAP = null; const RKEY = 'llh-recap';
+  function recapLines() { const r = RECAP; if (!r || !r.day) return ['Keep the fire burning, light the six beacons and bring a ship in.']; const n = (r.lit || []).length, w = r.who || [], ppl = w.length ? w.length > 2 ? `${w[0]}, ${w[1]} and ${w.length - 2} more keep the fire with you.` : `${w.join(' and ')} ${w.length > 1 ? 'keep' : 'keeps'} the fire with you.` : 'You keep the fire alone.';
+    return [r.won ? `Day ${r.day} on Harbor Isle. The harbor is lit again.` : `Day ${r.day} on Harbor Isle. ${n ? `${n} of the 6 beacons ${n > 1 ? 'are' : 'is'} burning again.` : 'The six beacons are still dark.'}`, `${ppl}${r.next && !r.won ? ` Next: ${r.next[0].toLowerCase()}${r.next.slice(1)}.` : ''}`]; }
   // ---------- sound (starts after a tap or key, as browsers require) ----------
   function noiseBuf() { const b = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; }
   let pad = [], third = null;
@@ -6595,48 +6626,62 @@ const INTRO = (() => {
     for (const [f, v] of [[110, .05], [164.8, .035], [261.6, .025], [55, .04]]) { const o = ac.createOscillator(), og = ac.createGain(); o.type = 'triangle'; o.frequency.value = f; o.detune.value = (Math.random() - .5) * 8; og.gain.value = 0; og.gain.linearRampToValueAtTime(v, ac.currentTime + 3); o.connect(og); og.connect(pf); o.start(); pad.push(o); if (f === 261.6) third = o; }
     snd.hidden = true;
   }
+  const tone = (f, v, d, type = 'sine', at = 0) => { if (!ac) return; const n = ac.currentTime + at, o = ac.createOscillator(), gg = ac.createGain(); o.type = type; o.frequency.value = f; gg.gain.setValueAtTime(0, n); gg.gain.linearRampToValueAtTime(v, n + Math.min(.05, d / 4)); gg.gain.exponentialRampToValueAtTime(.001, n + d); o.connect(gg); gg.connect(master); o.start(n); o.stop(n + d + .1); };
+  const bell = (v = 1) => { tone(880, .07 * v, 2.4); tone(2210, .03 * v, 1.2); }, ting = i => tone([392, 440, 523, 587, 659, 784][i] || 523, .07, 1.6, 'triangle'), tick1 = f => tone(f, .05, .12, 'square'), hum = () => [220, 277, 330].forEach((f, i) => tone(f, .05, 3.2, 'sine', i * .35)), gull = () => [0, .22, .4].forEach(a => tone(1250 - a * 700, .02, .2, 'triangle', a)), crash = () => { thunder(); whoosh(); };
   function thunder() { if (!ac) return; const s = ac.createBufferSource(); s.buffer = noiseBuf(); const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 180; const gg = ac.createGain(), n = ac.currentTime; gg.gain.setValueAtTime(0, n); gg.gain.linearRampToValueAtTime(.5, n + .05); gg.gain.exponentialRampToValueAtTime(.001, n + 2.6); s.connect(f); f.connect(gg); gg.connect(master); s.start(); s.stop(n + 2.7); }
   function groan(d) { if (!ac) return; const n = ac.currentTime + d, o = ac.createOscillator(), v = ac.createOscillator(), vg = ac.createGain(), f = ac.createBiquadFilter(), gg = ac.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(95 + Math.random() * 30, n); o.frequency.linearRampToValueAtTime(70, n + 1.6); v.frequency.value = 6; vg.gain.value = 6; v.connect(vg); vg.connect(o.frequency); f.type = 'lowpass'; f.frequency.value = 420; gg.gain.setValueAtTime(0, n); gg.gain.linearRampToValueAtTime(.06, n + .4); gg.gain.linearRampToValueAtTime(0, n + 1.7); o.connect(f); f.connect(gg); gg.connect(master); o.start(n); v.start(n); o.stop(n + 1.8); v.stop(n + 1.8); }
   function whoosh() { if (!ac) return; const s = ac.createBufferSource(); s.buffer = noiseBuf(); const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; const gg = ac.createGain(), n = ac.currentTime; gg.gain.setValueAtTime(0, n); gg.gain.linearRampToValueAtTime(.25, n + .15); gg.gain.exponentialRampToValueAtTime(.001, n + 1.2); s.connect(f); f.connect(gg); gg.connect(master); s.start(); s.stop(n + 1.3); if (third) third.frequency.linearRampToValueAtTime(277.2, n + 2); }
   function crackle() { if (!ac) return; const n = ac.currentTime + Math.random() * .2, o = ac.createBufferSource(); o.buffer = noiseBuf(); const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 2000; const gg = ac.createGain(); gg.gain.setValueAtTime(.08, n); gg.gain.exponentialRampToValueAtTime(.001, n + .05); o.connect(f); f.connect(gg); gg.connect(master); o.start(n, Math.random()); o.stop(n + .06); }
   function chime() { if (!ac) return; [523.3, 659.3, 784, 1046.5].forEach((f, i) => { const n = ac.currentTime + i * .18, o = ac.createOscillator(), gg = ac.createGain(); o.type = 'sine'; o.frequency.value = f; gg.gain.setValueAtTime(0, n); gg.gain.linearRampToValueAtTime(.07, n + .02); gg.gain.exponentialRampToValueAtTime(.001, n + 2.2); o.connect(gg); gg.connect(master); o.start(n); o.stop(n + 2.3); }); }
-  const EVENTS = [...LIGHTNING.map(s => [s + .25, thunder]), [10.6, () => groan(0)], [11.3, () => groan(.2)], [12.2, () => groan(.1)], [13.4, whoosh], [15.1, chime]];
-  // ---------- loop ----------
+  // ---------- running it ----------
+  const FULL = ['chart', 'petrel', 'storm', 'lantern', 'wreck', 'shore', 'night', 'beacons', 'title'], SHORT = ['recapA', 'recapB', 'title'];
+  const caps = s => s._c || (s._c = typeof s.caps === 'function' ? s.caps() : s.caps);
+  // each line stays up long enough to read it
+  const timing = s => { if (s._at) return s; let q = .5; s._at = []; for (const c of caps(s)) { s._at.push(q); q += c ? 1.2 + c.split(' ').length * .21 : 0; } s._len = s.len || q + .5; s._ev = s.ev ? s.ev(s._at, s._len) : []; return s; };
+  const capAt = s => s._at.reduce((m, a, i) => t >= a ? i : m, -1);
+  const PAN = { storm: 58, lantern: 66, recapA: 66, beacons: 52, shore: 48, night: 48 }; // which part of the picture a tall phone shows
+  function scene(i) { cv.style.objectPosition = `${PAN[list[i].k] ?? 50}% 50%`; si = i; t = 0; fired = {}; timing(list[i]); dots.innerHTML = list.map((_, k) => `<i class="${k === i ? 'on' : k < i ? 'was' : ''}"></i>`).join(''); next.hidden = !!list[i].title; }
+  function step() { const s = list[si]; if (ending || done) return; if (s.title) return end(); const c = capAt(s); if (c + 1 < s._at.length) t = s._at[c + 1]; else scene(si + 1); }
   function tick(now) {
-    const dt = Math.min(.05, (now - last) / 1000 || 0); last = now; t += dt;
-    for (const [at, fn] of EVENTS) if (t >= at && !fired[at]) { fired[at] = 1; if (ac) fn(); }
-    if (ac && t > 13.6 && Math.random() < dt * 9) crackle();
-    const ci = CAPS.reduce((m, c, i) => t >= c[0] ? i : m, -1);
-    if (ci !== capI) { capI = ci; cap.classList.remove('on'); setTimeout(() => { if (capI === ci) { cap.textContent = CAPS[ci][1]; cap.classList.toggle('on', !!CAPS[ci][1]); } }, 350); }
-    ttl.classList.toggle('on', t > 15.1); press.classList.toggle('on', t > 16.6 && !ending);
+    const dt = Math.min(.05, (now - last) / 1000 || 0); last = now; raf = requestAnimationFrame(tick);
+    if (left > 0 && (wait += dt) < 5) { rect('#000000', 0, 0, W, H); return; }
+    t += dt; clock += dt; let s = list[si]; if (!ending && t > s._len) { if (si + 1 < list.length) { scene(si + 1); s = list[si]; } else ending = .001; }
+    s._ev.forEach(([at, fn], i) => { if (t >= at && !fired[i]) { fired[i] = 1; if (ac && t - at < .6) fn(); } });
+    if (ac && (s.title || s === S.night && t > s._at[1] + 3.2) && Math.random() < dt * 9) crackle();
+    const ci = capAt(s), k = si + ':' + ci, txt = ci < 0 || t > s._len - .5 ? '' : caps(s)[ci];
+    if (k + !txt !== capK) { capK = k + !txt; if (txt) cap.textContent = txt; cap.classList.toggle('on', !!txt); cap.classList.remove('in'); void cap.offsetWidth; cap.classList.add('in'); }
+    ttl.classList.toggle('on', !!s.title && t > .5); press.classList.toggle('on', !!s.title && t > 1.6 && !ending);
     if (ending) { ending += dt / .7; if (ending >= 1) return finish(); ov.style.opacity = String(1 - Math.max(0, ending - .4) / .6); }
-    else if (t > END) ending = .001;
-    draw(); raf = requestAnimationFrame(tick);
+    g.globalAlpha = 1; g.imageSmoothingEnabled = false; s.draw(s._at, s._len);
+    const blk = Math.max(1 - t / .6, s.title ? 0 : (t - s._len + .5) / .5, ending); if (blk > 0) { g.globalAlpha = Math.min(1, blk); rect('#000000', 0, 0, W, H); g.globalAlpha = 1; }
   }
   function finish() {
-    cancelAnimationFrame(raf); done = true; window.INTRO_ON = false; ov.hidden = true; ov.style.opacity = '';
+    cancelAnimationFrame(raf); done = true; window.INTRO_ON = false; ov.hidden = true; ov.style.opacity = ''; if (full && list[si].title) window.STORYSEEN = 1; if (full) try { localStorage.setItem('llh-story1', '1'); } catch (e) {}
     if (ac) { const a = ac; master.gain.linearRampToValueAtTime(0, a.currentTime + .4); setTimeout(() => a.close().catch(() => {}), 600); ac = null; pad = []; third = null; }
     const f = !$('login').hidden ? $('luser') : !$('title').hidden ? $('play') : null; if (f) f.focus({ preventScroll: true });
     onEnd && onEnd();
   }
-  function end() { if (!done && !ending) { ending = .001; if (t < 15.1) { ttl.classList.add('on'); } } }
-  function play(cb) {
-    onEnd = cb; done = false; window.INTRO_ON = true; t = 0; last = performance.now(); capI = -1; ending = 0; fired = {}; taps = 0;
+  function end() { if (!done && !ending) ending = .001; }
+  function play(cb, all) {
+    load(); let seen = 0; try { seen = localStorage.getItem('llh-story1'); RECAP = JSON.parse(localStorage.getItem(RKEY) || 'null'); } catch (e) {}
+    full = !!all || !seen; list = (full ? FULL : SHORT).map(k => { const s = S[k]; s.k = k; delete s._c; delete s._at; return s; });
+    onEnd = cb; done = false; window.INTRO_ON = true; clock = 0; wait = 0; last = performance.now(); capK = ''; ending = 0; scene(0);
     ov.hidden = false; cap.textContent = ''; ttl.classList.remove('on'); press.classList.remove('on');
     press.textContent = INPUT === 'touch' ? 'Tap to begin' : INPUT === 'pad' ? 'Press Ⓐ to begin' : 'Press any key to begin';
     snd.hidden = !!muted; try { audioOn(); if (ac && ac.state !== 'running') { ac.close().catch(() => {}); ac = null; pad = []; third = null; snd.hidden = !!muted; } } catch (e) {}
-    skip.focus({ preventScroll: true }); raf = requestAnimationFrame(tick);
+    next.focus({ preventScroll: true }); raf = requestAnimationFrame(tick);
   }
+  // tap, click or any key: the next line. Skip or Escape: straight to the game
   skip.onclick = e => { e.stopPropagation(); end(); };
+  next.onclick = e => { e.stopPropagation(); if (!ac) audioOn(); step(); };
   snd.onclick = e => { e.stopPropagation(); audioOn(); };
-  ov.addEventListener('pointerdown', e => { if (e.target === skip || e.target === snd) return; if (!ac && !muted && t < 15) { audioOn(); return; } if (t > 1) end(); });
+  ov.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; if (!ac && !muted) audioOn(); if (clock > .4) step(); });
   addEventListener('keydown', e => {
-    if (done) return; e.preventDefault(); e.stopImmediatePropagation();
-    if (e.repeat) return; if (e.key === 'm' || e.key === 'M') { audioOn(); return; }
-    if (!ac && !muted && t < 15 && e.key !== 'Escape' && e.key !== 'Enter') { audioOn(); return; }
-    if (t > .6) end();
+    if (done) return; if (e.key === 'Tab') return; if ((e.key === 'Enter' || e.key === ' ') && document.activeElement === skip) { e.preventDefault(); e.stopImmediatePropagation(); return end(); } e.preventDefault(); e.stopImmediatePropagation();
+    if (e.repeat) return; if (e.key === 'm' || e.key === 'M') { audioOn(); return; } if (e.key === 'Escape') return end();
+    if (!ac && !muted) audioOn(); if (clock > .4) step();
   }, true);
-  return { play, end, get on() { return !done; }, get t() { return t; } };
+  return { play, end, step, scene: i => scene(i), get on() { return !done; }, get t() { return t; }, set t(v) { t = v; }, get info() { return { si, n: list.length, len: list[si]?._len, at: list[si]?._at, full, total: list.reduce((a, s) => a + timing(s)._len, 0) }; }, RKEY };
 })();
 // ---- every time the game opens; Settings can turn it off ----
 {
@@ -6645,7 +6690,7 @@ const INTRO = (() => {
   const lab = el('label', { class: 'chk', html: '<input type="checkbox" id="s_intro"> Play the intro when the game opens' }); $('s_flash').closest('label').after(lab);
   const box = $('s_intro'); box.checked = SET.intro !== false; box.onchange = e => { SET.intro = e.target.checked; saveSet(); };
   const b = el('button', { class: 'btn', id: 'tintro', text: 'Watch intro' }); $('tlogout').after(b);
-  b.onclick = () => INTRO.play();
+  b.onclick = () => INTRO.play(null, true);
 }
 XT.intro = INTRO;
 
@@ -6783,7 +6828,7 @@ const PPL = {
   sefa: { n: 'Sefa', role: 'farmer', at: 'palm', line: 'They fed me coconuts and sang at me for nine days. Get me out and I will grow you anything.', fav: ['coconut', 6], favT: 'Six coconuts. I know, I know. But my grandmother\'s curry needs them.', gift: ['A feast for the whole camp', () => give('meal_feast', 2)],
     s: ['My family planted every palm on that beach. You can tell. They stand in rows.', 'When the ships stopped, half of us went to the singing and half of us stayed with the trees.', 'I am the half that stayed. I would like to stop being the only one.'], choir: -2 },
   brandt: { n: 'Captain Brandt', role: 'guard', at: 'reef', line: 'Forty ships on this reef and I put one of them here. I won\'t lose another crew. Take me on.', fav: ['brass', 5], favT: 'Five brass fittings from the reef. My ship\'s bell can still be put back together.', gift: ['Your guards hit harder', () => { G.x.drill = 1; }],
-    s: ['Follow the light, the charts said. So I followed it, straight on to the rocks.', 'It wasn\'t on the headland. Somebody had moved it. Somebody was carrying it.', 'A woman with a lantern, walking along the water. She waved us in.'], choir: -2 },
+    s: ['Follow the light, the charts said. So I followed it, straight on to the rocks.', 'It wasn\'t on the headland. Somebody had moved it. Somebody was carrying it.', 'A woman with a lantern, walking along the water. She waved us in. You saw her too, didn\'t you? I can tell by the way you look at the sea.'], choir: -2 },
   iris: { n: 'Iris', role: 'medic', at: 'jungle', line: 'I came to study the glyph stones. They are not old, you know. That is what frightened me.', fav: ['glyph', 4], favT: 'Four glyph shards, so I can finish the translation.', gift: ['She marks the Choir\'s temple', () => { G.x.templeHint = 1; }],
     s: ['Everyone says ruins. The chisel marks are younger than I am.', 'They read: what the sea takes, she keeps. What she keeps, she teaches to sing.', 'There is a door under the Mangrove. The stones are not a warning. They are an address.'], choir: 1 },
   olen: { n: 'Olen', role: 'builder', at: 'frost', line: 'I stopped feeling the cold on the fourth day. Then I heard you. Is there a fire?', fav: ['ice', 5], favT: 'Five ice crystals. I will make a cold store. Food will last us all winter.', gift: ['+40 food for the camp', () => { G.res.food += 40; }],
@@ -6842,7 +6887,7 @@ function chapterNow() {
   const i = ISLES.findIndex(s => s.kind === k), nm = ISLES[i].name, cleared = POSTS.some(o => o.i === i && postDone(o)), L = LOGS[k], B = ISLES[i].bc, P = POSTS.filter(o => o.i === i && !postDone(o)).sort((a, b) => Math.hypot(a.x - G.p.x, a.y - G.p.y) - Math.hypot(b.x - G.p.x, b.y - G.p.y))[0];
   if (!logs()[k]) return { k, i, t: `${nm}: find the keeper's log`, x: L?.x, y: L?.y }; if (!cleared && P) return { k, i, t: `${nm}: clear an outpost`, x: P.x, y: P.y }; return { k, i, t: `${nm}: light the beacon`, x: B.x, y: B.y };
 }
-{ const t0 = STEPS[8], t1 = STEPS[9]; for (const [s, base] of [[t0, t0.t], [t1, t1.t]]) Object.defineProperty(s, 't', { get: () => { const c = chapterNow(); return c ? c.t : base; } }); }
+{ const t0 = STEPS[10], t1 = STEPS[11]; for (const [s, base] of [[t0, t0.t], [t1, t1.t]]) Object.defineProperty(s, 't', { get: () => { const c = chapterNow(); return c ? c.t : base; } }); }
 function storyContext() {
   const p = G.p; if (p.layer || p.boat) return null;
   for (const s of ISLES.slice(1)) { const L = LOGS[s.kind]; if (L && Math.hypot(L.x - p.x, L.y - p.y) < 13) return { t: logs()[s.kind] ? 'Read the log again' : 'Read the keeper\'s log', fn: () => { const C = CHAP[s.kind], first = !logs()[s.kind]; logs()[s.kind] = 1; pages(C.t, `${s.name} · chapter ${CHAPO.indexOf(s.kind) + 1} of 6`, C.log, 'elder', () => { if (first) { gainXP(20); gain({ coins: 10 }); choirPageMaybe(); autosave(); } }); } }; }
@@ -6852,10 +6897,11 @@ function storyContext() {
 }
 function choirPageMaybe() { if (rand() < .5) setTimeout(() => G && choirPage('log'), 1500); }
 // ---- the Choir answers every beacon ----
+var LETTERS = ['', 'You have woken the first one. I am sorry about your ship. I thought you would be glad to rest. Please, no more.', 'Two. You are not a cruel person, so you must not understand. Tonight I will send people to explain.', 'Three lights. You keep taking pieces of my quiet. So I will keep a piece of yours.', 'Four. They are angry with me for being patient. Tonight I will let them be angry.', 'Five. Ada would be proud of you. Is she with you? Does she still hum when she cleans the glass?', 'All six. Then there is nothing left to say in letters. Light your fire, and I will come and say it myself.'];
 function beaconLit(kind) {
   const n = litCount(), C = CHAP[kind]; opine('beacon'); if (choirOff()) return; choirState().seen = 1; choirShrines();
-  setTimeout(() => { if (!G || !running) return; const msg = ['', 'You have woken the first one. I forgive you. Please, no more.', 'Two. You are not a cruel person, so you must not understand. Tonight I will send people to explain.', 'Three lights. You keep taking pieces of my quiet. So I will keep a piece of yours.', 'Four. They are angry with me for being patient. Tonight I will let them be angry.', 'Five. Ada would be proud of you. Is she with you? Does she still hum when she cleans the glass?', 'All six. Then there is nothing left to say in letters. Light your fire, and I will come and say it myself.'][n];
-    pages(n === 6 ? 'The Mother of Lanterns' : 'A letter, tied to the beacon', 'It wasn\'t there a moment ago', [C.end, `"${msg}"`], 'mask', () => { if (n === 2 || n === 4) { G.x.raid = n; toast('The Choir will come tonight. Be ready'); } if (n === 3) kidnap(); if (n >= 3) templeOpen(); autosave(); }); }, 5200);
+  setTimeout(() => { if (!G || !running) return; const msg = LETTERS[n];
+    pages(n === 6 ? 'The Mother of Lanterns' : 'A letter, tied to the beacon', 'It wasn\'t there a moment ago', [C.end, `"${msg}"`, ...(n === 3 ? ['Folded inside the letter is a blue cap with a small bird sewn into it. It is Jun\'s. It is dry, and it has been mended.'] : [])], 'mask', () => { if (n === 2 || n === 4) { G.x.raid = n; toast('The Choir will come tonight. Be ready'); } if (n === 3) kidnap(); if (n >= 3) templeOpen(); autosave(); }); }, 5200);
 }
 function raidNight() { const r = G.x.raid; if (!r || choirOff()) return; G.x.raid = 0; setTimeout(() => { if (!G || G.phase === 'day') return; banner('The Choir has come', 'Pale masks at the tree line, humming the same note.'); choirHum(); const N = r >= 4 ? 7 : 4; for (let k = 0; k < N; k++) spawnNear('stalker', FIRE.x, FIRE.y, 150, true); if (r >= 4) { const z = spawnNear('stalker', FIRE.x, FIRE.y, 150, true); if (z) { z.elite = 1; z.hp = z.max = z.hp * 4; z.dmg = 2; z.coin = 25; } } }, 9000); }
 function spawnNear(type, x, y, d, night) { for (let i = 0; i < 40; i++) { const a = rand() * 6.28, q = d + rand() * 40, X = x + Math.cos(a) * q, Y = y + Math.sin(a) * q * .85; if (tAt(X, Y) >= 1 && !wallAt(X, Y, false, 0)) return addZombie(type, X, Y, false, 0, !!night); } return null; }
@@ -6913,7 +6959,7 @@ function finFight(pick) { G.x.finPick = pick; for (const n of G.nodes) if (n.hp 
 function motherDown() { const pick = G.x.finPick || 'leave'; HAZ = []; ORBS = []; G.zs = G.zs.filter(z => z.type !== 'stalker'); setTimeout(() => { if (!G || !running) return; pages('Maren', 'The mask lies broken in the sand', ['Under the mask she is only a tired woman with grey hair and lamp-black on her fingers.', inCampP('ada') ? 'Ada sits down next to her in the surf and starts, very quietly, to hum. After a while Maren joins in. It is a different song.' : '"Is it still burning?" she asks. You look at the signal fire. You tell her it is. "Good," she says. "Somebody should see it."'], 'elder', () => finEnd(pick)); }, 1800); }
 function fates(pick) { const L = G.members.filter(m => PPL[m.cid]), out = []; for (const m of L.slice(0, 6)) { const o = pOf(m.cid), g = o.fav || o.b >= 4; out.push({ mara: g ? 'Mara finds her brother\'s boat on a museum wall and laughs until she cries.' : 'Mara takes the first boat out and never says where.', tobias: g ? 'Dr. Tobias opens a clinic with eleven beds. He never leaves one empty.' : 'Dr. Tobias stops counting voices, most nights.', pip: g ? 'Pip goes honest for almost a month.' : 'Pip is gone before anyone wakes. So are the spoons.', sefa: g ? 'Sefa plants a new row of palms. You can see it from the sea.' : 'Sefa goes back to tend the old trees alone.', brandt: g ? 'Captain Brandt rings a mended bell at noon, every noon.' : 'Captain Brandt never goes near a lighthouse again.', iris: g ? 'Iris publishes one paper. Nobody believes it. She is delighted.' : 'Iris burns her notes.', olen: g ? 'Olen learns to say yes, when people ask if he is tired.' : 'Olen still sleeps next to the fire.', rook: g ? 'Rook gets the feeling back in one finger, and is rude with it.' : 'Rook fills in the hole. It takes a year.', ada: pick === 'join' ? 'Ada watches from the lighthouse window. She does not wave.' : 'Ada keeps the light. On Sundays, two people clean the glass.', wren: g ? 'Wren argues about soup, loudly, for the rest of a long life.' : 'Wren still wakes up humming.' }[m.cid]); } return out; }
 function finEnd(pick) {
-  const T = { leave: ['Going home', ['The ship smells of diesel and coffee. Somebody hands you a blanket. Nobody can think of anything to say.', 'Behind you seven lights burn in a line, all the way to the horizon. You watch until the last one goes under.']], stay: ['Last Light Harbor', ['The ship leaves with letters, a list of what you need, and a promise to come back in spring.', 'In spring it does. After that the ships keep coming, because now there is a light to steer by, and it is always on the right side of the channel.']], join: ['The quiet', ['The mask is cool and fits perfectly. All at once you are not tired any more.', 'The ship waits until dark and then it goes. You hum with the others until you cannot hear the engine. The dead walk past you, very gently.', 'Every night somebody has to put the fires out. You don\'t mind. It is such a small thing to do.']] }[pick];
+  const T = { leave: ['Going home', ['The ship smells of diesel and coffee. Somebody hands you a blanket. Nobody can think of anything to say.', 'On the beach the Choir take off their masks, one after another. The youngest walks up the gangway in a blue coat. "Captain," says Jun. "I saw a light."', 'Behind you seven lights burn in a line, all the way to the horizon. You watch until the last one goes under.']], stay: ['Last Light Harbor', ['On the beach the Choir take off their masks, one after another. The youngest is Jun. "I steered you wrong, Captain." You say that you both did, and hand Jun a broom.', 'The ship leaves with letters, a list of what you need, and a promise to come back in spring.', 'In spring it does. After that the ships keep coming, because now there is a light to steer by, and it is always on the right side of the channel.']], join: ['The quiet', ['The mask is cool and fits perfectly. All at once you are not tired any more.', 'The ship waits until dark and then it goes. You hum with the others until you cannot hear the engine. The voice next to yours is young, and you almost know the name. The dead walk past you, very gently.', 'Every night somebody has to put the fires out. You don\'t mind. It is such a small thing to do.']] }[pick];
   G.x.fin = 0; G.x.ending = pick; G.x.boss = null; if (pick === 'join') { const c = choirState(); c.mask = 9; opine('mask'); } const f = fates(pick);
   pages(T[0], pick === 'join' ? 'Ending: the Choir' : pick === 'stay' ? 'Ending: the harbor' : 'Ending: the ship', [...T[1], ...(f.length ? [f.slice(0, 3).join(' ')] : []), ...(f.length > 3 ? [f.slice(3).join(' ')] : [])], pick === 'join' ? 'mask' : 'survivor', () => { showVictory(); const c = $('win').querySelector('h2'), q = $('win').querySelector('.card p'); if (c) c.textContent = T[0]; if (q) q.textContent = pick === 'join' ? 'You joined the Choir. There are two other endings.' : `You reached the "${T[0]}" ending. There are two others.`; });
 }
@@ -6922,7 +6968,7 @@ function storyDraw(L) {
   for (const k in LOGS) { const o = LOGS[k]; if (!vis(o.x, o.y)) continue; const done = logs()[k]; L.push([o.y, () => { const x = Math.round(o.x), y = Math.round(o.y); ctx.fillStyle = '#1a1224'; ctx.fillRect(x - 5, y - 9, 10, 10); ctx.fillStyle = '#7a4a28'; ctx.fillRect(x - 4, y - 5, 8, 5); ctx.fillStyle = '#a8683a'; ctx.fillRect(x - 4, y - 5, 8, 1); ctx.fillStyle = '#f4e9cf'; ctx.fillRect(x - 3, y - 8, 6, 3); ctx.fillStyle = '#b3261e'; ctx.fillRect(x, y - 8, 1, 4); if (!done) at('b_ex', x - 5, y - 24 - Math.floor(time * 2) % 2); }]); }
   const c = G.x.captive; if (c && !coopGuest()) { const s = G.x.choir?.sh[c.s]; if (s && vis(s[0], s[1], 40)) L.push([s[1] + 14, () => { castDraw(c.fake = c.fake || { x: s[0], y: s[1] + 12 }, ROLES[c.m.role].spr, s[0], s[1] + 12); ctx.fillStyle = '#cbb27a'; ctx.fillRect(s[0] - 5, s[1] + 4, 10, 1); ctx.fillRect(s[0] - 5, s[1] + 7, 10, 1); }]); }
 }
-function storyMini(g) { const c = chapterNow(), dot = (x, y, a, b) => { g.fillStyle = '#1a1224'; g.fillRect((x / MMS | 0) - 2, (y / MMS | 0) - 2, 5, 5); g.fillStyle = Math.floor(time * 2) % 2 ? a : b; g.fillRect((x / MMS | 0) - 1, (y / MMS | 0) - 1, 3, 3); }; if (c && c.x && G.x.q >= 7) dot(c.x, c.y, '#ffd24a', '#fff3c4'); const k = G.x.captive, s = k && G.x.choir?.sh[k.s]; if (s) dot(s[0], s[1], '#ff8fb1', '#ffffff'); }
+function storyMini(g) { const c = chapterNow(), dot = (x, y, a, b) => { g.fillStyle = '#1a1224'; g.fillRect((x / MMS | 0) - 2, (y / MMS | 0) - 2, 5, 5); g.fillStyle = Math.floor(time * 2) % 2 ? a : b; g.fillRect((x / MMS | 0) - 1, (y / MMS | 0) - 1, 3, 3); }; if (c && c.x && G.x.q >= 9) dot(c.x, c.y, '#ffd24a', '#fff3c4'); const k = G.x.captive, s = k && G.x.choir?.sh[k.s]; if (s) dot(s[0], s[1], '#ff8fb1', '#ffffff'); }
 XT.story = { chapter: chapterNow, logs: () => LOGS, lit: k => beaconLit(k), join: joinP, people: () => Object.keys(PPL), talk: i => memberTalk(G.members[i]), finale, fight: finFight, end: finEnd, kidnap, raid: raidNight, state: () => JSON.parse(JSON.stringify({ ppl: G.x.ppl, logs: G.x.logs, captive: G.x.captive && { m: G.x.captive.m, s: G.x.captive.s }, ending: G.x.ending, fin: G.x.fin, won: G.x.won })), next: () => $('topts').querySelector('button')?.click(), opts: () => [...$('topts').querySelectorAll('button')].map(b => b.textContent), text: () => $('talk').hidden ? null : $('ttext').textContent };
 
 // ---- x_zc_world.js ----
@@ -7331,6 +7377,100 @@ function hiSun(fix) { const d = G.dark || 0; if (d > .4) return; ctx.save(); ctx
   const P = k => `sprites/it_${k}.png`; for (const k of own) { if (ITEMDEF[k]) ITEMDEF[k].ic = P(k); if (IC[k]) IC[k] = P(k); if (PIU['f_' + k]) PIU['f_' + k] = P(k); }
   for (const a of ABILS) { const d = ITEMDEF['sc_' + a.id]; if (d) d.ic = P('sc_' + (['dash', 'shock', 'heal'].includes(a.id) ? a.id : 'other')); } for (const b of BPS) if (ITEMDEF['bp_' + b.id]) ITEMDEF['bp_' + b.id].ic = P('bp'); TOOLIMG.can = PIU.t_can = PIU.f_can = P('can'); }
 XT.marks = () => MARKL.map(m => [m[3], m[0], m[1]]);
+
+// ---- x_zg_log.js ----
+// ================= the captain's log: the intro's story carried through the game =================
+// why each goal matters, in the same order as STEPS
+var WHY = [
+  'Whoever lived here put this fence up for a reason. You have until dark to find out what it was.',
+  'Everything you need starts with wood: walls, a boat, and a fire a ship could see.',
+  'The walls that hold are made of stone, and so is the ring for the signal fire.',
+  'The harbor has been dark for eight winters. Start with one small light.',
+  'The sea took your crew, and at night it brings them back. Get through one night and you will know that you can.',
+  'The supply ships are never coming. If anyone is to stay here, the island has to feed them.',
+  'A hot meal is what makes this a camp and not a wreck.',
+  'You were sent to find out who is still alive. Here is where you keep them.',
+  'The lights you need are on the other islands. You arrived by ship and you will have to leave the same way.',
+  'Forty ships came before yours. Somebody out there may know what happened to them.',
+  'She led you onto the rocks because there was no true light to steer by. Put one back.',
+  'Six beacons mark the safe way through the reef. Until they all burn, no rescue ship will get in alive.',
+  'The seventh light tells a ship that somebody is here.',
+  'She knows what you are doing. This is the night she comes to stop it.',
+  'The harbor is lit. What happens to it now is up to you.',
+];
+function whyHTML() { const w = WHY[G.x.q]; return w ? `<p class="fine why">${esc(w)}</p>` : ''; }
+// ---- the crew of the Petrel: one of them walks out of the sea each night ----
+var CREW = [
+  ['Agnes', 'first mate', 'Agnes told you the light looked wrong. You said it was the rain.'],
+  ['Tomas', 'cook', 'Tomas always saved an extra potato for whoever had the night watch.'],
+  ['Anders', 'bosun', 'Anders could tie any knot with one hand, and did, to show off.'],
+  ['Odile', 'navigator', 'Odile\'s last chart is folded in the coat. The harbor is marked in the right place.'],
+  ['Yusuf', 'carpenter', 'Yusuf had already patched the hull twice that night.'],
+  ['Nell', 'sailmaker', 'Nell sewed a small bird inside every coat. Here it is.'],
+  ['Calder', 'keeper of the oil', 'Calder counted the barrels every morning. Two hundred, none missing.'],
+  ['Ines', 'at the wheel', 'Ines had the wheel. You gave the order.'],
+  ['Hob', 'deckhand', 'Hob could not swim, and only ever told you.'],
+  ['Perrin', 'deckhand', 'Perrin was carrying a letter for somebody on Palm Cay. The ink has run.'],
+  ['Old Silas', 'deckhand', 'Silas had been here when the light still worked. "You\'ll see," he kept saying.'],
+];
+var crewT = 0;
+const crewOK = () => !!(G && G.x && !G.visit && !coopGuest());
+const tagsOf = () => (G.x.tags = G.x.tags || []);
+function crewTick(dt) {
+  if ((crewT -= dt) > 0 || !crewOK()) return; crewT = 1; recapSave();
+  if (G.phase !== 'night' || tagsOf().length >= CREW.length || G.x.crewDay === G.day || G.nightT < 6 || G.zs.some(z => z.crew != null && z.hp > 0)) return;
+  const z = G.zs.find(q => q.night && q.hp > 0 && !q.boss && q.layer === 0 && (q.type === 'drowned' || q.type === 'walker')); if (z) z.crew = tagsOf().length;
+}
+function crewKill(z) {
+  if (z.crew == null || !crewOK() || G.x.crewDay === G.day) return; const C = CREW[z.crew], T = tagsOf(); if (!C || T.length !== z.crew) return;
+  T.push(G.day); G.x.crewDay = G.day; gainXP(10); gain({ coins: 5 }); burst(z.x, z.y - 10, '#9fd8ff', 10, 30); sfx(520, .5, 'sine', .05, -120);
+  setTimeout(() => { if (G && running) banner(`${C[0]}, ${C[1]} of the Petrel`.replace('at the wheel of', 'helm of'), C[2]); }, 500);
+  if (T.length === CREW.length) setTimeout(() => { if (!G || !running || paused) return; G.p.max++; G.p.hp++; pages('Eleven name tags', 'The crew of the Petrel', ['You lay them out by the fire in the order they used to stand watch. Eleven. You count again.', 'There were twelve in your crew. Jun\'s tag is not here. (+1 max heart)'], 'survivor', () => autosave()); }, 6500);
+}
+XT.crew = { list: CREW, tick: () => { crewT = 0; crewTick(0); }, tags: () => tagsOf(), kill: z => hurtZombie(z, 999, 1, 0, 1) };
+// ---- the log itself ----
+function openLog() {
+  if (!G || G.visit) return;
+  openPanel('Captain\'s log', () => {
+    const P = t => `<p class="lp">${esc(t)}</p>`, n = litCount(), T = tagsOf(), ppl = G.members.filter(m => PPL[m.cid]);
+    const row = (ok, a, b) => `<div class="hrow${ok ? ' ok' : ''}"><span class="hk" aria-hidden="true">${ok ? '✔' : '○'}</span><div><b>${esc(a)}</b><small>${esc(b)}</small></div></div>`;
+    return `<p class="hgoal"><b>Now:</b> ${esc((STEPS[G.x.q] || STEPS[STEPS.length - 1]).t)}</p>${whyHTML()}
+      <h3 class="lh">How I got here</h3>
+      ${P('I am the captain of the Petrel. Eight winters ago the supply ships to these seven islands stopped, and the lighthouse went dark. Forty ships came to help and none returned. Ours was the forty-first.')}
+      ${P('On the third night there was a storm. Jun saw a light where the harbor should be and I steered for it. It was a woman with a lantern, walking on the water. She led us onto the reef. I washed up here alone.')}
+      <h3 class="lh">The plan</h3>
+      ${P(`Keep the camp fire burning. Light the six beacons on the other islands (${n} of 6 so far), then the signal fire by the dock. Seven lights show a ship the safe way in.`)}
+      <h3 class="lh">What I have found out</h3>
+      <div class="hlist">${CHAPO.map(k => { const C = CHAP[k], nm = ISLES.find(s => s.kind === k).name, got = logs()[k]; return row(got, got ? `${nm}: ${C.t}` : nm, got ? C.log[1] : 'I have not found the keeper\'s log here yet.'); }).join('')}</div>
+      ${n ? `<h3 class="lh">Her last letter</h3>${P(`"${LETTERS[n]}"`)}` : ''}
+      ${ppl.length ? `<h3 class="lh">People at my fire</h3><div class="hlist">${ppl.map(m => { const q = PPL[m.cid], t = pOf(m.cid).t; return row(t >= 3, q.n, t ? q.s.slice(0, t).join(' ') : 'I have not asked about their past yet.'); }).join('')}</div>` : ''}
+      <h3 class="lh">The crew of the Petrel (${T.length} of 12 found)</h3>
+      ${P('Some of the dead wear our blue caps. I look for a name tag every time.')}
+      <div class="hlist">${CREW.map((c, i) => row(i < T.length, `${c[0]}, ${c[1]}`, i < T.length ? `Night ${T[i]}. ${c[2]}` : 'Lost at sea.')).join('')}${row(G.x.won && G.x.ending !== 'join', 'Jun, lookout', G.x.won && G.x.ending !== 'join' ? 'Found alive, under a pale mask.' : n >= 3 ? 'She sent me Jun\'s cap. It was dry, and it had been mended.' : 'Lost at sea.')}</div>`;
+  }, B => { B.scrollTop = 0; $('menures').innerHTML = ''; });
+}
+XT.log = openLog;
+{ const b = el('button', { class: 'btn', id: 'plog', text: 'Captain\'s log' }); $('phelp').after(b); b.onclick = () => { $('paused').hidden = true; paused = false; openLog(); }; }
+// ---- what the short intro says about your own game ----
+var recapWas = '';
+function recapSave() {
+  const s = JSON.stringify({ day: G.day, lit: CHAPO.map((k, i) => lit(k) ? i : -1).filter(i => i >= 0), who: G.members.map(m => m.name).slice(0, 12), next: G.x.won ? '' : (STEPS[G.x.q] || {}).t || '', won: G.x.won ? 1 : 0 });
+  if (s === recapWas) return; recapWas = s; try { localStorage.setItem(INTRO.RKEY, s); } catch (e) {}
+}
+// ---- the first morning: a new game starts with you waking up on the beach ----
+var wakeOff = 0; try { wakeOff = +localStorage.getItem('llh-nointro') || 0; } catch (e) {}
+function wakeUp() {
+  if (G.x.woke) return; G.x.woke = 1; const F = el('div', { id: 'wake', 'aria-hidden': 'true' }, $('frame')); setTimeout(() => F.classList.add('open'), 60); setTimeout(() => F.remove(), 3200);
+  const short = window.STORYSEEN;
+  pages('Captain\'s log', 'Harbor Isle, the first morning', [
+    ...(short ? [] : ['I was captain of the Petrel, the forty-first ship sent to find out what happened to these islands. In the storm we followed a light. It was a woman with a lantern, walking on the water, and she led us onto the rocks.']),
+    'I woke up on the sand. The Petrel is gone and so is my crew. There is a camp here with a hut, a broken fence and a fire ring full of cold ash. Nobody answers when I call.',
+    'I got the fire going with my last dry match. If I can hold this place, I can light the harbor again and bring a ship in safely. First, the fence. It will be dark by tonight.',
+  ], 'survivor', () => { coachHud(true); autosave(); });
+}
+function wakeTick() { if (wakeOff || !crewOK() || !running || paused || window.INTRO_ON || G.x.woke || G.day > 1 || G.x.q > 0 || G.x.nightsOk || G.t > 20) return; wakeUp(); }
+XT.wake = f => { wakeOff = 0; G.x.woke = 0; if (f) window.STORYSEEN = 0; wakeUp(); };
+function logTick(dt) { crewTick(dt); wakeTick(); }
 
 // ================= boot =================
 let CAVE0;

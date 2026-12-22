@@ -80,6 +80,7 @@ function hutUpHTML() {
 function bindMenuX(B) {
   B.querySelectorAll('[data-hut]').forEach(b => b.onclick = () => { const lv = +b.dataset.hut, c = HUTUP[lv]; if (!has(c)) return; pay(c); G.x.hut = lv; fenceApply(false);
     if (lv === 3) for (const w of campWalls()) { w.max += 3; w.hp += 3; } jingle(); toast(`Hut upgraded to level ${lv}!`); renderMenu(); autosave(); });
+  B.querySelectorAll('[data-log]').forEach(b => b.onclick = () => openLog());
   B.querySelectorAll('[data-help]').forEach(b => b.onclick = () => openHelp());
   B.querySelectorAll('[data-goal]').forEach(b => b.onclick = () => { closeMenu(); });
   B.querySelectorAll('[data-dogname]').forEach(b => b.onclick = () => renameDog());
@@ -87,7 +88,7 @@ function bindMenuX(B) {
 function goalsHTML() {
   const s = STEPS[G.x.q], n = litCount();
   const bc = ISLES.slice(1).map((is, k) => { const i = k + 1, on = G.x.beacons[i]; return `<div class="rec"><div class="pic"><img src="${on ? url(S.x_pyre) : url(S.x_beacon)}" alt=""></div><div><b>${esc(is.name)}${on ? ' · lit' : ''}</b><small>${on ? esc(PERK[is.kind]) : `${esc(TRIAL[is.kind][0])}: ${esc(TRIAL[is.kind][1])} Needs ${esc(costTxt(BEACON_COST[is.kind]))}.`}</small></div></div>`; }).join('');
-  return `<p><b>Goal:</b> ${esc(s.t)}${s.p ? ` (${s.p()})` : ''}</p><p class="fine">${GUIDE[G.x.q] ? fillKeys(GUIDE[G.x.q]) : esc(s.h)}</p><div class="row"><button class="btn small" data-help>More help with this goal</button></div><p><b>Beacons ${n} / 6</b>. Light all six, then build and light the signal fire by the dock to call a rescue ship.</p>${bc}
+  return `<p><b>Goal:</b> ${esc(s.t)}${s.p ? ` (${s.p()})` : ''}</p><p class="fine">${GUIDE[G.x.q] ? fillKeys(GUIDE[G.x.q]) : esc(s.h)}</p>${whyHTML()}<div class="row"><button class="btn small" data-help>More help with this goal</button><button class="btn small" data-log>Captain's log</button></div><p><b>Beacons ${n} / 6</b>. Light all six, then build and light the signal fire by the dock to call a rescue ship.</p>${bc}
     ${seasonHTML()}<p><b>Story</b></p>${STEPS.map((q, k) => `<p class="fine">${k < G.x.q ? '✔' : k === G.x.q ? '▶' : '·'} ${esc(q.t)}</p>`).join('')}${achHTML()}`;
 }
 // ---- stash ----

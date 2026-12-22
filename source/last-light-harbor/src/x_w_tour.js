@@ -1,6 +1,6 @@
 // ================= welcome tour: a friendly walk around the screen and the camp for new players =================
 const TOUR = [
-  { t: 'Welcome to Last Light Harbor!', b: 'The storm is over and you made it to shore. This little camp on Harbor Isle is yours now.\n\nLet\'s take a quick look around so you know where everything is. It takes about a minute.', first: 1 },
+  { t: 'Welcome to Last Light Harbor!', b: 'The Petrel is gone, but you made it to shore. This empty camp on Harbor Isle is yours now, and the whole plan starts here.\n\nLet\'s look around so you know where everything is. It takes about a minute.', first: 1 },
   { t: 'This is you', b: 'Move with {move}. Walk up to anything and press {act} to use it: chop trees, pick things up, talk to people, open chests and fix the fence.', w: () => [G.p.x, G.p.y - 6], r: 22 },
   { t: 'Your supplies', b: 'Wood, stone, fiber, food and coins show up here as you gather them. Everything also goes in your Bag ({bag}): 30 slots that hold up to 200 each.', e: ['res'] },
   { t: 'Health and hunger', b: 'Hearts are your health. The bowl is your belly: eat food ({eat}) or cook a meal at the fire. With a full belly you heal on your own.', e: ['hearts', 'belly'] },

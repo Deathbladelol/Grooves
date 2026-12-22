@@ -38,7 +38,7 @@ function xIsle(i) {
   for (const j of G.x.jobs) if (j.t === 'scout' && j.i === i && !G.x.scouted.includes(j.id)) { G.x.scouted.push(j.id); toast(`Scouted ${ISLES[i].name}! Report to the job board`); }
 }
 function xKill(z) {
-  const x = G.x; x.kt[z.type] = (x.kt[z.type] || 0) + 1; choirKill(z);
+  const x = G.x; x.kt[z.type] = (x.kt[z.type] || 0) + 1; choirKill(z); crewKill(z);
   if (z.type === 'magma') { tele(z.x, z.y - 2, 16, .35, 'lava', 1, z); }
   if (z.type === 'mother' || z.type === 'warden') { x.bossKills = (x.bossKills || 0) + 1; if (x.boss === z) x.boss = null; for (let k = 0; k < 5; k++) burst(z.x, z.y - 14, ['#fff3c4', '#ffd24a', '#ffffff', '#cfe8ff', '#ff9a2e'][k], 18, 65); G.shake = .5; G.hs = .3; setTimeout(jingle, 300); return z.type === 'mother' ? motherDown() : wardenDown(); }
   if (z.boss) {

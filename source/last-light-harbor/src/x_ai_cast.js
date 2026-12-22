@@ -14,7 +14,7 @@ function castDraw(o, spr, x, y, white, clip) {
 }
 // enemy attack: play the sheet once and land the hit on its active frame, if you are still in reach
 function zAttack(z, tgt, hit) {
-  const k = z.type + '_attack', s = V2READY && V2[k]; if (!s) { hit(); return; }
+  const k = (z.crew != null ? 'sailor' : z.type) + '_attack', s = V2READY && V2[k]; if (!s) { hit(); return; }
   z._adx = tgt.x - z.x; z._ady = tgt.y - z.y; v2play(z, k);
   const af = s.combat && s.combat.active_frames ? s.combat.active_frames[0] : 3, reach = Math.max(9, (s.combat?.reach_px || s.combat?.radius_px || 18) * V2PX + 3);
   later((af - 1) / s.fps, () => { if (z.hp <= 0 || !G.zs.includes(z) || z.stun > 0) return; if (tgt.layer != null && tgt !== G.p && tgt.layer !== z.layer) return;
@@ -41,4 +41,4 @@ function drawGlob(a, xx, yy, k) {
   return v2draw('spit_fly', Math.floor(a.t * s.fps) % s.n, row, xx, yy);
 }
 XT.cast = { ready: () => V2READY, has: k => !!V2[k] };
-function castScaled(z, hy, water) { const spr = z.type === 'shield' && !(z.sh > 0) ? 'shieldless' : z.type, k = ZSCALE[z.type] || (z.elite ? 1.25 : 1); if (k === 1) return castDraw(z, spr, z.x, z.y - hy, z.flash > 0, water ? 7 : 0); ctx.save(); ctx.translate(z.x, z.y - hy); ctx.scale(k, k); ctx.translate(-z.x, -(z.y - hy)); const r = castDraw(z, spr, z.x, z.y - hy, z.flash > 0, water ? 7 : 0); ctx.restore(); return r; }
+function castScaled(z, hy, water) { const spr = z.type === 'shield' && !(z.sh > 0) ? 'shieldless' : z.crew != null ? 'sailor' : z.type, k = ZSCALE[z.type] || (z.elite ? 1.25 : 1); if (k === 1) return castDraw(z, spr, z.x, z.y - hy, z.flash > 0, water ? 7 : 0); ctx.save(); ctx.translate(z.x, z.y - hy); ctx.scale(k, k); ctx.translate(-z.x, -(z.y - hy)); const r = castDraw(z, spr, z.x, z.y - hy, z.flash > 0, water ? 7 : 0); ctx.restore(); return r; }

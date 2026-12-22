@@ -100,12 +100,13 @@ function openHelp() {
   openPanel('Help', () => {
     const q = G.x.q, s = STEPS[q], rows = helpFor(q);
     const list = rows.map(([ok, t, f, e]) => `<div class="hrow${ok ? ' ok' : ''}"><span class="hk" aria-hidden="true">${ok ? '✔' : '○'}</span><div><b>${keysIn(t)}</b>${e ? `<small>${keysIn(e)}</small>` : ''}</div>${f ? `<button class="btn small" data-show="${esc(f)}">Show me</button>` : ''}</div>`).join('');
-    return `<p class="hgoal"><b>Goal ${q + 1}:</b> ${esc(s.t)}${s.p ? ` (${s.p()})` : ''}</p>${GUIDE[q] ? `<p class="fine">${fillKeys(GUIDE[q])}</p>` : ''}
+    return `<p class="hgoal"><b>Goal ${q + 1}:</b> ${esc(s.t)}${s.p ? ` (${s.p()})` : ''}</p>${GUIDE[q] ? `<p class="fine">${fillKeys(GUIDE[q])}</p>` : ''}${whyHTML()}
       <div class="hlist">${list}</div>
       <p class="fine">"Show me" closes this and puts a <b style="color:#3aa7d8">blue arrow</b> on screen that leads you to the nearest one.</p>
-      <div class="row"><button class="btn small" data-hall>All goals</button><button class="btn small" data-tour>Show me around</button></div>`;
+      <div class="row"><button class="btn small" data-hall>All goals</button><button class="btn small" data-log>Captain's log</button><button class="btn small" data-tour>Show me around</button></div>`;
   }, B => {
     B.querySelectorAll('[data-show]').forEach(b => b.onclick = () => showMe(b.dataset.show));
+    B.querySelector('[data-log]').onclick = () => openLog();
     B.querySelector('[data-hall]').onclick = () => openMenu('goals');
     B.querySelector('[data-tour]').onclick = () => { closeMenu(); startTour(true); };
   });
