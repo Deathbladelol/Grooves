@@ -1,6 +1,8 @@
 // Dustline Rally - HUD implementation.
 #include "hud.hpp"
 
+#include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <vector>
 
@@ -20,6 +22,22 @@ namespace rally {
 };
 
 static std::string gFontPath;
+
+static bool LoadFace(const char* name, int size, Font& out) {
+#if defined(__ANDROID__)
+    std::string path = name;
+#else
+    std::string path = std::string(GetApplicationDirectory()) + "assets/" + name;
+    if (!FileExists(path.c_str())) path = std::string("assets/") + name;
+    if (!FileExists(path.c_str())) return false;
+#endif
+    Font f = LoadFontEx(path.c_str(), size, nullptr, 0);
+    if (f.texture.id == 0 || f.glyphCount == 0 || f.texture.id == GetFontDefault().texture.id) return false;
+    GenTextureMipmaps(&f.texture);
+    SetTextureFilter(f.texture, TEXTURE_FILTER_TRILINEAR);
+    out = f;
+    return true;
+}
 
 static bool TryFont(const char* path, Font& out) {
     Font f = LoadFontEx(path, 96, nullptr, 0);
@@ -72,9 +90,16 @@ void Hud::Init() {
     } else {
         font = GetFontDefault();
     }
+    ui = display = font;
+    haveUi = LoadFace("ui.ttf", 64, ui);
+    if (haveUi && !LoadFace("display.ttf", 144, display)) display = ui;
 }
 
 void Hud::Unload() {
+    if (haveUi) {
+        if (display.texture.id != ui.texture.id) UnloadFont(display);
+        UnloadFont(ui);
+    }
     if (customFont) UnloadFont(font);
     if (pixelFont.texture.id) UnloadFont(pixelFont);
 }
@@ -92,14 +117,15 @@ std::string Hud::FormatTime(float t, bool sign) {
 }
 
 float Hud::Measure(const std::string& s, float size) const {
-    float px = size * Scale();
-    return MeasureTextEx(F(), s.c_str(), px, Spacing(px)).x;
+    float px = Px(size);
+    return MeasureTextEx(F(size), s.c_str(), px, Spacing(px, size >= kDisplayFrom)).x;
 }
 
 void Hud::Text(const std::string& s, float x, float y, float size, Color c, Align a, bool shadow) const {
-    float px = size * Scale();
-    float spacing = Spacing(px);
-    const Font& f = F();
+    float px = Px(size);
+    float spacing = Spacing(px, size >= kDisplayFrom);
+    const Font& f = F(size);
+    if (!retro && haveUi) y -= (px - size * Scale()) * 0.5f;  // the condensed face is set larger: keep it centred
     Vector2 m = MeasureTextEx(f, s.c_str(), px, spacing);
     if (a == Align::Center) x -= m.x * 0.5f;
     else if (a == Align::Right) x -= m.x;
@@ -115,14 +141,26 @@ void Hud::Text(const std::string& s, float x, float y, float size, Color c, Alig
     DrawTextEx(f, s.c_str(), {x, y}, px, spacing, c);
 }
 
-float Hud::Spacing(float px) const {
+// the condensed faces read smaller than their size, so they are set larger
+float Hud::Px(float size) const { return size * Scale() * (retro || !haveUi ? 1.0f : 1.24f); }
+
+void Hud::Slab(Rectangle r, Color c, float slant) const {
+    if (retro) { Panel(r, c, 0); return; }
+    float k = r.height * slant;
+    Vector2 a{r.x + k, r.y}, b{r.x, r.y + r.height}, d{r.x + r.width + k, r.y}, e{r.x + r.width, r.y + r.height};
+    DrawTriangle(a, b, d, c);
+    DrawTriangle(d, b, e, c);
+}
+
+float Hud::Spacing(float px, bool big) const {
     if (retro) return px / 16.0f;
+    if (haveUi) return big ? -px * 0.004f : px * 0.012f;
     return customFont ? px * 0.04f : px * 0.1f;
 }
 
 void Hud::Panel(Rectangle r, Color c, float round) const {
     if (!retro) {
-        DrawRectangleRounded(r, round, 8, c);
+        DrawRectangleRounded(r, round * 0.25f, 6, c);
         return;
     }
     // square, bevelled 90s menu panel: vertical gradient, light top/left edge, dark bottom/right edge
@@ -139,6 +177,35 @@ void Hud::Panel(Rectangle r, Color c, float round) const {
 
 // --------------------------------------------------------------------------- speedometer
 void Hud::DrawSpeedo(const HudData& d, Vector2 c, float ks) {
+    if (!retro) {
+        // speed and gear as big figures over a leaning rev strip; c is the middle of the strip
+        float s = Scale() * ks, w = 460 * s, x0 = c.x - w * 0.5f, y = c.y;
+        const int N = 24;
+        const float maxRpm = 8000.0f, from = 1500.0f;
+        float frac = Sat((d.rpm - from) / (maxRpm - from));
+        bool shift = d.rpm > 7000 && std::fmod(GetTime(), 0.12) < 0.07;
+        for (int k = 0; k < N; ++k) {
+            bool on = frac * N > k, hot = k >= N - 4;
+            Color col = hot ? kSignal : WHITE;
+            if (shift && on) col = kSignal;
+            col.a = on ? 255 : 60;
+            Slab({x0 + k * w / N, y, w / N - 4 * s, 20 * s}, col, 0.25f);
+        }
+        char buf[16];
+        const char* g = d.gear < 0 ? "R" : (d.gear == 0 ? "N" : nullptr);
+        if (!g) { std::snprintf(buf, sizeof(buf), "%d", d.gear); g = buf; }
+        Text(g, x0 + w - 6 * s, y - 100 * s, 86 * ks, kSignal, Align::Right);
+        char sp[16];
+        std::snprintf(sp, sizeof(sp), "%d", (int)(d.speedKmh + 0.5f));
+        Text(sp, x0 + w - 78 * s, y - 146 * s, 134 * ks, WHITE, Align::Right);
+        float sw = Measure(sp, 134 * ks);
+        std::string unit = d.unit;
+        for (char& ch : unit) ch = (char)std::tolower((unsigned char)ch);
+        Text(unit, x0 + w - 92 * s - sw, y - 48 * s, 25 * ks, WHITE, Align::Right);
+        if (d.manual) Text("manual", x0 + w - 92 * s - sw, y - 76 * s, 21 * ks, Color{200, 204, 202, 255}, Align::Right);
+        DrawRectangleRec({x0, y + 27 * s, w * Sat(d.boost), 4 * s}, Color{255, 255, 255, 170});
+        return;
+    }
     float s = Scale() * ks;
     float R = 150 * s;
     DrawCircleV(c, R + 14 * s, Color{8, 10, 14, 170});
@@ -201,8 +268,10 @@ static Color SeverityColor(const PaceNote& n) {
 }
 
 void Hud::DrawNoteIcon(const PaceNote& n, Vector2 c, float r, Color col) {
-    DrawCircleV(c, r, Color{10, 12, 16, 200});
-    DrawRing(c, r - 4 * Scale() * (r / 58.0f), r, 0, 360, 48, col);
+    if (retro) {
+        DrawCircleV(c, r, Color{10, 12, 16, 200});
+        DrawRing(c, r - 4 * Scale() * (r / 58.0f), r, 0, 360, 48, col);
+    }
     float th = std::max(3.0f, r * 0.12f);
     if (n.crest || n.jump) {
         std::vector<Vector2> pts;
@@ -261,6 +330,7 @@ void Hud::DrawNoteIcon(const PaceNote& n, Vector2 c, float r, Color col) {
     float cross = (b1.x - tip.x) * (b2.y - tip.y) - (b1.y - tip.y) * (b2.x - tip.x);
     if (cross < 0) DrawTriangle(tip, b1, b2, WHITE);
     else DrawTriangle(tip, b2, b1, WHITE);
+    if (!retro) return;   // the grade is set beside the arrow
     // severity number
     char buf[4];
     if (n.severity == 0) std::snprintf(buf, sizeof(buf), "H");
@@ -280,6 +350,31 @@ void Hud::DrawNotes(const HudData& d) {
     // first note big in the centre, the following ones to the right
     const HudNote& first = d.notes[0];
     Color col = SeverityColor(*first.note);
+    if (!retro) {
+        // the road-book way: a big arrow and grade for the next note, the following ones smaller beside it
+        float x = cx - 60 * s;
+        for (int i = 0; i < d.noteCount; ++i) {
+            const PaceNote& n = *d.notes[i].note;
+            float k = i == 0 ? 1.0f : 0.56f, r = 66 * s * k, yc = 86 * s + (i == 0 ? 0.0f : 18 * s);
+            bool bend = !(n.crest || n.jump);
+            DrawNoteIcon(n, {x, yc}, r, WHITE);
+            float xr = x + r * 0.85f;
+            if (bend) {
+                char g[8];
+                if (n.severity == 0) std::snprintf(g, sizeof(g), "H");
+                else std::snprintf(g, sizeof(g), "%d", n.severity);
+                Text(g, xr, yc - 56 * s * k, 104 * k, i == 0 ? (n.severity <= 3 ? kSignal : WHITE) : Color{255, 255, 255, 215});
+                xr += Measure(g, 104 * k);
+            }
+            if (i == 0) {
+                char b[64];
+                std::snprintf(b, sizeof(b), "%s in %d m", n.Label().c_str(), (int)(d.notes[0].distance / 10.0f + 0.5f) * 10);
+                Text(b, x - r * 0.6f, yc + 66 * s, 24, WHITE);
+            }
+            x = xr + 62 * s;
+        }
+        return;
+    }
     float appear = Sat((d.notes[0].distance < 9999) ? 1.0f : 0.0f);
     (void)appear;
     DrawNoteIcon(*first.note, {cx, y}, bigR, col);
@@ -306,14 +401,14 @@ void Hud::DrawStandings(const HudData& d, float x, float y) {
     float s = Scale();
     for (int i = 0; i < d.cars && i < 8; ++i) {
         const HudData::Standing& e = d.standings[i];
-        Color bg = e.player ? Color{255, 190, 60, 110} : Color{6, 8, 12, 140};
+        Color bg = e.player ? Color{255, 75, 38, 235} : Color{8, 11, 13, 130};
         if (retro) DrawRectangle((int)x, (int)y, (int)(300 * s), (int)(28 * s), bg);
         else DrawRectangleGradientH((int)x, (int)y, (int)(300 * s), (int)(28 * s), bg, Color{6, 8, 12, 0});
         char b[16];
         std::snprintf(b, sizeof(b), "%d", i + 1);
         Text(b, x + 26 * s, y + 4 * s, 18, WHITE, Align::Left, false);
         DrawRectangle((int)(x + 50 * s), (int)(y + 6 * s), (int)(6 * s), (int)(16 * s), e.color);
-        Text(e.name, x + 66 * s, y + 4 * s, 18, e.player ? Color{255, 230, 150, 255} : Color{230, 230, 230, 240}, Align::Left, false);
+        Text(e.name, x + 66 * s, y + 4 * s, 18, WHITE, Align::Left, false);
         if (!e.player) {
             std::string g = e.finished ? "FIN" : FormatGap(e.gap);
             Text(g, x + 290 * s, y + 4 * s, 18, e.gap > 0 ? Color{255, 140, 110, 255} : Color{140, 230, 150, 255}, Align::Right, false);
@@ -333,7 +428,7 @@ void Hud::DrawMinimap(const HudData& d, const World& w) {
     float s = Scale();
     float size = 250 * s;
     Rectangle r{GetScreenWidth() - size - 30 * s, 30 * s, size, size};
-    Panel(r, Color{8, 10, 14, 150}, 0.08f);
+    if (retro) Panel(r, Color{8, 10, 14, 150}, 0.08f);
     float minx = 1e9f, maxx = -1e9f, minz = 1e9f, maxz = -1e9f;
     int n = w.SampleCount();
     for (int i = 0; i < n; i += 8) {
@@ -346,23 +441,44 @@ void Hud::DrawMinimap(const HudData& d, const World& w) {
     auto map = [&](Vector3 p) {
         return Vector2{r.x + r.width * 0.5f + (p.x - cxw) / span * r.width, r.y + r.height * 0.5f + (p.z - czw) / span * r.height};
     };
+    if (!retro)
+        for (const World::CityStreet& st : w.streets) {
+            Vector2 a = map(st.o), b = map(Vector3Add(st.o, Vector3Scale(st.dir, st.len)));
+            DrawLineEx(a, b, 6 * s, Color{10, 13, 15, 130});
+            DrawLineEx(a, b, 2.5f * s, Color{255, 255, 255, 150});
+        }
+    if (!retro) {  // a dark edge keeps the line readable over sky and snow
+        Vector2 q = map(w.Sample(0).pos);
+        for (int i = 4; i <= n; i += 4) {
+            Vector2 e = map(w.Sample(i).pos);
+            DrawLineEx(q, e, 9 * s, Color{10, 13, 15, 150});
+            DrawCircleV(e, 4.5f * s, Color{10, 13, 15, 150});
+            q = e;
+        }
+    }
     Vector2 prev = map(w.Sample(0).pos);
     int doneIdx = (int)(std::fmod(std::max(d.progress, 0.0f), w.TrackLength()) / w.SampleSpacing());
     if (d.race && d.progress >= d.length) doneIdx = n;
     for (int i = 4; i <= n; i += 4) {
         Vector2 cur = map(w.Sample(i).pos);
         bool done = d.progress > 0 && i <= doneIdx;
-        DrawLineEx(prev, cur, 4 * s, done ? Color{255, 190, 60, 230} : Color{230, 230, 230, 200});
+        DrawLineEx(prev, cur, 4 * s, done ? kSignal : Color{255, 255, 255, 240});
+        if (!retro) DrawCircleV(cur, 2 * s, done ? kSignal : Color{255, 255, 255, 240});
         prev = cur;
     }
     // split markers and start
-    for (int k = 1; k <= 3 && !d.race; ++k) {
+    for (int i = 0; i < d.poiCount; ++i) {
+        Vector2 q = map(d.poi[i]);
+        DrawCircleV(q, 9 * s, Color{10, 13, 15, 220});
+        DrawCircleV(q, 6.5f * s, d.poiColor[i]);
+    }
+    for (int k = 1; k <= 3 && !d.race && !d.roam; ++k) {
         Vector2 sp = map(w.PointAt(w.TrackLength() * k * 0.25f));
         DrawCircleV(sp, 4 * s, Color{80, 170, 255, 255});
     }
     Vector2 st = map(w.Sample(0).pos);
-    DrawRectangle((int)(st.x - 5 * s), (int)(st.y - 5 * s), (int)(10 * s), (int)(10 * s), Color{20, 20, 20, 255});
-    DrawRectangleLines((int)(st.x - 5 * s), (int)(st.y - 5 * s), (int)(10 * s), (int)(10 * s), WHITE);
+    if (!d.roam) DrawRectangle((int)(st.x - 5 * s), (int)(st.y - 5 * s), (int)(10 * s), (int)(10 * s), Color{20, 20, 20, 255});
+    if (!d.roam) DrawRectangleLines((int)(st.x - 5 * s), (int)(st.y - 5 * s), (int)(10 * s), (int)(10 * s), WHITE);
     if (d.hasGhost) DrawCircleV(map(d.ghostPos), 5 * s, Color{120, 200, 255, 220});
     for (int i = 0; i < d.rivalCount; ++i) {
         Vector2 rp = map(d.rivalPos[i]);
@@ -376,8 +492,8 @@ void Hud::DrawMinimap(const HudData& d, const World& w) {
     Vector2 b1 = Vector2Add(Vector2Subtract(cp, Vector2Scale(f, 6 * s)), Vector2Scale(side, 7 * s));
     Vector2 b2 = Vector2Subtract(Vector2Subtract(cp, Vector2Scale(f, 6 * s)), Vector2Scale(side, 7 * s));
     float cross = (b1.x - tip.x) * (b2.y - tip.y) - (b1.y - tip.y) * (b2.x - tip.x);
-    if (cross < 0) DrawTriangle(tip, b1, b2, Color{255, 70, 50, 255});
-    else DrawTriangle(tip, b2, b1, Color{255, 70, 50, 255});
+    if (cross < 0) DrawTriangle(tip, b1, b2, retro ? Color{255, 70, 50, 255} : WHITE);
+    else DrawTriangle(tip, b2, b1, retro ? Color{255, 70, 50, 255} : WHITE);
 }
 
 // --------------------------------------------------------------------------- full race HUD
@@ -399,7 +515,7 @@ void Hud::DrawRace(const HudData& d, const World& w) {
         } else if (d.race) {
             char rb[48];
             std::snprintf(rb, sizeof(rb), "POS %d/%d   LAP %d/%d", d.position, d.cars, d.lap, d.laps);
-            Text(rb, tp.x + 20 * s, yy + 2 * s, 26, Color{255, 220, 120, 255});
+            Text(rb, tp.x + 20 * s, yy + 2 * s, 26, WHITE);
         } else {
             Text("NO BEST TIME", tp.x + 20 * s, yy + 6 * s, 18, Color{160, 160, 160, 200}, Align::Left, false);
         }
@@ -453,55 +569,68 @@ void Hud::DrawRace(const HudData& d, const World& w) {
             Text(db, dr.x + dr.width - 16 * s, dr.y + 8 * s, 16, WHITE, Align::Right, false);
         }
     } else {
-        // slim broadcast style strip: label and time on a fading bar, stage progress as the underline
-        Rectangle tb{0, 28 * s, 400 * s, 54 * s};
-        DrawRectangleGradientH((int)tb.x, (int)tb.y, (int)tb.width, (int)tb.height, Color{6, 8, 12, 190}, Color{6, 8, 12, 0});
-        Text("TIME", 26 * s, tb.y + 14 * s, 24, Color{215, 215, 215, 235}, Align::Left, false);
-        Text(FormatTime(d.time + d.penalty), 300 * s, tb.y + 6 * s, 40, WHITE, Align::Right);
-        DrawRectangle(0, (int)(tb.y + tb.height), (int)(330 * s), (int)(3 * s), Color{255, 255, 255, 50});
-        DrawRectangle(0, (int)(tb.y + tb.height), (int)(330 * s * Sat(d.progress / d.length)), (int)(3 * s), Color{255, 255, 255, 230});
-        float yy = tb.y + tb.height + 12 * s;
-        auto row = [&](const char* label, const std::string& value, Color vc) {
-            DrawRectangleGradientH(0, (int)yy, (int)(330 * s), (int)(34 * s), Color{6, 8, 12, 150}, Color{6, 8, 12, 0});
-            Text(label, 26 * s, yy + 7 * s, 20, Color{200, 200, 200, 230}, Align::Left, false);
-            Text(value, 300 * s, yy + 5 * s, 24, vc, Align::Right, false);
-            yy += 38 * s;
-        };
+        // edge shading keeps the figures readable without boxes behind them
+        DrawRectangleGradientV(0, 0, W, (int)(250 * s), Color{8, 11, 13, 150}, Color{8, 11, 13, 0});
+        DrawRectangleGradientV(0, (int)(H - 260 * s), W, (int)(260 * s), Color{8, 11, 13, 0}, Color{8, 11, 13, 165});
+        const float x = 56 * s;
+        const Color good{127, 224, 138, 255}, bad{255, 120, 88, 255}, soft{214, 217, 214, 255};
+        std::string clock = FormatTime(d.time + d.penalty);
+        if (d.time + d.penalty > 0 && clock.size() > 1) clock.pop_back();  // hundredths are plenty while driving
+        float yy = 34 * s;
         if (d.race) {
-            // big position readout
-            DrawRectangleGradientH(0, (int)yy, (int)(330 * s), (int)(64 * s), Color{6, 8, 12, 170}, Color{6, 8, 12, 0});
-            char pb[16], lb[24];
+            char pb[16], lb[32];
             std::snprintf(pb, sizeof(pb), "%d", d.position);
-            std::snprintf(lb, sizeof(lb), "/%d", d.cars);
-            Text("POS", 26 * s, yy + 20 * s, 20, Color{200, 200, 200, 230}, Align::Left, false);
-            Text(pb, 80 * s, yy + 2 * s, 56, WHITE);
-            Text(lb, 80 * s + Measure(pb, 56) + 4 * s, yy + 24 * s, 26, Color{210, 210, 210, 235}, Align::Left, false);
-            std::snprintf(lb, sizeof(lb), "LAP %d/%d", d.lap, d.laps);
-            Text(lb, 300 * s, yy + 20 * s, 24, Color{255, 220, 120, 255}, Align::Right, false);
-            yy += 70 * s;
+            Text(pb, x, yy, 92, d.position == 1 ? kSignal : WHITE);
+            float w0 = x + Measure(pb, 92) + 14 * s;
+            std::snprintf(lb, sizeof(lb), "of %d", d.cars);
+            Text(lb, w0, yy + 12 * s, 28, WHITE);
+            std::snprintf(lb, sizeof(lb), "Lap %d of %d", d.lap, d.laps);
+            Text(lb, w0, yy + 48 * s, 28, WHITE);
+            Text(clock, w0 + 170 * s, yy + 34 * s, 40, WHITE);
+        } else {
+            Text(clock, x, yy, 76, WHITE);
         }
-        if (d.hasDelta) row("BEST", FormatTime(d.delta, true), d.delta <= 0 ? Color{110, 235, 120, 255} : Color{255, 100, 80, 255});
+        yy += 98 * s;
+        auto row = [&](const std::string& value, const std::string& label, Color vc) {
+            Text(value, x, yy, 36, vc);
+            Text(label, x + Measure(value, 36) + 14 * s, yy + 8 * s, 23, WHITE);
+            yy += 46 * s;
+        };
+        if (d.hasDelta) row(FormatTime(d.delta, true), d.delta <= 0 ? "ahead of your best" : "behind your best", d.delta <= 0 ? good : bad);
+        if (d.splitsPassed > 0 && d.splitFlash > 0) {
+            int i = d.splitsPassed - 1;
+            char lb[24];
+            std::snprintf(lb, sizeof(lb), "at split %d", i + 1);
+            Color c = d.splitHasDelta[i] ? (d.splitDeltas[i] <= 0 ? good : bad) : WHITE;
+            row(d.splitHasDelta[i] ? FormatTime(d.splitDeltas[i], true) : FormatTime(d.splitTimes[i]), lb, c);
+        }
         if (d.penalty > 0) {
             char pb[32];
-            std::snprintf(pb, sizeof(pb), "+%.0fs", d.penalty);
-            row("PENALTY", pb, Color{255, 140, 90, 255});
-        }
-        for (int i = 0; i < d.splitsPassed; ++i) {
-            char lb[16];
-            std::snprintf(lb, sizeof(lb), "SPLIT %d", i + 1);
-            Color c = d.splitHasDelta[i] ? (d.splitDeltas[i] <= 0 ? Color{110, 235, 120, 255} : Color{255, 100, 80, 255}) : WHITE;
-            row(lb, d.splitHasDelta[i] ? FormatTime(d.splitDeltas[i], true) : FormatTime(d.splitTimes[i]), c);
+            std::snprintf(pb, sizeof(pb), "+%.0f s", d.penalty);
+            row(pb, "penalty", bad);
         }
         if (d.damage > 0.02f) {
             char db[24];
             std::snprintf(db, sizeof(db), "%d%%", (int)(d.damage * 100 + 0.5f));
-            row("DAMAGE", db, ColorMix(Color{255, 220, 120, 255}, Color{255, 70, 50, 255}, d.damage * 1.6f));
+            row(db, "damage", ColorMix(WHITE, bad, Sat(d.damage * 1.6f)));
         }
-        if (d.race && !d.touch) DrawStandings(d, 0, yy + 6 * s);
+        if (!d.touch) {
+            // how far along the stage, with its splits
+            char kb[40];
+            std::snprintf(kb, sizeof(kb), "%.2f of %.2f km", std::max(0.0f, d.progress) / 1000.0f, d.length / 1000.0f);
+            Rectangle pb{x, H - 56 * s, 430 * s, 8 * s};
+            Text(kb, pb.x, pb.y - 42 * s, 25, WHITE);
+            DrawRectangleRec(pb, Color{255, 255, 255, 70});
+            DrawRectangleRec({pb.x, pb.y, pb.width * Sat(d.progress / d.length), pb.height}, kSignal);
+            for (int k = 1; k <= 3 && !d.race; ++k) DrawRectangleRec({pb.x + pb.width * k * 0.25f - 1.5f * s, pb.y - 6 * s, 3 * s, 20 * s}, WHITE);
+        }
+        (void)soft;
+        if (d.race && !d.touch) DrawStandings(d, 30 * s, yy + 6 * s);
     }
 
-    if (d.touch) DrawSpeedo(d, {W * 0.5f, H - 128 * s}, 0.72f);
-    else if (!retro) DrawSpeedo(d, {W - 150 * s, H - 145 * s}, 0.74f);
+    if (d.touch && !retro) DrawSpeedo(d, {W * 0.5f, H - 62 * s}, 0.78f);
+    else if (d.touch) DrawSpeedo(d, {W * 0.5f, H - 128 * s}, 0.72f);
+    else if (!retro) DrawSpeedo(d, {W - 296 * s, H - 72 * s}, 1.0f);
     else DrawSpeedo(d, {W - 200 * s, H - 190 * s}, 1.0f);
     DrawNotes(d);
     DrawMinimap(d, w);
@@ -510,13 +639,13 @@ void Hud::DrawRace(const HudData& d, const World& w) {
         float a = 0.6f + 0.4f * std::sin(GetTime() * 8.0f);
         Text("WRONG WAY", W * 0.5f, H * 0.36f, 64, WithAlpha(Color{255, 60, 40, 255}, a), Align::Center);
     } else if (d.offStage) {
-        Text("RETURN TO THE STAGE  -  PRESS R TO RECOVER", W * 0.5f, H * 0.36f, 30, Color{255, 200, 80, 230}, Align::Center);
+        Text("RETURN TO THE STAGE  -  PRESS R TO RECOVER", W * 0.5f, H * 0.36f, 30, WHITE, Align::Center);
     }
     if (d.messageAlpha > 0.01f && !d.message.empty()) {
-        Text(d.message, W * 0.5f, H * 0.26f, 44, WithAlpha(WHITE, Sat(d.messageAlpha)), Align::Center);
+        Text(d.message, W * 0.5f, H * 0.27f, 50, WithAlpha(WHITE, Sat(d.messageAlpha)), Align::Center);
     }
     if (d.cameraNameAlpha > 0.01f) {
-        Text(d.cameraName, W * 0.5f, H - 120 * s, 22, WithAlpha(Color{255, 220, 120, 255}, Sat(d.cameraNameAlpha)), Align::Center);
+        Text(d.cameraName, W * 0.5f, H - 120 * s, 22, WithAlpha(WHITE, Sat(d.cameraNameAlpha)), Align::Center);
     }
 }
 

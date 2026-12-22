@@ -165,6 +165,26 @@ public:
         bool hasFlag, camera;
         Vector3 away;  // flat direction away from the road
     };
+    // people strolling along the pavements of the city (drawn and animated by Crowd)
+    struct Walker {
+        float s, lat, speed;  // start along the road (m), offset from the centre line, metres per second (negative = back)
+        float phase, scale;
+        Color jacket, skin;
+    };
+    std::vector<Walker> walkers;
+    // the city's plan: side streets, building lots, alleys and small parks (world_city.cpp)
+    struct CityStreet { Vector3 o, dir, right; float d0, len, half; int idx, side; };  // o = on the main road's centre line
+    enum class LotKind { Shop, Tower, Back, Park };
+    struct CityLot { Vector3 c; float yaw, hw, hd, H; LotKind kind; unsigned blank, service; };  // +z faces the street
+    struct CityAlley { Vector3 c; float yaw, hw, hd; };
+    std::vector<CityStreet> streets;
+    std::vector<CityLot> lots;
+    std::vector<CityAlley> alleys;
+    static constexpr float kKerb = 0.13f;       // the pavements' height above the road
+    float StreetDistance(float x, float z) const;  // to the edge of the nearest side street's asphalt (negative = on it)
+    void PlanCity();
+    void BuildCity(bool meshes, std::vector<MeshBuilder>& props, std::vector<MeshBuilder>& foliage, std::vector<MeshBuilder>& glow,
+                   std::vector<MeshBuilder>& glass, const std::function<int(float, float)>& region);
     std::vector<Person> people;      // animated spectators (drawn by Crowd)
 
     // Shortcuts: rough, narrow cut-throughs across the inside of long bends, each with a kicker.
@@ -284,8 +304,6 @@ private:
     bool InGarageLot(float x, float z, float margin) const;
     void BuildTarmacScenery(Rng& rng, bool meshes, std::vector<MeshBuilder>& props, std::vector<MeshBuilder>& foliage,
                             std::vector<MeshBuilder>& glow, const std::function<int(float, float)>& region);
-    void BuildCityDetail(Rng& rng, std::vector<MeshBuilder>& props, std::vector<MeshBuilder>& foliage, std::vector<MeshBuilder>& glow,
-                         const std::function<int(float, float)>& region, bool beforeBuildings);
     void BuildCircuitDetail(Rng& rng, std::vector<MeshBuilder>& props, std::vector<MeshBuilder>& foliage,
                             std::vector<MeshBuilder>& glow, const std::function<int(float, float)>& region);
     void BuildDriftDetail(Rng& rng, std::vector<MeshBuilder>& props, std::vector<MeshBuilder>& foliage,
@@ -295,8 +313,6 @@ private:
     float RoadDistance(float x, float z) const { return GridSample(roadDist, x, z); }
     bool KeptOut(float x, float z, float r) const;
     float roadD(float x, float z) const { return GridSample(roadDist, x, z); }
-    struct Junction { int idx; int side; };
-    std::vector<Junction> junctions;   // side streets on the street map
     std::vector<Vector3> keepOut;      // (x, radius, z) circles nothing may be built in
     std::vector<MeshBuilder>* glassOut = nullptr;  // window glass goes here while scenery is built (drawn reflective)
     friend struct DetailCtx;
@@ -331,5 +347,8 @@ class MeshBuilder;
 // A conifer standing at (x, y, z), h its base height before a random stretch; returns the final height. Shared
 // with the renderer, which renders a few into the impostors that stand in for the distant forest.
 float BuildConifer(MeshBuilder& mb, float x, float y, float z, float h, const Theme& t, Rng& rng);
+
+// an everyday road car (world_city.cpp): matt parts and reflective parts. kind: 0 saloon, 1 hatch, 2 van
+void BuildCityCar(MeshBuilder& matt, MeshBuilder& shiny, const Matrix& xf, Color body, int kind);
 
 }  // namespace rally

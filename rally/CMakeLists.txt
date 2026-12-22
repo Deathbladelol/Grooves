@@ -13,6 +13,7 @@ set(DUSTLINE_SOURCES
   src/main.cpp
   src/world.cpp
   src/world_tarmac.cpp
+  src/world_city.cpp
   src/world_detail.cpp
   src/world_design.cpp
   src/world_landmarks.cpp

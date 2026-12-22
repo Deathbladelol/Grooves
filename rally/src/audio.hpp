@@ -1,6 +1,7 @@
 // Dustline Rally - fully procedural audio (engine, turbo, gravel, wind, crowd, impacts, UI).
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <vector>
 
@@ -34,6 +35,7 @@ public:
         Pop(1.0f);
         for (int i = 1; i < pops; ++i) Pop(0.45f + 0.15f * (float)(i & 1));
     }
+    void StartEngine() { pendingStart.store(true); }  // starter motor and first bark, as recorded
     void Impact(float strength, HitSound kind = HitSound::Thud);
     // thunder: a crack when close, a long rolling rumble when far (0..1)
     void Thunder(float strength) { pendingThunder.store(strength); }
@@ -43,7 +45,7 @@ public:
     bool Ready() const { return ready; }
     // offline rendering for tests (no audio device needed)
     void RenderOffline(float* out, unsigned int frames) { Render(out, frames); }
-    // Recorded engine loops (assets/engine_low.wav, assets/engine_high.wav). Without them the V8 is synthesised.
+    // Recorded engine loops (assets/engine_1..5.wav, engine_start.wav). Without them the V8 is synthesised.
     bool LoadEngineSamples();
     bool HasEngineSamples() const { return samples; }
 
@@ -52,21 +54,47 @@ private:
     void Render(float* out, unsigned int frames);
 
     bool ready = false;
-    struct Loop {
+    // one band of the engine recording: whole engine cycles at a constant speed. Two read heads hop between cycles
+    // picked at random, always at the same point of the cycle, so nothing repeats and no seam is heard.
+    struct Band {
         std::vector<float> data;
-        float rate = 32000.0f;
-        float nativeRpm = 1000.0f;  // engine speed the loop was flattened to
-        double pos = 0;
-        float Next(float rpm) {
-            size_t n = data.size();
-            pos += rpm / nativeRpm * rate / 44100.0f;
-            while (pos >= (double)n) pos -= (double)n;
-            size_t i = (size_t)pos;
-            float f = (float)(pos - (double)i);
-            return data[i] + (data[(i + 1) % n] - data[i]) * f;
+        float nativeRpm = 1000.0f;
+        int per = 1, cycles = 1;   // samples in a cycle, cycles in the band
+        int head = 0, next = 0, left = 0, fade = 0;
+        float Read(int cyc, float ph) const {
+            float p = ph * per;
+            int i = (int)p;
+            size_t n = data.size(), k = (size_t)(cyc % cycles) * per + i;
+            float f = p - i;
+            // cubic: the bands are played up to a third off their own pitch
+            float a = data[(k + n - 1) % n], b = data[k % n], c = data[(k + 1) % n], d = data[(k + 2) % n];
+            return b + 0.5f * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)));
+        }
+        void Turn(unsigned rnd) {  // a new engine cycle begins
+            ++head; ++next;
+            const int kFade = 3;
+            if (fade > 0 && --fade == 0) head = next;
+            if (fade == 0 && --left <= 0) {
+                fade = kFade;
+                next = (int)(rnd % (unsigned)cycles);
+                left = std::min(28, std::max(6, cycles / 2)) + (int)((rnd >> 12) % 5u);
+            }
+            if (head >= cycles && fade == 0) { fade = kFade; next = (int)(rnd % (unsigned)std::max(1, cycles - 8)); }
+        }
+        float Sample(float ph) const {
+            float y = Read(head, ph);
+            if (fade == 0) return y;
+            float t = (3 - fade + ph) / 3.0f;
+            return y * (1.0f - t) + Read(next, ph) * t;
         }
     };
-    Loop loLoop, hiLoop;
+    static constexpr int kBands = 5;
+    Band band[kBands];
+    float bandPh = 0;
+    unsigned bandRnd = 12345u;
+    std::vector<float> startWav;
+    float startPos = -1.0f, startEnv = 0;
+    std::atomic<bool> pendingStart{false};
     bool samples = false;
     float smpLp1 = 0, smpLp2 = 0;
     std::atomic<float> aRpm{900}, aThrottle{0}, aSpeed{0}, aSkid{0}, aSurface{1}, aBoost{0}, aCrowd{0}, aScrape{0};

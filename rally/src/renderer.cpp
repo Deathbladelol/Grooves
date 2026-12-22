@@ -880,6 +880,10 @@ void Renderer::ApplyTheme(const Theme& t) {
     else { groundA = PhGrass; groundB = PhSoil; }
     roadPhoto = t.roadStyle == 1 || t.roadStyle == 2 ? PhAsphalt : t.roadStyle == 3 ? PhConcrete : t.snowyTrees ? PhSnow : PhGravel;
     rockTone = ColorVec(t.rock);
+    {
+        float cg = roadStyle == 1 ? 1.0f : 0.0f;
+        SetShaderValue(lit, GetShaderLocation(lit, "cityGround"), &cg, SHADER_UNIFORM_FLOAT);
+    }
     if (locRockTone >= 0) SetShaderValue(lit, locRockTone, &rockTone, SHADER_UNIFORM_VEC3);
     kindValid = false;
     sunDir = t.sunDir;

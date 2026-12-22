@@ -57,6 +57,9 @@ public:
     float phase = 0;
     void Place(Vector3 p, float facingYaw);
     void Walk(const World& w, const WalkInput& in, float dt, const std::vector<Solid>& extra);
+    bool camFixed = false;  // capture tool: hold the camera at fixedPos / fixedTarget
+    Vector3 fixedPos{}, fixedTarget{};
+    float fixedFov = 50.0f;
     void UpdateCamera(Camera3D& cam, const World& w, float dt, bool snap);
 
     // drawing (inside a scene or shadow pass)
@@ -70,10 +73,8 @@ public:
 private:
     World::Garage g;
     bool ready = false;
-    Mesh shell{}, roof{}, lights{}, props{};
+    Mesh shell{}, roof{}, lights{}, props{}, drive{};
     mutable Mesh walker{};          // the player on foot, posed and rebuilt every frame
-    mutable MeshBuilder walkerMb;
-    static constexpr int kWalkerVerts = 24000;
     float camYaw = 0, camY = 0;
     std::vector<Vector2> wallA, wallB;  // wall segments (world XZ) the walker cannot pass
 };

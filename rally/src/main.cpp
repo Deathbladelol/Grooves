@@ -9,6 +9,7 @@
 #include "crowd.hpp"
 #include "effects.hpp"
 #include "freeroam.hpp"
+#include "traffic.hpp"
 #include "haptics.hpp"
 #include "hud.hpp"
 #include "renderer.hpp"
@@ -18,6 +19,7 @@
 #include "rlgl.h"
 
 #include <filesystem>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #if defined(__ANDROID__)
@@ -32,6 +34,8 @@ extern "C" struct android_app* GetAndroidApp(void);  // provided by raylib's And
 #endif
 #include <cstring>
 #include <string>
+#include <array>
+#include <sstream>
 #include <vector>
 
 using namespace rally;
@@ -558,6 +562,7 @@ private:
     bool fromFree = false;  // the event was started from free roam: return there afterwards
     int frEvent = -1;
     FreeRoam fr;
+    Traffic traffic;
     bool frOnFoot = true, frCarOut = false;
     int frBay = -1;  // which bay the car being driven came out of (-1 none)
     CarModel bayModel[2];
@@ -673,6 +678,7 @@ void Game::Shutdown() {
     for (auto& m : oppModel) m.Unload();
     for (auto& m : bayModel) m.Unload();
     fr.Unload();
+    traffic.Unload();
     crowd.Unload();
     if (studioReady) { UnloadMesh(studio); UnloadMesh(turntable); UnloadMesh(studioGlow); }
     if (heliReady) { UnloadMesh(heliBody); UnloadMesh(heliRotor); UnloadMesh(heliTail); }
@@ -786,13 +792,14 @@ void Game::LoadStage(int idx) {
         float W = (float)GetScreenWidth(), H = (float)GetScreenHeight();
         hud.Text("LOADING STAGE", W * 0.5f, H * 0.42f, 28, Color{200, 200, 200, 255}, Align::Center);
         hud.Text(def.name, W * 0.5f, H * 0.47f, 60, WHITE, Align::Center);
-        hud.Text(def.region, W * 0.5f, H * 0.555f, 26, Color{255, 190, 60, 255}, Align::Center);
+        hud.Text(def.region, W * 0.5f, H * 0.555f, 26, WHITE, Align::Center);
         EndDrawing();
     }
     world.timeOfDay = set.tod;
     world.Generate(def);
     if (world.garage.on) {
         fr.Build(world);
+        if (fr.Ready()) traffic.Build(world, 77u); else traffic.Unload();
         bayModelCar[0] = bayModelCar[1] = -1;  // rebuilt on demand
     } else {
         fr.Unload();
@@ -891,6 +898,7 @@ void Game::StartRace() {
     kickY = kickYv = kickZ = kickZv = 0;
     lastShifts = 0;
     screen = Screen::Countdown;
+    audio.StartEngine();
     camNameTimer = 2.0f;
 }
 
@@ -1360,7 +1368,7 @@ void Game::EmitCarFx(const Car& c, float dt, int slot, float* acc, int* bf, int*
         for (int k = 0; k < 3; ++k) {
             Vector3 p = c.LocalToWorld({r.Range(-0.8f, 0.8f), -0.3f, r.Range(-1.8f, 1.8f)});
             Vector3 v = Vector3Add(Vector3Scale(c.vel, 0.5f), {r.Range(-3, 3), r.Range(1, 4), r.Range(-3, 3)});
-            fx.Emit(PType::Spark, p, v, Color{255, 200, 90, 255}, 0.18f, 0.05f, 0.5f);
+            fx.Emit(PType::Spark, p, v, WHITE, 0.18f, 0.05f, 0.5f);
         }
     }
     // a damaged engine bay steams, then smokes black
@@ -1711,6 +1719,8 @@ void Game::Update(float dt) {
             cam.up = {0, 1, 0};
             cam.fovy = 50;
         }
+        if (mode == Mode::Free && StreetLoaded())
+            for (const Traffic::Item& t : traffic.Items()) { cp.push_back(t.pos); cv.push_back({0, 0, 0}); }  // stood clear of, not cheered
         crowdFlashes.clear();
         crowd.Update(world, cp, cv, cam.position, time, dt, world.theme->night, crowdFlashes);
         for (const Vector3& f : crowdFlashes) fx.Emit(PType::Flash, f, {0, 0, 0}, Color{255, 250, 235, 255}, 1.6f, 0.9f, 0.09f);
@@ -2883,6 +2893,7 @@ void Game::RenderScene() {
             fr.DrawGarage(rend, true);
             DrawBayCars(true);
             if (showWalker) fr.DrawWalker(rend);
+            if (inFree) traffic.Draw(rend, focus, 70.0f);
         }
         if (showPlayer) model.Draw(rend, pose);
         for (const OppDraw& od : oppDraws)
@@ -2965,6 +2976,7 @@ void Game::RenderScene() {
         fr.DrawGarage(rend, false);
         DrawBayCars(false);
         if (showWalker) fr.DrawWalker(rend);
+        if (inFree) traffic.Draw(rend, cam.position, 320.0f);
     }
     if (inFree) cockpit = !frOnFoot && set.camMode == 3 && view == Screen::FreeRoam;
     if (showPlayer) model.Draw(rend, pose, WHITE, &look, cockpit);
@@ -3318,7 +3330,7 @@ void Game::DrawCountdown() {
         hud.Text(d.name, W * 0.5f, H * 0.70f, 64, WithAlpha(WHITE, a), Align::Center);
         char b[64];
         std::snprintf(b, sizeof(b), "%s  -  %.2f KM%s", d.region, world.TrackLength() / 1000.0f, champ ? "  -  CHAMPIONSHIP" : "");
-        hud.Text(b, W * 0.5f, H * 0.70f + 76 * s, 26, WithAlpha(Color{255, 190, 60, 255}, a), Align::Center);
+        hud.Text(b, W * 0.5f, H * 0.70f + 76 * s, 26, WithAlpha(WHITE, a), Align::Center);
         hud.Text(touchMode ? "TAP TO SKIP" : "ENTER / GAS to skip", W * 0.5f, H - 60 * s, 18, Color{220, 220, 220, 160}, Align::Center);
         return;
     }
@@ -3349,8 +3361,28 @@ void Game::DrawCountdown() {
     hud.Text(def.name, cx, cy + 70 * s, 40, WHITE, Align::Center);
     char b[64];
     std::snprintf(b, sizeof(b), "%s  -  %.2f KM", def.region, world.TrackLength() / 1000.0f);
-    hud.Text(b, cx, cy + 118 * s, 22, Color{255, 190, 60, 255}, Align::Center);
+    hud.Text(b, cx, cy + 118 * s, 22, WHITE, Align::Center);
     if (best[stageIdx] > 0) hud.Text("BEST  " + Hud::FormatTime(best[stageIdx]), cx, cy + 150 * s, 22, Color{200, 220, 255, 255}, Align::Center);
+}
+
+// "QUICK RACE" -> "Quick race"; names with digits or short codes (V8, RS, MPH) keep their capitals
+static std::string Sentence(const std::string& in) {
+    std::string out;
+    size_t i = 0;
+    bool first = true;
+    while (i < in.size()) {
+        if (!std::isalpha((unsigned char)in[i])) { out += in[i++]; continue; }
+        size_t j = i;
+        while (j < in.size() && std::isalnum((unsigned char)in[j])) ++j;
+        std::string w = in.substr(i, j - i);
+        bool code = w == "RS" || w == "V8" || w == "MPH" || w == "KM" || w == "CR" || w == "EVO";
+        if (!code)
+            for (size_t k = first ? 1 : 0; k < w.size(); ++k) w[k] = (char)std::tolower((unsigned char)w[k]);
+        out += w;
+        first = false;
+        i = j;
+    }
+    return out;
 }
 
 void Game::DrawMenuList(const std::vector<std::string>& items, int sel, float x, float y, float w) {
@@ -3358,29 +3390,50 @@ void Game::DrawMenuList(const std::vector<std::string>& items, int sel, float x,
     for (size_t i = 0; i < items.size(); ++i) {
         Rectangle r{x, y + i * menuRow * s, w, (menuRow - 10) * s};
         bool on = (int)i == sel;
-        if (on) {
-            hud.Panel(r, Color{255, 180, 40, 235}, 0.2f);
-            hud.Text(items[i], r.x + 24 * s, r.y + (menuRow - 38) * s, 28, Color{20, 20, 24, 255}, Align::Left, false);
-        } else {
-            hud.Panel(r, Color{10, 12, 16, 170}, 0.2f);
-            hud.Text(items[i], r.x + 24 * s, r.y + (menuRow - 38) * s, 28, Color{235, 235, 235, 255}, Align::Left, false);
+        // "LABEL      VALUE" rows show the value at the right-hand end
+        std::string label = items[i], value;
+        size_t gap = label.find("  ");
+        if (gap != std::string::npos) {
+            size_t v = label.find_first_not_of(' ', gap);
+            if (v != std::string::npos) value = label.substr(v);
+            label = label.substr(0, gap);
         }
+        bool caps = label.find_first_of("abcdefghijklmnopqrstuvwxyz") == std::string::npos;
+        if (caps && !set.retro) label = Sentence(label);
+        if (value.find_first_of("abcdefghijklmnopqrstuvwxyz") == std::string::npos && !set.retro) value = Sentence(value);
+        if (set.retro) {
+            hud.Panel(r, on ? Color{255, 180, 40, 235} : Color{10, 12, 16, 170}, 0.2f);
+            Color tc = on ? Color{20, 20, 24, 255} : Color{235, 235, 235, 255};
+            hud.Text(label, r.x + 24 * s, r.y + (menuRow - 38) * s, 28, tc, Align::Left, false);
+            if (!value.empty()) hud.Text(value, r.x + r.width - 20 * s, r.y + (menuRow - 38) * s, 24, tc, Align::Right, false);
+            continue;
+        }
+        if (on) {
+            // the selected row is a leaning bar; from the left-hand column it runs in from the edge of the screen
+            float x0 = x < 100 * s ? -30 * s : x;
+            hud.Slab(Rectangle{x0, r.y - 3 * s, r.x + r.width - x0, r.height + 6 * s}, Hud::kSignal);
+        }
+        float size = value.empty() ? (on ? 38.0f : 33.0f) : (on ? 32.0f : 30.0f);
+        if (menuRow < 50) size -= 2;
+        size = std::max(size, 30.0f);
+        float ty = r.y + r.height * 0.5f - size * 0.5f * s;
+        hud.Text(label, r.x + 20 * s, ty, size, on ? WHITE : Color{232, 233, 229, 255}, Align::Left, !on);
+        if (!value.empty()) hud.Text(value, r.x + r.width - 24 * s, r.y + r.height * 0.5f - 13 * s, 26, WHITE, Align::Right, !on);
     }
 }
 
 static void DrawLogo(const Hud& hud, float x, float y) {
     float s = hud.Scale();
-    hud.Text("DUSTLINE", x, y, 110, WHITE);
-    float w = hud.Measure("DUSTLINE", 110);
-    DrawRectangle((int)x, (int)(y + 112 * s), (int)w, (int)(8 * s), Color{255, 180, 40, 255});
-    hud.Text("RALLY CHAMPIONSHIP", x + 4 * s, y + 128 * s, 30, Color{255, 200, 90, 255});
+    hud.Text("DUSTLINE", x, y, 138, WHITE);
+    hud.Text(hud.Retro() ? "RALLY CHAMPIONSHIP" : "Rally Championship", x + 8 * s, y + 140 * s, 28, WHITE);
 }
 
 void Game::DrawTitle() {
     float s = hud.Scale();
     float H = (float)GetScreenHeight();
-    DrawRectangleGradientH(0, 0, (int)(700 * s), (int)H, Color{0, 0, 0, 200}, Color{0, 0, 0, 0});
-    DrawLogo(hud, 80 * s, 90 * s);
+    DrawRectangleGradientH(0, 0, (int)(900 * s), (int)H, Color{8, 11, 13, 235}, Color{8, 11, 13, 0});
+    DrawRectangleGradientV(0, (int)(H - 260 * s), GetScreenWidth(), (int)(260 * s), Color{8, 11, 13, 0}, Color{8, 11, 13, 190});
+    DrawLogo(hud, 76 * s, 62 * s);
     DrawMenuList({"FREE ROAM", "RALLY", "STREET RACE", "TRACK RACE", "DRIFT", "GARAGE", "OPTIONS", "QUIT"}, menuSel, 80 * s, 280 * s, 420 * s);
     static const char* kHints[8] = {"Walk round your garage, pick a car and drive the city",
                                     "Gravel stages: quick race, championship, time trial",
@@ -3389,11 +3442,13 @@ void Game::DrawTitle() {
                                     "Go sideways in the drift park: chain drifts for points",
                                     "Choose and buy cars, change their paint",
                                     "Sound, controls and display", "See you on the next stage"};
-    hud.Text(kHints[std::clamp(menuSel, 0, 7)], 80 * s, 758 * s, 20, Color{255, 190, 60, 220});
+    hud.Text(kHints[std::clamp(menuSel, 0, 7)], 96 * s, 770 * s, 25, WHITE);
     char cl[96];
-    std::snprintf(cl, sizeof(cl), "CAR:  %s     %d CR", kCars[set.curCar].name, credits);
-    hud.Text(cl, 80 * s, 790 * s, 20, Color{200, 220, 255, 220});
-    hud.Text(touchMode ? "TAP TO SELECT" : "W/S or arrows to navigate  -  ENTER to select  -  gamepad supported", 80 * s, H - 60 * s, 18,
+    std::snprintf(cl, sizeof(cl), "%d credits", credits);
+    hud.Text(cl, GetScreenWidth() - 64 * s, 48 * s, 32, WHITE, Align::Right);
+    hud.Text(kCars[set.curCar].name, GetScreenWidth() - 64 * s, H - 190 * s, 56, WHITE, Align::Right);
+    hud.Text(std::string("Your car, ") + Liveries()[set.livery % Liveries().size()].name, GetScreenWidth() - 64 * s, H - 122 * s, 25, WHITE, Align::Right);
+    hud.Text(touchMode ? "Tap to select" : "Arrows to move, Enter to select, or use a gamepad", 96 * s, H - 60 * s, 18,
              Color{200, 200, 200, 180});
     if (Updater::ThisBuild() > 0) {
         std::string status;
@@ -3418,7 +3473,7 @@ void Game::DrawTitle() {
         Updater::Install st = updater.State();
         std::string build = std::to_string(updater.LatestBuild());
         std::string title = "UPDATE AVAILABLE", line = (touchMode ? "TAP TO UPDATE TO BUILD " : "PRESS U TO UPDATE TO BUILD ") + build;
-        Color bg{255, 180, 40, 235};
+        Color bg{255, 75, 38, 245};
         float pulse = 0.85f + 0.15f * std::sin(time * 4.0f);
         if (st == Updater::Install::Downloading) {
             int pct = (int)(updater.Progress() * 100.0f + 0.5f);
@@ -3454,8 +3509,16 @@ void Game::DrawTitle() {
 void Game::DrawStageSelect() {
     float s = hud.Scale();
     float W = (float)GetScreenWidth(), H = (float)GetScreenHeight();
-    DrawRectangle(0, 0, (int)W, (int)H, Color{0, 0, 0, 140});
-    hud.Text("STAGE SELECT", 80 * s, 60 * s, 56, WHITE);
+    // a dark leaning column for the list; the stage itself shows in the rest of the screen
+    if (set.retro) DrawRectangle(0, 0, (int)W, (int)H, Color{0, 0, 0, 140});
+    else {
+        Color col{14, 17, 19, 242};
+        Vector2 a{0, 0}, b{0, H}, c{560 * s, H}, d{690 * s, 0};
+        DrawTriangle(a, b, d, col);
+        DrawTriangle(d, b, c, col);
+        DrawRectangleGradientV(0, (int)(H - 560 * s), (int)W, (int)(560 * s), Color{8, 11, 13, 0}, Color{8, 11, 13, 225});
+    }
+    hud.Text(set.retro ? "STAGE SELECT" : "Choose a stage", 76 * s, 56 * s, 72, WHITE);
     std::vector<std::string> names;
     std::vector<int> ids;
     for (int i = 0; i < (int)Stages().size(); ++i)
@@ -3465,26 +3528,24 @@ void Game::DrawStageSelect() {
     const StageDef& def = Stages()[ids[sel]];
     int bestIdx = ids[sel];
     const Theme& th = GetTheme(def.theme);
-    Rectangle info{580 * s, 160 * s, 560 * s, 400 * s};
-    hud.Panel(info, Color{10, 12, 16, 200}, 0.06f);
-    DrawRectangle((int)info.x, (int)info.y, (int)(10 * s), (int)info.height, th.grassA);
-    hud.Text(def.name, info.x + 40 * s, info.y + 30 * s, 48, WHITE);
-    hud.Text(def.region, info.x + 40 * s, info.y + 90 * s, 26, Color{255, 190, 60, 255});
-    char b[96];
-    std::snprintf(b, sizeof(b), "Surface grip   %.0f%%", th.roadGrip * 100.0f);
-    hud.Text(b, info.x + 40 * s, info.y + 150 * s, 24, Color{220, 220, 220, 255});
-    hud.Text(th.snowyTrees ? "Packed snow and ice, falling snow"
-                           : (th.desert ? "Hard packed sand and gravel"
-                                        : (th.rain > 0 ? "Wet gravel in heavy rain" : (th.glare <= 0 ? "Night stage - loose gravel" : "Loose forest gravel"))),
-             info.x + 40 * s, info.y + 186 * s, 24, Color{220, 220, 220, 255});
-    hud.Text(best[bestIdx] > 0 ? "BEST TIME   " + Hud::FormatTime(best[bestIdx]) : std::string("BEST TIME   --:--.---"),
-             info.x + 40 * s, info.y + 250 * s, 30, Color{200, 220, 255, 255});
+    float x = 640 * s;
     Rectangle modeBtn{620 * s, 440 * s, 480 * s, 56 * s};
-    hud.Panel(modeBtn, Color{40, 44, 52, 220}, 0.3f);
-    hud.Text(raceMode ? "<   QUICK RACE  (5 RIVALS)   >" : "<   TIME TRIAL   >", modeBtn.x + modeBtn.width * 0.5f, modeBtn.y + 14 * s, 26,
-             Color{255, 220, 120, 255}, Align::Center, false);
-    hud.Text(touchMode ? "TAP AGAIN TO START" : "ENTER  start      LEFT/RIGHT  mode      ESC  back", info.x + 40 * s, info.y + info.height - 50 * s, 20,
-             Color{200, 200, 200, 200});
+    if (set.retro) hud.Panel(modeBtn, Color{40, 44, 52, 220}, 0.3f);
+    else hud.Slab(modeBtn, Color{14, 17, 19, 225});
+    hud.Text(raceMode ? "<   Quick race, 5 rivals   >" : "<   Time trial   >", modeBtn.x + modeBtn.width * 0.5f, modeBtn.y + 14 * s, 27, WHITE, Align::Center, false);
+    hud.Text(def.name, x, 540 * s, 96, WHITE);
+    std::string what = th.snowyTrees ? "Packed snow and ice, falling snow"
+                       : (th.desert ? "Hard packed sand and gravel"
+                                    : (th.rain > 0 ? "Wet gravel in heavy rain" : (th.glare <= 0 ? "Loose gravel at night" : "Loose forest gravel")));
+    hud.Text(std::string(def.region) + ". " + what, x + 4 * s, 652 * s, 27, WHITE);
+    char b[96];
+    std::snprintf(b, sizeof(b), "%.0f%%", th.roadGrip * 100.0f);
+    hud.Text(best[bestIdx] > 0 ? Hud::FormatTime(best[bestIdx]) : std::string("No time yet"), x, 716 * s, 56, WHITE);
+    hud.Text("your best", x + 4 * s, 780 * s, 24, WHITE);
+    float x2 = x + std::max(hud.Measure(best[bestIdx] > 0 ? Hud::FormatTime(best[bestIdx]) : std::string("No time yet"), 56), 120 * s) + 70 * s;
+    hud.Text(b, x2, 716 * s, 56, WHITE);
+    hud.Text("surface grip", x2 + 4 * s, 780 * s, 24, WHITE);
+    hud.Text(touchMode ? "Tap the stage again to start" : "Enter to start, left and right for the mode, Esc to go back", x + 4 * s, 850 * s, 24, Color{214, 217, 214, 255});
     Rectangle bb = BackButton();
     hud.Panel(bb, Color{10, 12, 16, 200}, 0.25f);
     hud.Text("BACK", bb.x + bb.width * 0.5f, bb.y + 16 * s, 30, WHITE, Align::Center, false);
@@ -3521,7 +3582,7 @@ void Game::DrawOptions() {
     // controls card
     Rectangle c{760 * s, 160 * s, 520 * s, 450 * s};
     hud.Panel(c, Color{10, 12, 16, 200}, 0.06f);
-    hud.Text("CONTROLS", c.x + 30 * s, c.y + 24 * s, 30, Color{255, 190, 60, 255});
+    hud.Text("CONTROLS", c.x + 30 * s, c.y + 24 * s, 30, WHITE);
     const char* touchLines[] = {"GAS / BRAKE     right-hand pedals", "HAND            handbrake",
                                 "Steering        slide on the left bar", "Hold BRAKE when stopped: reverse",
                                 "CAM             change camera", "RESET           recover (+5s)", "II              pause",
@@ -3595,7 +3656,7 @@ void Game::DrawFinish() {
     }
     if (mode == Mode::Drift) {
         hud.Text("DRIFT COMPLETE", 80 * s, 70 * s, 64, WHITE);
-        hud.Text(def.name, 80 * s, 146 * s, 30, Color{255, 190, 60, 255});
+        hud.Text(def.name, 80 * s, 146 * s, 30, WHITE);
         char b[64];
         std::snprintf(b, sizeof(b), "%d", (int)driftScore);
         hud.Text(b, 80 * s, 196 * s, 96, Color{255, 150, 40, 255});
@@ -3614,7 +3675,7 @@ void Game::DrawFinish() {
     if (raceMode) {
         static const char* kOrd[] = {"1ST", "2ND", "3RD", "4TH", "5TH", "6TH", "7TH", "8TH"};
         hud.Text(mode == Mode::Rally ? "RACE FINISHED" : (mode == Mode::Track ? "TRACK RACE FINISHED" : "STREET RACE FINISHED"), 80 * s, 70 * s, 64, WHITE);
-        hud.Text(def.name, 80 * s, 146 * s, 30, Color{255, 190, 60, 255});
+        hud.Text(def.name, 80 * s, 146 * s, 30, WHITE);
         Color pc = finishPos == 1 ? Color{255, 210, 70, 255} : (finishPos <= 3 ? Color{220, 220, 230, 255} : Color{230, 160, 120, 255});
         hud.Text(kOrd[std::clamp(finishPos, 1, 8) - 1], 80 * s, 196 * s, 96, pc);
         hud.Text(Hud::FormatTime(finalTime), 330 * s, 232 * s, 48, WHITE);
@@ -3650,7 +3711,7 @@ void Game::DrawFinish() {
         return;
     }
     hud.Text("STAGE COMPLETE", 80 * s, 70 * s, 64, WHITE);
-    hud.Text(def.name, 80 * s, 146 * s, 30, Color{255, 190, 60, 255});
+    hud.Text(def.name, 80 * s, 146 * s, 30, WHITE);
     hud.Text(Hud::FormatTime(finalTime), 80 * s, 200 * s, 84, WHITE);
     float y = 300 * s;
     if (penalty > 0) {
@@ -3700,7 +3761,7 @@ bool Game::Tick() {
         ++autotestFrames;
         if (autotestFrames == 60) {
             if (opts.screen == "garage" || opts.screen == "portrait" || opts.screen == "carclose") { GoTo(Screen::Garage); garageSel = set.curCar; }
-            else if (opts.screen == "freeroam" || opts.screen == "kiosk" || opts.screen == "freedrive" || opts.screen == "outside") {
+            else if (opts.screen == "freeroam" || opts.screen == "kiosk" || opts.screen == "freedrive" || opts.screen == "outside" || opts.screen == "frviews") {
                 EnterFreeRoam(false);
                 if (opts.screen == "kiosk") { screen = Screen::Kiosk; kioskSel = 3; }
                 if (opts.screen == "outside") {
@@ -3731,10 +3792,58 @@ bool Game::Tick() {
             frCarOut = true;
             frBay = 0;
             frOnFoot = false;
+        audio.StartEngine();
             camYaw = fr.BayYaw();
             camY = p.y + 2.0f;
         }
-        if (autotestFrames == 60 + 200) {
+        if (opts.screen == "frviews" && autotestFrames >= 62) {
+            // DL_VIEWS="x,y,z,yaw,pitch,fov;..." relative to the garage (z out of the door), a few frames each
+            static std::vector<std::array<float, 6>> views;
+            if (views.empty()) {
+                const char* e = std::getenv("DL_VIEWS");
+                std::stringstream ss(e ? e : "0,2,-4,0,-5,58");
+                for (std::string v; std::getline(ss, v, ';');) {
+                    std::array<float, 6> q{0, 2, 0, 0, 0, 55};
+                    int al = -1;
+                    if (v[0] == 'a' || v[0] == 's') {  // aN:... in alley N, sN:... in side street N, both looking in from the road
+                        al = std::atoi(v.c_str() + 1) + (v[0] == 's' ? 1000 : 0);
+                        v = v.substr(v.find(':') + 1);
+                    }
+                    std::sscanf(v.c_str(), "%f,%f,%f,%f,%f,%f", &q[0], &q[1], &q[2], &q[3], &q[4], &q[5]);
+                    if (al >= 0) {
+                        Vector3 c{}; float yaw = 0;
+                        if (al >= 1000 && !world.streets.empty()) {
+                            const World::CityStreet& st = world.streets[(al - 1000) % world.streets.size()];
+                            c = st.o; yaw = std::atan2(st.dir.x, st.dir.z);
+                        } else if (al < 1000 && !world.alleys.empty()) {
+                            const World::CityAlley& A = world.alleys[al % world.alleys.size()];
+                            c = A.c; yaw = A.yaw;
+                        }
+                        Vector3 w{c.x + std::cos(yaw) * q[0] + std::sin(yaw) * q[2], 0, c.z - std::sin(yaw) * q[0] + std::cos(yaw) * q[2]};
+                        Vector3 l = fr.Garage().ToLocal(w);
+                        q[0] = l.x; q[2] = l.z; q[3] += (yaw - fr.BayYaw()) * RAD2DEG;
+                    }
+                    views.push_back(q);
+                }
+            }
+            const int settle = std::getenv("DL_SETTLE") ? std::atoi(std::getenv("DL_SETTLE")) : 9;
+            int k = (autotestFrames - 62) / settle, ph = (autotestFrames - 62) % settle;
+            if (ph == 0 && k > 0) {
+                Image img = LoadImageFromScreen();
+                ExportImage(img, (opts.shots + "_" + std::to_string(k - 1) + ".png").c_str());
+                UnloadImage(img);
+            }
+            if (k >= (int)views.size()) return false;
+            const auto& q = views[k];
+            fr.camFixed = true;
+            fr.fixedPos = fr.Garage().ToWorld({q[0], 0, q[2]});
+            fr.fixedPos.y = (std::fabs(q[2]) < fr.Garage().halfD ? fr.Garage().pos.y : world.Height(fr.fixedPos.x, fr.fixedPos.z)) + q[1];
+            float ya = fr.BayYaw() + q[3] * DEG2RAD, pi = q[4] * DEG2RAD;
+            fr.fixedTarget = Vector3Add(fr.fixedPos, {std::sin(ya) * std::cos(pi), std::sin(pi), std::cos(ya) * std::cos(pi)});
+            fr.fixedFov = q[5];
+            return true;
+        }
+        if (autotestFrames == 60 + (opts.screen == "freedrive" ? 200 : 30)) {
             Image img = LoadImageFromScreen();
             ExportImage(img, (opts.shots + "_" + opts.screen + ".png").c_str());
             UnloadImage(img);
@@ -3894,7 +4003,7 @@ void Game::DrawChampionship() {
     const StageDef& next = Stages()[kChampStages[round]];
     char b[128];
     std::snprintf(b, sizeof(b), "ROUND %d OF %d   -   %s  (%s)", round + 1, kChampRounds, next.name, next.region);
-    hud.Text(b, 80 * s, 136 * s, 26, Color{255, 190, 60, 255});
+    hud.Text(b, 80 * s, 136 * s, 26, WHITE);
     // standings
     std::vector<int> order = ChampOrder();
     int nl = (int)Liveries().size();
@@ -4113,46 +4222,49 @@ void Game::UpdateGarage(float dt) {
 void Game::DrawGarage() {
     float s = hud.Scale();
     float W = (float)GetScreenWidth(), H = (float)GetScreenHeight();
-    DrawRectangleGradientH(0, 0, (int)(720 * s), (int)H, Color{0, 0, 0, 210}, Color{0, 0, 0, 0});
-    hud.Text("GARAGE", 80 * s, 60 * s, 64, WHITE);
+    DrawRectangleGradientH(0, 0, (int)(860 * s), (int)H, Color{8, 11, 13, 238}, Color{8, 11, 13, 0});
+    DrawRectangleGradientV(0, (int)(H - 420 * s), (int)W, (int)(420 * s), Color{8, 11, 13, 0}, Color{8, 11, 13, 225});
+    hud.Text(set.retro ? "GARAGE" : "Garage", 76 * s, 50 * s, 84, WHITE);
     char cb[64];
-    std::snprintf(cb, sizeof(cb), "BALANCE  %d CR", credits);
-    hud.Text(cb, 80 * s, 128 * s, 22, Color{120, 230, 140, 255});
+    std::snprintf(cb, sizeof(cb), "%d credits", credits);
+    hud.Text(cb, W - 64 * s, 48 * s, 32, WHITE, Align::Right);
     for (int i = 0; i < kCarCount + 2; ++i) {
         Rectangle row{80 * s, 170 * s + i * 50 * s, 560 * s, 44 * s};
         bool sel = i == garageSel;
-        hud.Panel(row, sel ? Color{255, 180, 40, 210} : Color{12, 14, 18, 190}, 0.2f);
-        Color tc = sel ? Color{20, 20, 24, 255} : WHITE;
+        if (sel) hud.Slab(Rectangle{-30 * s, row.y - 1 * s, row.x + row.width + 30 * s, row.height + 2 * s}, Hud::kSignal);
+        else if (set.retro) hud.Panel(row, Color{12, 14, 18, 190}, 0.2f);
+        float ty = row.y + 6 * s;
         if (i < kCarCount) {
-            hud.Text(std::string(i == set.curCar ? "> " : "   ") + kCars[i].name, row.x + 16 * s, row.y + 9 * s, 22, tc, Align::Left, false);
-            std::string tag = owned[i] ? (i == set.curCar ? "DRIVING" : "OWNED") : std::to_string(kCars[i].price) + " CR";
-            hud.Text(tag, row.x + row.width - 16 * s, row.y + 11 * s, 18, sel ? tc : (owned[i] ? Color{170, 200, 230, 255} : Color{120, 230, 140, 255}),
-                     Align::Right, false);
+            hud.Text(kCars[i].name, row.x + 16 * s, ty, 31, WHITE, Align::Left, !sel);
+            std::string tag = owned[i] ? (i == set.curCar ? "Driving" : "Owned") : std::to_string(kCars[i].price) + " credits";
+            hud.Text(tag, row.x + row.width - 20 * s, row.y + 10 * s, 24, WHITE, Align::Right, !sel);
         } else if (i == kCarCount) {
-            hud.Text(std::string("PAINT   ") + Liveries()[set.livery % Liveries().size()].name, row.x + 16 * s, row.y + 9 * s, 22, tc, Align::Left, false);
+            const Livery& lv = Liveries()[set.livery % Liveries().size()];
+            hud.Text("Paint", row.x + 16 * s, ty, 31, WHITE, Align::Left, !sel);
+            hud.Slab(Rectangle{row.x + 116 * s, row.y + 9 * s, 44 * s, 26 * s}, lv.body);
+            hud.Slab(Rectangle{row.x + 164 * s, row.y + 9 * s, 20 * s, 26 * s}, lv.stripe);
+            hud.Text(lv.name, row.x + row.width - 20 * s, row.y + 10 * s, 24, WHITE, Align::Right, !sel);
         } else {
-            hud.Text("BACK", row.x + 16 * s, row.y + 9 * s, 22, tc, Align::Left, false);
+            hud.Text("Back", row.x + 16 * s, ty, 31, WHITE, Align::Left, !sel);
         }
     }
     int shown = garageSel < kCarCount ? garageSel : set.curCar;
     const CarDef& c = kCars[shown];
-    Rectangle card{W - 600 * s, H - 360 * s, 560 * s, 300 * s};
-    hud.Panel(card, Color{10, 12, 16, 210}, 0.08f);
-    hud.Text(c.name, card.x + 24 * s, card.y + 16 * s, 30, Color{255, 190, 60, 255}, Align::Left, false);
-    hud.Text(kClassNames[c.cls], card.x + 24 * s, card.y + 54 * s, 18, Color{200, 220, 255, 255}, Align::Left, false);
-    static const char* kStat[4] = {"POWER", "LIGHTNESS", "GRIP", "SLIDE"};
+    float x = W - 640 * s, y0 = H - 380 * s;
+    hud.Text(c.name, W - 64 * s, y0, 76, WHITE, Align::Right);
+    hud.Text(kClassBlurb[c.cls], W - 64 * s, y0 + 92 * s, 24, WHITE, Align::Right);
+    static const char* kStat[4] = {"Power", "Lightness", "Grip", "Slide"};
     float stats[4] = {kClassStats[c.cls][0] * c.power, kClassStats[c.cls][1], kClassStats[c.cls][2] * c.grip, kClassStats[c.cls][3]};
     for (int k = 0; k < 4; ++k) {
-        float y = card.y + 92 * s + k * 36 * s;
-        hud.Text(kStat[k], card.x + 24 * s, y, 18, Color{200, 200, 210, 255}, Align::Left, false);
-        Rectangle bar{card.x + 170 * s, y + 4 * s, 340 * s, 14 * s};
-        DrawRectangleRec(bar, Color{40, 42, 48, 255});
-        DrawRectangle((int)bar.x, (int)bar.y, (int)(bar.width * Sat(stats[k])), (int)bar.height, Color{255, 180, 40, 255});
+        float y = y0 + 142 * s + k * 38 * s;
+        hud.Text(kStat[k], x + 180 * s, y, 25, WHITE, Align::Right);
+        Rectangle bar{x + 206 * s, y + 10 * s, W - 64 * s - x - 206 * s, 8 * s};
+        DrawRectangleRec(bar, Color{255, 255, 255, 60});
+        DrawRectangleRec({bar.x, bar.y, bar.width * Sat(stats[k]), bar.height}, WHITE);
     }
-    hud.Text(kClassBlurb[c.cls], card.x + 24 * s, card.y + 250 * s, 16, Color{220, 220, 220, 220}, Align::Left, false);
-    if (msgTimer > 0) hud.Text(msg, W * 0.5f, 60 * s, 32, WithAlpha(WHITE, Sat(msgTimer)), Align::Center);
-    hud.Text(touchMode ? "TAP A CAR TO SEE IT, TAP AGAIN TO DRIVE OR BUY IT" : "ENTER drive / buy   LEFT/RIGHT on PAINT   ESC back", 80 * s, H - 50 * s, 18,
-             Color{200, 200, 200, 180});
+    if (msgTimer > 0) hud.Text(msg, W * 0.5f, 60 * s, 40, WithAlpha(WHITE, Sat(msgTimer)), Align::Center);
+    hud.Text(touchMode ? "Tap a car to see it, tap again to drive or buy it" : "Enter to drive or buy, left and right to change the paint, Esc to go back",
+             96 * s, H - 56 * s, 24, Color{214, 217, 214, 255});
 }
 
 void Game::RenderGarage() {
@@ -4307,11 +4419,11 @@ void Game::DrawRallyMenu() {
     float H = (float)GetScreenHeight();
     DrawRectangleGradientH(0, 0, (int)(700 * s), (int)H, Color{0, 0, 0, 200}, Color{0, 0, 0, 0});
     hud.Text("RALLY", 80 * s, 120 * s, 72, WHITE);
-    hud.Text("Gravel, snow and sand stages", 80 * s, 200 * s, 24, Color{255, 190, 60, 230});
+    hud.Text("Gravel, snow and sand stages", 80 * s, 200 * s, 24, WHITE);
     DrawMenuList({"QUICK RACE", "CHAMPIONSHIP", "TIME TRIAL", "STAGE SELECT", "BACK"}, rallySel, 80 * s, 300 * s, 420 * s);
     static const char* kHints[5] = {"Race 5 rivals over 2 laps", "Six rounds, points and upgrades, a podium at the end",
                                     "Solo run against the clock and your ghost", "Pick a stage, race or time trial", ""};
-    hud.Text(kHints[std::clamp(rallySel, 0, 4)], 80 * s, 610 * s, 20, Color{255, 190, 60, 220});
+    hud.Text(kHints[std::clamp(rallySel, 0, 4)], 80 * s, 610 * s, 20, WHITE);
     const StageDef& def = Stages()[Stages()[stageIdx].kind == kRallyStage ? stageIdx : 0];
     hud.Text(std::string("NEXT STAGE:  ") + def.name + "  (" + def.region + ")", 80 * s, 650 * s, 22, Color{230, 230, 230, 230});
 }
@@ -4349,6 +4461,7 @@ void Game::EnterFreeRoam(bool atMarker) {
         car.Reset(p, dir);
         lastIdx = idx;
         frOnFoot = false;
+        audio.StartEngine();
         frCarOut = true;
         frBay = set.bay[0] == set.curCar ? 0 : (set.bay[1] == set.curCar ? 1 : -1);
         camYaw = std::atan2(dir.x, dir.z);
@@ -4428,6 +4541,10 @@ void Game::UpdateFreeRoam(float dt) {
         for (int b = 0; b < 2; ++b)
             if (BayShown(b)) carSolids(fr.BayPos(b), fr.BayYaw());
         if (frCarOut) carSolids(car.pos, std::atan2(car.Fwd().x, car.Fwd().z));
+        traffic.Update(world, fr.pos, nullptr, dt);
+        std::vector<Vector3> ts;
+        traffic.Solids(fr.pos, ts);
+        for (const Vector3& q : ts) solids.push_back({q.x, q.z, q.y});
         fr.Walk(world, wi, dt, solids);
         fr.UpdateCamera(cam, world, dt, false);
         if (frCarOut) {
@@ -4474,6 +4591,7 @@ void Game::UpdateFreeRoam(float dt) {
             camNameTimer = 1.6f;
         }
         StepCar(in, dt);
+        traffic.Update(world, car.pos, &car, dt);
         lastIdx = world.FindNearest(car.pos, lastIdx, 40);
         EmitCarFx(car, dt);
         CarFeedback();
@@ -4523,6 +4641,7 @@ void Game::UpdateFreeRoam(float dt) {
         frCarOut = true;
         frBay = b;
         frOnFoot = false;
+        audio.StartEngine();
         camYaw = fr.BayYaw();
         camY = p.y + 2.0f;
         lastIdx = world.FindNearest(p, 0, -1);
@@ -4530,6 +4649,7 @@ void Game::UpdateFreeRoam(float dt) {
         Message(std::string(kCars[set.curCar].name) + "  -  DRIVE OUT THE DOOR", 2.5f);
     } else if (frAction == 4) {
         frOnFoot = false;
+        audio.StartEngine();
         camYaw = std::atan2(car.Fwd().x, car.Fwd().z);
     } else if (frAction == 5) {
         // step out on the driver's side; parked back in its own bay it stays there
@@ -4571,6 +4691,7 @@ void Game::UpdateFreeRoam(float dt) {
 void Game::DrawFreeRoam() {
     float s = hud.Scale();
     float W = (float)GetScreenWidth(), H = (float)GetScreenHeight();
+    auto cased = [&](const std::string& t) { return set.retro ? t : Sentence(t); };
     // labels over the event markers in view
     Vector3 cf = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
     bool camIndoors = fr.InsideGarage(cam.position, 0.0f);  // walls hide the markers from in here
@@ -4582,46 +4703,72 @@ void Game::DrawFreeRoam() {
         if (dist > 400.0f || Vector3DotProduct(rel, cf) < 0.3f * dist) continue;
         Vector2 sp = GetWorldToScreen(p, cam);
         float a = Sat((400.0f - dist) / 80.0f);
-        float size = Clampf(34.0f - dist * 0.05f, 18.0f, 32.0f);
-        hud.Text(FreeRoam::EventName(m.event), sp.x, sp.y, size, WithAlpha(FreeRoam::EventColor(m.event), a), Align::Center);
-        char b[32];
-        std::snprintf(b, sizeof(b), "%d M", (int)dist);
-        hud.Text(b, sp.x, sp.y + size * 1.1f * s, size * 0.6f, WithAlpha(WHITE, a * 0.8f), Align::Center);
+        // a slim pin over the place: name, how far, a stem down to it
+        float size = Clampf(32.0f - dist * 0.03f, 22.0f, 30.0f);
+        Color mc = FreeRoam::EventColor(m.event);
+        char b[48];
+        if (set.mph) std::snprintf(b, sizeof(b), dist > 160 ? "%.1f mi" : "%.0f yd", dist > 160 ? dist / 1609.0f : dist * 1.094f);
+        else std::snprintf(b, sizeof(b), "%d m", (int)dist);
+        std::string nm = cased(FreeRoam::EventName(m.event));
+        float tw = std::max(hud.Measure(nm, size), hud.Measure(b, 20)) + 34 * s, th = (size + 32) * s;
+        Rectangle r{sp.x - tw * 0.5f, sp.y - th - 26 * s, tw, th};
+        DrawLineEx({sp.x, r.y + th}, sp, 2 * s, WithAlpha(WHITE, a * 0.7f));
+        DrawRectangleRec(r, Color{12, 15, 18, (unsigned char)(190 * a)});
+        DrawRectangleRec({r.x, r.y, 5 * s, r.height}, WithAlpha(mc, a));
+        hud.Text(nm, r.x + 17 * s, r.y + 5 * s, size, WithAlpha(WHITE, a), Align::Left, false);
+        hud.Text(b, r.x + 17 * s, r.y + (size + 7) * s, 20, WithAlpha(WHITE, a * 0.75f), Align::Left, false);
     }
     // top bar: mode, credits, car
-    hud.Panel(Rectangle{30 * s, 26 * s, 520 * s, 96 * s}, Color{10, 12, 16, 170}, 0.2f);
-    hud.Text("FREE ROAM  -  DUSTLINE BAY", 52 * s, 38 * s, 26, WHITE, Align::Left, false);
+    DrawRectangleGradientV(0, 0, (int)W, (int)(150 * s), Color{8, 11, 13, 120}, Color{8, 11, 13, 0});
+    hud.Text(set.retro ? "DUSTLINE BAY" : "Dustline Bay", 48 * s, 30 * s, 44, WHITE);
+    hud.Text(frOnFoot ? (set.retro ? "ON FOOT" : "On foot") : cased(kCars[set.curCar].name), 50 * s, 80 * s, 24, Color{232, 233, 229, 230});
     char cb[96];
-    std::snprintf(cb, sizeof(cb), "%d CR     %s", credits, frOnFoot ? "ON FOOT" : kCars[set.curCar].name);
-    hud.Text(cb, 52 * s, 76 * s, 22, Color{120, 230, 140, 255}, Align::Left, false);
-    if (!frOnFoot) {
-        char b[32];
-        std::snprintf(b, sizeof(b), "%d", (int)MphOr(car.SpeedKmh()));
-        hud.Text(b, W - 60 * s, H - (touchMode ? 560 : 150) * s, 72, WHITE, Align::Right);
-        hud.Text((std::string(SpeedUnit()) + "   " + (car.gear < 0 ? std::string("R") : std::to_string(car.gear))).c_str(), W - 60 * s, H - (touchMode ? 480 : 70) * s, 24,
-                 Color{220, 220, 220, 220}, Align::Right);
+    std::snprintf(cb, sizeof(cb), "%d credits", credits);
+    hud.Text(cb, 50 * s, 110 * s, 24, Color{232, 233, 229, 230});
+    {
+        HudData d;
+        d.roam = true;
+        d.length = 1.0f;
+        d.carPos = frOnFoot ? fr.pos : car.pos;
+        d.carFwd = frOnFoot ? Vector3{std::sin(fr.yaw), 0, std::cos(fr.yaw)} : car.Fwd();
+        for (const EventMarker& m : fr.markers)
+            if (d.poiCount < 5) { d.poi[d.poiCount] = m.pos; d.poiColor[d.poiCount++] = FreeRoam::EventColor(m.event); }
+        d.poi[d.poiCount] = fr.Garage().pos; d.poiColor[d.poiCount++] = WHITE;
+        hud.DrawMinimap(d, world);
+        if (!frOnFoot) {
+            d.speedKmh = MphOr(car.SpeedKmh());
+            d.unit = SpeedUnit();
+            d.rpm = car.rpm; d.redline = car.redline; d.boost = car.boost; d.gear = car.gear; d.manual = set.manual;
+            d.touch = touchMode;
+            if (touchMode) hud.DrawSpeedo(d, {W * 0.5f, H - (set.retro ? 128 : 62) * s}, set.retro ? 0.72f : 0.78f);
+            else hud.DrawSpeedo(d, set.retro ? Vector2{W - 200 * s, H - 190 * s} : Vector2{W - 296 * s, H - 72 * s}, 1.0f);
+        }
     }
-    if (msgTimer > 0) hud.Text(msg, W * 0.5f, H * 0.22f, 38, WithAlpha(WHITE, Sat(msgTimer)), Align::Center);
+    if (msgTimer > 0) hud.Text(cased(msg), W * 0.5f, H * 0.2f, 38, WithAlpha(WHITE, Sat(msgTimer)), Align::Center);
     if (!frPrompt.empty()) {
         Rectangle r = PromptButton();
-        float pulse = 0.8f + 0.2f * std::sin(time * 5.0f);
-        Color c = frAction >= 10 ? FreeRoam::EventColor(frAction - 10) : Color{255, 180, 40, 255};
-        hud.Panel(r, WithAlpha(ColorScale(c, 0.35f), 0.85f), 0.25f);
-        DrawRectangleRoundedLinesEx(r, 0.25f, 8, 3 * s, WithAlpha(c, pulse));
-        const char* key = touchMode ? "TAP  " : (frOnFoot ? "E  " : "F  ");
-        hud.Text(std::string(key) + frPrompt, r.x + r.width * 0.5f, r.y + 24 * s, 30, WHITE, Align::Center, false);
+        DrawRectangleRec(r, Color{12, 15, 18, 215});
+        DrawRectangleRec({r.x, r.y + r.height - 5 * s, r.width, 5 * s}, Hud::kSignal);
+        const char* key = touchMode ? "TAP" : (frOnFoot ? "E" : "F");
+        std::string text = frPrompt;
+        for (size_t k; (k = text.find("  ")) != std::string::npos;) text.erase(k, 1);
+        text = cased(text);
+        float kw = hud.Measure(key, 26) + 26 * s, tw = hud.Measure(text, 30), x = r.x + (r.width - kw - 18 * s - tw) * 0.5f, cy = r.y + r.height * 0.5f - 2 * s;
+        DrawRectangleRec({x, cy - 21 * s, kw, 42 * s}, WHITE);
+        hud.Text(key, x + kw * 0.5f, cy - 13 * s, 26, Color{16, 19, 22, 255}, Align::Center, false);
+        hud.Text(text, x + kw + 18 * s, cy - 15 * s, 30, WHITE, Align::Left, false);
     }
     if (touchMode && !frOnFoot && car.SpeedKmh() < 8.0f && frAction != 5) {
         Rectangle r = ExitButton();
-        hud.Panel(r, Color{10, 12, 16, 170}, 0.25f);
-        hud.Text("GET OUT", r.x + r.width * 0.5f, r.y + 20 * s, 26, WHITE, Align::Center, false);
+        DrawRectangleRec(r, Color{12, 15, 18, 200});
+        hud.Text(set.retro ? "GET OUT" : "Get out", r.x + r.width * 0.5f, r.y + 20 * s, 26, WHITE, Align::Center, false);
     }
     if (!touchMode) {
-        const char* help = frOnFoot ? "W/S walk   A/D turn   SHIFT run   E use   ESC pause"
-                                    : "drive to a marker to start an event   F get out   C camera   R reset   ESC pause";
-        hud.Text(help, W * 0.5f, H - 40 * s, 18, Color{220, 220, 220, 170}, Align::Center);
+        const char* help = frOnFoot ? "W S walk    A D turn    Shift run    E use    Esc pause"
+                                    : "Drive to a marker to start an event    F get out    C camera    R reset    Esc pause";
+        hud.Text(help, 48 * s, H - 48 * s, 21, Color{232, 233, 229, 190}, Align::Left);
     } else if (frOnFoot) {
-        hud.Text("STEER = TURN    GAS = WALK    HAND = RUN", 320 * s, H - 300 * s, 18, Color{255, 255, 255, 150}, Align::Center, false);
+        hud.Text("Steer to turn    Gas to walk    Hand to run", 320 * s, H - 300 * s, 22, Color{255, 255, 255, 150}, Align::Center, false);
     }
 }
 
@@ -4681,62 +4828,58 @@ void Game::UpdateKiosk(float dt) {
 void Game::DrawKiosk() {
     float s = hud.Scale();
     float W = (float)GetScreenWidth(), H = (float)GetScreenHeight();
-    DrawRectangle(0, 0, (int)W, (int)H, Color{4, 10, 18, 190});
-    hud.Text("GARAGE KIOSK", 60 * s, 50 * s, 56, Color{120, 210, 255, 255});
+    auto cased = [&](const std::string& t) { return set.retro ? t : Sentence(t); };
+    const Color soft{232, 233, 229, 200}, plate{12, 15, 18, 200};
+    DrawRectangleGradientH(0, 0, (int)(W * 0.55f), (int)H, Color{8, 11, 13, 245}, Color{8, 11, 13, 200});
+    DrawRectangleGradientH((int)(W * 0.55f), 0, (int)(W * 0.45f) + 1, (int)H, Color{8, 11, 13, 200}, Color{8, 11, 13, 120});
+    hud.Text(set.retro ? "YOUR CARS" : "Your cars", 60 * s, 40 * s, 72, WHITE);
     char cb[64];
-    std::snprintf(cb, sizeof(cb), "BALANCE  %d CR", credits);
-    hud.Text(cb, 60 * s, 116 * s, 24, Color{120, 230, 140, 255});
+    std::snprintf(cb, sizeof(cb), "%d credits", credits);
+    hud.Text(cb, 64 * s, 118 * s, 28, soft);
     for (int i = 0; i < kCarCount; ++i) {
         Rectangle row{60 * s, 170 * s + i * 58 * s, 640 * s, 48 * s};
         bool sel = i == kioskSel;
-        hud.Panel(row, sel ? Color{60, 150, 220, 200} : Color{16, 24, 34, 200}, 0.2f);
-        DrawRectangle((int)(row.x + 10 * s), (int)(row.y + 10 * s), (int)(10 * s), (int)(28 * s), Liveries()[paint[i]].body);
-        hud.Text(kCars[i].name, row.x + 36 * s, row.y + 10 * s, 24, WHITE, Align::Left, false);
+        if (sel) hud.Slab(Rectangle{-30 * s, row.y - 3 * s, row.x + row.width + 30 * s, row.height + 6 * s}, Hud::kSignal);
+        DrawRectangleRec({row.x + 4 * s, row.y + 10 * s, 28 * s, 28 * s}, Liveries()[paint[i]].body);
+        hud.Text(cased(kCars[i].name), row.x + 46 * s, row.y + 8 * s, 32, WHITE, Align::Left, false);
         std::string tag;
-        Color tc{200, 200, 210, 255};
-        if (set.bay[0] == i) { tag = "BAY 1"; tc = Color{255, 200, 60, 255}; }
-        else if (set.bay[1] == i) { tag = "BAY 2"; tc = Color{255, 200, 60, 255}; }
-        else if (owned[i]) tag = "IN STORAGE";
-        else { tag = std::to_string(kCars[i].price) + " CR"; tc = credits >= kCars[i].price ? Color{120, 230, 140, 255} : Color{230, 120, 100, 255}; }
-        hud.Text(tag, row.x + row.width - 20 * s, row.y + 12 * s, 20, tc, Align::Right, false);
+        Color tc = sel ? WHITE : soft;
+        if (set.bay[0] == i) tag = "Bay 1";
+        else if (set.bay[1] == i) tag = "Bay 2";
+        else if (owned[i]) tag = "In storage";
+        else { tag = std::to_string(kCars[i].price) + " credits"; if (!sel && credits < kCars[i].price) tc = Color{232, 233, 229, 110}; }
+        hud.Text(tag, row.x + row.width - 20 * s, row.y + 11 * s, 26, tc, Align::Right, false);
     }
-    // the selected car
     const CarDef& c = kCars[kioskSel];
-    Rectangle card{740 * s, 170 * s, 620 * s, H - 450 * s};
-    hud.Panel(card, Color{10, 16, 24, 220}, 0.06f);
-    hud.Text(c.name, card.x + 24 * s, card.y + 20 * s, 36, WHITE, Align::Left, false);
-    hud.Text(kClassNames[c.cls], card.x + 24 * s, card.y + 66 * s, 22, Color{255, 190, 60, 255}, Align::Left, false);
-    static const char* kStat[4] = {"POWER", "LIGHTNESS", "GRIP", "SLIDE"};
+    float x = 780 * s, y = 170 * s;
+    hud.Text(cased(c.name), x, y, 64, WHITE);
+    hud.Text(cased(kClassNames[c.cls]), x + 3 * s, y + 72 * s, 26, soft);
+    hud.Text(kClassBlurb[c.cls], x + 3 * s, y + 106 * s, 24, soft);
+    static const char* kStat[4] = {"Power", "Lightness", "Grip", "Slide"};
     float stats[4] = {kClassStats[c.cls][0] * c.power, kClassStats[c.cls][1], kClassStats[c.cls][2] * c.grip, kClassStats[c.cls][3]};
     for (int k = 0; k < 4; ++k) {
-        float y = card.y + 112 * s + k * 36 * s;
-        hud.Text(kStat[k], card.x + 24 * s, y, 18, Color{200, 200, 210, 255}, Align::Left, false);
-        Rectangle bar{card.x + 170 * s, y + 4 * s, 380 * s, 14 * s};
-        DrawRectangleRec(bar, Color{40, 42, 48, 255});
-        DrawRectangle((int)bar.x, (int)bar.y, (int)(bar.width * Sat(stats[k])), (int)bar.height, Color{90, 190, 255, 255});
+        float yy = y + 170 * s + k * 46 * s;
+        hud.Text(kStat[k], x + 3 * s, yy, 26, WHITE);
+        DrawRectangleRec({x + 180 * s, yy + 11 * s, 420 * s, 6 * s}, Color{255, 255, 255, 50});
+        DrawRectangleRec({x + 180 * s, yy + 11 * s, 420 * s * Sat(stats[k]), 6 * s}, WHITE);
     }
-    hud.Text(kClassBlurb[c.cls], card.x + 24 * s, card.y + 270 * s, 16, Color{220, 220, 220, 220}, Align::Left, false);
+    auto button = [&](Rectangle r, const std::string& t, bool on) {
+        DrawRectangleRec(r, on ? Hud::kSignal : plate);
+        hud.Text(t, r.x + r.width * 0.5f, r.y + r.height * 0.5f - 16 * s, 32, on ? WHITE : soft, Align::Center, false);
+    };
     if (owned[kioskSel]) {
-        Rectangle bay1{740 * s, H - 250 * s, 300 * s, 70 * s}, bay2{1060 * s, H - 250 * s, 300 * s, 70 * s};
-        for (int b = 0; b < 2; ++b) {
-            Rectangle r = b == 0 ? bay1 : bay2;
-            bool here = set.bay[b] == kioskSel;
-            hud.Panel(r, here ? Color{60, 60, 64, 200} : Color{60, 150, 220, 230}, 0.25f);
-            hud.Text(here ? (b == 0 ? "IN BAY 1" : "IN BAY 2") : (b == 0 ? "PUT IN BAY 1" : "PUT IN BAY 2"), r.x + r.width * 0.5f, r.y + 20 * s, 26, WHITE,
-                     Align::Center, false);
-        }
+        button({740 * s, H - 250 * s, 300 * s, 70 * s}, set.bay[0] == kioskSel ? "In bay 1" : "Put in bay 1", set.bay[0] != kioskSel);
+        button({1060 * s, H - 250 * s, 300 * s, 70 * s}, set.bay[1] == kioskSel ? "In bay 2" : "Put in bay 2", set.bay[1] != kioskSel);
     } else {
-        Rectangle buy{740 * s, H - 250 * s, 620 * s, 70 * s};
-        bool can = credits >= c.price;
-        hud.Panel(buy, can ? Color{60, 170, 90, 230} : Color{90, 60, 60, 220}, 0.25f);
-        hud.Text("BUY  " + std::to_string(c.price) + " CR", buy.x + buy.width * 0.5f, buy.y + 20 * s, 28, WHITE, Align::Center, false);
+        button({740 * s, H - 250 * s, 620 * s, 70 * s}, "Buy for " + std::to_string(c.price) + " credits", credits >= c.price);
     }
-    Rectangle close{W - 260 * s, 40 * s, 220 * s, 64 * s};
-    hud.Panel(close, Color{16, 24, 34, 220}, 0.25f);
-    hud.Text("CLOSE", close.x + close.width * 0.5f, close.y + 16 * s, 30, WHITE, Align::Center, false);
-    if (kioskMsgT > 0) hud.Text(kioskMsg, W * 0.5f, H - 150 * s, 26, WithAlpha(Color{255, 220, 120, 255}, Sat(kioskMsgT)), Align::Center);
-    hud.Text(touchMode ? "TAP A CAR, THEN A BAY  -  ONLY TWO CARS FIT IN THE GARAGE" : "UP/DOWN choose   1 / 2 put in bay   ENTER buy   ESC close",
-             W * 0.5f, H - 60 * s, 18, Color{200, 210, 220, 200}, Align::Center);
+    button({W - 260 * s, 40 * s, 220 * s, 64 * s}, "Close", false);
+    if (kioskMsgT > 0) {
+        std::string m = kioskMsg;
+        for (size_t k; (k = m.find("  ")) != std::string::npos;) m.erase(k, 1);
+        hud.Text(cased(m), 740 * s, H - 160 * s, 30, WithAlpha(WHITE, Sat(kioskMsgT)), Align::Left);
+    }
+    hud.Text(touchMode ? "Tap a car, then a bay. Two cars fit in the garage." : "Up and down choose    1 or 2 put in bay    Enter buy    Esc close", 60 * s, H - 56 * s, 22, soft, Align::Left);
 }
 
 // Drift scoring: points flow while the car is sideways at speed on the course; the combo multiplier climbs the

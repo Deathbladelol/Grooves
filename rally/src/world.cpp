@@ -244,6 +244,7 @@ float World::CoarseTrackDist(float x, float z) const {
 
 float World::NaturalHeight(float x, float z) const {
     if (design) return DesignNatural(x, z);
+    if (theme->roadStyle == 1) return 0.0f;  // the city stands on level ground
     const Theme& t = *theme;
     float amp = t.terrainAmp;
     float h = Fbm(x * 0.0024f, z * 0.0024f, seed, 5) * 34.0f * amp;
@@ -474,7 +475,7 @@ void World::BuildHeightfield() {
         }
         ++jumps;
     }
-    for (int i = 0; i < n; ++i) track[i].pos.y = rh[i];
+    for (int i = 0; i < n; ++i) track[i].pos.y = theme->roadStyle == 1 ? 0.0f : rh[i];
     if (design) {
         BuildSideRoads();
         // the side roads count as roads for the scenery too
@@ -579,6 +580,19 @@ void World::BuildHeightfield() {
             roadAmt[k] = 1.0f - SmoothStep(roadHalfWidth - 0.2f, roadHalfWidth + 1.2f, d);
             if (onShort[k]) roadAmt[k] *= 0.45f;  // loose, rutted surface: less grip than the stage itself
         }
+    streets.clear(); lots.clear(); alleys.clear(); walkers.clear();
+    if (theme->roadStyle == 1) {
+        PlanCity();
+        // pavements stand a kerb's height above the asphalt, everywhere away from the streets
+        for (int gz = 0; gz < res; ++gz)
+            for (int gx = 0; gx < res; ++gx) {
+                size_t k = (size_t)gz * res + gx;
+                float x = -half + gx * cell, z = -half + gz * cell;
+                float d = std::min(roadDist[k] - roadHalfWidth, StreetDistance(x, z));
+                heights[k] = kKerb * SmoothStep(0.9f, 2.5f, d);
+                roadAmt[k] = 1.0f;  // all of it is hard ground
+            }
+    }
     if (garage.on) FlattenGarage(heights);
     if (design) {
         FlattenPads();
@@ -1377,7 +1391,6 @@ void World::BuildScenery(Rng& rng, bool meshes) {
     spectators.clear();
     people.clear();
     keepOut.clear();
-    junctions.clear();
 
     const int regionsPerSide = 8;
     const float regionSize = size / regionsPerSide;
@@ -1394,6 +1407,7 @@ void World::BuildScenery(Rng& rng, bool meshes) {
     if (t.roadStyle > 0) {
         Rng sr(seed * 3u + 11u);
         glassOut = &water;
+        if (t.roadStyle == 1) BuildCity(meshes, props, foliage, glow, water, region);
         BuildTarmacScenery(sr, meshes, props, foliage, glow, region);
         glassOut = nullptr;
         if (meshes) FlushChunks(props, foliage, glow, water);
@@ -1674,7 +1688,7 @@ void World::BuildScenery(Rng& rng, bool meshes) {
     // --- Verge vegetation: grass tufts, ferns and pebbles along both edges of the road. Blade tips carry a
     // vertex alpha below 1, which the shader reads as how far they bend in the wind. Separate random stream so
     // obstacles stay identical with and without meshes.
-    if (meshes) {
+    if (meshes && t.roadStyle != 1) {
 #if defined(DUSTLINE_LIGHT)
         const float step = 2.4f;
 #else
@@ -1746,7 +1760,7 @@ void World::BuildScenery(Rng& rng, bool meshes) {
     }
     // --- Marker poles every ~24 m, alternating sides
     for (int i = 6; i < n; i += 12) {
-        if (busy[i]) continue;
+        if (busy[i] || t.roadStyle == 1) continue;
         const TrackSample& s = track[i];
         float side = ((i / 12) & 1) ? 1.0f : -1.0f;
         Vector3 p = Vector3Add(s.pos, Vector3Scale(s.right, side * (rhw + 1.4f)));

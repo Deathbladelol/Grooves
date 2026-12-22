@@ -13,7 +13,13 @@ namespace rally {
 
 class Crowd {
 public:
+#if defined(DUSTLINE_LIGHT)
+    static constexpr int kMaxVerts = 200000;
+    static constexpr float kNearRange = 5.0f, kMidRange = 15.0f;
+#else
     static constexpr int kMaxVerts = 260000;
+    static constexpr float kNearRange = 9.0f, kMidRange = 26.0f;
+#endif
 
     void Reset(const World& w) {
         state.assign(w.people.size(), State{});
@@ -70,7 +76,7 @@ public:
                     if (near) flashes.push_back(Vector3Add(p.pos, {0, 1.6f * p.scale, 0}));
                 }
             }
-            if (!near || (int)mb.Count() > kMaxVerts - 12000) continue;
+            if (!near || (int)mb.Count() > kMaxVerts - 42000) continue;
             float t = time + s.phase;
             float hop = s.cheer * std::max(0.0f, std::sin(t * 9.0f)) * 0.12f + s.scare * std::fabs(std::sin(t * 6.0f)) * 0.25f;
             Vector3 base = Vector3Add(p.pos, Vector3Scale(p.away, s.back));
@@ -78,7 +84,7 @@ public:
             float lean = -s.scare * 0.25f;  // flinch away
             Matrix xf = MatrixMultiply(MatrixRotateX(lean), MatrixMultiply(MatrixRotateY(p.yaw + std::sin(t * 0.7f) * 0.15f), MatrixTranslate(base.x, base.y, base.z)));
             float sc = p.scale;
-            bool detailed = dx * dx + dz * dz < 32.0f * 32.0f;
+            bool detailed = dx * dx + dz * dz < kMidRange * kMidRange;
             HumanLook look = HumanLookFrom((uint32_t)i, p.jacket, p.skin, sc);
             HumanPose pose;
             // weight shifts from foot to foot while idle; arms up and waving when cheering; covering up when scared
@@ -95,7 +101,7 @@ public:
                 pose.elbow[side] = 0.25f + s.scare * 1.7f + raise * 0.35f;
             }
             pose.headYaw = std::sin(t * 0.37f) * 0.35f * (1.0f - s.cheer);
-            HumanHands hh = BuildHuman(mb, xf, look, pose, detailed, dx * dx + dz * dz < 14.0f * 14.0f ? 1 : 0);
+            HumanHands hh = BuildHuman(mb, xf, look, pose, detailed, dx * dx + dz * dz < kNearRange * kNearRange ? 1 : 0);
             if (p.hasFlag) {
                 // a flag on a pole held in the right hand, flapping
                 Vector3 h0 = hh.hand[1];
@@ -116,6 +122,46 @@ public:
                 mb.TriN(a, c2, b, nb, nb, nb, p.flag, p.flag, p.flag);
                 mb.TriN(a, d2, c2, nb, nb, nb, p.flag, p.flag, p.flag);
             }
+        }
+        // people out walking: a steady stride along the pavement, stepping aside for a car that mounts the kerb
+        const float total = w.walkers.empty() ? 1.0f : w.TrackLength();
+        if (aside.size() != w.walkers.size()) aside.assign(w.walkers.size(), 0.0f);
+        for (size_t i = 0; i < w.walkers.size(); ++i) {
+            const World::Walker& k = w.walkers[i];
+            float s = std::fmod(k.s + k.speed * time, total);
+            if (s < 0) s += total;
+            float side = k.lat > 0 ? 1.0f : -1.0f;
+            Vector3 p = w.PointAt(s, k.lat);
+            float dx = p.x - camPos.x, dz = p.z - camPos.z, d2 = dx * dx + dz * dz;
+            if (d2 > 90.0f * 90.0f) continue;
+            float want = 0;
+            for (size_t c = 0; c < carPos.size(); ++c) {
+                float ex = p.x - carPos[c].x, ez = p.z - carPos[c].z, e2 = ex * ex + ez * ez;
+                float sp = carVel[c].x * carVel[c].x + carVel[c].z * carVel[c].z;
+                if (e2 < 25.0f && sp > 1.0f) want = 1.0f;
+            }
+            aside[i] += (want - aside[i]) * std::min(1.0f, dt * (want > aside[i] ? 7.0f : 0.8f));
+            float lat = k.lat + side * std::min(aside[i] * 1.4f, std::max(0.0f, w.roadHalfWidth + 4.45f - std::fabs(k.lat)));
+            p = w.PointAt(s, lat);
+            if ((int)mb.Count() > kMaxVerts - 42000) break;
+            float ground = std::min(w.Height(p.x, p.z) + 0.015f, 0.145f);
+            Vector3 tan = w.TangentAt(s);
+            float yaw = std::atan2(tan.x, tan.z) + (k.speed < 0 ? kPi : 0.0f);
+            HumanPose pose;
+            float ph = (time + k.phase) * std::fabs(k.speed) / 0.74f * kPi;  // one step every 74 cm
+            for (int e = 0; e < 2; ++e) {
+                float q = ph + (e ? kPi : 0.0f), sw = std::sin(q);
+                pose.legPitch[e] = sw * 0.42f;
+                pose.knee[e] = 0.06f + 0.62f * std::max(0.0f, std::sin(q + 1.3f));
+                pose.armPitch[e] = -sw * 0.36f + 0.03f;
+                pose.armRoll[e] = 0.09f;
+                pose.elbow[e] = 0.28f + 0.1f * std::max(0.0f, -sw);
+            }
+            pose.lean = 0.03f;
+            pose.bob = std::fabs(std::cos(ph)) * 0.028f;
+            pose.headYaw = std::sin(time * 0.31f + k.phase) * 0.22f;
+            Matrix xf = MatrixMultiply(MatrixRotateY(yaw), MatrixTranslate(p.x, ground, p.z));
+            BuildHuman(mb, xf, HumanLookFrom((uint32_t)(i * 13 + 5), k.jacket, k.skin, k.scale), pose, d2 < kMidRange * kMidRange, d2 < kNearRange * kNearRange ? 1 : 0);
         }
         int n = std::min((int)mb.Count(), kMaxVerts);
         verts.resize((size_t)n * 3);
@@ -142,6 +188,7 @@ private:
         float cheer = 0, scare = 0, back = 0, phase = 0, flashT = 0;
     };
     std::vector<State> state;
+    std::vector<float> aside;  // how far each walker has stepped away from the road, 0..1
     MeshBuilder mb;
     Mesh mesh{};
     bool ready = false;

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "mesh_builder.hpp"
+#include "people.hpp"
 
 namespace rally {
 
@@ -15,6 +16,8 @@ struct HumanLook {
     Color eyes{70, 50, 30, 255};
     float beard = 0.0f;   // 0 clean shaven .. 1 full beard
     float age = 0.0f;     // 0..1: deeper creases, greyer brows
+    int model = -1;       // which figure (kManA..), -1 = picked from the hair style
+    Color trim{30, 32, 38, 255};
 };
 
 struct HumanPose {
@@ -273,9 +276,165 @@ inline void TagSkinByColour(MeshBuilder& mb, size_t from, Color skin) {
 }
 }  // namespace human_detail
 
+constexpr unsigned char kMatCloth = 248;
+
+// a posed figure: shared scratch buffers, valid until the next call
+struct PosedPerson {
+    std::vector<Vector3> pos, nrm;
+    std::vector<Color> col;
+    const std::vector<uint16_t>* idx = nullptr;
+    HumanHands hands{};
+    Matrix head{};
+    const PersonModel* model = nullptr;
+};
+
+inline int PersonModelFor(const HumanLook& L) {
+    if (L.model >= 0) return L.model;
+    uint32_t v = (uint32_t)L.top.r * 7u + L.skin.g * 3u + L.legs.b;
+    if (L.hairStyle == 1) return v % 2 ? kWomanTail : kWomanLong;
+    if (L.hairStyle == 3) return kManBald;
+    return v % 2 ? kManA : kManB;
+}
+
+// detail: 3 the player, 2 near, 1 middle distance, 0 far. False when the figure's file is missing.
+inline bool PosePerson(PosedPerson& out, const Matrix& root, const HumanLook& L, const HumanPose& P, int detail) {
+    const PersonModel& m = GetPerson(PersonModelFor(L));
+    if (!m.ok) return false;
+    const PersonLod& l = m.lods[std::clamp((int)m.lods.size() - 1 - detail, 0, (int)m.lods.size() - 1)];
+    const std::vector<Vector3>& J = m.joints;
+    const float s = L.scale;
+    enum { PELVIS, CHEST, HEAD, UARM, FARM, HAND, THIGH = 9, SHIN, FOOT };
+    Matrix M[15];
+    auto at = [](Vector3 rest, Quaternion q, Vector3 to) {
+        return MatrixMultiply(MatrixMultiply(MatrixTranslate(-rest.x, -rest.y, -rest.z), QuaternionToMatrix(q)), MatrixTranslate(to.x, to.y, to.z));
+    };
+    auto dir = [](Vector3 a, Vector3 b) { return Vector3Normalize(Vector3Subtract(b, a)); };
+    // the hips and shoulders turn against each other as the legs swing
+    float stride = P.legPitch[1] - P.legPitch[0];
+    Quaternion qp = QuaternionFromAxisAngle({0, 1, 0}, -stride * 0.10f), qc = QuaternionFromAxisAngle({0, 1, 0}, stride * 0.12f);
+    Quaternion qh = QuaternionFromAxisAngle({0, 1, 0}, P.headYaw);
+    // legs first: they decide how high the hips ride so the lower foot stays on the ground
+    Vector3 hip[2], kn[2], an[2];
+    float low = 9.0f;
+    for (int side = 0; side < 2; ++side) {
+        int b = side == 1 ? THIGH : THIGH + 3;
+        float sx = side == 1 ? 1.0f : -1.0f;
+        hip[side] = Vector3Add(J[PELVIS], Vector3RotateByQuaternion(Vector3Subtract(J[b], J[PELVIS]), qp));
+        kn[side] = Vector3Add(hip[side], Vector3Scale(human_detail::LimbDir(P.legPitch[side], sx * 0.05f), Vector3Distance(J[b], J[b + 1])));
+        an[side] = Vector3Add(kn[side], Vector3Scale(human_detail::LimbDir(P.legPitch[side] - P.knee[side], sx * 0.03f), Vector3Distance(J[b + 1], J[b + 2])));
+        low = std::min(low, an[side].y);
+    }
+    Vector3 up{0, J[FOOT].y - low + P.bob * 0.35f, 0};
+    Vector3 pel = Vector3Add(J[PELVIS], up), che = Vector3Add(J[CHEST], up);
+    M[PELVIS] = at(J[PELVIS], qp, pel);
+    M[CHEST] = at(J[CHEST], qc, che);
+    Vector3 hd = Vector3Add(che, Vector3RotateByQuaternion(Vector3Subtract(J[HEAD], J[CHEST]), qc));
+    M[HEAD] = at(J[HEAD], qh, hd);
+    Vector3 wrist[2], fdir[2];
+    for (int side = 0; side < 2; ++side) {
+        float sx = side == 1 ? 1.0f : -1.0f;
+        int b = side == 1 ? THIGH : THIGH + 3;
+        Vector3 h = Vector3Add(hip[side], up), k = Vector3Add(kn[side], up), a = Vector3Add(an[side], up);
+        M[b] = at(J[b], QuaternionFromVector3ToVector3(dir(J[b], J[b + 1]), dir(h, k)), h);
+        M[b + 1] = at(J[b + 1], QuaternionFromVector3ToVector3(dir(J[b + 1], J[b + 2]), dir(k, a)), k);
+        float fp = P.legPitch[side] - P.knee[side];
+        M[b + 2] = at(J[b + 2], QuaternionFromAxisAngle({1, 0, 0}, -std::clamp(fp * 0.6f, -0.5f, 0.6f)), a);
+        b = side == 1 ? UARM : UARM + 3;
+        Vector3 du = human_detail::LimbDir(P.armPitch[side], P.armRoll[side] + 0.09f);
+        du.x *= sx;
+        Vector3 df = human_detail::LimbDir(P.armPitch[side] + P.elbow[side], P.armRoll[side] * 0.85f + 0.02f);
+        df.x *= sx;
+        Vector3 sh = Vector3Add(che, Vector3RotateByQuaternion(Vector3Subtract(J[b], J[CHEST]), qc));
+        // a raised arm lifts its shoulder with it
+        sh.y += 0.05f * SmoothStep(-0.2f, 0.9f, du.y);
+        Vector3 el = Vector3Add(sh, Vector3Scale(du, Vector3Distance(J[b], J[b + 1])));
+        Vector3 wr = Vector3Add(el, Vector3Scale(df, Vector3Distance(J[b + 1], J[b + 2])));
+        Quaternion qu = QuaternionFromVector3ToVector3(dir(J[b], J[b + 1]), du), qf = QuaternionFromVector3ToVector3(dir(J[b + 1], J[b + 2]), df);
+        M[b] = at(J[b], qu, sh);
+        M[b + 1] = at(J[b + 1], qf, el);
+        M[b + 2] = at(J[b + 2], qf, wr);
+        wrist[side] = wr;
+        fdir[side] = df;
+    }
+    Matrix body = MatrixMultiply(MatrixMultiply(MatrixScale(s, s, s), MatrixRotateX(P.lean)), root);
+    for (int side = 0; side < 2; ++side) {
+        out.hands.hand[side] = Vector3Transform(Vector3Add(wrist[side], Vector3Scale(fdir[side], 0.08f)), body);
+        out.hands.forearm[side] = human_detail::Nrm(body, fdir[side]);
+    }
+    for (Matrix& q : M) q = MatrixMultiply(q, body);
+    out.head = M[HEAD];
+    out.model = &m;
+    out.idx = &l.idx;
+    // colours by region: skin top legs shoe sole hair white iris pupil lips brow trim lash
+    Color hair = ColorMix(L.hair, Rgb(150, 148, 146), L.age > 0.6f ? (L.age - 0.6f) * 1.6f : 0.0f);
+    Color lips = ColorMix(ColorScale(L.skin, 0.80f), Rgb(150, 62, 62), 0.38f), sole = Rgb(222, 220, 212);
+    const Color base[13] = {L.skin, L.top, L.legs, L.shoes, sole, hair, Rgb(226, 220, 214), L.eyes, Rgb(8, 7, 7), lips, ColorScale(hair, 0.85f), L.trim, Rgb(20, 16, 14)};
+    const unsigned char tag[13] = {kMatSkin, kMatCloth, kMatCloth, 255, 255, kMatHair, 255, 255, 255, kMatSkin, 255, kMatCloth, 255};
+    const int n = l.Count();
+    out.pos.resize(n); out.nrm.resize(n); out.col.resize(n);
+    for (int i = 0; i < n; ++i) {
+        const float px = l.pos[i * 3] / 8000.0f, py = l.pos[i * 3 + 1] / 8000.0f, pz = l.pos[i * 3 + 2] / 8000.0f;
+        const float nx = l.nrm[i * 3], ny = l.nrm[i * 3 + 1], nz = l.nrm[i * 3 + 2];
+        Vector3 p{}, q{};
+        for (int k = 0; k < 3; ++k) {
+            float w = l.weight[i * 3 + k] / 255.0f;
+            if (w <= 0.0f) continue;
+            const Matrix& A = M[l.joint[i * 3 + k]];
+            p.x += w * (A.m0 * px + A.m4 * py + A.m8 * pz + A.m12);
+            p.y += w * (A.m1 * px + A.m5 * py + A.m9 * pz + A.m13);
+            p.z += w * (A.m2 * px + A.m6 * py + A.m10 * pz + A.m14);
+            q.x += w * (A.m0 * nx + A.m4 * ny + A.m8 * nz);
+            q.y += w * (A.m1 * nx + A.m5 * ny + A.m9 * nz);
+            q.z += w * (A.m2 * nx + A.m6 * ny + A.m10 * nz);
+        }
+        out.pos[i] = p;
+        out.nrm[i] = Vector3Normalize(q);
+        int r = std::min<int>(l.region[i], 12);
+        float b = l.blend[i] / 255.0f;
+        Color c = base[r];
+        unsigned char a = tag[r];
+        if (r == 0) c = ColorMix(c, hair, b * (0.12f + 0.5f * L.beard));
+        else if (r == 9) c = ColorMix(L.skin, c, b);
+        else if (r == 5 || r == 10) { c = ColorMix(c, L.skin, b); if (b > 0.5f) a = kMatSkin; }
+        c = ColorScale(c, l.shade[i] / 200.0f);
+        c.a = a;
+        out.col[i] = c;
+    }
+    return true;
+}
+
 // face: 0 simple head, 1 sculpted face (crowd close-ups), 2 dense sculpted face (the player's walker)
 inline HumanHands BuildHuman(MeshBuilder& mb, const Matrix& root, const HumanLook& L, const HumanPose& P, bool detailed, int face = 0) {
     const float s = L.scale;
+    static PosedPerson fig;
+    if (PosePerson(fig, root, L, P, face > 1 ? 3 : face == 1 ? 2 : detailed ? 1 : 0)) {
+        for (size_t i = 0; i + 2 < fig.idx->size(); i += 3) {
+            int a = (*fig.idx)[i], b = (*fig.idx)[i + 1], c = (*fig.idx)[i + 2];
+            mb.TriN(fig.pos[a], fig.pos[b], fig.pos[c], fig.nrm[a], fig.nrm[b], fig.nrm[c], fig.col[a], fig.col[b], fig.col[c]);
+        }
+        if (L.hairStyle == 2) {
+            // a cap pulled down over the hair: six-panel crown and a curved peak
+            size_t mark = mb.Count();
+            Vector3 c = fig.model->capC, r{fig.model->capR.x + 0.007f, fig.model->capR.y + 0.010f, fig.model->capR.z + 0.008f};
+            HumanEllipsoid(mb, fig.head, c, r, detailed ? 20 : 10, detailed ? 12 : 6, L.cap, 0.02f);
+            const int k = detailed ? 10 : 4;
+            for (int i = 0; i < k; ++i) {
+                auto rim = [&](int q, float out2, Vector3& p) {
+                    float t = -0.95f + 1.9f * q / k;
+                    float len = out2 * 0.075f * std::sqrt(std::max(0.0f, 1.0f - t * t * 0.95f));
+                    p = Vector3Transform({c.x + std::sin(t) * r.x, c.y + 0.004f - out2 * 0.012f - 0.012f * t * t, c.z + std::cos(t) * r.z + len}, fig.head);
+                };
+                Vector3 a, b, d, e;
+                rim(i, 0, a); rim(i + 1, 0, b); rim(i, 1, d); rim(i + 1, 1, e);
+                Vector3 n = human_detail::Nrm(fig.head, {0, 1, 0.1f}), nd = Neg(n);
+                Color pc = ColorScale(L.cap, 0.85f), un = ColorScale(L.cap, 0.4f);
+                mb.TriN(a, d, e, n, n, n, pc, pc, pc); mb.TriN(a, e, b, n, n, n, pc, pc, pc);
+                mb.TriN(a, e, d, nd, nd, nd, un, un, un); mb.TriN(a, b, e, nd, nd, nd, un, un, un);
+            }
+            human_detail::TagRange(mb, mark, kMatCloth);
+        }
+        return fig.hands;
+    }
     const int seg = detailed ? 8 : 5;
     Matrix body = MatrixMultiply(MatrixMultiply(MatrixRotateX(P.lean), MatrixTranslate(0, P.bob, 0)), root);
     HumanHands out{};

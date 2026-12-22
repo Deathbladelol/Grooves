@@ -1,0 +1,2 @@
+People: derived from the MakeHuman base mesh, targets and rig (CC0 1.0, github.com/makehumancommunity/makehuman)
+with tools/people/bake.py (clothes, shoes and hair are made by that script).

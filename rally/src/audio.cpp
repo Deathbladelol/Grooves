@@ -30,11 +30,20 @@ static bool LoadLoop(const char* name, std::vector<float>& out, float& rate) {
 }
 
 bool AudioEngine::LoadEngineSamples() {
-    // Both loops were pitch-flattened from the engine recording: the outside exhaust at a steady 1610 rpm
-    // and the onboard sound under load at 5325 rpm (see tools/make_engine_loops.py).
-    loLoop.nativeRpm = 1612.0f;
-    hiLoop.nativeRpm = 5325.0f;
-    samples = LoadLoop("engine_low.wav", loLoop.data, loLoop.rate) && LoadLoop("engine_high.wav", hiLoop.data, hiLoop.rate);
+    // stretches of the owner's recording, each at the engine speed it was flattened to (tools/make_engine_loops.py)
+    static const float kRpm[kBands] = {1624.0f, 2480.0f, 3800.0f, 4950.0f, 5600.0f};
+    samples = true;
+    for (int i = 0; i < kBands; ++i) {
+        float rate = 32000.0f;
+        std::string name = "engine_" + std::to_string(i + 1) + ".wav";
+        if (!LoadLoop(name.c_str(), band[i].data, rate)) { samples = false; break; }
+        band[i].per = (int)std::lround(rate * 120.0f / kRpm[i]);
+        band[i].nativeRpm = rate * 120.0f / band[i].per;
+        band[i].cycles = std::max(1, (int)band[i].data.size() / band[i].per);
+        band[i].data.resize((size_t)band[i].cycles * band[i].per);
+    }
+    float rate = 32000.0f;
+    if (!LoadLoop("engine_start.wav", startWav, rate)) startWav.clear();
     if (!samples) TraceLog(LOG_INFO, "Dustline: engine recordings not found, using the synthesised engine");
     return samples;
 }
@@ -119,6 +128,7 @@ void AudioEngine::Render(float* out, unsigned int frames) {
     bool isPaused = paused.load();
     bool lofiOn = lofi.load();
     float vol = master.load();
+    if (pendingStart.exchange(false) && !startWav.empty()) { startPos = 0.0f; sEngine = 1.0f; }
     float imp = pendingImpact.exchange(0.0f);
     if (imp > 0.5f) {
         impactEnv = 1.0f;
@@ -196,19 +206,43 @@ void AudioEngine::Render(float* out, unsigned int frames) {
             lp2 += a * (lp1 - lp2);
             float engine = std::tanh(lp2 * 2.2f) * (0.45f + 0.55f * sThr) * 0.85f;
             if (samples) {
-                // recorded engine: the game's 950-7800 rpm range is mapped onto what the recording covers, the
-                // outside exhaust loop carries the bottom end and hands over to the onboard pull from ~2300 rpm
-                float mapped = 1150.0f + (sRpm - 950.0f) * 0.73f;
-                float wHi = Sat((mapped - 2300.0f) / 1500.0f);
-                wHi = wHi * wHi * (3.0f - 2.0f * wHi);
-                float lo = loLoop.Next(mapped), hi = hiLoop.Next(mapped);
-                float e = lo * std::sqrt(1.0f - wHi) * 0.95f + hi * std::sqrt(wHi) * 1.0f;
-                // lifting off: quieter and darker
-                float fcs = 600.0f + 7000.0f * sThr * sThr + sRpm * 0.25f;
+                // the recording, band by band: the game's 950-7800 rpm is laid over the range the clip covers, from
+                // its idle to its redline, so the pitch is the recording's own at both ends
+                float real = 1450.0f + (sRpm - 950.0f) * (6050.0f - 1450.0f) / (7800.0f - 950.0f);
+                bandPh += real / 120.0f * dt;
+                if (bandPh >= 1.0f) {
+                    bandPh -= 1.0f;
+                    for (Band& b : band) {
+                        bandRnd = bandRnd * 1664525u + 1013904223u;
+                        b.Turn(bandRnd >> 4);
+                    }
+                }
+                float e = 0;
+                static const float kFrom[kBands] = {0.0f, 1850.0f, 2850.0f, 4150.0f, 5100.0f};  // crossfades between bands
+                static const float kTo[kBands] = {0.0f, 2300.0f, 3400.0f, 4600.0f, 5450.0f};
+                static const float kLevel[kBands] = {1.0f, 1.12f, 1.12f, 1.05f, 1.0f};
+                for (int b = 0; b < kBands; ++b) {
+                    float in = b == 0 ? 1.0f : Sat((real - kFrom[b]) / (kTo[b] - kFrom[b]));
+                    float out = b == kBands - 1 ? 0.0f : Sat((real - kFrom[b + 1]) / (kTo[b + 1] - kFrom[b + 1]));
+                    if (in <= 0.0f || out >= 1.0f) continue;
+                    e += band[b].Sample(bandPh) * std::sqrt(in * (1.0f - out)) * kLevel[b];
+                }
+                // foot off: the same engine, quieter and with the top rolled off
+                float fcs = std::min(15000.0f, 1500.0f + 16000.0f * sThr + sRpm * 0.2f);
                 float as = 1.0f - std::exp(-kTwoPi * fcs / kRate);
                 smpLp1 += as * (e - smpLp1);
-                smpLp2 += as * (smpLp1 - smpLp2);
-                engine = smpLp2 * (0.42f + 0.58f * sThr) * 0.95f;
+                smpLp2 = sThr > 0.8f ? smpLp1 + (e - smpLp1) * (sThr - 0.8f) * 5.0f : smpLp1;
+                engine = smpLp2 * (0.55f + 0.45f * sThr) * 2.3f;
+                if (startPos >= 0.0f) {
+                    size_t k = (size_t)startPos;
+                    if (k + 1 < startWav.size()) {
+                        float f = startPos - k, y = startWav[k] + (startWav[k + 1] - startWav[k]) * f;
+                        float left = (startWav.size() - startPos) / 32000.0f;
+                        float mixIn = 1.0f - Sat(left / 1.0f);  // the running engine takes over during the last second
+                        engine = y * 2.3f + engine * mixIn;
+                        startPos += 32000.0f / kRate;
+                    } else startPos = -1.0f;
+                }
             }
             if (lim) {
                 limiterTimer += dt;

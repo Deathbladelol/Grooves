@@ -4,6 +4,7 @@
 #pragma once
 
 #include "mesh_builder.hpp"
+#include "signtext.hpp"
 
 namespace rally {
 
@@ -65,7 +66,8 @@ inline void FacadeWindow(MeshBuilder& mb, const Matrix& xf, Vector3 t, Vector3 n
 // A complete building on a hw x hd footprint, H tall, local origin at the centre of its base.
 // shopFace: which faces get shop fronts at street level (bit 0 = +z, 1 = -z, 2 = +x, 3 = -x).
 inline void BuildFacadeBuilding(FacadeOut o, const Matrix& xf, float hw, float hd, float H, Color wc, FacadeStyle style, bool night,
-                                Rng& rng, unsigned shopFace, bool detailed = true) {
+                                Rng& rng, unsigned shopFace, bool detailed = true, unsigned blank = 0, unsigned service = 0) {
+    // blank: faces built against a neighbour (a plain party wall). service: faces on an alley or yard (small windows).
     const bool curtain = style == FacadeStyle::Curtain, masonry = style == FacadeStyle::Masonry;
     const float floorH = curtain ? 3.6f : 3.3f;
     const float ground = curtain ? 5.0f : 4.2f;
@@ -77,7 +79,7 @@ inline void BuildFacadeBuilding(FacadeOut o, const Matrix& xf, float hw, float h
     Color stone = masonry ? ColorMix(wc, Rgb(196, 188, 170), 0.65f) : ColorScale(wc, 0.86f);
     Color frame = curtain ? Rgb(150, 160, 170) : wc;
     Color glassC = curtain ? Rgb(84, 112, 136) : Rgb(46, 56, 70);
-    Color base = masonry ? ColorScale(stone, 0.82f) : Rgb(126, 124, 120);
+    Color base = masonry ? ColorScale(stone, 0.92f) : Rgb(168, 165, 158);
     // the core, set well back behind the facade plane: nothing is ever drawn a few millimetres in front of
     // another surface (that z-fights and flickers at a distance); windows sit in the plane at the back of the
     // piers, 22 cm in front of the core
@@ -90,6 +92,26 @@ inline void BuildFacadeBuilding(FacadeOut o, const Matrix& xf, float hw, float h
         float L = f < 2 ? hw : hd, D = f < 2 ? hd : hw;
         Vector3 t = T[f], n = N[f];
         bool shop = (shopFace >> f) & 1u;
+        if (((blank | service) >> f) & 1u) {
+            const bool plain = (blank >> f) & 1u;
+            Color wallC = ColorScale(masonry ? wc : ColorMix(wc, Rgb(168, 162, 152), 0.5f), 0.92f);
+            FacadeQuad(o.wall, xf, t, n, 0, H * 0.5f + 0.45f, D, L, H * 0.5f + 0.45f, wallC);
+            FacadeBlock(o.wall, xf, t, n, 0, H + 0.95f, D - 0.10f, L, 0.06f, 0.16f, stone);  // coping
+            if (plain || !detailed) continue;
+            int nb = std::max(1, (int)(2.0f * L / 4.6f));
+            for (float y = ground; y < H - 3.0f; y += floorH)
+                for (int k = 0; k < nb; ++k) {
+                    if (rng.Chance(0.3f)) continue;
+                    float u = -L + (k + 0.5f) * 2.0f * L / nb, wy = y + 1.75f;
+                    if (night && rng.Chance(0.35f)) FacadeQuad(o.glow, xf, t, n, u, wy, D + 0.03f, 0.5f, 0.75f, Rgb(255, 206, 140));
+                    else FacadeWindow(o.glass, xf, t, n, u, wy, D + 0.03f, 0.5f, 0.75f, glassC, (int)(std::fabs(u * 31.7f + y * 5.3f + xf.m12)) % 900);
+                    FacadeBlock(o.wall, xf, t, n, u, wy - 0.80f, D + 0.07f, 0.60f, 0.05f, 0.07f, stone);
+                    FacadeBlock(o.wall, xf, t, n, u, wy + 0.84f, D + 0.04f, 0.62f, 0.09f, 0.04f, stone);
+                }
+            Vector3 q0 = Vector3Add(Vector3Scale(t, -L + 0.5f), Vector3Scale(n, D + 0.10f));
+            o.wall.Cylinder(Vector3Transform(q0, xf), Vector3Transform(Vector3Add(q0, {0, H, 0}), xf), 0.06f, 0.06f, 6, Rgb(66, 68, 70), false, false);
+            continue;
+        }
         // piers: full height columns between the bays, wider at the corners
         int nb = std::max(1, (int)std::lround(2.0f * L / bayW));
         float b = 2.0f * L / nb;
@@ -120,7 +142,7 @@ inline void BuildFacadeBuilding(FacadeOut o, const Matrix& xf, float hw, float h
                 if (night && rng.Chance(0.42f)) {
                     Color lc = rng.Chance(0.3f) ? Rgb(200, 220, 255) : Rgb(255, 212, 150);
                     FacadeQuad(o.glow, xf, t, n, u, wy, D, gw, gh, lc);
-                } else if (!night && detailed && !curtain && rng.Chance(0.25f)) {
+                } else if (!night && !detailed && !curtain && rng.Chance(0.25f)) {
                     // a blind drawn part way down: blind above, glass below, side by side in the same plane
                     float drop = rng.Range(0.2f, 1.0f);
                     FacadeQuad(o.wall, xf, t, n, u, wy + gh - gh * drop, D, gw, gh * drop,
@@ -129,7 +151,7 @@ inline void BuildFacadeBuilding(FacadeOut o, const Matrix& xf, float hw, float h
                 } else if (detailed) {
                     // the room's look comes from the window's place (the random stream is left alone, so the
                     // stage's layout never depends on how detailed its buildings are)
-                    int wid = (int)std::fabs(u * 13.7f + wy * 7.31f + f * 101.0f + xf.m12 * 3.17f + xf.m14 * 1.73f) % 1000;
+                    int wid = (int)std::fabs(u * 13.7f + wy * 7.31f + f * 101.0f + xf.m12 * 3.17f + xf.m14 * 1.73f) % 900;
                     FacadeWindow(o.glass, xf, t, n, u, wy, D, gw, gh, glassC, wid);
                 } else {
                     FacadeQuad(o.glass, xf, t, n, u, wy, D, gw, gh, glassC);
@@ -143,23 +165,49 @@ inline void BuildFacadeBuilding(FacadeOut o, const Matrix& xf, float hw, float h
         FacadeBlock(o.wall, xf, t, n, 0, H + 0.45f, D - 0.12f, L, 0.45f, 0.12f, frame);
         // street level: shop fronts with frames, fascia and awnings, or a stone plinth with a few windows
         if (shop) {
-            // shop window: glass by day, lit by night (never one stacked on the other)
-            if (night) FacadeQuad(o.glow, xf, t, n, 0, ground * 0.5f - 0.2f, D + 0.02f, L - 0.1f, ground * 0.5f - 0.5f, Rgb(255, 224, 170));
-            else FacadeQuad(o.glass, xf, t, n, 0, ground * 0.5f - 0.2f, D + 0.02f, L - 0.1f, ground * 0.5f - 0.5f, Rgb(40, 52, 64));
-            int ns = std::max(1, (int)std::lround(2.0f * L / 3.4f));
+            // one pane per bay with a lit shop behind it (rooms 900 and up are shops in the shader); one bay is the door
+            int ns = std::max(1, (int)std::lround(2.0f * L / 3.0f));
             float sw = 2.0f * L / ns;
+            const int doorBay = rng.Int(0, ns - 1), shopId = 900 + rng.Int(0, 99);
+            static const Color paints[] = {Rgb(30, 44, 40), Rgb(38, 40, 46), Rgb(88, 30, 34), Rgb(28, 46, 78), Rgb(196, 190, 176), Rgb(120, 92, 58)};
+            const Color joinery = paints[rng.Int(0, 5)];
+            const float top = ground - 1.12f;
+            for (int k = 0; k < ns; ++k) {
+                float u = -L + (k + 0.5f) * sw, lo = k == doorBay ? 0.16f : 0.46f;
+                if (detailed) FacadeWindow(o.glass, xf, t, n, u, (lo + top) * 0.5f, D + 0.02f, sw * 0.5f - 0.09f, (top - lo) * 0.5f, Rgb(40, 52, 64), shopId);
+                else FacadeQuad(night ? o.glow : o.glass, xf, t, n, u, (lo + top) * 0.5f, D + 0.02f, sw * 0.5f - 0.09f, (top - lo) * 0.5f, night ? Rgb(255, 224, 170) : Rgb(40, 52, 64));
+                if (k == doorBay) {
+                    for (int e = -1; e <= 1; e += 2) FacadeBlock(o.wall, xf, t, n, u + e * 0.56f, 1.22f, D + 0.07f, 0.045f, 1.10f, 0.05f, joinery);
+                    FacadeBlock(o.wall, xf, t, n, u, 2.34f, D + 0.07f, 0.60f, 0.05f, 0.05f, joinery);
+                    FacadeBlock(o.wall, xf, t, n, u + 0.40f, 1.15f, D + 0.10f, 0.015f, 0.22f, 0.02f, Rgb(200, 190, 160));
+                    FacadeBlock(o.wall, xf, t, n, u, 0.08f, D + 0.18f, 0.75f, 0.08f, 0.18f, Rgb(150, 147, 140));
+                } else {
+                    FacadeBlock(o.wall, xf, t, n, u, 0.23f, D + 0.10f, sw * 0.5f - 0.1f, 0.23f, 0.09f, joinery);
+                    FacadeBlock(o.wall, xf, t, n, u, top - 0.62f, D + 0.05f, sw * 0.5f - 0.1f, 0.03f, 0.03f, joinery);
+                }
+            }
             for (int k = 0; k <= ns; ++k)
-                FacadeBlock(o.wall, xf, t, n, -L + k * sw, ground * 0.5f - 0.1f, D + 0.12f, 0.12f, ground * 0.5f - 0.1f, 0.12f, Rgb(40, 40, 42));
-            FacadeBlock(o.wall, xf, t, n, 0, 0.2f, D + 0.1f, L, 0.2f, 0.1f, Rgb(46, 46, 48));                       // stall riser
+                FacadeBlock(o.wall, xf, t, n, Clampf(-L + k * sw, -L + 0.12f, L - 0.12f), ground * 0.5f - 0.1f, D + 0.12f, 0.12f, ground * 0.5f - 0.1f, 0.12f, joinery);
             Color sign = awnings[rng.Int(0, 4)];
-            FacadeBlock(o.wall, xf, t, n, 0, ground - 0.55f, D + 0.2f, L, 0.5f, 0.2f, ColorScale(sign, 0.7f));      // fascia
-            if (night) FacadeQuad(o.glow, xf, t, n, rng.Range(-L * 0.4f, L * 0.4f), ground - 0.55f, D + 0.5f, std::min(L * 0.45f, 3.5f), 0.3f, ColorMix(sign, WHITE, 0.5f));
-            else FacadeQuad(o.wall, xf, t, n, rng.Range(-L * 0.4f, L * 0.4f), ground - 0.55f, D + 0.5f, std::min(L * 0.45f, 3.5f), 0.28f, Rgb(236, 232, 222));
-            if (detailed && rng.Chance(0.7f)) {
+            FacadeBlock(o.wall, xf, t, n, 0, ground - 0.55f, D + 0.16f, L, 0.42f, 0.16f, joinery);  // fascia
+            FacadeBlock(o.wall, xf, t, n, 0, ground - 0.08f, D + 0.24f, L + 0.02f, 0.06f, 0.24f, stone);
+            {
+                static const char* names[] = {"HALDEN BAKERY", "NORTH PIER COFFEE", "ORSON BOOKS", "MIRA FLOWERS", "TANAGER HARDWARE", "LUMEN CAMERAS",
+                                              "QUAYSIDE DINER", "PELICAN LAUNDRY", "VESPER RECORDS", "SALT AND ROPE", "COBALT CYCLES", "OLD MILL DELI",
+                                              "FERNWAY PHARMACY", "THE LONG TABLE", "JUNIPER TAILORS", "HARBOUR GROCERY", "KITE AND CO", "SUNDIAL OPTICS"};
+                const char* nm = names[rng.Int(0, 17)];
+                Vector3 up{0, 1, 0};
+                Matrix f0 = MatrixIdentity();
+                f0.m0 = t.x; f0.m1 = t.y; f0.m2 = t.z; f0.m4 = up.x; f0.m5 = up.y; f0.m6 = up.z; f0.m8 = n.x; f0.m9 = n.y; f0.m10 = n.z;
+                float h = std::min(0.42f, 0.42f * (2.0f * L - 1.0f) / std::max(0.1f, SignWidth(nm, 0.42f)));
+                bool pale = joinery.r > 150;
+                if (detailed) SignText(night ? o.glow : o.wall, MatrixMultiply(f0, xf), nm, 0, ground - 0.55f, D + 0.345f, h, pale ? Rgb(40, 40, 44) : Rgb(240, 232, 212));
+            }
+            if (detailed && rng.Chance(0.55f)) {
                 // a sloped awning over the windows
                 float aw = std::min(L - 0.6f, rng.Range(2.5f, 6.0f)), au = rng.Range(-L + aw + 0.4f, L - aw - 0.4f);
-                Vector3 a0 = Vector3Add(Vector3Add(Vector3Scale(t, au - aw), Vector3Scale(n, D + 0.2f)), {0, ground - 1.15f, 0});
-                Vector3 a1 = Vector3Add(Vector3Add(Vector3Scale(t, au + aw), Vector3Scale(n, D + 0.2f)), {0, ground - 1.15f, 0});
+                Vector3 a0 = Vector3Add(Vector3Add(Vector3Scale(t, au - aw), Vector3Scale(n, D + 0.2f)), {0, ground - 1.02f, 0});
+                Vector3 a1 = Vector3Add(Vector3Add(Vector3Scale(t, au + aw), Vector3Scale(n, D + 0.2f)), {0, ground - 1.02f, 0});
                 Vector3 a2 = Vector3Add(a1, Vector3Add(Vector3Scale(n, 1.5f), {0, -0.7f, 0}));
                 Vector3 a3 = Vector3Add(a0, Vector3Add(Vector3Scale(n, 1.5f), {0, -0.7f, 0}));
                 Vector3 q[4] = {Vector3Transform(a0, xf), Vector3Transform(a1, xf), Vector3Transform(a2, xf), Vector3Transform(a3, xf)};
@@ -172,10 +220,6 @@ inline void BuildFacadeBuilding(FacadeOut o, const Matrix& xf, float hw, float h
                 Vector3 front = Vector3Transform(Vector3Add(Vector3Scale(Vector3Add(a2, a3), 0.5f), Vector3Scale(n, -2.0f)), xf);
                 o.wall.QuadOut(q[3], q[2], Vector3Transform(v1, xf), Vector3Transform(v0, xf), front, ColorScale(sign, 0.9f));
             }
-            // a door: dark recess with a frame
-            float du = rng.Range(-L * 0.6f, L * 0.6f);
-            FacadeQuad(o.wall, xf, t, n, du, 1.15f, D + 0.12f, 0.55f, 1.15f, Rgb(34, 30, 28));
-            FacadeBlock(o.wall, xf, t, n, du, 2.4f, D + 0.16f, 0.7f, 0.1f, 0.16f, Rgb(60, 58, 56));
         } else {
             FacadeBlock(o.wall, xf, t, n, 0, ground * 0.5f, D + 0.16f, L + 0.16f, ground * 0.5f, 0.16f, base);
             // plinth course
@@ -186,7 +230,9 @@ inline void BuildFacadeBuilding(FacadeOut o, const Matrix& xf, float hw, float h
                     float u = -L + (k + 0.5f) * 2.0f * L / nw;
                     // proud of the plinth face by a clear 6 cm, glass or lit (not both)
                     if (night && rng.Chance(0.3f)) FacadeQuad(o.glow, xf, t, n, u, ground * 0.55f, D + 0.38f, 0.8f, 0.9f, Rgb(255, 210, 150));
-                    else FacadeQuad(o.glass, xf, t, n, u, ground * 0.55f, D + 0.38f, 0.8f, 0.9f, Rgb(40, 50, 62));
+                    else FacadeWindow(o.glass, xf, t, n, u, ground * 0.55f, D + 0.38f, 0.8f, 0.9f, Rgb(40, 50, 62), (int)std::fabs(u * 17.3f + xf.m12) % 900);
+                    FacadeBlock(o.wall, xf, t, n, u, ground * 0.55f - 0.96f, D + 0.40f, 0.92f, 0.06f, 0.09f, stone);
+                    FacadeBlock(o.wall, xf, t, n, u, ground * 0.55f + 0.98f, D + 0.37f, 0.92f, 0.08f, 0.06f, stone);
                 }
             }
         }

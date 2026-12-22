@@ -1,72 +1,49 @@
-# Cut pitch-flattened, seamlessly looping engine samples from the engine recording.
+# Cut the engine sound bank from the owner's engine recording (their own video, used with their permission).
 # usage: ffmpeg -i clip.mp4 -vn -ac 1 -ar 44100 full.wav && python3 make_engine_loops.py full.wav ../assets
-# The time ranges below match the supplied clip: 3.2-11.6 s outside exhaust at a steady ~107 Hz firing
-# frequency, 25.1-32.6 s onboard pull with the 4th order rising ~316 -> 396 Hz. The game plays the loops
-# at nativeRpm = firing frequency * 15 (V8: four firings per crank revolution).
+# Each band is one stretch of the clip, resampled so the engine turns at a constant speed all through it and cut
+# to a whole number of engine cycles. The game (audio.cpp) picks bands by engine speed, plays them at the matching
+# pitch and hops between cycles so no loop is ever heard repeating. Levels between the bands are the recording's own.
 import sys, wave, numpy as np
 src, outdir = sys.argv[1], sys.argv[2]
 w = wave.open(src); sr = w.getframerate()
 x = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float64) / 32768.0
+OUT = 32000
 
-def track(t0, t1, lo, hi, hop=441, win=4096):
-    """Per-hop frequency of the strongest spectral peak in [lo,hi] (parabolic interpolation)."""
-    times, freqs = [], []
-    a, b = int(t0 * sr), int(t1 * sr)
-    for i in range(a - win // 2, b + win // 2, hop):
-        seg = x[max(i, 0):max(i, 0) + win]
-        if len(seg) < win: seg = np.pad(seg, (0, win - len(seg)))
-        sp = np.abs(np.fft.rfft(seg * np.hanning(win), 4 * win))
-        f = np.fft.rfftfreq(4 * win, 1 / sr)
-        m = (f >= lo) & (f <= hi); idx = np.where(m)[0]
-        k = idx[np.argmax(sp[idx])]
-        y0, y1, y2 = np.log(sp[k - 1] + 1e-12), np.log(sp[k] + 1e-12), np.log(sp[k + 1] + 1e-12)
-        d = 0.5 * (y0 - y2) / (y0 - 2 * y1 + y2 + 1e-12)
-        times.append((i + win / 2) / sr); freqs.append(f[k] + d * (f[1] - f[0]))
-    freqs = np.array(freqs)
-    # median smoothing against octave slips
-    sm = np.array([np.median(freqs[max(0, j - 7):j + 8]) for j in range(len(freqs))])
-    return np.array(times), sm
+def comb(t, guess, spread, N=6144):
+    """engine speed at time t: the rpm near `guess` whose crank orders carry the most energy"""
+    i = int(t * sr); seg = x[i - N // 2:i + N // 2] * np.hanning(N)
+    sp = np.log(np.abs(np.fft.rfft(seg, 8 * N)) + 1e-3); f = np.fft.rfftfreq(8 * N, 1 / sr)
+    c = guess * np.linspace(1 - spread, 1 + spread, 241); e = np.zeros(len(c))
+    for o, k in ((1.5, .5), (2, .9), (2.5, .5), (3, .9), (4, 1.6), (5, .6), (6, .7), (8, .7)): e += k * np.interp(c / 60 * o, f, sp)
+    for o in (1.75, 2.25, 2.75, 3.5, 4.5): e -= .5 * np.interp(c / 60 * o, f, sp)
+    return c[e.argmax()]
 
-def flatten(t0, t1, lo, hi, fref, out_sr):
-    tt, ff = track(t0, t1, lo, hi)
-    # phase (in cycles of the tracked partial) as a function of input time
+def band(name, t0, t1, r0, r1, native, spread=0.05):
+    tt = np.arange(t0 - 0.05, t1 + 0.06, 0.02)
+    rp = np.array([comb(t, np.interp(t, [t0, t1], [r0, r1]), spread) for t in tt])
+    rp = np.array([np.median(rp[max(0, j - 4):j + 5]) for j in range(len(rp))])
+    rp = np.convolve(np.pad(rp, 4, mode='edge'), np.ones(9) / 9, 'valid')
     tin = np.arange(int(t0 * sr), int(t1 * sr)) / sr
-    f_in = np.interp(tin, tt, ff)
-    phase = np.cumsum(f_in) / sr
-    total = phase[-1]
-    n_out = int(total / fref * out_sr)
-    want = np.arange(n_out) * fref / out_sr
-    pos = np.interp(want, phase, tin) * sr
-    i0 = np.floor(pos).astype(int); fr = pos - i0
-    i0 = np.clip(i0, 1, len(x) - 3)
-    # cubic (Catmull-Rom) interpolation
+    ph = np.cumsum(np.interp(tin, tt, rp)) / 120 / sr          # engine cycles (two turns of the crank)
+    per = int(round(OUT * 120 / native)); n = int(ph[-1] - ph[0]) - 1
+    pos = np.interp(ph[0] + np.arange(n * per) / per, ph, tin) * sr
+    i0 = np.clip(np.floor(pos).astype(int), 1, len(x) - 3); fr = pos - np.floor(pos)
     p0, p1, p2, p3 = x[i0 - 1], x[i0], x[i0 + 1], x[i0 + 2]
     y = p1 + 0.5 * fr * (p2 - p0 + fr * (2 * p0 - 5 * p1 + 4 * p2 - p3 + fr * (3 * (p1 - p2) + p3 - p0)))
-    print(f"  {t0}-{t1}s tracked {ff.min():.1f}..{ff.max():.1f} Hz -> {fref} Hz, {n_out / out_sr:.2f}s", file=sys.stderr)
-    return y
+    print(f"{name}: {t0}-{t1}s, {rp[0]:.0f}..{rp[-1]:.0f} rpm -> {120 * OUT / per:.1f}, {n} cycles of {per}, rms {np.sqrt((y**2).mean()):.3f}", file=sys.stderr)
+    save(f"{outdir}/{name}.wav", y)
 
-def make_loop(y, period, out_sr, xfade=0.25):
-    # loop length: whole number of engine cycles so the waveform lines up at the seam
-    L = len(y) - int(xfade * out_sr)
-    L = int(np.floor(L / period) * period)
-    n = int(round(int(xfade * out_sr) / period) * period)
-    body = y[:L].copy()
-    tail = y[L:L + n]
-    r = np.linspace(0, 1, n)
-    body[:n] = body[:n] * np.sqrt(r) + tail * np.sqrt(1 - r)  # equal-power crossfade of the overrun into the head
-    return body
-
-def save(path, y, out_sr):
-    w = wave.open(path, 'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(out_sr)
+def save(path, y):
+    w = wave.open(path, 'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(OUT)
     w.writeframes((np.clip(y, -1, 1) * 32767).astype(np.int16).tobytes()); w.close()
 
-OUT = 32000
-# outside exhaust, steady around 107 Hz firing frequency
-lo = flatten(3.2, 11.6, 95, 125, 107.5, OUT)
-lo_loop = make_loop(lo, 8 * OUT / 107.5, OUT)
-# onboard under load: a pull through one gear, 4th order peak ~316 -> 396 Hz
-hi = flatten(25.1, 32.6, 290, 420, 355.0, OUT)
-hi_loop = make_loop(hi, 8 * OUT / 355.0, OUT)
-for name, y in (("engine_low.wav", lo_loop), ("engine_high.wav", hi_loop)):
-    save(f"{outdir}/{name}", y / (np.max(np.abs(y)) + 1e-9) * 0.85, OUT)
-    print(name, f"{len(y) / OUT:.2f}s", file=sys.stderr)
+band("engine_1", 3.6, 11.4, 1624, 1624, 1624, 0.02)    # outside, exhaust, steady
+band("engine_2", 14.42, 15.0, 2380, 2560, 2480, 0.06)  # onboard: revving up
+band("engine_3", 15.15, 16.05, 3700, 4050, 3800, 0.10)
+band("engine_4", 25.35, 28.3, 4690, 5290, 4950, 0.03)  # a full-throttle pull through one gear
+band("engine_5", 28.3, 32.55, 5290, 6000, 5600, 0.03)
+# the start-up: starter, first bark, settling to idle
+i0, i1 = int(1.15 * sr), int(3.9 * sr); y = x[i0:i1].copy()
+y = np.interp(np.arange(0, len(y), sr / OUT), np.arange(len(y)), y)
+y[:320] *= np.linspace(0, 1, 320); y[-16000:] *= np.linspace(1, 0, 16000)
+save(f"{outdir}/engine_start.wav", y)

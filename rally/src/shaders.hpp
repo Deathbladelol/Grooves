@@ -209,6 +209,7 @@ uniform float bolt;        // lightning flash 0..1
 uniform vec4 rivPos[4];    // rivals' headlights: position
 uniform vec4 rivDir[4];    // direction, w = on
 uniform float decal;       // 1 = texture0 holds the decal atlas (car numbers, sponsor stickers)
+uniform float cityGround;  // 1 = city streets: grey ground and pavements are laid slabs
 uniform float propDetail;  // 1 = world props: procedural grime, grain and bump so boxes read as real materials
 uniform float leafMode;    // 1 = foliage: texture0 holds the leaf / fir atlas, cards have coordinates offset by 2
 uniform float frameN;      // frame counter: rotates the soft-shadow and dither patterns (resolved by the temporal AA)
@@ -390,9 +391,49 @@ vec3 Interior(vec2 wuv, float id, vec3 n, vec3 v) {
     vec3 lamp = vec3(1.0, 0.82, 0.6) * 0.9 * (1.0 - 0.4 * hp.z);
     vec3 tv = vec3(0.35, 0.5, 0.9) * 0.25 * (0.7 + 0.3 * sin(wtime * 7.0 + id));
     c *= mix(day * 0.55, lamp * lit + tv * step(0.85, h2) * (1.0 - lit) + vec3(0.015), 1.0 - dayK);
-    // curtains at the sides of the window, in the glass plane
-    float cur = smoothstep(0.16 + 0.1 * h3, 0.1 + 0.1 * h3, min(wuv.x, 1.0 - wuv.x)) * step(0.3, h2);
-    c = mix(c, mix(vec3(0.7, 0.66, 0.6), vec3(0.5, 0.25, 0.22), h3) * (day * 0.6 + lamp * lit * 0.6 + vec3(0.02)), cur);
+    if (id > 899.5) {
+        // a shop: shelves of goods along the back and sides, warm ceiling lights, on all day
+        float kindS = fract(id * 0.137), tone = Hash3(vec3(id, 1.7, 4.4));
+        vec3 g;
+        bool lay = t == tWall.y, bk = t == tWall.z;
+        vec3 wallS = mix(vec3(0.72, 0.68, 0.6), mix(vec3(0.24, 0.32, 0.3), vec3(0.5, 0.3, 0.22), tone), step(0.45, Hash3(vec3(id, 6.1, 2.2))));
+        if (kindS < 0.36) {
+            // shelves of goods, one family of colours to a shop
+            vec2 sp = bk ? hp.xy * vec2(21.0, 5.0) : hp.zy * vec2(18.0, 5.0);
+            vec2 cellS = floor(sp), fs = fract(sp);
+            float pk = Hash3(vec3(cellS, id));
+            vec3 hueA = mix(vec3(0.62, 0.3, 0.2), vec3(0.24, 0.4, 0.5), tone), hueB = mix(vec3(0.78, 0.7, 0.5), vec3(0.5, 0.56, 0.42), tone);
+            g = mix(hueA, hueB, pk) * (0.7 + 0.5 * Hash3(vec3(cellS.yx, id + 3.0)));
+            g *= mix(0.12, 1.0, step(fs.y, 0.35 + 0.45 * pk) * step(0.12, fs.x) * step(0.12, pk));
+            g = mix(g, vec3(0.34, 0.24, 0.15), step(0.9, fs.y));
+        } else if (kindS < 0.7) {
+            // a cafe: panelling to waist height, a counter, a menu board on the back wall
+            g = mix(wallS, vec3(0.26, 0.18, 0.12) * (0.8 + 0.2 * step(0.08, fract((bk ? hp.x : hp.z) * 9.0))), step(hp.y, 0.36));
+            if (bk) {
+                g = mix(g, vec3(0.05, 0.055, 0.06) + 0.35 * step(0.6, fract(hp.y * 26.0)) * step(0.45, Noise3(vec3(hp.x * 60.0, floor(hp.y * 26.0), id))), step(abs(hp.x - 0.5), 0.28) * step(abs(hp.y - 0.66), 0.13));
+                g = mix(g, vec3(0.2, 0.14, 0.1), step(hp.y, 0.3) * step(0.25, hp.x));
+                g = mix(g, vec3(0.8, 0.78, 0.72), step(abs(hp.y - 0.31), 0.012) * step(0.25, hp.x));
+            }
+        } else {
+            // a showroom: pale walls, a rail of clothes, a picture light
+            g = mix(vec3(0.82, 0.8, 0.76), wallS, 0.3);
+            float u = bk ? hp.x : hp.z, cl = floor(u * 34.0), hc = Hash3(vec3(cl, id, 1.0));
+            float rail = step(abs(hp.y - 0.40), 0.16 + 0.03 * hc) * step(0.15, u) * step(u, 0.85);
+            g = mix(g, mix(vec3(0.12, 0.13, 0.16), mix(vec3(0.55, 0.42, 0.32), vec3(0.3, 0.36, 0.44), tone), hc) * (0.7 + 0.3 * fract(u * 34.0)), rail);
+        }
+        c = lay ? (r.y < 0.0 ? mix(vec3(0.36, 0.26, 0.17), vec3(0.5), step(0.7, kindS)) : vec3(0.7) + vec3(3.0) * smoothstep(0.07, 0.03, length(fract(hp.xz * vec2(3.0, 2.0)) - 0.5) * 0.33)) : g;
+        c *= (vec3(1.0, 0.84, 0.62) * mix(0.42, 0.75, 1.0 - dayK) + day * 0.18) * (0.6 + 0.4 * hp.y);
+        return c;
+    }
+    // by day a room is far darker than the street: what shows is the blind, the curtain and the first metre or two
+    c *= mix(1.0, 0.42, dayK);
+    float bl = h2 < 0.45 ? h3 * 0.75 : 0.0;       // a roller blind drawn part way, or slats
+    float blind = step(1.0 - bl, wuv.y);
+    vec3 blC = mix(vec3(0.72, 0.69, 0.62), vec3(0.5, 0.52, 0.54), step(0.5, h1)) * (h1 > 0.75 ? 0.72 + 0.28 * step(0.3, fract(wuv.y * 34.0)) : 1.0);
+    vec3 inL = day * 0.55 + lamp * lit * 0.6 * (1.0 - dayK) + vec3(0.02);
+    float cur = smoothstep(0.14 + 0.08 * h3, 0.11 + 0.08 * h3, min(wuv.x, 1.0 - wuv.x)) * step(0.55, h2);
+    c = mix(c, mix(vec3(0.7, 0.66, 0.6), vec3(0.5, 0.36, 0.3), h3) * inL * (0.8 + 0.2 * sin(wuv.x * 90.0)), cur);
+    c = mix(c, blC * inL, blind);
     return c;
 }
 
@@ -509,6 +550,33 @@ float ShadowFactor(vec3 n, float ndl) {
     vec2 e = abs(c.xy - 0.5) * 2.0;
     float fade = smoothstep(0.8, 1.0, max(e.x, e.y));
     return mix(s, fade > 0.0 ? ShadowFar(n, ndl) : 1.0, fade);
+}
+
+// laid paving: 60 x 40 cm slabs in running bond, each a slightly different tone, sanded joints, old stains
+vec3 Paving(vec2 p, vec3 base, float dist, out float joint) {
+    vec2 q = p / vec2(0.6, 0.4);
+    float row = floor(q.y);
+    q.x += 0.5 * mod(row, 2.0);
+    vec2 id = floor(q), f = fract(q);
+    vec2 w = max(fwidth(p / vec2(0.6, 0.4)), vec2(1e-4));
+    vec2 e = min(f, 1.0 - f) * vec2(0.6, 0.4);
+    float px = max(w.x * 0.6, w.y * 0.4);
+    joint = (1.0 - smoothstep(0.004, 0.006 + px, min(e.x, e.y))) * clamp(0.012 / max(px, 0.012), 0.0, 1.0);
+    float tone = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453);
+    float near = 1.0 - smoothstep(18.0, 60.0, dist);
+    float st = Noise3(vec3(p * 0.45, 3.0)) * 0.6 + Noise3(vec3(p * 1.9, 8.0)) * 0.4;
+    vec3 c = base * mix(1.0, 0.90 + 0.18 * tone, near) * (0.84 + 0.28 * st);
+    return c * (1.0 - 0.42 * joint);
+}
+
+// worn street asphalt: fine aggregate up close, darker repairs and tyre-polished patches further off
+vec3 Asphalt(vec2 p, vec3 base, float dist) {
+    float near = 1.0 - smoothstep(8.0, 30.0, dist);
+    float st = Noise3(vec3(p * 0.3, 11.0)) * 0.6 + Noise3(vec3(p * 1.4, 4.0)) * 0.4;
+    vec3 c = base * (0.78 + 0.42 * st);
+    vec2 id = floor(p * 70.0);
+    float g = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453);
+    return c * mix(1.0, 0.8 + 0.4 * g, near * 0.8);
 }
 
 void main() {
@@ -637,6 +705,13 @@ void main() {
         base *= 0.86 + m * 0.28;
         bumpH = hgt * 1.6;
         bumpK = nmOn ? 0.0 : 0.12;
+        if (cityGround > 0.5) {
+            float jt, wp = clamp(wB * 1.6 - 0.3, 0.0, 1.0);
+            vec3 pv = mix(Asphalt(fragPosition.xz, vec3(lumB), camDist), Paving(fragPosition.xz, vec3(lumB) * vec3(1.02, 1.0, 0.96), camDist, jt), smoothstep(0.34, 0.46, lumB));
+            base = mix(base, pv, wp);
+            nmx *= 1.0 - wp; nmy *= 1.0 - wp; pAo = mix(pAo, 1.0, wp); bumpH *= 1.0 - wp; bumpK *= 1.0 - wp;
+            if (wp > 0.5) pRough = -1.0;
+        }
         float green2 = clamp((base.g - max(base.r, base.b)) * 7.0, 0.0, 1.0);
         float patchN = Noise3(vec3(wxz * 0.028, 2.0)) * 0.7 + Noise3(vec3(wxz * 0.09, 7.0)) * 0.3;
         vec3 dryC = base * vec3(1.22, 1.1, 0.74), lushC = base * vec3(0.82, 0.98, 0.76);
@@ -698,7 +773,7 @@ void main() {
         float lumV = Luma(base);
         float vert = 1.0 - an.y;
         vec3 nb = normalize(base + 1e-4), nr = normalize(rockTone + 1e-4);
-        bool rockish = dot(nb, nr) > 0.997 && abs(lumV - Luma(rockTone)) < 0.18;
+        bool rockish = cityGround < 0.5 && dot(nb, nr) > 0.997 && abs(lumV - Luma(rockTone)) < 0.18;
         vec4 ph = vec4(0.0);
         vec3 mu = vec3(1.0);
         float real = 0.15;
@@ -730,7 +805,8 @@ void main() {
             ph = PhotoT(photo3, tp, photoTile.w, gx, gy); mu = PhotoMean(photo3);
             if (photoNOn > 0.5) dn = PhotoNT(photoN3, tp, photoTile.w, gx, gy);
         } else if (vert > 0.5 && base.r > base.g * 1.12 && base.r > base.b * 1.25 && lumV < 0.62 &&
-                   base.r - min(base.g, base.b) < 0.46) {  // brick tones only, not red paint
+                   base.r - min(base.g, base.b) < 0.46 &&
+                   (cityGround < 0.5 || (base.r > base.g * 1.6 && base.r < base.g * 2.04 && lumV > 0.26))) {  // brick tones only, not red paint or timber
             // brickwork: the mortar joints sink back between the bricks
             if (pomN > 0) tp += Parallax(photo0, tp, photoTile.x, gx, gy, vts, photoDepth.x * pomFade, pomN);
             ph = PhotoT(photo0, tp, photoTile.x, gx, gy); mu = PhotoMean(photo0);
@@ -742,6 +818,17 @@ void main() {
         } else {
             ph = PhotoT(photo1, tp, photoTile.y, gx, gy); mu = PhotoMean(photo1);  // concrete
             if (photoNOn > 0.5) dn = PhotoNT(photoN1, tp, photoTile.y, gx, gy);
+        }
+        if (cityGround > 0.5 && leafMode < 0.5) {
+            float chroma = max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b));
+            if (an.y > 0.9) {
+                // level grey surfaces are laid paving or asphalt, never the raw concrete scan
+                hit = false;
+                float jt;
+                if (chroma < 0.09 && lumV > 0.42 && lumV < 0.76) base = Paving(P.xz, base, camDist, jt);
+                else if (chroma < 0.06 && lumV <= 0.42) base = Asphalt(P.xz, base, camDist);
+            } else if (lumV <= 0.42 && real < 0.5) hit = false;  // painted joinery and metal stay clean
+            else if (chroma > 0.16 && real < 0.5) hit = false;     // so do timber, card and paint
         }
         if (hit) {
             // fade to the plain colour far away and on small parts, where the scan would only shimmer
@@ -901,6 +988,8 @@ void main() {
         vec3 e = EnvIrr(n);
         amb = mix(amb, e, 0.6);
     }
+    // between buildings shade is lit by sunlit walls and paving as much as by the open sky, so it stays near neutral
+    if (cityGround > 0.5) amb = mix(vec3(Luma(amb)), amb, 0.38) * 1.12;
     amb *= occl;
     vec3 col;
     if (card) {
@@ -1030,6 +1119,28 @@ void main() {
             col += sunColor * sh * (s1 * 0.32 + s2 * 0.5 * (base * 2.2 + 0.1)) * smoothstep(-0.1, 0.25, dot(n, sunDir));
             // a soft rim where light passes through the outer strands
             col += hb * sunColor * pow(1.0 - max(dot(n, v), 0.0), 3.0) * 0.25 * sh;
+        } else if (matId > 7.5) {
+            // sealed workshop floor: smooth concrete under clear resin, saw-cut joints, faint tyre scuffs, and a
+            // soft reflection of the lights and cars that sharpens towards the horizon
+            vec2 fp = fragPosition.xz;
+            float cl = Noise3(vec3(fp * 0.55, 2.0)) * 0.6 + Noise3(vec3(fp * 2.7, 5.0)) * 0.4;
+            float gr = Noise3(vec3(fp * 60.0, 1.0));
+            float fine = 1.0 - smoothstep(4.0, 14.0, length(viewPos - fragPosition));
+            vec3 fb = base * (0.86 + 0.24 * cl) * mix(1.0, 0.94 + 0.12 * gr, fine);
+            fb *= 1.0 - 0.16 * smoothstep(0.62, 0.8, Noise3(vec3(fp * 1.3, 9.0)));
+            col = fb * (amb * occl + sunColor * ndl * sh);
+            float rgh = 0.16 + 0.22 * cl;
+            col += (envOk ? EnvRefl(R2, rgh) : envFb) * (0.05 + 0.6 * fr2) * occl;
+            col += sunColor * pow(ndh2, 160.0) * 0.5 * sh;
+        } else if (matId < 7.5) {
+            // cloth: a fine weave, no shine, and the soft bright edge that loose fibres give when seen side on
+            vec3 q = fragLocal * 900.0;
+            float weave = 0.5 + 0.25 * sin(q.x + q.y) + 0.25 * sin(q.y * 1.3 - q.z);
+            weave = mix(0.5, weave, clamp(1.6 - length(viewPos - fragPosition) * 0.5, 0.0, 1.0));
+            float wear = Noise3(fragLocal * 9.0) * 0.6 + Noise3(fragLocal * 31.0) * 0.4;
+            vec3 cb = base * (0.84 + 0.32 * weave) * (0.86 + 0.26 * wear);
+            col = cb * (amb * occl + sunColor * ndl * sh);
+            col += cb * (amb * 0.6 + sunColor * sh * 0.35) * pow(1.0 - max(dot(n, v), 0.0), 3.0);
         }
     }
     if (specular > 0.0 && !special) {
@@ -1072,7 +1183,22 @@ void main() {
                 // a building window: the room behind it, then the reflection on the glass in front
                 vec2 wuv = vec2(fract(fragTexCoord.x), fragTexCoord.y - 4.0);
                 col = Interior(wuv, floor((fragTexCoord.x - 4.0) * 0.5), n, v);
-                k = clamp(fres * 0.9 + 0.1, 0.0, 1.0);
+                float rid = floor((fragTexCoord.x - 4.0) * 0.5);
+                float shopW = step(899.5, rid);
+                k = clamp(fres * 0.9 + mix(0.30, 0.12, shopW), 0.0, 1.0);
+                // the frame: a dark surround, a transom and a mullion, in metres whatever the pane's size
+                vec2 mPer = vec2(length(vec2(dFdx(wuv.x), dFdy(wuv.x))), length(vec2(dFdx(wuv.y), dFdy(wuv.y))));
+                float wpx = length(vec2(length(dFdx(fragPosition)), length(dFdy(fragPosition))));
+                vec2 size = clamp(vec2(wpx) / max(mPer, vec2(1e-6)), vec2(0.5), vec2(12.0));  // about the pane's width and height
+                vec2 em = min(wuv, 1.0 - wuv) * size;
+                float fr0 = 1.0 - smoothstep(0.05, 0.05 + wpx, min(em.x, em.y));
+                if (shopW < 0.5) {
+                    if (size.x > 1.1) fr0 = max(fr0, 1.0 - smoothstep(0.03, 0.03 + wpx, abs(wuv.x - 0.5) * size.x));
+                    fr0 = max(fr0, 1.0 - smoothstep(0.025, 0.025 + wpx, abs(wuv.y - 0.7) * size.y));
+                }
+                vec3 frC = mix(vec3(0.05, 0.052, 0.056), vec3(0.42, 0.41, 0.38), step(0.55, Hash3(vec3(floor(rid / 40.0), 2.0, 8.0))) * (1.0 - shopW));
+                col = mix(col, frC * (skyAmbient * 0.9 + sunColor * max(dot(n, sunDir), 0.0) * sh), fr0);
+                k *= 1.0 - fr0;
                 alpha = 1.0;
             }
             col = mix(col, env, k);

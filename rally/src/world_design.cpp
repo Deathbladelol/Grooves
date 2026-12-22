@@ -536,6 +536,21 @@ void World::ComputeGroundColors() {
                     g *= 1.0f - in;
                 }
             }
+            if (t.roadStyle == 1) {
+                // the city: pavements from kerb to wall, asphalt in the side streets, lawns only inside the small parks
+                float sd = StreetDistance(x, z);
+                c = ColorMix(Rgb(74, 75, 77), Rgb(154, 151, 144), SmoothStep(0.2f, 1.6f, sd));
+                g = 0.0f;
+                for (const CityLot& L : lots) {
+                    if (L.kind != LotKind::Park) continue;
+                    float dx = x - L.c.x, dz = z - L.c.z, cs = std::cos(L.yaw), sn = std::sin(L.yaw);
+                    float lx = std::fabs(dx * cs - dz * sn) - (L.hw - 1.6f), lz = std::fabs(dx * sn + dz * cs) - (L.hd - 1.6f);
+                    float in = 1.0f - SmoothStep(-1.2f, 0.2f, std::max(lx, lz));
+                    if (in <= 0.0f) continue;
+                    c = ColorMix(c, ColorMix(Rgb(78, 112, 48), Rgb(96, 128, 58), nz * 0.5f + 0.5f), in);
+                    g = std::max(g, in * 0.8f);
+                }
+            }
             // blades of grass: not on dirt, the road shoulders, rock or snow
             g *= SmoothStep(rhw + 0.7f, rhw + 2.2f, d) * 0.7f + 0.3f * SmoothStep(rhw + 0.3f, rhw + 0.8f, d);
             g *= 1.0f - SmoothStep(0.22f, 0.4f, slope);

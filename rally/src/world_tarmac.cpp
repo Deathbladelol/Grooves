@@ -9,18 +9,6 @@ namespace rally {
 
 namespace {
 
-// Street lamp: pole, an arm reaching over the road and a lamp head with a glowing lens.
-void StreetLamp(MeshBuilder& mb, MeshBuilder& gl, Vector3 base, Vector3 towardRoad, bool lit) {
-    float yaw = std::atan2(towardRoad.x, towardRoad.z);
-    Matrix xf = MatrixMultiply(MatrixRotateY(yaw), MatrixTranslate(base.x, base.y, base.z));
-    Color metal = Rgb(70, 74, 80);
-    mb.Box({0, 3.6f, 0}, {0.09f, 3.6f, 0.09f}, metal, &xf);
-    mb.Box({0, 0.25f, 0}, {0.18f, 0.25f, 0.18f}, metal, &xf);
-    mb.Box({0, 7.1f, 0.9f}, {0.06f, 0.06f, 0.95f}, metal, &xf);
-    mb.Box({0, 7.0f, 1.8f}, {0.22f, 0.1f, 0.4f}, metal, &xf);
-    gl.Box({0, 6.88f, 1.8f}, {0.16f, 0.025f, 0.32f}, lit ? Rgb(255, 214, 150) : Rgb(170, 170, 160), &xf);
-}
-
 }  // namespace
 
 void World::BuildTarmacScenery(Rng& rng, bool meshes, std::vector<MeshBuilder>& props, std::vector<MeshBuilder>& foliage,
@@ -93,75 +81,7 @@ void World::BuildTarmacScenery(Rng& rng, bool meshes, std::vector<MeshBuilder>& 
     }
 
     if (style == 1) {
-        // ================= CITY =================
-        BuildCityDetail(rng, props, foliage, glow, region, true);  // reserve the side streets first
-        // street lamps along both kerbs
-        for (int i = 4; i < n; i += 14) {
-            const TrackSample& s = Sample(i);
-            float side = (i / 14) % 2 ? 1.0f : -1.0f;
-            Vector3 b = Vector3Add(s.pos, Vector3Scale(s.right, side * (rhw + 1.8f)));
-            if (InGarageLot(b.x, b.z, 1.0f) || roadD(b.x, b.z) < rhw + 1.2f) continue;
-            b.y = ground(b.x, b.z);
-            StreetLamp(props[region(b.x, b.z)], glow[region(b.x, b.z)], b, Vector3Scale(s.right, -side), t.night);
-            AddObstacle(b.x, b.z, 0.25f, 7.0f, ObsKind::Metal);
-        }
-        // blocks of buildings set back from the road, facing it
-        static const Color walls[] = {Rgb(196, 186, 168), Rgb(150, 84, 62), Rgb(120, 130, 146), Rgb(214, 212, 206),
-                                      Rgb(170, 150, 120), Rgb(96, 104, 112), Rgb(182, 110, 80)};
-        for (int i = 0; i < n; i += 9) {
-            for (int side = -1; side <= 1; side += 2) {
-                if (!rng.Chance(0.8f)) continue;
-                const TrackSample& s = Sample(i);
-                float hw = rng.Range(6.0f, 12.0f), hd = rng.Range(6.0f, 12.0f);
-                float tall = rng.Chance(0.18f) ? rng.Range(30.0f, 60.0f) : rng.Range(8.0f, 22.0f);
-                float lat = rhw + 7.0f + hd + rng.Range(0.0f, 10.0f);
-                Vector3 c = Vector3Add(s.pos, Vector3Scale(s.right, side * lat));
-                float yaw = yawAt(i);
-                if (!footprintClear(c, yaw, hw + 1.0f, hd + 1.0f, 5.0f)) continue;
-                // sink it into the slope so no side floats
-                float lo = 1e9f;
-                for (int a = -1; a <= 1; a += 2)
-                    for (int b = -1; b <= 1; b += 2) {
-                        Vector3 q = Vector3Add(c, Vector3Add(Vector3Scale({std::cos(yaw), 0, -std::sin(yaw)}, a * hw),
-                                                             Vector3Scale({std::sin(yaw), 0, std::cos(yaw)}, b * hd)));
-                        lo = std::min(lo, ground(q.x, q.z));
-                    }
-                c.y = lo - 0.5f;
-                Color wc = walls[rng.Int(0, 6)];
-                MeshBuilder& mb = props[region(c.x, c.z)];
-                Matrix xf = MatrixMultiply(MatrixRotateY(yaw), MatrixTranslate(c.x, c.y, c.z));
-                float H = tall + 0.5f;
-                // street-level shop fronts on the face towards the road
-                float front = (float)-side;
-                Vector3 toRoad = Vector3Scale(s.right, front);
-                float fz = Vector3DotProduct(toRoad, {std::sin(yaw), 0, std::cos(yaw)}) > 0 ? 1.0f : -1.0f;
-                unsigned shops = fz > 0 ? 1u : 2u;
-                if (rng.Chance(0.4f)) shops |= rng.Chance(0.5f) ? 4u : 8u;
-                bool brick = wc.r > wc.b + 30;
-                FacadeStyle fs = tall > 30.0f ? (rng.Chance(0.6f) ? FacadeStyle::Curtain : FacadeStyle::Office)
-                                              : (brick || rng.Chance(0.45f) ? FacadeStyle::Masonry : FacadeStyle::Office);
-                MeshBuilder& gb = glassOut ? (*glassOut)[region(c.x, c.z)] : mb;
-                BuildFacadeBuilding({mb, gb, glow[region(c.x, c.z)]}, xf, hw, hd, H, wc, fs, t.night, rng, shops, true);
-                if (rng.Chance(0.7f)) mb.Box({rng.Range(-hw * 0.5f, hw * 0.5f), H + 1.2f, rng.Range(-hd * 0.5f, hd * 0.5f)}, {1.2f, 0.8f, 1.0f}, Rgb(150, 152, 156), &xf);
-                if (tall > 30.0f && t.night) glow[region(c.x, c.z)].Box({0, H + 2.5f, 0}, {0.2f, 0.2f, 0.2f}, Rgb(255, 40, 40), &xf);
-                wallFootprint(c, yaw, hw, hd, H, ObsKind::Metal);
-            }
-        }
-        // street trees in the verges
-        {
-            for (int i = 7; i < n; i += 11) {
-                const TrackSample& s = Sample(i);
-                float side = rng.Chance(0.5f) ? 1.0f : -1.0f;
-                Vector3 b = Vector3Add(s.pos, Vector3Scale(s.right, side * (rhw + 3.5f)));
-                if (!clear(b.x, b.z, 0.8f, 2.0f)) continue;
-                b.y = ground(b.x, b.z);
-                MeshBuilder& fb = foliage[region(b.x, b.z)];
-                fb.Cylinder(b, Vector3Add(b, {0, 2.6f, 0}), 0.16f, 0.12f, 6, t.trunk, false, false);
-                fb.LeafCrown(Vector3Add(b, {0, 3.8f, 0}), {1.7f, 1.6f, 1.7f}, 16, rng, ColorMix(t.leafA, t.leafB, rng.F()));
-                AddObstacle(b.x, b.z, 0.3f, 6.0f, ObsKind::Tree);
-            }
-        }
-        BuildCityDetail(rng, props, foliage, glow, region, false);
+        // the city has its own planner and builder (world_city.cpp)
     } else if (style == 2) {
         // ================= CIRCUIT =================
         // armco barrier around the outside of the run-off, tyre walls where the corners are tight

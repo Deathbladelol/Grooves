@@ -13,6 +13,10 @@ struct HudNote {
 };
 
 struct HudData {
+    bool roam = false;             // free roam: the map shows events and side streets, no stage progress
+    Vector3 poi[6]{};
+    Color poiColor[6]{};
+    int poiCount = 0;
     float speedKmh = 0, rpm = 0, redline = 7800, boost = 0;  // speedKmh holds the speed in the chosen unit
     const char* unit = "MPH";
     int gear = 1;
@@ -70,19 +74,27 @@ public:
     void Text(const std::string& s, float x, float y, float size, Color c, Align a = Align::Left, bool shadow = true) const;
     float Measure(const std::string& s, float size) const;
     void Panel(Rectangle r, Color c, float round = 0.15f) const;
-    float Spacing(float px) const;
+    void Slab(Rectangle r, Color c, float slant = 0.18f) const;  // a leaning block: the selection bar and rev segments
+    static constexpr Color kSignal{255, 75, 38, 255};            // the one accent colour of the interface
+    float Spacing(float px, bool big = false) const;
     const Font& TextFont() const { return font; }
 
     static std::string FormatTime(float t, bool sign = false);
     static std::string FormatGap(float g);
 
-private:
     void DrawSpeedo(const HudData& d, Vector2 c, float ks);
+    void DrawMinimap(const HudData& d, const World& w);
+
+private:
     void DrawNotes(const HudData& d);
     void DrawStandings(const HudData& d, float x, float y);
-    void DrawMinimap(const HudData& d, const World& w);
     void DrawNoteIcon(const PaceNote& n, Vector2 c, float r, Color col);
-    const Font& F() const { return retro ? pixelFont : font; }
+    // big text uses the slanted display face, everything else the upright one
+    const Font& F(float size) const { return retro ? pixelFont : size >= kDisplayFrom ? display : ui; }
+    static constexpr float kDisplayFrom = 30.0f;
+    float Px(float size) const;
+    Font ui{}, display{};
+    bool haveUi = false;
     Font font{};
     Font pixelFont{};  // hard-edged low resolution rasterisation of the same face, scaled up with point sampling
     bool customFont = false;
