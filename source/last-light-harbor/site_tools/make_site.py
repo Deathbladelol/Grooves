@@ -23,6 +23,7 @@ def rep(a, b):
     assert h.count(a) == 1, a[:60]
     h = h.replace(a, b)
 rep('<link rel="artifact-thumbnail" href="thumb.jpg">\n', '')
+rep('<script src="art-pack.js"></script>\n', '')  # only the artifact needs the bundle (it may hold 512 files)
 h = re.sub(r'<meta name="claude:search"[^>]*>\n', '', h)
 rep('<link rel="preconnect" href="https://fonts.googleapis.com">\n<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">',
     f'''<meta name="description" content="{desc}">

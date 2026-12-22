@@ -4,7 +4,8 @@
 Claude artifact: https://claude.ai/artifact/Vp1A72sU9Twb7LLkqrh3RM
 
 The editable source is `source/last-light-harbor/` (see its README). Change the source, build, then update both the
-site folder and the artifact. Commit 46b7ed1 is the backup from before the big gameplay update.
+site folder and the artifact. The artifact gets its world, cave and
+effect sprites as one file, `art-pack.js` (see the source README), because it may hold only 512 files. Commit 46b7ed1 is the backup from before the big gameplay update.
 
 ## Sprite handoff
 - Where: pull request #1 on this repository ("Art handoff (do not merge)"), folder `handoff/`. Never merge it. (Version 9 and older came from https://claude.ai/artifact/7EvC7o8Yg1CQs759L8qSQc.)

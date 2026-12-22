@@ -1890,6 +1890,8 @@ function drawNum(n, x, y, col) {
   ctx.fillStyle = '#2b2a33'; for (let k = 0; k < s.length; k++) { const d = DIG[+s[k]]; if (!d) continue; for (let i = 0; i < 15; i++) if (d[i] === '1') ctx.fillRect(x + k * 4 + i % 3 - 1, y + (i / 3 | 0) - 1, 3, 3); }
   ctx.fillStyle = col; for (let k = 0; k < s.length; k++) { const d = DIG[+s[k]]; if (!d) continue; for (let i = 0; i < 15; i++) if (d[i] === '1') ctx.fillRect(x + k * 4 + i % 3, y + (i / 3 | 0), 1, 1); }
 }
+// the artifact carries the world, cave and effect sprites in one file (art-pack.js, made by site_tools/make_pack.py); the website has them one by one
+function artURL(p) { return (window.ARTPACK && window.ARTPACK[p]) || p; }
 
 // ---- x_ab_turn.js ----
 // ================= 8 facing directions for people and zombies =================
@@ -2458,7 +2460,7 @@ function wLoad() {
   for (const k in WSPEC) { const [n, fw, fh] = WSPEC[k], im = new Image();
     im.onload = () => { const f = []; for (let i = 0; i < n; i++) { const c = mk(fw, fh, g => g.drawImage(im, i * fw, 0, fw, fh, 0, 0, fw, fh)); if (WNOSH[k]) c.nosh = 1; f.push(c); }
       A[k] = { f, ff: null }; if (!--left) { isleTrees(A); metalArt(A); WART = A; WCH.clear(); } };
-    im.onerror = () => { if (!--left) { isleTrees(A); metalArt(A); WART = A; WCH.clear(); } }; im.src = 'sprites/world_' + k + '.png'; }
+    im.onerror = () => { if (!--left) { isleTrees(A); metalArt(A); WART = A; WCH.clear(); } }; im.src = artURL('sprites/world_' + k + '.png'); }
   const T = { grass: 'grass', grass_spring: 'grass_spring', grass_autumn: 'grass_autumn', grass_winter: 'grass_winter', sand: 'sand', wet: 'wet', shallow: 'shallow', water: 'water' }; let tl = Object.keys(T).length;
   for (const k in T) { const im = new Image(); im.onload = () => { try { const c = mk(128, 128, g => g.drawImage(im, 0, 0)); TEX[k] = c.getContext('2d').getImageData(0, 0, 128, 128).data; } catch (e) {} if (!--tl && TEX.grass && TEX.sand && TEX.water) { T32C.clear(); T32M.clear(); TEXR = 1; WCH.clear(); } };
     im.onerror = () => { --tl; }; im.src = 'sprites/terrain_' + T[k] + '.png'; }
@@ -2950,8 +2952,8 @@ function titleScene(dt) {
 const CVM = new Int8Array(256).fill(-1); [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,19,23,27,31,38,39,46,47,55,63,76,77,78,79,95,110,111,127,137,139,141,143,155,159,175,191,205,207,223,239,255].forEach((m, i) => { CVM[m] = i; });
 const CVP = {"ladder":[0,0,24,42,12,38,1],"stal1":[25,0,22,23,11,19,1],"chest":[48,0,25,18,12,13,1],"algae1":[74,0,20,17,11,13,4],"stal2":[155,0,22,17,11,13,1],"amphora":[178,0,13,16,6,13,1],"anemone":[192,0,15,14,7,11,4],"coral1":[0,43,14,13,7,12,1],"coral2":[15,43,14,13,7,10,1],"gem1":[30,43,15,13,8,10,1],"gem3":[46,43,14,13,6,10,1],"algae2":[61,43,17,11,7,9,4],"gem2":[130,43,14,11,8,9,1],"kelp":[145,43,23,10,8,7,1],"ore2":[169,43,11,10,6,6,1],"ore1":[181,43,14,9,7,5,1],"ore3":[196,43,14,9,8,5,1],"scallop":[211,43,12,9,6,7,1],"conch":[224,43,15,8,7,6,1],"starfish":[240,43,12,8,6,5,1],"pebbles2":[0,57,14,7,9,5,1],"bones":[15,57,20,6,10,4,1],"pebbles1":[36,57,14,6,6,5,1]};   // name: [x, y, w, h, pivotX, pivotY, frames] in cave_props.png
 const CVA = {}; let CVOK = false, CVMINED = null, CVMN = -1, CVLIT = [];
-{ let n = 5; for (const k of ['floor', 'wall', 'shade', 'puddle', 'props']) { const im = new Image(); im.onload = () => { CVA[k] = im; if (!--n) CVOK = true; }; im.src = 'sprites/cave_' + k + '.png'; }
-  const im = new Image(); im.onload = () => { CVA.crack = im; }; im.src = 'sprites/cave_crack.png'; }
+{ let n = 5; for (const k of ['floor', 'wall', 'shade', 'puddle', 'props']) { const im = new Image(); im.onload = () => { CVA[k] = im; if (!--n) CVOK = true; }; im.src = artURL('sprites/cave_' + k + '.png'); }
+  const im = new Image(); im.onload = () => { CVA.crack = im; }; im.src = artURL('sprites/cave_crack.png'); }
 LCOL.algae = '110,255,215'; CMC[0] = '#5d7284'; CMC[1] = '#25303c'; CMC[4] = '#141c28';
 const cvSnap = v => Math.round(v * RS) / RS;
 function cvProp(k, x, y, f = 0) { const s = CVP[k]; ctx.drawImage(CVA.props, s[0] + s[2] * (f % s[6]), s[1], s[2], s[3], cvSnap(x - s[4] / 2), cvSnap(y - s[5] / 2), s[2] / 2, s[3] / 2); }
@@ -3039,7 +3041,7 @@ const caveLights = () => CVOK ? CVLIT : [];
 // Look only: damage, drops, sounds, hit-freeze and screen shake are unchanged. Until the art has loaded, the old look is drawn.
 const FXM = {"slash":[5,64,64,32,32,20,8],"blunt":[5,56,56,28,28,20,1],"pierce":[5,64,64,32,32,20,8],"spark":[4,32,32,16,16,20,1],"zap":[6,64,64,32,32,18,1],"boom":[9,128,128,64,82,20,1],"d_goo":[8,96,108,48,86,19,1],"d_water":[8,96,108,48,86,19,1],"d_acid":[8,96,108,48,86,19,1],"d_dirt":[8,96,108,48,86,19,1],"d_ice":[9,96,108,48,86,19,1],"d_magma":[9,96,108,48,86,19,1],"d_ghost":[9,88,96,44,78,19,1],"d_shade":[9,88,96,44,78,19,1],"d_leaf":[8,96,108,48,86,19,1],"d_bone":[8,96,108,48,86,19,1],"d_shell":[8,96,108,48,86,19,1],"chips":[7,72,72,36,56,18,1],"leaves":[7,104,100,52,74,16,5],"fell":[9,156,136,78,110,19,5],"stone":[7,72,72,36,56,18,1],"rubble":[8,88,84,44,66,18,1],"ore":[7,72,72,36,56,18,1],"gem":[8,72,72,36,56,18,1],"gold":[9,72,72,36,56,18,1],"fiber":[7,72,72,36,56,18,1],"dirt":[8,80,80,40,66,18,1],"crate":[8,88,84,44,66,18,1],"plop":[7,48,44,24,32,16,1],"splash":[9,88,100,44,84,19,1],"rain":[4,14,10,7,9,22,1],"ripple":[5,24,14,12,7,12,1],"snow":[6,9,9,4,4,0,1],"fog":[1,256,96,0,48,0,1],"strike":[8,112,88,56,66,18,1]};   // name: [frames, w, h, pivotX, pivotY, fps, rows]
 const FXI = {}; let FXL = [], FXSRC = '';              // FXSRC: hit shape when it differs from the weapon in HITW
-for (const k in FXM) { const im = new Image(); im.onload = () => { FXI[k] = im; }; im.src = 'sprites/fx_' + k + '.png'; }
+for (const k in FXM) { const im = new Image(); im.onload = () => { FXI[k] = im; }; im.src = artURL('sprites/fx_' + k + '.png'); }
 function fxFrame(k, f, x, y, row = 0) { const im = FXI[k], m = FXM[k]; if (!im || f < 0 || f >= m[0]) return; ctx.drawImage(im, f * m[1], row * m[2], m[1], m[2], Math.round((x - m[3] / 2) * RS) / RS, Math.round((y - m[4] / 2) * RS) / RS, m[1] / 2, m[2] / 2); }
 // play one: returns false when the art is not there yet, so the caller can fall back
 function fxAdd(k, x, y, o = {}) { if (!FXI[k] || !G) return false; FXL.push({ k, x, y, row: o.row || 0, layer: o.layer ?? G.p.layer, t: time + (o.wait || 0) - ((k === 'boom' || k === 'strike') && !SET.flash ? 1 / FXM[k][5] : 0) }); if (FXL.length > 70) FXL.shift(); return true; }

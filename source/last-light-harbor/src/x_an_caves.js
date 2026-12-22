@@ -3,8 +3,8 @@
 const CVM = new Int8Array(256).fill(-1); [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,19,23,27,31,38,39,46,47,55,63,76,77,78,79,95,110,111,127,137,139,141,143,155,159,175,191,205,207,223,239,255].forEach((m, i) => { CVM[m] = i; });
 const CVP = {"ladder":[0,0,24,42,12,38,1],"stal1":[25,0,22,23,11,19,1],"chest":[48,0,25,18,12,13,1],"algae1":[74,0,20,17,11,13,4],"stal2":[155,0,22,17,11,13,1],"amphora":[178,0,13,16,6,13,1],"anemone":[192,0,15,14,7,11,4],"coral1":[0,43,14,13,7,12,1],"coral2":[15,43,14,13,7,10,1],"gem1":[30,43,15,13,8,10,1],"gem3":[46,43,14,13,6,10,1],"algae2":[61,43,17,11,7,9,4],"gem2":[130,43,14,11,8,9,1],"kelp":[145,43,23,10,8,7,1],"ore2":[169,43,11,10,6,6,1],"ore1":[181,43,14,9,7,5,1],"ore3":[196,43,14,9,8,5,1],"scallop":[211,43,12,9,6,7,1],"conch":[224,43,15,8,7,6,1],"starfish":[240,43,12,8,6,5,1],"pebbles2":[0,57,14,7,9,5,1],"bones":[15,57,20,6,10,4,1],"pebbles1":[36,57,14,6,6,5,1]};   // name: [x, y, w, h, pivotX, pivotY, frames] in cave_props.png
 const CVA = {}; let CVOK = false, CVMINED = null, CVMN = -1, CVLIT = [];
-{ let n = 5; for (const k of ['floor', 'wall', 'shade', 'puddle', 'props']) { const im = new Image(); im.onload = () => { CVA[k] = im; if (!--n) CVOK = true; }; im.src = 'sprites/cave_' + k + '.png'; }
-  const im = new Image(); im.onload = () => { CVA.crack = im; }; im.src = 'sprites/cave_crack.png'; }
+{ let n = 5; for (const k of ['floor', 'wall', 'shade', 'puddle', 'props']) { const im = new Image(); im.onload = () => { CVA[k] = im; if (!--n) CVOK = true; }; im.src = artURL('sprites/cave_' + k + '.png'); }
+  const im = new Image(); im.onload = () => { CVA.crack = im; }; im.src = artURL('sprites/cave_crack.png'); }
 LCOL.algae = '110,255,215'; CMC[0] = '#5d7284'; CMC[1] = '#25303c'; CMC[4] = '#141c28';
 const cvSnap = v => Math.round(v * RS) / RS;
 function cvProp(k, x, y, f = 0) { const s = CVP[k]; ctx.drawImage(CVA.props, s[0] + s[2] * (f % s[6]), s[1], s[2], s[3], cvSnap(x - s[4] / 2), cvSnap(y - s[5] / 2), s[2] / 2, s[3] / 2); }

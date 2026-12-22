@@ -12,7 +12,7 @@ function wLoad() {
   for (const k in WSPEC) { const [n, fw, fh] = WSPEC[k], im = new Image();
     im.onload = () => { const f = []; for (let i = 0; i < n; i++) { const c = mk(fw, fh, g => g.drawImage(im, i * fw, 0, fw, fh, 0, 0, fw, fh)); if (WNOSH[k]) c.nosh = 1; f.push(c); }
       A[k] = { f, ff: null }; if (!--left) { isleTrees(A); metalArt(A); WART = A; WCH.clear(); } };
-    im.onerror = () => { if (!--left) { isleTrees(A); metalArt(A); WART = A; WCH.clear(); } }; im.src = 'sprites/world_' + k + '.png'; }
+    im.onerror = () => { if (!--left) { isleTrees(A); metalArt(A); WART = A; WCH.clear(); } }; im.src = artURL('sprites/world_' + k + '.png'); }
   const T = { grass: 'grass', grass_spring: 'grass_spring', grass_autumn: 'grass_autumn', grass_winter: 'grass_winter', sand: 'sand', wet: 'wet', shallow: 'shallow', water: 'water' }; let tl = Object.keys(T).length;
   for (const k in T) { const im = new Image(); im.onload = () => { try { const c = mk(128, 128, g => g.drawImage(im, 0, 0)); TEX[k] = c.getContext('2d').getImageData(0, 0, 128, 128).data; } catch (e) {} if (!--tl && TEX.grass && TEX.sand && TEX.water) { T32C.clear(); T32M.clear(); TEXR = 1; WCH.clear(); } };
     im.onerror = () => { --tl; }; im.src = 'sprites/terrain_' + T[k] + '.png'; }

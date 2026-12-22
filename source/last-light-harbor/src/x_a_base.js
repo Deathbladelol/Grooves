@@ -108,3 +108,5 @@ function drawNum(n, x, y, col) {
   ctx.fillStyle = '#2b2a33'; for (let k = 0; k < s.length; k++) { const d = DIG[+s[k]]; if (!d) continue; for (let i = 0; i < 15; i++) if (d[i] === '1') ctx.fillRect(x + k * 4 + i % 3 - 1, y + (i / 3 | 0) - 1, 3, 3); }
   ctx.fillStyle = col; for (let k = 0; k < s.length; k++) { const d = DIG[+s[k]]; if (!d) continue; for (let i = 0; i < 15; i++) if (d[i] === '1') ctx.fillRect(x + k * 4 + i % 3, y + (i / 3 | 0), 1, 1); }
 }
+// the artifact carries the world, cave and effect sprites in one file (art-pack.js, made by site_tools/make_pack.py); the website has them one by one
+function artURL(p) { return (window.ARTPACK && window.ARTPACK[p]) || p; }
