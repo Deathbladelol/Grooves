@@ -821,7 +821,7 @@ void Game::ApplyStageLighting(const Theme& th) {
     float lo = 0;
     for (const TrackSample& t : world.track) lo += t.pos.y;
     lo = world.track.empty() ? 0.0f : lo / world.track.size();
-    float mist = th.desert ? 0.0f : th.rain > 0 ? 0.55f : th.dusk ? 0.7f : th.night ? 0.4f : th.snowyTrees ? 0.3f : 0.6f;
+    float mist = th.desert ? 0.0f : th.rain > 0 ? 0.45f : th.dusk ? 0.45f : th.night ? 0.4f : th.snowyTrees ? 0.12f : 0.14f;
     rend.SetMist(mist, lo - 4.0f);
 }
 
@@ -3767,6 +3767,7 @@ bool Game::TickBeauty() {
     int k = frames == 0 ? 0 : (frames - 14) % settle;
     ++frames;
     if (frames == 1) return true;
+    fade = 0;
     if (k == 0) {
         float v[6] = {40, 0, 1.6f, 0, 0, 60};
         std::string one = opts.beauty.substr(at, opts.beauty.find(';', at) - at);
@@ -3791,7 +3792,9 @@ bool Game::TickBeauty() {
     if (k == settle - 1) {
         rlDrawRenderBatchActive();
         Image img = LoadImageFromScreen();
-        ExportImage(img, (opts.shots + "_b" + std::to_string(n++) + ".png").c_str());
+        ExportImage(img, (opts.shots + "_b" + std::to_string(n) + ".png").c_str());
+        if (std::getenv("DL_DEBUG")) rend.DumpScene((opts.shots + "_b" + std::to_string(n) + "_raw.png").c_str());
+        ++n;
         UnloadImage(img);
         at = opts.beauty.find(';', at);
         if (at == std::string::npos) return false;

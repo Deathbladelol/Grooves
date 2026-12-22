@@ -288,6 +288,7 @@ Texture2D CarModel::BuildDecalAtlas(const Font& font) {
     // windscreen sun strip
     ImageDrawRectangleRec(&img, {0, 432, kAtlasW, 64}, Color{18, 20, 26, 255});
     text("DUSTLINE RALLY", {0, 432, kAtlasW, 64}, 52, Color{245, 245, 245, 255});
+    if (const char* dir = std::getenv("DL_DUMPTEX")) ExportImage(img, (std::string(dir) + "/decals.png").c_str());
     Texture2D t = LoadTextureFromImage(img);
     UnloadImage(img);
     GenTextureMipmaps(&t);

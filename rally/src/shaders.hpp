@@ -1122,16 +1122,18 @@ void main() {
     float dist = length(viewPos - fragPosition);
     float fd0 = dist * fogDensity;
     // aerial perspective: a thin exponential haze from the first metres plus the stage's thick distance fog
-    float f = 1.0 - exp(-fd0 * 0.38 - fd0 * fd0);
+    float f = 1.0 - exp(-fd0 * 0.42 - fd0 * fd0 * 0.55);
     float heightFade = exp(-max(fragPosition.y - viewPos.y + 30.0, 0.0) * 0.004);
     f *= mix(0.65, 1.0, heightFade);
     // light scattered towards the eye glows warm around the sun
-    vec3 fogC = fogColor + sunColor * 0.3 * pow(max(dot(-v, sunDir), 0.0), 6.0) * (1.0 - bolt);
-    col = mix(col, fogC + vec3(0.45, 0.48, 0.55) * bolt, clamp(f, 0.0, 1.0));
+    vec3 fogC = fogColor + sunColor * (0.22 * pow(max(dot(-v, sunDir), 0.0), 6.0) + 0.05 * max(dot(-v, sunDir), 0.0)) * (1.0 - bolt);
+    // blue light scatters most: the red in a distant hill goes last, its blue is replaced first
+    vec3 f3 = 1.0 - pow(vec3(1.0 - clamp(f, 0.0, 1.0)), vec3(0.82, 1.0, 1.22));
+    col = mix(col, fogC + vec3(0.45, 0.48, 0.55) * bolt, f3);
     if (mist.x > 0.0) {
         // low-lying mist pooled in the valleys: thick near the floor, thinning with height, builds up with distance
         float mh = exp(-max(fragPosition.y - mist.y, 0.0) / 7.0);
-        float mf = mist.x * mh * (1.0 - exp(-dist * 0.016));
+        float mf = mist.x * mh * (1.0 - exp(-max(dist - 30.0, 0.0) * 0.006));
         col = mix(col, fogColor * 1.06 + sunColor * 0.05, clamp(mf, 0.0, 0.88));
     }
     col = clamp(col, vec3(0.0), vec3(32.0));
@@ -1292,7 +1294,7 @@ vec3 Scatter(vec3 d, vec3 s) {
     const vec3 bO = vec3(0.032, 0.028, 0.0015);
     vec3 sunT = exp(-ext * AirMass(s.y) - bO * AirMass(max(s.y, 0.0) * 0.6 + 0.04));   // sunlight left after crossing the air
     vec3 viewT = exp(-ext * AirMass(max(d.y, 0.0) + 0.02));
-    vec3 ins = (bR * phR + vec3(bM) * phM) / ext * (1.0 - viewT) * sunT;
+    vec3 ins = (bR * phR + vec3(bM) * phM * 0.45) / ext * (1.0 - viewT) * sunT;
     float sunUp = smoothstep(-0.12, 0.02, s.y);
     // light scattered more than once: a soft fill that keeps the sky blue right down to the horizon
     vec3 multi = bR * (1.0 - viewT) * (sunT.g * 0.6 + 0.4) * smoothstep(-0.1, 0.3, s.y) * 0.9;
@@ -1317,7 +1319,7 @@ void main() {
         col = mix(col, ph, physical);
     }
     float sd = max(dot(d, sunDir), 0.0);
-    col += sunColor * (pow(sd, 6.0) * 0.25 + pow(sd, 64.0) * 0.5);
+    col += sunColor * (pow(sd, 10.0) * 0.07 + pow(sd, 90.0) * 0.4);
     // the sun disc itself, far brighter than the sky (with an HDR target it drives the bloom)
     if (probe < 0.5) {
         col += sunColor * (smoothstep(0.99955, 0.9999, sd) * 6.0 + pow(sd, 900.0) * 1.5);
@@ -1371,14 +1373,14 @@ void main() {
         col += vec3(0.9, 0.92, 1.0) * smoothstep(0.9965, 1.0, st) * dark * smoothstep(0.05, 0.3, h);
     }
     col += vec3(0.5, 0.55, 0.7) * bolt * 0.35;
-    col = mix(col, fogColor + vec3(0.45, 0.48, 0.55) * bolt, 1.0 - smoothstep(-0.02, 0.12, h));
+    col = mix(col, fogColor + vec3(0.45, 0.48, 0.55) * bolt, (1.0 - smoothstep(-0.02, 0.10, h)) * 0.85);
     // distant mountain ranges: three layers fading into the haze, the farthest with snow caps
     vec2 az = normalize(d.xz + vec2(1e-5));
     for (int k = 2; k >= 0; --k) {
         float layer = float(k);
         float rh = Ridge(az, layer);
         if (h < rh) {
-            float haze = 0.35 + layer * 0.2;
+            float haze = 0.30 + layer * 0.2;
             vec3 rc = mix(ridgeCol, fogColor, haze);
             // lit flank towards the sun, a darker one away from it
             float side = dot(az, normalize(sunDir.xz + vec2(1e-5)));
@@ -1797,7 +1799,7 @@ void main() {
         vec2 dv = (uv - sunUV.xy) * asp;
         float d = length(dv);
         sunLit = vis * exp(-d * 2.2);
-        vec3 g = sunTint * (exp(-d * 9.0) * 0.9 + exp(-d * 2.6) * 0.32);
+        vec3 g = sunTint * (exp(-d * 11.0) * 0.8 + exp(-d * 3.4) * 0.16);
         g += sunTint * exp(-abs(dv.y) * 90.0) * exp(-abs(dv.x) * 2.2) * 0.22;   // horizontal streak
         // starburst: diffraction spikes from a six-bladed aperture, broken into fine rays
         float ang = atan(dv.y, dv.x);
@@ -1826,7 +1828,7 @@ void main() {
             g += tint * shape * (k == 5 ? 0.035 : 0.055);
         }
         col += g * vis;
-        col = mix(col, col * 0.85 + sunTint * 0.18, vis * 0.35);   // veiling haze when looking into the sun
+        col = mix(col, col * 0.9 + sunTint * 0.10, vis * 0.35);   // veiling haze when looking into the sun
     }
     // ghosts of every bright source (lamps, headlights, the sun off chrome): the bloom image mirrored through the
     // centre at a few scales, faded towards the frame edge, split into colours, plus a thin halo ring
@@ -1890,16 +1892,17 @@ void main() {
     }
     col = col * 1.08 * exposure * adapt;
     float lum0 = dot(col, vec3(0.299, 0.587, 0.114));
-    col *= mix(vec3(0.96, 0.99, 1.05), vec3(1.05, 1.0, 0.93), smoothstep(0.15, 0.8, lum0));
+    col *= mix(vec3(0.95, 0.99, 1.06), vec3(1.03, 1.0, 0.96), smoothstep(0.15, 0.8, lum0));
     // ACES filmic reference transform (fitted RRT + ODT): saturated highlights roll off to white the way film does
     const mat3 acesIn = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
     const mat3 acesOut = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
-    vec3 av = acesIn * (col * 2.0);
+    vec3 av = acesIn * (col * 1.75);
     av = (av * (av + 0.0245786) - 0.000090537) / (av * (0.983729 * av + 0.4329510) + 0.238081);
     col = clamp(acesOut * av, 0.0, 1.0);
     float l = dot(col, vec3(0.299, 0.587, 0.114));
-    col = mix(vec3(l), col, 1.03 - desaturate);
-    col = mix(col, col * vec3(1.03, 1.0, 0.96), 0.5);
+    // print curve: deeper shadows, a firm middle, highlights that keep their colour
+    col = mix(col, col * col * (3.0 - 2.0 * col), 0.38);
+    col = clamp(mix(vec3(l), col, 1.16 - desaturate), 0.0, 1.0);
     int fm = int(filterMode + 0.5);
     float vigK = 0.72;
     if (fm == 1) { l = dot(col, vec3(0.299, 0.587, 0.114)); col = clamp((vec3(l) - 0.5) * 1.18 + 0.52, 0.0, 1.0); vigK = 0.6; }
@@ -1989,7 +1992,7 @@ const vec3 K[12] = vec3[12](vec3(0.53, 0.18, 0.42), vec3(-0.27, 0.44, 0.31), vec
 void main() {
     vec2 uv = gl_FragCoord.xy / outSize;
     float z = texture(depthTex, uv).r;
-    if (z >= 0.99999) { finalColor = vec4(1.0); return; }
+    if (z >= 0.99999) { finalColor = vec4(1.0, 0.0, 0.0, 0.0); return; }   // sky: open, and no bounced light
     vec3 p = W(uv);
     // normal from neighbours two texels away (one texel apart, quantised depth can give equal rows)
     vec2 o = depthTexel * 2.0;

@@ -23,9 +23,9 @@ const Theme& GetTheme(ThemeId id) {
         "Nordic Forest",
         Rgb(70, 100, 44), Rgb(98, 120, 52), Rgb(122, 102, 76), Rgb(112, 108, 102), Rgb(232, 234, 238),
         Rgb(176, 158, 130), Rgb(84, 60, 42), Rgb(34, 66, 38), Rgb(52, 86, 44),
-        Rgb(66, 116, 188), Rgb(192, 212, 228), Rgb(182, 200, 214), Rgb(255, 240, 214),
-        Rgb(120, 140, 172), Rgb(78, 70, 54), Rgb(150, 130, 104),
-        Vector3Normalize({0.45f, 0.62f, 0.35f}), 0.0021f, 1.00f, 0.68f, 1.0f, 0.55f, 1.0f, false, false};
+        Rgb(44, 98, 184), Rgb(168, 202, 234), Rgb(150, 182, 214), Rgb(255, 234, 200),
+        Rgb(112, 138, 182), Rgb(78, 70, 54), Rgb(150, 130, 104),
+        Vector3Normalize({0.45f, 0.40f, 0.35f}), 0.0021f, 1.00f, 0.68f, 1.0f, 0.5f, 1.0f, false, false};
     static const Theme snow = {
         "Alpine Winter",
         Rgb(228, 232, 240), Rgb(206, 214, 228), Rgb(176, 180, 190), Rgb(92, 92, 102), Rgb(246, 248, 252),
@@ -2040,8 +2040,8 @@ void World::FlushChunks(std::vector<MeshBuilder>& props, std::vector<MeshBuilder
 float BuildConifer(MeshBuilder& mb, float x, float y, float z, float h, const Theme& t, Rng& rng) {
     h *= rng.Range(1.0f, 1.35f);
     Color trunk = ColorScale(t.trunk, rng.Range(0.75f, 1.1f));
-    float girth = 0.13f + h * 0.011f;
-    mb.Cylinder({x, y - 0.3f, z}, {x, y + h * 0.9f, z}, girth, 0.05f, 7, trunk, false, false);
+    float girth = 0.10f + h * 0.0095f;
+    mb.Cylinder({x, y - 0.3f, z}, {x, y + h * 0.9f, z}, girth, 0.02f, 7, trunk, false, false);
     mb.Cone({x, y - 0.25f, z}, {x, y + 1.1f, z}, girth * 1.9f, 6, ColorScale(trunk, 0.8f), trunk, false);
     Color leaf = ColorMix(t.leafA, t.leafB, rng.F());
     leaf = ColorScale(leaf, rng.Range(0.9f, 1.2f));
@@ -2061,18 +2061,18 @@ float BuildConifer(MeshBuilder& mb, float x, float y, float z, float h, const Th
         float f = (k + rng.Range(-0.4f, 0.4f)) / (branches - 1);  // 0 bottom .. 1 top
         f = Sat(f);
         // more branches low down, where the crown is wide
-        float g = 0.45f * f + 0.55f * f * f;
+        float g = 0.62f * f + 0.38f * f * f;
         float by = start + (h - topLen * 0.8f - start) * g;
         a += 2.39996f + rng.Range(-0.35f, 0.35f);    // golden angle, as shoots grow
         Vector3 d{std::cos(a), 0, std::sin(a)};
         // crown outline: fullest a little above its foot, tapering to the top
         float hf = (by - start) / (h - start);
-        float r = full * std::pow(1.0f - hf, 0.8f) * (0.72f + 0.28f * Sat(hf * 6.0f)) + 0.35f;
+        float r = full * std::pow(1.0f - hf, 0.7f) * (0.72f + 0.28f * Sat(hf * 6.0f)) + 0.35f;
         float len = r * rng.Range(0.78f, 1.22f);
         float rise0 = -0.32f + 0.75f * hf + rng.Range(-0.1f, 0.1f), rise1 = rise0 + rng.Range(-0.05f, 0.4f);
         Vector3 out = Vector3Normalize({d.x, 0.15f + 0.5f * hf, d.z});
         Color tip = ColorScale(leaf, rng.Range(0.82f, 1.15f) * (0.86f + 0.24f * hf));
-        Color inner = ColorScale(leaf, 0.34f + 0.3f * hf);
+        Color inner = ColorScale(leaf, 0.42f + 0.3f * hf);
         if (t.snowyTrees) {
             tip = ColorMix(tip, white, rng.Range(0.35f, 0.75f));
             inner = ColorMix(inner, white, 0.12f);

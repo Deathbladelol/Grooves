@@ -705,6 +705,14 @@ bool Renderer::Init() {
     smokeTex = GenSmokeTexture();
     leafTex = GenFoliageTexture();
     BakeImpostors();
+    if (const char* dir = std::getenv("DL_DUMPTEX")) {   // the generated textures as image files, for asset sheets
+        const std::pair<const char*, Texture2D> out[] = {{"foliage", leafTex}, {"detail", detailTex}, {"road", roadTex}, {"smoke", smokeTex}};
+        for (auto& o : out) {
+            Image im = LoadImageFromTexture(o.second);
+            ExportImage(im, (std::string(dir) + "/" + o.first + ".png").c_str());
+            UnloadImage(im);
+        }
+    }
     whiteTex = Texture2D{rlGetTextureIdDefault(), 1, 1, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
     LoadPhotos();
 
@@ -875,12 +883,15 @@ void Renderer::ApplyTheme(const Theme& t) {
     kindValid = false;
     sunDir = t.sunDir;
     Vector3 sc = ColorVec(t.sun);
-    sunLight = Vector3Scale(sc, 1.25f);
-    Vector3 skyA = Vector3Scale(ColorVec(t.ambientSky), 0.75f);
-    Vector3 grA = Vector3Scale(ColorVec(t.ambientGround), 0.7f);
+    // fair weather: strong sun over a blue sky fill, thin clear air. Storms and true night keep their soft light
+    bool fair = t.rain <= 0 && !(t.night && !t.dusk);
+    sunLight = Vector3Scale(sc, fair ? 1.5f : 1.25f);
+    Vector3 skyA = Vector3Scale(ColorVec(t.ambientSky), fair ? 0.62f : 0.75f);
+    Vector3 grA = Vector3Scale(ColorVec(t.ambientGround), fair ? 0.6f : 0.7f);
     ambient = Vector3Scale(Vector3Add(skyA, grA), 0.5f);
     fog = t.fog;
-    fogDensity = t.fogDensity;
+    fogDensity = t.fogDensity * (fair ? (t.snowfall > 0 ? 0.7f : 0.45f) : 0.9f);
+    const float skyK = fair && !t.dusk ? 0.68f : 1.0f;   // the painted sky colours, dimmed so blue stays blue on screen
     glare = t.glare;
     raysAmt = t.night ? 0.0f : t.glare * (t.desert ? 0.5f : 1.0f);
     SetMist(0.0f, 0.0f);
@@ -895,7 +906,7 @@ void Renderer::ApplyTheme(const Theme& t) {
     wetLevel = t.rain;
     kindValid = false;
     SetHeadlights({0, -1000, 0}, {0, 0, 1}, 0.0f);
-    Vector3 fc = ColorVec(t.fog);
+    Vector3 fc = Vector3Scale(ColorVec(t.fog), skyK * 0.95f);
     SetShaderValue(lit, locSunDir, &sunDir, SHADER_UNIFORM_VEC3);
     SetShaderValue(lit, locSunColor, &sunLight, SHADER_UNIFORM_VEC3);
     SetShaderValue(lit, locSkyAmb, &skyA, SHADER_UNIFORM_VEC3);
@@ -903,12 +914,12 @@ void Renderer::ApplyTheme(const Theme& t) {
     SetShaderValue(lit, locFogColor, &fc, SHADER_UNIFORM_VEC3);
     SetShaderValue(lit, locFogDensity, &fogDensity, SHADER_UNIFORM_FLOAT);
     {
-        Vector3 zen = ColorVec(t.skyZenith), hor = ColorVec(t.skyHorizon);
+        Vector3 zen = Vector3Scale(ColorVec(t.skyZenith), skyK), hor = Vector3Scale(ColorVec(t.skyHorizon), skyK);
         SetShaderValue(lit, locSkyZen, &zen, SHADER_UNIFORM_VEC3);
         SetShaderValue(lit, locSkyHor, &hor, SHADER_UNIFORM_VEC3);
     }
 
-    Vector3 z = ColorVec(t.skyZenith), h = ColorVec(t.skyHorizon);
+    Vector3 z = Vector3Scale(ColorVec(t.skyZenith), skyK), h = Vector3Scale(ColorVec(t.skyHorizon), skyK);
     SetShaderValue(sky, locSkyZenith, &z, SHADER_UNIFORM_VEC3);
     SetShaderValue(sky, locSkyHorizon, &h, SHADER_UNIFORM_VEC3);
     SetShaderValue(sky, locSkyFog, &fc, SHADER_UNIFORM_VEC3);
@@ -1854,10 +1865,11 @@ void Renderer::BakeImpostors() {
         rlPushMatrix();
         rlLoadIdentity();
         DrawMesh(m, mat, MatrixIdentity());
+        // raylib keeps one matrix stack for both modes: undo in reverse order
+        rlPopMatrix();
         rlMatrixMode(RL_PROJECTION);
         rlPopMatrix();
         rlMatrixMode(RL_MODELVIEW);
-        rlPopMatrix();
         UnloadMesh(m);
     }
     rlEnableColorBlend();

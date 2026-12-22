@@ -80,6 +80,18 @@ public:
     static constexpr int kMaxLights = 24;
     void SetDecalAtlas(Texture2D t) { decalTex = t; }
     void DumpScene(const char* path) const {
+        if (hdr) {
+            Image im = LoadImageFromTexture(scene.texture);
+            ImageFormat(&im, PIXELFORMAT_UNCOMPRESSED_R32G32B32A32);
+            const float* f = (const float*)im.data;
+            for (float v : {0.98f, 0.9f, 0.75f, 0.6f, 0.4f, 0.1f})
+                for (float u : {0.1f, 0.5f, 0.9f}) {
+                    const float* q = f + 4 * ((int)(v * (im.height - 1)) * im.width + (int)(u * im.width));
+                    TraceLog(LOG_INFO, "hdr up %.2f across %.2f: %.3f %.3f %.3f", v, u, q[0], q[1], q[2]);
+                }
+            TraceLog(LOG_INFO, "adapted %.4f", DebugAdaptedLum());
+            UnloadImage(im);
+        }
         if (scene.texture.format == PIXELFORMAT_UNCOMPRESSED_R8G8B8A8) {
             Image im = LoadImageFromTexture(scene.texture);
             ImageFlipVertical(&im);
