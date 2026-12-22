@@ -1,0 +1,98 @@
+[
+ {
+  "file": "src/game.src.js",
+  "what": "the old camera line asks the new camera first",
+  "find": "  camX = Math.round(Math.max(0, Math.min(MAXX - VW, fc.x",
+  "replace": "  if (!camAim(fc, cave, MAXX, MAXY)) {\n  camX = Math.round(Math.max(0, Math.min(MAXX - VW, fc.x"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "end of that block",
+  "find": "if (VH > MAXY) camY = Math.round((MAXY - VH) / 2);\n",
+  "replace": "if (VH > MAXY) camY = Math.round((MAXY - VH) / 2);\n  }\n"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "swap cameras at the front door",
+  "find": "  bubbleFrame();\n  if (G.home)",
+  "replace": "  bubbleFrame(); camSync();\n  if (G.home)"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "the new camera has its own soft shake",
+  "find": "if (G.shake > 0 && SET.shake) { sx =",
+  "replace": "if (G.shake > 0 && SET.shake && !camActive()) { sx ="
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "finer drawing on fast machines, so the player is as steady as the camera",
+  "find": "(QUAL.tier >= 2 ? 1 : 2); if (want",
+  "replace": "(QUAL.tier >= 2 ? 1 : camActive() && QUAL.tier === 0 ? 4 : 2); if (want"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "show the picture",
+  "find": "    render();\n    hudT -= dt;",
+  "replace": "    render(); camShow();\n    hudT -= dt;"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "draw a few units more than the screen, for the glide",
+  "find": "VH = Math.ceil(fh / SC);\n",
+  "replace": "VH = Math.ceil(fh / SC); if (typeof CAM !== 'undefined' && CAM) { CAM.fw = fw; CAM.fh = fh; if (camActive()) { VW += 8; VH += 8; } }\n"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "remember where the pointer is on the screen",
+  "find": "mouse.y = (e.clientY - r.top) / SC; mouse.on = true;",
+  "replace": "mouse.y = (e.clientY - r.top) / SC; mouse.cx = e.clientX - r.left; mouse.cy = e.clientY - r.top; if (camActive()) { const [x, y] = camS2W(mouse.cx, mouse.cy); mouse.x = x - camX; mouse.y = y - camY; } mouse.on = true;"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "the player is as steady as the camera",
+  "find": "L.push([p.y, () => { if (p.inv > 0 && Math.floor(time * 20) % 2) return; const bob",
+  "replace": "L.push([p.y, () => camHero(p, () => { if (p.inv > 0 && Math.floor(time * 20) % 2) return; const bob"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "end of that line",
+  "find": "drawAimMark(p); }]);",
+  "replace": "drawAimMark(p); })]);"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "the same in a boat",
+  "find": "L.push([p.y, () => drawBoat(p.x, p.y, p.boat, p.face, yy =>",
+  "replace": "L.push([p.y, () => camHero(p, () => drawBoat(p.x, p.y, p.boat, p.face, yy =>"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "end of that line",
+  "find": "if (!backDir(d)) drawWeapon(p, p.y - yy); })]); return; }",
+  "replace": "if (!backDir(d)) drawWeapon(p, p.y - yy); }))]); return; }"
+ },
+ {
+  "file": "src/x_o_meta.js",
+  "what": "guide arrows stay on screen",
+  "find": "function edgeArrow(tx, ty, col, lab) {\n",
+  "replace": "function edgeArrow(tx, ty, col, lab) {\n  if (camActive()) { // the same arrow, measured on the screen itself\n    const [px, py] = camW2S(tx, ty), M = 14 * SC, w = CAM.fw, h = CAM.fh; if (px > M && px < w - M && py > M * 1.7 && py < h - M) { arrowAt(tx, ty - 14 + Math.round(Math.sin(time * 5) * 2), Math.PI / 2, col); return; }\n    const [qx, qy] = camW2S(G.p.x, G.p.y - 6), a = Math.atan2(ty - G.p.y, tx - G.p.x), ux = Math.cos(a), uy = Math.sin(a), k = Math.min((ux > 0 ? w - M - qx : qx - M) / Math.abs(ux || 1e-6), (uy > 0 ? h - M - qy : qy - M) / Math.abs(uy || 1e-6)), [ex, ey] = camS2W(qx + ux * k, qy + uy * k);\n    arrowAt(ex, ey, a, col); if (lab) drawNum(Math.round(Math.hypot(tx - G.p.x, ty - G.p.y) / 8), ex - ux * 12, ey - uy * 12 - 3, col); return;\n  }\n"
+ },
+ {
+  "file": "src/x_w_tour.js",
+  "what": "the tour ring sits on the right spot",
+  "find": "if (s.w) { const [wx, wy] = s.w(), r = s.r * SC;",
+  "replace": "if (s.w && camActive()) { const [wx, wy] = s.w(), [cx, cy] = camW2S(wx, wy), r = s.r * SC; return { x: cx - r - 4, y: cy - r - 4, w: r * 2 + 8, h: r * 2 + 8, round: 1 }; }\n  if (s.w) { const [wx, wy] = s.w(), r = s.r * SC;"
+ },
+ {
+  "file": "src/x_p_coop.js",
+  "what": "the friend's name tag follows him",
+  "find": "  const rc = cv.getBoundingClientRect(), fr = $('frame').getBoundingClientRect(), sx = rc.left - fr.left + (R.x - camX) * rc.width / VW, sy = rc.top - fr.top + (R.y - 26 - camY) * rc.height / VH;",
+  "replace": "  const [sx, sy] = camW2S(R.x, R.y - 26);"
+ },
+ {
+  "file": "src/x_ac_aim.js",
+  "what": "test helper",
+  "find": "scr: (x, y) => { const r = cv.getBoundingClientRect(); return [r.left + (x - camX) * SC, r.top + (y - camY) * SC]; }",
+  "replace": "scr: (x, y) => { const r = cv.getBoundingClientRect(), s = camW2S(x, y); return [r.left + s[0], r.top + s[1]]; }"
+ }
+]
