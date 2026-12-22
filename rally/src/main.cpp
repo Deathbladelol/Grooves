@@ -3824,7 +3824,7 @@ bool Game::Tick() {
             frCarOut = true;
             frBay = 0;
             frOnFoot = false;
-        audio.StartEngine();
+            audio.StartEngine();
             camYaw = fr.BayYaw();
             camY = p.y + 2.0f;
         }

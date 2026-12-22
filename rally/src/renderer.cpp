@@ -882,7 +882,7 @@ void Renderer::ApplyTheme(const Theme& t) {
     rockTone = ColorVec(t.rock);
     if (t.roadStyle > 0) rockTone = {-1, -1, -1};  // no boulders at the paved venues: grey there is steel or concrete
     {
-        float cg = roadStyle == 1 ? 1.0f : 0.0f;
+        float cg = roadStyle == 1 ? (t.night ? 2.0f : 1.0f) : 0.0f;
         SetShaderValue(lit, GetShaderLocation(lit, "cityGround"), &cg, SHADER_UNIFORM_FLOAT);
     }
     if (locRockTone >= 0) SetShaderValue(lit, locRockTone, &rockTone, SHADER_UNIFORM_VEC3);

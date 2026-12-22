@@ -1,7 +1,7 @@
 # DUSTLINE RALLY
 
 A rally racing game written in C++17 on [raylib](https://www.raylib.com/) 5.5. Stages, meshes and the cars
-are generated in code. The asset files are the UI font, two engine loops cut from a real V8 recording, and
+are generated in code. The asset files are the UI font, engine samples cut from a real V8 recording, and
 eleven photo-scanned surfaces with normal and occlusion maps and eight photo-scanned rocks, rock faces,
 stumps and logs, all from Poly Haven (CC0, `assets/tex/` and `assets/models/`, about 2.5 MB).
 
@@ -24,7 +24,8 @@ stumps and logs, all from Poly Haven (CC0, `assets/tex/` and `assets/models/`, a
   sit in the bays. Walk up to one and get in, or use the **kiosk** at the back wall to buy cars,
   put any car you own into bay 1 or 2, and keep the rest in storage. Drive out through the door and
   around the city. Glowing markers by the roadside start an event: street race, track race, drift
-  or the rally stages. When it ends you come back to free roam at that marker.
+  or the rally stages. When it ends you come back to free roam at that marker. The city has shops,
+  side streets, alleyways, small parks, people on the pavements and moving traffic.
 - **Rally**: the original gravel, snow and desert stages (quick race, championship, time trial,
   stage select).
 - **Street Race**: two laps of the Dustline Bay streets against five rivals.
@@ -150,9 +151,8 @@ kiosk or under **Garage** on the title screen. Your cars, paint and bays are sav
   blob shadows, a pixel font and lo-fi sound.
 - **Two handling models** (Options → Handling): *Classic*, which is livelier and easier to slide,
   and *Simulation*.
-- **Audio**: the engine plays two pitch-flattened loops from a supercharged V8 recording. The outside
-  exhaust covers the low revs and the onboard pull covers the rest; they are resampled to the engine
-  speed, crossfaded, and darkened and quietened off throttle. If the loops are missing, the engine
+- **Audio**: the engine is built from five bands cut from a real V8 recording, crossfaded by engine speed
+  and throttle, with a recorded start-up when you get in or line up. If the loops are missing, the engine
   falls back to a synthesised cross-plane V8 made from uneven firing pulses. Exhaust bangs sound like gunshots
   (a sharp crack, a low punch, ringing from the pipe and a slap-back echo, with the rest of the mix
   ducked under each one). They fire on fast upshifts, on a sharp lift from high revs and on

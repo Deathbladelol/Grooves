@@ -209,7 +209,7 @@ uniform float bolt;        // lightning flash 0..1
 uniform vec4 rivPos[4];    // rivals' headlights: position
 uniform vec4 rivDir[4];    // direction, w = on
 uniform float decal;       // 1 = texture0 holds the decal atlas (car numbers, sponsor stickers)
-uniform float cityGround;  // 1 = city streets: grey ground and pavements are laid slabs
+uniform float cityGround;  // 1 = city streets (2 = after dark): grey ground and pavements are laid slabs
 uniform float propDetail;  // 1 = world props: procedural grime, grain and bump so boxes read as real materials
 uniform float leafMode;    // 1 = foliage: texture0 holds the leaf / fir atlas, cards have coordinates offset by 2
 uniform float frameN;      // frame counter: rotates the soft-shadow and dither patterns (resolved by the temporal AA)
@@ -385,10 +385,11 @@ vec3 Interior(vec2 wuv, float id, vec3 n, vec3 v) {
         c = mix(c, vec3(0.3, 0.24, 0.18), step(abs(hp.y - 0.45), 0.04) * step(0.3, hp.z) * step(h2, 0.6));
     }
     // light: daylight from the window falling off into the room, or at night a lamp in some rooms
-    float dayK = clamp(dot(skyAmbient, vec3(0.333)) * 3.0, 0.0, 1.0);
-    float lit = step(h1 * 0.7 + h3 * 0.3, mix(0.12, 0.25, 1.0 - dayK));
+    bool dark = cityGround > 1.5;
+    float dayK = dark ? 0.0 : clamp(dot(skyAmbient, vec3(0.333)) * 3.0, 0.0, 1.0);
+    float lit = step(h1 * 0.7 + h3 * 0.3, dark ? 0.52 : mix(0.12, 0.25, 1.0 - dayK));
     vec3 day = (skyAmbient * 1.2 + sunColor * 0.12) * mix(1.0, 0.35, hp.z) * (0.7 + 0.3 * (1.0 - hp.y));
-    vec3 lamp = vec3(1.0, 0.82, 0.6) * 0.9 * (1.0 - 0.4 * hp.z);
+    vec3 lamp = mix(vec3(1.0, 0.76, 0.48), vec3(0.95, 0.88, 0.78), step(0.6, h2)) * (0.55 + 0.5 * h3) * (1.0 - 0.4 * hp.z);
     vec3 tv = vec3(0.35, 0.5, 0.9) * 0.25 * (0.7 + 0.3 * sin(wtime * 7.0 + id));
     c *= mix(day * 0.55, lamp * lit + tv * step(0.85, h2) * (1.0 - lit) + vec3(0.015), 1.0 - dayK);
     if (id > 899.5) {

@@ -103,7 +103,7 @@ inline void BuildFacadeBuilding(FacadeOut o, const Matrix& xf, float hw, float h
                 for (int k = 0; k < nb; ++k) {
                     if (rng.Chance(0.3f)) continue;
                     float u = -L + (k + 0.5f) * 2.0f * L / nb, wy = y + 1.75f;
-                    if (night && rng.Chance(0.35f)) FacadeQuad(o.glow, xf, t, n, u, wy, D + 0.03f, 0.5f, 0.75f, Rgb(255, 206, 140));
+                    if (night && !detailed && rng.Chance(0.35f)) FacadeQuad(o.glow, xf, t, n, u, wy, D + 0.03f, 0.5f, 0.75f, Rgb(140, 104, 62));
                     else FacadeWindow(o.glass, xf, t, n, u, wy, D + 0.03f, 0.5f, 0.75f, glassC, (int)(std::fabs(u * 31.7f + y * 5.3f + xf.m12)) % 900);
                     FacadeBlock(o.wall, xf, t, n, u, wy - 0.80f, D + 0.07f, 0.60f, 0.05f, 0.07f, stone);
                     FacadeBlock(o.wall, xf, t, n, u, wy + 0.84f, D + 0.04f, 0.62f, 0.09f, 0.04f, stone);
@@ -139,9 +139,9 @@ inline void BuildFacadeBuilding(FacadeOut o, const Matrix& xf, float hw, float h
                 float u = -L + (k + 0.5f) * b;
                 if (masonry && detailed && floors < 10)
                     FacadeBlock(o.wall, xf, t, n, u, wy - wh + 0.05f, D + 0.12f, b * 0.5f - pierW - 0.05f, 0.06f, 0.12f, stone);
-                if (night && rng.Chance(0.42f)) {
+                if (night && !detailed && rng.Chance(0.42f)) {  // up close the glass shader lights the room itself
                     Color lc = rng.Chance(0.3f) ? Rgb(200, 220, 255) : Rgb(255, 212, 150);
-                    FacadeQuad(o.glow, xf, t, n, u, wy, D, gw, gh, lc);
+                    FacadeQuad(o.glow, xf, t, n, u, wy, D, gw, gh, ColorScale(lc, 0.55f));
                 } else if (!night && !detailed && !curtain && rng.Chance(0.25f)) {
                     // a blind drawn part way down: blind above, glass below, side by side in the same plane
                     float drop = rng.Range(0.2f, 1.0f);
@@ -175,7 +175,7 @@ inline void BuildFacadeBuilding(FacadeOut o, const Matrix& xf, float hw, float h
             for (int k = 0; k < ns; ++k) {
                 float u = -L + (k + 0.5f) * sw, lo = k == doorBay ? 0.16f : 0.46f;
                 if (detailed) FacadeWindow(o.glass, xf, t, n, u, (lo + top) * 0.5f, D + 0.02f, sw * 0.5f - 0.09f, (top - lo) * 0.5f, Rgb(40, 52, 64), shopId);
-                else FacadeQuad(night ? o.glow : o.glass, xf, t, n, u, (lo + top) * 0.5f, D + 0.02f, sw * 0.5f - 0.09f, (top - lo) * 0.5f, night ? Rgb(255, 224, 170) : Rgb(40, 52, 64));
+                else FacadeQuad(night ? o.glow : o.glass, xf, t, n, u, (lo + top) * 0.5f, D + 0.02f, sw * 0.5f - 0.09f, (top - lo) * 0.5f, night ? Rgb(150, 124, 86) : Rgb(40, 52, 64));
                 if (k == doorBay) {
                     for (int e = -1; e <= 1; e += 2) FacadeBlock(o.wall, xf, t, n, u + e * 0.56f, 1.22f, D + 0.07f, 0.045f, 1.10f, 0.05f, joinery);
                     FacadeBlock(o.wall, xf, t, n, u, 2.34f, D + 0.07f, 0.60f, 0.05f, 0.05f, joinery);
@@ -229,7 +229,7 @@ inline void BuildFacadeBuilding(FacadeOut o, const Matrix& xf, float hw, float h
                 for (int k = 0; k < nw; ++k) {
                     float u = -L + (k + 0.5f) * 2.0f * L / nw;
                     // proud of the plinth face by a clear 6 cm, glass or lit (not both)
-                    if (night && rng.Chance(0.3f)) FacadeQuad(o.glow, xf, t, n, u, ground * 0.55f, D + 0.38f, 0.8f, 0.9f, Rgb(255, 210, 150));
+                    if (night && !detailed && rng.Chance(0.3f)) FacadeQuad(o.glow, xf, t, n, u, ground * 0.55f, D + 0.38f, 0.8f, 0.9f, Rgb(255, 210, 150));
                     else FacadeWindow(o.glass, xf, t, n, u, ground * 0.55f, D + 0.38f, 0.8f, 0.9f, Rgb(40, 50, 62), (int)std::fabs(u * 17.3f + xf.m12) % 900);
                     FacadeBlock(o.wall, xf, t, n, u, ground * 0.55f - 0.96f, D + 0.40f, 0.92f, 0.06f, 0.09f, stone);
                     FacadeBlock(o.wall, xf, t, n, u, ground * 0.55f + 0.98f, D + 0.37f, 0.92f, 0.08f, 0.06f, stone);
