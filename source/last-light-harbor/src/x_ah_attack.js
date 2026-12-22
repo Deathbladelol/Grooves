@@ -38,11 +38,11 @@ function spearAttack(p, W, bonus) {
       if (m === 0) { const along = dx * fx + dy * fy, side = Math.abs(dx * fy - dy * fx); hit = (along > -2 && along < R && side < s.combat.width_px * V2PX * .5 + 3) || d < 6; }
       else if (m === 1) hit = d < R && (dx * fx + dy * fy) > -3;
       else hit = d < R;
-      if (hit) { hurtZombie(z, dmg, z.x - p.x, z.y - p.y, Math.max(1, Math.hypot(z.x - p.x, z.y - p.y)), W.kb + (m === 2 ? 4 : 0)); if (W.stun) z.stun = W.stun; } }
+      if (hit) { FXSRC = m ? 'machete' : ''; hurtZombie(z, dmg, z.x - p.x, z.y - p.y, Math.max(1, Math.hypot(z.x - p.x, z.y - p.y)), W.kb + (m === 2 ? 4 : 0)); FXSRC = ''; if (W.stun) z.stun = W.stun; } }
     HITW = null; G.zs = G.zs.filter(z => z.hp > 0); if (m === 2) G.shake = Math.max(G.shake, .08); });
 }
 function spearThrow() {
-  const p = G.p, W = curWeapon(); if (!running || paused || !isSpear(W) || SPEAR.fly || SPEAR.out || p.cd > 0 || p.boat || G.build || heroLocked(p) || !V2READY) return;
+  const p = G.p, W = curWeapon(); if (!running || paused || !isSpear(W) || SPEAR.fly || SPEAR.out || p.cd > 0 || p.boat || G.build || (heroLocked(p) && !p._wa.tool) || !V2READY) return;
   const s = V2.hero_throw, sp = s.combat; if (!aimOn()) { const z = aimTarget({ ...W, range: 90 }); if (z) { const dx = z.x - p.x, dy = z.y - p.y, d = Math.hypot(dx, dy) || 1; p.fx = dx / d; p.fy = dy / d; } }
   p._wa = { k: 'hero_throw', id: 'spear', t0: time, end: time + s.n / s.fps, lock: 1 }; p.cd = s.n / s.fps; sfx(300, .08, 'triangle', .04, -200);
   const fx = p.fx, fy = p.fy, dmg = (W.dmg + pdmg() - 1 + wBonus(W)) * 2, L = p.layer;
@@ -54,7 +54,7 @@ function spearTick(dt) {
   if (f) { f.t += dt; const nx = f.x + f.vx * dt, ny = f.y + f.vy * dt;
     const solid = f.layer === 1 ? cSolidPx(nx, ny) : (wallAt(nx, ny, false, 0) || tAt(nx, ny) < 1);
     let hitZ = null; for (const z of G.zs) if (z.layer === f.layer && z.hp > 0 && Math.abs(z.x - nx) < 6 && Math.abs(z.y - ny) < 6) { hitZ = z; break; }
-    if (hitZ) { hurtZombie(hitZ, f.dmg, f.vx, f.vy, Math.hypot(f.vx, f.vy), 10); G.zs = G.zs.filter(z => z.hp > 0); }
+    if (hitZ) { FXSRC = 'spear'; hurtZombie(hitZ, f.dmg, f.vx, f.vy, Math.hypot(f.vx, f.vy), 10); FXSRC = ''; G.zs = G.zs.filter(z => z.hp > 0); }
     if (hitZ || solid || f.t >= f.life) { SPEAR.out = { x: hitZ ? hitZ.x : f.x, y: hitZ ? hitZ.y + 2 : f.y, layer: f.layer, a: f.a, t: time }; SPEAR.fly = null; if (!hitZ) sfx(140, .05, 'square', .03); }
     else { f.x = nx; f.y = ny; } }
   const o = SPEAR.out;

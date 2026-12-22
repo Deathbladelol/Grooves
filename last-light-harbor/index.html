@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Last Light Harbor</title>
 <meta name="description" content="A cozy pixel-art island survival game. Gather, craft and build by day, hold your camp against the dead by night, farm, raise animals, sail to six more islands and light their beacons to be rescued. Plays in the browser with keyboard, touch or a controller.">
 <meta name="theme-color" content="#1d2b4a">
@@ -20,6 +20,8 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="hud.css">
 <link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="ui-kit.css">
+<link rel="stylesheet" href="kit-fit.css">
 </head>
 <body>
 <header><h1>Last Light Harbor</h1><span class="keys">Move WASD · Act Space · Bag I · Craft C · Build B · Use item E · Ability Q · Dig G · Map M</span></header>
@@ -121,5 +123,6 @@
 <script src="dustline.js"></script>
 <script src="game.js"></script>
 <script>if ('serviceWorker' in navigator && location.protocol.startsWith('http')) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
+<script src="ui-kit.js" defer></script>
 </body>
 </html>

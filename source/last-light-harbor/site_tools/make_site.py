@@ -6,7 +6,7 @@ if os.path.isdir(out):
     for n in os.listdir(out):
         p = os.path.join(out, n); shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
 os.makedirs(out + '/fonts'); os.makedirs(out + '/icons')
-for f in ['game.js', 'style.css', 'assets.js', 'music.js', 'account.js', 'racer.js', 'casino.js', 'thumb.jpg', 'peerjs.min.js', 'peerjs-LICENSE.txt', 'hud.css', 'theme.css', 'dustline.js']: shutil.copy(os.path.join(src, f), out)
+for f in ['game.js', 'style.css', 'assets.js', 'music.js', 'account.js', 'racer.js', 'casino.js', 'thumb.jpg', 'peerjs.min.js', 'peerjs-LICENSE.txt', 'hud.css', 'theme.css', 'ui-kit.css', 'ui-kit.js', 'kit-fit.css', 'dustline.js']: shutil.copy(os.path.join(src, f), out)
 shutil.copytree(os.path.join(src, 'sprites'), out + '/sprites', dirs_exist_ok=True)
 shutil.copytree(os.path.join(src, 'img'), out + '/img', dirs_exist_ok=True)
 for f in ['latin.woff2', 'latin-ext.woff2', 'OFL.txt']: shutil.copy(os.path.join(fontdir, f), out + '/fonts')
@@ -42,7 +42,7 @@ h = re.sub(r'<li><b>Friends:</b>.*?</li>', '<li><b>Settings</b> has volume, text
 rep('<script src="game.js"></script>', '''<script src="game.js"></script>
 <script>if ('serviceWorker' in navigator && location.protocol.startsWith('http')) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>''')
 open(out + '/index.html', 'w').write(h)
-json.dump({ 'name': 'Last Light Harbor', 'short_name': 'Last Light', 'description': desc, 'start_url': './', 'scope': './', 'display': 'fullscreen', 'orientation': 'any',
+json.dump({ 'name': 'Last Light Harbor', 'short_name': 'Last Light', 'description': desc, 'start_url': './', 'scope': './', 'display': 'fullscreen', 'orientation': 'landscape',
   'background_color': '#1d2b4a', 'theme_color': '#1d2b4a', 'categories': ['games'],
   'icons': [{ 'src': 'icons/icon-192.png', 'sizes': '192x192', 'type': 'image/png' }, { 'src': 'icons/icon-512.png', 'sizes': '512x512', 'type': 'image/png' },
             { 'src': 'icons/icon-maskable-512.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'maskable' }] }, open(out + '/manifest.webmanifest', 'w'), indent=1)

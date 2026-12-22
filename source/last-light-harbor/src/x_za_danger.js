@@ -34,7 +34,7 @@ function weaponFx(z, dmg, dx, dy) {
     if (z.sh <= 0) { burst(z.x, z.y - 8, '#7a5a38', 12, 45); toast('Shield broken!'); } return 0; }
   return dmg;
 }
-function boomAt(x, y, r) { burst(x, y - 4, '#ff9a2e', 22, 60); burst(x, y - 4, '#ffd24a', 10, 40); burst(x, y - 4, '#6a6778', 12, 30); G.shake = Math.max(G.shake, .28); sfx(55, .4, 'sawtooth', .09, -30);
+function boomAt(x, y, r) { if (!fxAdd('boom', x, y + 2, { layer: 0 })) { burst(x, y - 4, '#ff9a2e', 22, 60); burst(x, y - 4, '#ffd24a', 10, 40); burst(x, y - 4, '#6a6778', 12, 30); } G.shake = Math.max(G.shake, .28); sfx(55, .4, 'sawtooth', .09, -30);
   wallGrid.query(x - r, y - r, x + r, y + r, w => { const [mx, my] = wallMid(w); if (w.hp > 0 && Math.hypot(mx - x, my - y) < r) w.hp = Math.max(0, w.hp - 60); });
   if (G.p.layer === 0 && Math.hypot(G.p.x - x, G.p.y - y) < r) hurtPlayer(2, { type: 'bomber' });
   HITW = null; for (const o of G.zs.slice()) if (o.hp > 0 && o.type !== 'bomber' && o.layer === 0 && Math.hypot(o.x - x, o.y - y) < r) hurtZombie(o, 6, o.x - x, o.y - y, 6, 10); }

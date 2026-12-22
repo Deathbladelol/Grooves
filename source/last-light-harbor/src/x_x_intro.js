@@ -29,7 +29,7 @@ const INTRO = (() => {
   const dim = {}; const dimmed = (k, d) => { const n = k + Math.round(d * 5); if (!dim[n]) { const c = document.createElement('canvas'), q = c.getContext('2d'), im = IM[k]; c.width = im.width; c.height = im.height; q.drawImage(im, 0, 0); q.globalCompositeOperation = 'source-atop'; q.fillStyle = `rgba(16,24,60,${Math.round(d * 5) / 5})`; q.fillRect(0, 0, c.width, c.height); dim[n] = c; } return dim[n]; };
   const pic = (k, x, y, w, d) => { if (!ok(k)) return; const im = d > .1 ? dimmed(k, d) : IM[k], q = w ? w / im.width : 1; g.drawImage(im, Math.round(x - im.width * q / 2), Math.round(y - im.height * q), im.width * q, im.height * q); };
   const frm = (k, f, row, x, y, fw = 48, fh = 48, px = 24, py = 38) => { if (ok(k)) g.drawImage(IM[k], f * fw, row * fh, fw, fh, Math.round(x - px), Math.round(y - py), fw, fh); };
-  const tile = (k, y0, y1) => { if (!ok(k)) { rect(k === 'sand' ? '#eed48f' : '#8fcf5a', 0, y0, W, y1 - y0); return; } g.save(); g.beginPath(); g.rect(0, y0, W, y1 - y0); g.clip(); for (let y = 0; y < H; y += 128) for (let x = 0; x < W; x += 128) g.drawImage(IM[k], x, y); g.restore(); };
+  const tile = (k, y0, y1) => { if (!ok(k)) { rect(k === 'sand' ? '#eed48f' : '#7fae4c', 0, y0, W, y1 - y0); return; } g.save(); g.beginPath(); g.rect(0, y0, W, y1 - y0); g.clip(); for (let y = 0; y < H; y += 128) for (let x = 0; x < W; x += 128) g.drawImage(IM[k], x, y); g.restore(); };
   // ---------- sea and sky ----------
   function sky(dawn, flash, moon = 1, stars = 1) {
     const gr = g.createLinearGradient(0, 0, 0, HZ);
@@ -64,7 +64,7 @@ const INTRO = (() => {
   const LAMPS = [], SHORE = 172;
   function camp(o) { // night 0..1, lit 0..1 (the fire), hero [x, y, row, walking, lying], dead [[x, y, kind]]
     tile('sand', 0, H); tile('grass', 0, 118);
-    for (let x = 0; x < W; x += 3) rect('#8fcf5a', x, 116 + Math.round(Math.sin(x * .13) * 2 + Math.sin(x * .05) * 3), 3, 5);
+    for (let x = 0; x < W; x += 3) rect('#7fae4c', x, 116 + Math.round(Math.sin(x * .13) * 2 + Math.sin(x * .05) * 3), 3, 5);
     const wl = x => SHORE + Math.sin(x * .05 + clock * .9) * 2.5 + Math.sin(x * .021) * 5;
     for (let x = 0; x < W; x += 2) { const y = Math.round(wl(x)); rect('#d9b36c', x, y - 5, 2, 6); rect('#58b7dd', x, y, 2, H - y); rect('#ffffff', x, y, 2, 2); rect('#8fd6ee', x, y + 3, 2, 3); }
     for (const [a, b, c] of WAVES) if (b > .55) rect('#a9e2f4', (a * 460 + clock * 5 * (c < .5 ? 1 : -1) + 460) % 460 - 40, 184 + (b - .55) * 66, 6 + c * 8, 1);
@@ -173,7 +173,7 @@ const INTRO = (() => {
   function scene(i) { cv.style.objectPosition = `${PAN[list[i].k] ?? 50}% 50%`; si = i; t = 0; fired = {}; timing(list[i]); dots.innerHTML = list.map((_, k) => `<i class="${k === i ? 'on' : k < i ? 'was' : ''}"></i>`).join(''); next.hidden = !!list[i].title; }
   function step() { const s = list[si]; if (ending || done) return; if (s.title) return end(); const c = capAt(s); if (c + 1 < s._at.length) t = s._at[c + 1]; else scene(si + 1); }
   function tick(now) {
-    const dt = Math.min(.05, (now - last) / 1000 || 0); last = now; raf = requestAnimationFrame(tick);
+    const dt = isUpright() ? 0 : Math.min(.05, (now - last) / 1000 || 0); last = now; raf = requestAnimationFrame(tick);
     if (left > 0 && (wait += dt) < 5) { rect('#000000', 0, 0, W, H); return; }
     t += dt; clock += dt; let s = list[si]; if (!ending && t > s._len) { if (si + 1 < list.length) { scene(si + 1); s = list[si]; } else ending = .001; }
     s._ev.forEach(([at, fn], i) => { if (t >= at && !fired[i]) { fired[i] = 1; if (ac && t - at < .6) fn(); } });

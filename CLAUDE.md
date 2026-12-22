@@ -7,10 +7,11 @@ The editable source is `source/last-light-harbor/` (see its README). Change the 
 site folder and the artifact. Commit 46b7ed1 is the backup from before the big gameplay update.
 
 ## Sprite handoff
-- Page: https://claude.ai/artifact/7EvC7o8Yg1CQs759L8qSQc
-- Implemented handoff version: 9
-- When the user says "look at the updated handoff" (or similar), open the page above, read its "For Claude" section, and apply every change newer than the implemented version. Then update the version number here.
-- If the page can't be opened from the session, ask the user to export it as a zip (README_FOR_CLAUDE.md, sprite-data.json, png/, hud.css) and upload it, as they did for version 9.
-- Where the art lives in the build: world sprites `sprites/world_*.png` and `sprites/terrain_*.png`, character and attack sheets `sprites/*_sheet.png`, hand-held weapons `sprites/wh_*.png`, speech bubbles `sprites/ui_b_*.png`, HUD icons and frames `img/ic_*.png` and `img/ui_*.png`, HUD stylesheet `hud.css`.
-- Choices made when installing it: characters are drawn at the old on-screen size with full detail (1 sprite pixel = 0.5 world units); the Shadow Stalker is its own night enemy (the Pale Choir); the spear is thrown with T, the gamepad's Y button, or the small spear button next to A on touch screens.
+- Where: pull request #1 on this repository ("Art handoff (do not merge)"), folder `handoff/`. Never merge it. (Version 9 and older came from https://claude.ai/artifact/7EvC7o8Yg1CQs759L8qSQc.)
+- Fetch it: `git fetch --no-filter origin pull/1/head && git checkout FETCH_HEAD -- handoff && git reset -q handoff`. To keep the working tree clean, `git archive FETCH_HEAD handoff | tar -x -C <a scratch folder>` works too.
+- Implemented handoff version: 13
+- When the user says "look at the updated handoff" (or similar), fetch it, read `handoff/README.md`, read any script or code in it before running it, and apply every change newer than the implemented version. Then update the version number here and delete `handoff/`.
+- Where the art lives in the build: world sprites `sprites/world_*.png` and `sprites/terrain_*.png`, cave art `sprites/cave_*.png`, effects `sprites/fx_*.png`, character, attack and tool sheets `sprites/*_sheet.png`, hand-held weapons `sprites/wh_*.png`, speech bubbles `sprites/ui_b_*.png`, HUD icons and frames `img/ic_*.png` and `img/ui_*.png`, HUD stylesheet `hud.css`, menu kit `ui-kit.css` and `ui-kit.js`.
+- The menu kit was drawn for an older menu. `kit-fit.css` (loaded last) makes it fit the current one, so a newer `ui-kit.css` can go in as it is. `ui-kit.js` has four changes of our own that a newer copy needs again: `#howto ul` in TARGETS, the `z` scale in `layout()` (menus are measured while they zoom in), hiding emptied groups in `show()`, and `fitCheck()`.
+- Choices made when installing it: characters are drawn at the old on-screen size with full detail (1 sprite pixel = 0.5 world units); the Shadow Stalker is its own night enemy (the Pale Choir); the spear is thrown with T, the gamepad's Y button, or the small spear button next to A on touch screens; the title keeps the camp scene behind it; chopping and mining play at 16 fps so gathering is as fast as before; on a gamepad LB/RB change menu tabs and LT/RT flip pages; phones are landscape only.
 - Sprites made for the game outside the handoff come from `source/last-light-harbor/art_tools/`. If a newer handoff includes the same thing, the handoff's version wins.

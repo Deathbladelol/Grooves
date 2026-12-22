@@ -1,0 +1,80 @@
+/* Makes the handoff's menu kit (ui-kit.css) fit this game's own menu markup: the title over the camp scene,
+   the menu's heading and supplies line, single pages without tabs, and the Captain's log.
+   Loaded after ui-kit.css. A newer kit can replace ui-kit.css and ui-kit.js without touching this file. */
+
+/* cards: the kit's frame instead of the older picture frame */
+.over>.card,body.night .over>.card{border-image:none;scrollbar-width:none}
+.over>.card{overflow:hidden auto} /* only ever needed when a card is taller than the screen */
+#menu>.card{overflow:hidden}
+#plog::before{content:"";width:24px;height:24px;flex:none;background:url(img/ic_flag_24.png) center/contain no-repeat;image-rendering:pixelated;filter:drop-shadow(1px 1px 0 var(--k-line))}
+#paused .card>.row #resume{flex-direction:row}
+#restart:not([disabled]),#again:not([disabled]){background:var(--k-bad)!important}
+
+/* title: stays over the camp scene, menu on the left */
+#title>.card{display:flex;flex-direction:column;width:392px;max-width:100%;height:auto;max-height:100%;background:none;border:0;box-shadow:none;padding:16px 4px;gap:14px;overflow:hidden auto}
+#title .card>.row{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-self:stretch}
+#title .card>.row .btn{font-size:16px;min-height:44px}
+#title #play{min-height:58px;font-size:24px}
+#title #acctbar,#title #best{color:#e4d3b2}
+#title #howto{min-height:0}
+#title .card #howto[open]{display:flex;flex-direction:column;background:var(--k-parch);border:3px solid var(--k-line);border-radius:10px;padding:2px 10px 8px}
+#title #howto[open] summary{color:var(--k-ink);text-decoration:none;font-weight:700}
+#title .card #howto ul{max-height:min(230px,34vh);overflow:hidden;margin:0;padding:0;list-style:none;background:none;color:var(--k-ink);display:flex;flex-direction:column;gap:4px}
+#title .card #howto ul>li{font:14px/1.4 system-ui,sans-serif;padding:4px 2px;border-bottom:2px dashed var(--k-parch-lo)}
+#title .card #howto ul>li:last-child{border:0}
+
+/* the big menu: tabs left, heading and supplies on top, pages and Close along the bottom */
+#menu .card.wide{width:min(940px,100%);max-width:none;height:min(640px,100%);display:grid;grid-template:auto minmax(0,1fr) auto/152px minmax(0,1fr);gap:8px 16px}
+#menu .card.wide #tabs{grid-column:1;grid-row:1/-1;overflow:hidden}
+#menu #tabs .btn{border:2px solid var(--k-line);border-radius:8px;text-align:center}
+#menu #tabs .btn img{display:none}
+#menu .tabs .btn:not([aria-selected=true]) span,#menu #tabs .btn span{display:block}
+#menu .card.wide .mhead{grid-column:2;grid-row:1;padding:0;min-height:30px}
+.mhead h2{font-size:26px;color:var(--k-wood-lo)}
+#menures{margin-left:auto;color:var(--k-ink)}
+#menu .card.wide #menubody{grid-column:2;grid-row:2;padding:0}
+#menu .card.wide #menuclose{grid-column:2;grid-row:3;position:static;align-self:end;justify-self:end;font-size:16px;min-height:42px}
+#menu .card.wide>.pager{grid-column:2;grid-row:3;justify-self:start}
+#menu.panel1 .card.wide{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);max-width:780px}
+#menu.panel1 #tabs{display:none}
+#menu.panel1 .card.wide :is(.mhead,#menubody,#menuclose),#menu.panel1 .card.wide>.pager{grid-column:1}
+#menu.panel1 .mhead h2{display:block}
+.over .rec small{display:block;overflow:visible} /* say it all: what a beacon needs is in here */
+.over .rec .btn{border-width:2px}
+#menubody .inv .slot.hb{box-shadow:none}
+
+/* conversations and small cards */
+#talk .card{max-height:100%}
+.over .btn.on:not(#tabs .btn){outline:0}
+
+body:is([data-text=l],[data-text=xl]) #menu .card{zoom:1} /* #menu is already enlarged: once is enough */
+@media (max-height:500px){
+  body[data-text=xl] :is(#menu,.over .card){zoom:1.15}body[data-text=xl] #menu .card{zoom:1}
+  #title>.card{width:min(520px,62vw);max-width:none;padding:6px 4px;gap:7px}
+  #title .logo h2{font-size:38px!important}
+  #title .logo h2 span{display:inline}
+  #title .logo p{margin-top:6px;font-size:14px}
+  #title .card>.row{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  #title .card>.row .btn{min-height:40px;font-size:14px}
+  #title #play{min-height:46px;font-size:20px}
+  #title #howto summary{padding:3px 0;font-size:15px}
+  #title .card #howto ul{max-height:44vh}#title .card #howto ul>li{font-size:12.5px;padding:3px 2px}
+  #title:has(#howto[open]) :is(.logo p,#fresh,#tcoop,#tlogout,#tintro,#tsettings,#tboard,#tsaves){display:none}
+  #menu .card.wide{height:100%;grid-template:auto minmax(0,1fr) auto/122px minmax(0,1fr);gap:5px 12px}
+  #menu.panel1 .card.wide{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}
+  #menu .card.wide .mhead{min-height:22px}
+  #menu .mhead h2{display:block;font-size:19px}
+  #menures{font-size:13.5px}#menures .ico{width:20px;height:20px}
+  #menu .card.wide #menuclose{min-height:38px}
+  .pager .btn{min-height:36px}
+  .over .recipes{grid-template-columns:repeat(auto-fill,minmax(232px,1fr))}
+  /* login: both fields side by side so the button is on screen */
+  #login>.card{width:min(620px,100%);max-width:none;padding:8px 14px;gap:6px}
+  #login .card>h2:first-child{display:none}
+  #login .card>p:not([id]):not(.fine){display:none}
+  #login .card>.fine{display:block;font-size:11.5px;line-height:1.3;margin:0}
+  #login #lform{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;align-items:end}
+  #login #lform :is(.row,#lmsg){grid-column:1/-1;margin:0}
+  #login #lform input:not([type=checkbox]){min-height:40px}
+  #login .ltabs .btn{min-height:38px}
+}

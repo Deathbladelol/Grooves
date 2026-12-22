@@ -121,6 +121,13 @@ const V2META = { // every sheet from the sprite handoff (v1-v9), then the bosses
   'dog_sit': { file: 'dog_sit_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 31 },
   'dog_dig': { file: 'dog_dig_sheet.png', fw: 48, fh: 48, n: 2, fps: 8, once: false, px: 24, py: 31 },
   'dog_lie': { file: 'dog_lie_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 31 },
+  'hero_axe-chop': { file: 'hero_axe-chop_sheet.png', fw: 128, fh: 128, n: 6, fps: 14, once: true, px: 64, py: 78 },
+  'hero_pick-mine': { file: 'hero_pick-mine_sheet.png', fw: 128, fh: 128, n: 6, fps: 12, once: true, px: 64, py: 78 },
+  'hero_shovel-dig': { file: 'hero_shovel-dig_sheet.png', fw: 128, fh: 128, n: 7, fps: 12, once: true, px: 64, py: 78 },
+  'hero_rod-cast': { file: 'hero_rod-cast_sheet.png', fw: 128, fh: 128, n: 5, fps: 12, once: true, px: 64, py: 78 },
+  'hero_rod-wait': { file: 'hero_rod-wait_sheet.png', fw: 128, fh: 128, n: 2, fps: 3, once: false, px: 64, py: 78 },
+  'hero_rod-reel': { file: 'hero_rod-reel_sheet.png', fw: 128, fh: 128, n: 4, fps: 12, once: true, px: 64, py: 78 },
+  'hero_hammer-build': { file: 'hero_hammer-build_sheet.png', fw: 128, fh: 128, n: 6, fps: 16, once: true, px: 64, py: 78 },
   'spit_fly': { file: 'spit_fly_sheet.png', fw: 24, fh: 24, n: 2, fps: 10, once: false, px: 12, py: 12, combat: {"note": "pivot is the glob's middle; draw it ~16 px above its ground shadow"} },
 };
 const V2 = {}; let V2READY = 0;
@@ -172,7 +179,8 @@ function drawHero(p, y, opts = {}) {
   const x = opts.x ?? p.x, row = v2row(p, opts.fx ?? p.fx, opts.fy ?? p.fy), walking = (opts.moving ?? p.moving) > 0;
   if (!opts.noShadow) v2shadow(x, y, 4.5, 1.6);
   if (!opts.mate && p === G.p && rolling(p)) { const q = (time - p.rollT) / .26; ctx.save(); ctx.translate(x, y - 7); ctx.rotate((p.face || 1) * q * 6.283); ctx.scale(.92, .82); const r = v2draw('hero_walk', 1, row, 0, 7); ctx.restore(); return r; }
-  if (!opts.mate && p === G.p && heroAnimOn(p)) { const a = p._wa, s = V2[a.k]; return v2draw(a.k, Math.min(s.n - 1, Math.floor((time - a.t0) * s.fps)), row, x, y); } // the weapon's own attack sheet
+  if (!opts.mate && p === G.p && heroAnimOn(p)) { const a = p._wa, s = V2[a.k]; return v2draw(a.k, Math.min(s.n - 1, Math.floor((time - a.t0) * (a.fps || s.fps))), row, x, y); } // the weapon's own attack sheet
+  if (!opts.mate && p === G.p && p.fish > 0 && !p.boat && V2['hero_rod-wait']) return v2draw('hero_rod-wait', Math.floor(time * V2['hero_rod-wait'].fps) % 2, row, x, y); // line and bobber are in the sheet
   const armed = !opts.mate && p === G.p && !opts.noShadow && heroHasWeapon(p), base = (opts.mate ? 'mate' : armed ? 'hero_armed' : 'hero') + (walking ? (armed ? 'walk' : '_walk') : (armed ? 'idle' : '_idle'));
   const [k, f] = v2frame(p, base); return v2draw(k, f, row, x, y);
 }

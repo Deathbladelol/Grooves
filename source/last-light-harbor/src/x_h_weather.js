@@ -89,7 +89,7 @@ function strike() {
   BOLT = { x: tx, y: ty, pts, fork, t: 0, I: far ? .4 : 1 };
   const dist = Math.hypot(tx - p.x, ty - p.y);
   thunder(far ? 1.4 + rand() * 1.6 : .08 + dist / 420, far ? .45 : 1);
-  if (far) return;
+  if (far) return; fxAdd('strike', tx, ty, { layer: 0 });
   if (z) XT.hurt(z, 40 + G.day * 4);
   for (const q of G.zs) if (q !== z && q.layer === 0 && q.hp > 0 && Math.hypot(q.x - tx, q.y - ty) < 16) XT.hurt(q, 20);
   for (let i = 0; i < 20; i++) G.parts.push({ x: tx, y: ty - 2, vx: (rand() - .5) * 80, vy: -30 - rand() * 60, life: .3 + rand() * .5, col: i % 3 ? '#fff6c2' : '#9fe8ff', layer: 0 });
@@ -103,7 +103,7 @@ function wxLights(lights) { const b = BOLT, I = wxFlashI(); if (b && I > 0) ligh
 function wxFlash() {
   const b = BOLT; if (!b || !G || G.p.layer !== 0) return;
   const I = wxFlashI();
-  if (b.pts && I > .15) {
+  if (b.pts && I > .15 && !wxBolt(b, I)) {
     ctx.save(); ctx.translate(-camX, -camY); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     for (const [w, c] of [[4, 'rgba(140,190,255,.35)'], [2, 'rgba(200,230,255,.8)'], [1, '#ffffff']]) {
       ctx.strokeStyle = c; ctx.lineWidth = w;
@@ -175,6 +175,7 @@ function newDrop(d, snow, init) {
   return d;
 }
 function fogLayer(a, ox, oy) {
+  if (wxFog(a, ox, oy)) return;
   ctx.save(); ctx.fillStyle = `rgba(222,228,238,${.36 * a})`; ctx.fillRect(0, 0, VW, VH);
   ctx.globalAlpha = Math.min(1, .55 * a);
   for (let k = 0; k < 5; k++) {
@@ -190,14 +191,14 @@ function drawWeather(ox, oy) {
   const wind = o.wind * o.dir, snow = o.snow;
   if (o.fog > .01) fogLayer(o.fog, ox, oy);
   // rain or snow
-  const want = Math.round((snow ? 150 : 320) * o.rain * VW * VH / 69000);
+  const want = Math.round((snow ? 320 : 320) * o.rain * VW * VH / 69000);
   while (DROPS.length < want) DROPS.push(newDrop({}, snow, true));
   if (DROPS.length > want) DROPS.length = want;
   if (DROPS.length) {
     ctx.save();
     if (snow) { ctx.fillStyle = '#ffffff';
       for (const d of DROPS) { d.t += rdt; if (d.t >= d.life || d.y > camY + VH + 10) { newDrop(d, true, false); continue; }
-        d.x += (wind * 34 + Math.sin(time * 2 + d.ph) * 9) * rdt; d.y += 18 * rdt; ctx.fillRect(Math.round(d.x + ox), Math.round(d.y + oy), 1, 1); } }
+        d.x += (wind * 34 + Math.sin(time * 2 + d.ph) * 9) * rdt; d.y += (13 + d.ph * 2) * rdt; wxFlake(d, d.x + ox, d.y + oy); } }
     else {
       ctx.strokeStyle = `rgba(206,222,255,${.35 + .3 * o.rain})`; ctx.lineWidth = 1; ctx.beginPath();
       for (const d of DROPS) {
@@ -205,13 +206,14 @@ function drawWeather(ox, oy) {
         if (d.t >= d.life) { if (SPL.length < 240 && vis(d.x, d.y, 0)) SPL.push({ x: d.x, y: d.y, t: 0, w: tAt(d.x, d.y) <= 1 || PUD.some(q => Math.hypot(d.x - q.x, (d.y - q.y) / .45) < q.r) }); newDrop(d, false, false); continue; }
         // a drop falls toward the spot where it will land; height shows as distance up the screen
         const k = 1 - d.t / d.life, hx = d.x - wind * 22 * k + ox, hy = d.y - d.h * k + oy, sl = 3 + 3 * o.rain;
-        ctx.moveTo(Math.round(hx) + .5, Math.round(hy)); ctx.lineTo(Math.round(hx - wind * sl * .7) + .5, Math.round(hy - sl));
+        wxDrop(d, hx, hy, wind, sl);
       }
       ctx.stroke();
       // splashes: little rings on water, flicks on the ground
       ctx.lineWidth = 1;
-      for (let i = SPL.length - 1; i >= 0; i--) { const s = SPL[i]; s.t += rdt; const L = s.w ? .45 : .14; if (s.t > L) { SPL.splice(i, 1); continue; }
+      for (let i = SPL.length - 1; i >= 0; i--) { const s = SPL[i]; s.t += rdt; const L = s.w ? .41 : .18; if (s.t > L) { SPL.splice(i, 1); continue; }
         const X = Math.round(s.x + ox), Y = Math.round(s.y + oy);
+        if (wxSplash(s, X, Y)) continue;
         if (s.w) { const r = 1 + s.t * 9; ctx.strokeStyle = `rgba(225,240,255,${.6 * (1 - s.t / L)})`; ctx.beginPath(); ctx.ellipse(X + .5, Y + .5, r, r * .45, 0, 0, 6.283); ctx.stroke(); }
         else { ctx.fillStyle = 'rgba(220,232,255,.75)'; if (s.t < .07) { ctx.fillRect(X - 1, Y - 1, 1, 1); ctx.fillRect(X + 1, Y - 1, 1, 1); } else ctx.fillRect(X, Y, 1, 1); }
       }

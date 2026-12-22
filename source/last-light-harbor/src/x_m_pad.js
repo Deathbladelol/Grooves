@@ -1,7 +1,7 @@
 // ================= game controllers (standard gamepad layout) =================
 // In the world: left stick moves, right stick aims, Ⓐ act, Ⓑ back, Ⓧ use item, Ⓨ ability, LB/RB hotbar,
 // LT dig, RT attack, D-pad: ↑ bag, ↓ craft, ← build, → eat, Start pause, View map, R3 bandage.
-// Menus: D-pad or left stick moves between buttons, Ⓐ picks, Ⓑ goes back, LB/RB switch tabs.
+// Menus: D-pad or left stick moves between buttons, Ⓐ picks, Ⓑ goes back, LB/RB switch tabs, LT/RT flip pages.
 let INPUT = matchMedia('(hover:none) and (pointer:coarse)').matches ? 'touch' : 'kb';
 const PAD = { dx: 0, dy: 0, prev: [], rep: 0, dir: null, held: {}, on: false };
 const PADMAP = { on: false, x: 0, y: 0 };
@@ -63,7 +63,7 @@ function padLoop() {
     if (step) navMove(layer, dx, dy);
     if (hit(0)) { const a = document.activeElement; if (a && layer.contains(a) && a !== document.body) a.click(); else focusables(layer)[0]?.focus(); }
     if (hit(1)) { const bx = layer.querySelector('#menuclose,#s_done,#bclose,#wincont,#resume'); if (layer.id === 'talk') { const c = [...layer.querySelectorAll('#topts button')].pop(); c?.click(); } else if (layer.id === 'title' || layer.id === 'login') {} else key('Escape', true); if (layer.id === 'menu' && !$('menu').hidden) bx?.click(); }
-    if (hit(4)) tabStep(-1); if (hit(5)) tabStep(1);
+    if (hit(4) || hit(5)) { const d = hit(5) ? 1 : -1; if (layer.id !== 'menu' || layer.classList.contains('panel1')) kitPage(d); else tabStep(d); } if (hit(6)) kitPage(-1); if (hit(7)) kitPage(1);
     if (hit(9) && layer.id === 'paused') $('resume').click();
     return;
   }

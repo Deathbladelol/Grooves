@@ -62,7 +62,7 @@ const T = new Uint8Array(WW * WH); // 0 deep,1 shallow,2 foam,3 wet,4 sand,5 gra
 const tAt = (x, y) => (x < 0 || y < 0 || x >= WW || y >= WH) ? 0 : T[(y | 0) * WW + (x | 0)];
 const jungle = (x, y) => vn(x / 80 + 100, y / 80 + 20);
 const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-const COL = {}; for (const [k, v] of Object.entries({ grass: '#b6d35b', grass2: '#a6c64f', jgrass: '#9fc04c', tuft: '#6f9a3a', sand: '#f3dc9e', sand2: '#e3c47f', wet: '#d8b673', foam: '#eef9fb', shallow: '#6cc3e0', water: '#4cb0d6', water3: '#9adcf0', dgrass: '#97a35e', dgrass2: '#848f52', rgrass: '#a9b87a', rgrass2: '#9aa86c', stone: '#a8a3b3', path: '#f4f1d8', path2: '#d9d4b4' })) COL[k] = hex(v);
+const COL = {}; for (const [k, v] of Object.entries({ grass: '#97b44f', grass2: '#89a744', jgrass: '#9fc04c', tuft: '#5f8436', sand: '#f3dc9e', sand2: '#e3c47f', wet: '#d8b673', foam: '#eef9fb', shallow: '#6cc3e0', water: '#4cb0d6', water3: '#9adcf0', dgrass: '#97a35e', dgrass2: '#848f52', rgrass: '#a9b87a', rgrass2: '#9aa86c', stone: '#a8a3b3', path: '#f4f1d8', path2: '#d9d4b4' })) COL[k] = hex(v);
 // spatial hash
 class Grid {
   constructor(c = 32) { this.c = c; this.m = new Map(); }
@@ -470,7 +470,7 @@ function attack() {
 function boom(x, y, r, dmg, layer) {
   HITW = 'bomb';
   for (const z of G.zs) if (z.layer === layer && Math.hypot(z.x - x, z.y - 4 - y) < r) hurtZombie(z, dmg, z.x - x, z.y - y, 4, 12);
-  if (layer === G.p.layer) { burst(x, y, '#ff9a2e', 16, 45); burst(x, y, '#ffd24a', 8, 30); burst(x, y, '#6a6778', 8, 20); G.shake = .15; }
+  if (layer === G.p.layer) { if (!fxAdd('boom', x, y + 4, { layer })) { burst(x, y, '#ff9a2e', 16, 45); burst(x, y, '#ffd24a', 8, 30); burst(x, y, '#6a6778', 8, 20); } G.shake = .15; }
   if (G.p.layer === layer && Math.hypot(G.p.x - x, G.p.y - 4 - y) < 160) sfx(60, .35, 'sawtooth', .08, -30);
 }
 function updateShots(dt) {
@@ -500,7 +500,7 @@ function drawShots(layer) {
 }
 function drawWeapon(p, bob, Wo) {
   const W = Wo || curWeapon(), hx = p.x + p.face * 5, hy = p.y - 6 - bob;
-  if (p.fish > 0) { drawSpear(p, bob); return; }
+  if (p.fish > 0) { if (p.boat || !V2READY) drawSpear(p, bob); return; }
   if (!Wo && heroHasWeapon(p)) return;
   if (drawWeaponV2(p, bob, Wo)) return;
   if (W.type === 'Melee' || W.type === 'Magic') {
@@ -1144,7 +1144,7 @@ function dig() { if (G.home) return;
   if (p.boat) return toast('You can\'t dig from a boat');
   if (tAt(p.x, p.y) < 4) return toast('Too wet to dig here');
   if (p.x > CAMP.x0 && p.x < CAMP.x1 && p.y > CAMP.y0 && p.y < CAMP.y1) return toast('Not inside camp');
-  const tr = G.treasures.find(t => Math.hypot(t.x - p.x, t.y - p.y) < 14);
+  const tr = G.treasures.find(t => Math.hypot(t.x - p.x, t.y - p.y) < 14); if (toolDig(p, !!tr)) return;
   if (tr) { G.treasures.splice(G.treasures.indexOf(tr), 1); const c = 25 + (rand() * 25 | 0), s = 2 + (rand() * 3 | 0); G.res.coins += c; G.res.scrap += s; burst(p.x, p.y, '#ffd24a', 16, 40); jingle(); return toast(`Buried treasure! +${c} coins, +${s} scrap`); }
   const near = G.holes.find(h => Math.hypot(h.x - p.x, h.y - p.y) < 30);
   if (near) return toast('There is already a hole close by');
@@ -1152,7 +1152,7 @@ function dig() { if (G.home) return;
   const tx = Math.max(2, Math.min(CW - 3, Math.floor(hx / CS / CT))), ty = Math.max(2, Math.min(CH - 3, Math.floor(hy / CS / CT)));
   for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) CAVE[(ty + j) * CW + tx + i] = 0;
   G.holes.push({ x: hx, y: hy, cx: tx * CT + 4, cy: ty * CT + 6 });
-  burst(hx, hy, '#8a4e2b', 14, 30); sfx(120, .25, 'sawtooth', .05, -40);
+  fxAdd('dirt', hx, hy) || burst(hx, hy, '#8a4e2b', 14, 30); sfx(120, .25, 'sawtooth', .05, -40);
   toast('You dug down into a cave!');
   goDown(G.holes[G.holes.length - 1]);
 }
@@ -1179,11 +1179,11 @@ function context() {
     const bg = nearest(G.bags, p.x, p.y, 11, o => [o.x, o.y], o => o.layer === 1);
     if (bg) return { t: 'Pick up bag', fn: () => pickBag(bg) };
     const ch = nearest(G.cchests, p.x, p.y, 12, c => [c.x + 4, c.y + 8]);
-    if (ch) return { t: 'Open chest', fn: () => { G.cchests.splice(G.cchests.indexOf(ch), 1); coopGone(ch.id); burst(ch.x + 4, ch.y + 4, '#ffd24a', 10); rollLoot('cave'); } };
+    if (ch) return { t: 'Open chest', fn: () => { G.cchests.splice(G.cchests.indexOf(ch), 1); coopGone(ch.id); fxAdd('gold', ch.x + 4, ch.y + 8) || burst(ch.x + 4, ch.y + 4, '#ffd24a', 10); rollLoot('cave'); } };
     const tx = Math.floor((p.x + p.fx * 7) / CT), ty = Math.floor((p.y - 3 + p.fy * 7) / CT), t = cAt(tx, ty);
     const ld = nearest(G.holes, p.x, p.y, 7, h => [h.cx, h.cy + 4]);
     if (ld && !(t >= 1 && t <= 3 && G.tools.pick && Math.hypot(p.x - ld.cx, p.y - ld.cy - 4) > 4) && time - (p.mined || 0) > .6) return { t: 'Climb up', fn: () => goUp(ld) };
-    if (t >= 1 && t <= 3) return G.tools.pick ? { t: t === 2 ? 'Mine ore' : t === 3 ? 'Mine gem' : 'Mine wall', gather: 1, fn: () => mineTile(tx, ty) } : { t: 'Need a pickaxe to mine', fn: attack };
+    if (t >= 1 && t <= 3) return G.tools.pick ? { t: t === 2 ? 'Mine ore' : t === 3 ? 'Mine gem' : 'Mine wall', gather: 1, fn: () => { G.p.mined = time; toolJob(p, 'hero_pick-mine', () => { if (cAt(tx, ty) >= 1 && cAt(tx, ty) <= 3) mineTile(tx, ty); }); } } : { t: 'Need a pickaxe to mine', fn: attack };
     if (t === 4) return { t: 'Bedrock: too hard', fn: attack };
     return { t: 'Attack', fn: attack };
   }
@@ -1208,18 +1208,18 @@ function context() {
   if (cr) return { t: cr.chest ? 'Open chest' : 'Open crate', fn: () => { G.crates.splice(G.crates.indexOf(cr), 1); coopGone(cr.id);
     const g = cr.chest ? { coins: 8 + (rand() * 8 | 0), wood: 3, scrap: 1 + (rand() * 2 | 0) } : rand() < .15 ? (rand() < .6 ? { arrow: 4, coins: 2 } : { knife: 2, coins: 2 }) : rand() < .5 ? { wood: 2 + (rand() * 2 | 0), coins: 2 + (rand() * 3 | 0) } : { fiber: 2, food: 1, coins: 2 };
     if (rand() < (cr.chest ? .5 : .2)) g[pickOne(['seed_corn', 'seed_corn', 'seed_herb', 'seed_pumpkin'])] = 1 + (rand() < .3 ? 1 : 0);
-    toast(gain(g)); burst(cr.x + 4, cr.y + 4, cr.chest ? '#ffd24a' : '#e8a865', 10); sfx(520, .12, 'square', .05, 200); } };
+    toast(gain(g)); fxAdd(cr.chest ? 'gold' : 'crate', cr.x + 4, cr.y + 8) || burst(cr.x + 4, cr.y + 4, cr.chest ? '#ffd24a' : '#e8a865', 10); sfx(520, .12, 'square', .05, 200); } };
   let seg = null; wallGrid.query(p.x - 14, p.y - 14, p.x + 14, p.y + 14, s => { if (s.hp < s.max) { const [mx, my] = wallMid(s), d = Math.hypot(mx - p.x, my - p.y); if (d < 13 && (!seg || d < seg.d)) seg = { s, d }; } });
-  if (seg) { const s = seg.s, cost = wallMat(s); return G.res[cost] > 0 ? { t: `Repair (1 ${cost})`, fn: () => { G.res[cost]--; s.hp = Math.min(s.max, s.hp + wallFix(s)); coopWall(s); const [mx, my] = wallMid(s); burst(mx, my, '#e8a865', 6); sfx(300, .07); sfx(380, .07, 'square', .04); } } : { t: `Need ${cost} to repair`, fn: attack }; }
+  if (seg) { const s = seg.s, cost = wallMat(s); return G.res[cost] > 0 ? { t: `Repair (1 ${cost})`, fn: () => { toolStart(p, 'hero_hammer-build'); G.res[cost]--; s.hp = Math.min(s.max, s.hp + wallFix(s)); coopWall(s); const [mx, my] = wallMid(s); burst(mx, my, '#e8a865', 6); sfx(300, .07); sfx(380, .07, 'square', .04); } } : { t: `Need ${cost} to repair`, fn: attack }; }
   const cell = nearest(G.cells, p.x, p.y, 10, o => [o.x + 6, o.y + 6]);
   if (cell) { const cc = cellContext(cell, night); if (cc) return cc; }
   let nd = null; nodeGrid.query(p.x - 14, p.y - 20, p.x + 14, p.y + 10, n => { if (n.hp <= 0) return; const by = n.k === 'tree' ? n.y + 12 : n.y + 2, d = Math.hypot(n.x - p.x, (by - p.y) * 1.2); if (d < 13 && (!nd || d < nd.d)) nd = { n, d }; });
   if (nd) { const n = nd.n, N = NODE[n.k];
     if (N.need && !G.tools[N.need]) return { t: 'Need a pickaxe', fn: attack };
-    return { t: N.label, gather: 1, fn: () => { p.atk = .2; n.shake = .2; n.hp -= (n.k === 'tree' && G.tools.axe) || (n.k === 'rock' && G.relics.miner) ? 3 : 1; sfx(n.k === 'tree' ? 180 : 240, .06); coopNode(n);
-      burst(n.x, n.y + (n.k === 'tree' ? 6 : 0), n.k === 'tree' ? '#8a4e2b' : n.k === 'rock' ? '#9095a8' : '#4fa04a', 4, 20);
-      if (n.hp <= 0) { const g = { ...N.give }; if (rand() < perkN('forage') * .35) for (const k in g) { g[k]++; break; } if (n.k === 'rock' && (n.rich || rand() < .25)) g.scrap = n.rich ? 1 + (rand() * 2 | 0) : 1; toast(gain(g)); if (n.k === 'tree') burst(n.x, n.y, '#3d8a43', 10, 35); } } }; }
-  if (G.tools.rod) { const wx = p.x + p.fx * 8, wy = p.y + p.fy * 8; if (tAt(wx, wy) <= 2 || (dockAt(p.x, p.y) && tAt(p.x + 7, p.y) <= 1)) return { t: p.fish > 0 ? 'Fishing…' : 'Fish', fn: () => { if (p.fish <= 0) { p.fish = 1.6 + rand() * 1.6; sfx(500, .08, 'triangle', .04); } } }; }
+    return { t: N.label, gather: 1, fn: () => toolJob(p, n.k === 'tree' && G.tools.axe ? 'hero_axe-chop' : n.k === 'rock' && G.tools.pick ? 'hero_pick-mine' : null, () => { if (n.hp <= 0) return; n.shake = .2; n.hp -= (n.k === 'tree' && G.tools.axe) || (n.k === 'rock' && G.relics.miner) ? 3 : 1; sfx(n.k === 'tree' ? 180 : 240, .06); coopNode(n);
+      const drawn = fxNode(n); if (!drawn) burst(n.x, n.y + (n.k === 'tree' ? 6 : 0), n.k === 'tree' ? '#8a4e2b' : n.k === 'rock' ? '#9095a8' : '#4fa04a', 4, 20);
+      if (n.hp <= 0) { const g = { ...N.give }; if (rand() < perkN('forage') * .35) for (const k in g) { g[k]++; break; } if (n.k === 'rock' && (n.rich || rand() < .25)) g.scrap = n.rich ? 1 + (rand() * 2 | 0) : 1; toast(gain(g)); if (n.k === 'tree' && !drawn) burst(n.x, n.y, '#3d8a43', 10, 35); } }) }; }
+  if (G.tools.rod) { const wx = p.x + p.fx * 8, wy = p.y + p.fy * 8; if (tAt(wx, wy) <= 2 || (dockAt(p.x, p.y) && tAt(p.x + 7, p.y) <= 1)) return { t: p.fish > 0 ? 'Fishing…' : 'Fish', fn: () => { if (p.fish <= 0) { toolStart(p, 'hero_rod-cast'); fxAdd('plop', ...fxBob(p), { wait: .3 }); p.fish = 1.6 + rand() * 1.6; sfx(500, .08, 'triangle', .04); } } }; }
   if (!night && Math.hypot(p.x - HUTDOOR.x, p.y - HUTDOOR.y) < 9) return { t: 'Hut shop', fn: () => openMenu('shop') };
   if (!night && Math.hypot(p.x - FIRE.x, p.y - FIRE.y) < 13) return { t: 'Rest until dark', fn: () => { G.t = Math.max(G.t, G.dayLen - 4); toast('Night is coming...'); } };
   return { t: 'Attack', fn: attack };
@@ -1252,18 +1252,18 @@ function pickBag(bg) {
   toast(got.length ? 'Picked up ' + got.join(', ') + (bg.items.length ? ' (bag full)' : '') : 'Your bag is full'); sfx(520, .1, 'square', .04, 150);
 }
 function mineTile(tx, ty) {
-  const i = ty * CW + tx, t = CAVE[i]; G.p.atk = .2; G.p.mined = time; sfx(240, .06, 'square', .05);
-  burst(tx * CT + 4, ty * CT + 4, t === 2 ? '#ff9a2e' : t === 3 ? '#7fe0f0' : '#8d8a99', 4, 20);
+  const i = ty * CW + tx, t = CAVE[i]; G.p.mined = time; sfx(240, .06, 'square', .05);
+  if (!fxMine(tx, ty, t, CHP[i] <= 1 || !!G.relics.miner)) burst(tx * CT + 4, ty * CT + 4, t === 2 ? '#ff9a2e' : t === 3 ? '#7fe0f0' : '#8d8a99', 4, 20);
   if (--CHP[i] > 0 && !G.relics.miner) return;
   CAVE[i] = 0; (G.x.mined = G.x.mined || []).push(i); const g = { stone: 1 }; if (t === 2) g.scrap = 1 + (rand() * 2 | 0); if (t === 3) { g.coins = 6 + (rand() * 6 | 0); if (rand() < .3) g.moon = 1; }
   toast(gain(g)); if (t === 3) jingle(); reveal();
 }
 function hurtZombie(z, dmg, dx, dy, d, kb = 7) {
   if (z.hp <= 0 || z.under > 0) return; if (coopGuest()) { coopHit(z, dmg, dx, dy); return; } dmg = weaponFx(z, dmg, dx, dy); if (dmg <= 0) { z.kx += dx * 2 / (d || 1); return; } dmg = xHit(z, dmg); if (dmg <= 0) return;
-  z.hp -= dmg; z.flash = .12; hitFx(z, z.hp <= 0); const k = kb * (z.kbm ?? 1.35) / (d || 1); z.kx += dx * k; z.ky += dy * k; sfx(150, .08, 'square', .06, -60);
-  if (z.layer === G.p.layer) burst(z.x, z.y - 6, '#76a160', 4, 25);
+  z.hp -= dmg; z.flash = .12; hitFx(z, z.hp <= 0, dx, dy); const k = kb * (z.kbm ?? 1.35) / (d || 1); z.kx += dx * k; z.ky += dy * k; sfx(150, .08, 'square', .06, -60);
+  if (z.layer === G.p.layer) burst(z.x, z.y - 6, fxTint(z), 4, 25);
   if (z.hp <= 0) { if (!G.noReward) { G.res.coins += Math.ceil(z.coin * (G.relics.lucky ? 1.5 : 1) * (1 + perkN('greed') * .25)); G.kills++; gainXP(xpOf(z), z.x, z.y - 22); } xKill(z);
-    if (G.relics.fang && ++G.fangN % 5 === 0 && G.p.hp < G.p.max) { G.p.hp++; burst(G.p.x, G.p.y - 8, '#e5484d', 5, 15); } if (z.layer === G.p.layer) { burst(z.x, z.y - 5, '#9cc47f', 10, 40); burst(z.x, z.y - 5, '#ffd24a', 3, 25); } }
+    if (G.relics.fang && ++G.fangN % 5 === 0 && G.p.hp < G.p.max) { G.p.hp++; burst(G.p.x, G.p.y - 8, '#e5484d', 5, 15); } if (z.layer === G.p.layer) { if (!FXI.d_goo) burst(z.x, z.y - 5, '#9cc47f', 10, 40); burst(z.x, z.y - 5, '#ffd24a', 3, 25); } }
 }
 
 // ================= update =================
@@ -1335,7 +1335,7 @@ function update(dt) {
   if (p.boat) for (const f of G.flot) if (Math.abs(f.x - p.x) < 12 && Math.abs(f.y - p.y) < 12) { G.flot.splice(G.flot.indexOf(f), 1); burst(f.x, f.y, '#e8a865', 8, 20); rollLoot('flot'); break; }
   if (!p.boat && p.layer === 0 && tAt(p.x, p.y) >= 3) { const i = isleAt(p.x, p.y); if (i >= 0 && i !== G.isle) { G.isle = i; xIsle(i); toast(i ? `${ISLES[i].name} · danger ${TIER[ISLES[i].kind]} of 6` : 'Home: Harbor Isle'); if (i) sfx(523, .15, 'triangle', .05, 260); } }
   if (p.fish > 0 && p.boat) { p.fish -= dt; if (p.fish <= 0) { if (rand() < .12) rollLoot('flot'); else { const n = rand() < .4 ? 2 : 1; toast(gain({ food: n }) + ' (deep sea fish)'); sfx(800, .1, 'triangle', .05, 300); } } }
-  else if (p.fish > 0) { p.fish -= dt; if (p.fish <= 0) { if (rand() < .75) { G.res.food++; toast('Caught a fish! +1 food'); sfx(800, .1, 'triangle', .05, 300); } else if (rand() < .5) { G.res.scrap++; toast('Fished up some scrap'); } else toast('It got away…'); } }
+  else if (p.fish > 0) { p.fish -= dt; if (p.fish <= 0) { toolStart(p, 'hero_rod-reel'); fxAdd('splash', ...fxBob(p)); if (rand() < .75) { G.res.food++; toast('Caught a fish! +1 food'); sfx(800, .1, 'triangle', .05, 300); } else if (rand() < .5) { G.res.scrap++; toast('Fished up some scrap'); } else toast('It got away…'); } }
   G.ctx = context(); if (actPressed) G.ctx.fn(); actPressed = false;
 
   // people
@@ -1561,16 +1561,16 @@ function render() {
   if (VW > MAXX) camX = Math.round((MAXX - VW) / 2); if (VH > MAXY) camY = Math.round((MAXY - VH) / 2);
   { const want = window.LLH_RS || (QUAL.tier >= 2 ? 1 : 2); if (want !== RS) { RS = want; fit(); } }
   ctx.setTransform(RS, 0, 0, RS, 0, 0); ctx.imageSmoothingEnabled = false;
-  ctx.fillStyle = cave ? '#14111a' : '#3b93c4'; ctx.fillRect(0, 0, VW, VH);
+  ctx.fillStyle = cave ? '#141c28' : '#3b93c4'; ctx.fillRect(0, 0, VW, VH);
   let sx = 0, sy = 0; if (G.shake > 0 && SET.shake) { sx = Math.round((rand() - .5) * 2); sy = Math.round((rand() - .5) * 2); }
   const ox = -camX + sx, oy = -camY + sy;
   ctx.save(); ctx.translate(ox, oy);
   const L = [];
   if (cave) {
     const t0 = Math.max(0, Math.floor(camX / CT)), t1 = Math.min(CW - 1, Math.floor((camX + VW) / CT)), u0 = Math.max(0, Math.floor(camY / CT)), u1 = Math.min(CH - 1, Math.floor((camY + VH) / CT));
-    for (let ty = u0; ty <= u1; ty++) for (let tx = t0; tx <= t1; tx++) { const t = CAVE[ty * CW + tx]; ctx.drawImage(TILE[t], tx * CT, ty * CT); }
-    for (const h of G.holes) if (vis(h.cx, h.cy)) { at('ladder', h.cx - 3, h.cy - 10); ctx.fillStyle = 'rgba(255,240,200,.25)'; ctx.fillRect(h.cx - 5, h.cy - 12, 11, 4); }
-    for (const c of G.cchests) if (vis(c.x, c.y)) L.push([c.y + 8, () => { at('crate', c.x, c.y); }]);
+    if (!caveGround(L, t0, t1, u0, u1)) for (let ty = u0; ty <= u1; ty++) for (let tx = t0; tx <= t1; tx++) { const t = CAVE[ty * CW + tx]; ctx.drawImage(TILE[t], tx * CT, ty * CT); }
+    for (const h of G.holes) if (vis(h.cx, h.cy)) { if (CVOK) { L.push([h.cy + 2, () => caveLadder(h)]); continue; } at('ladder', h.cx - 3, h.cy - 10); ctx.fillStyle = 'rgba(255,240,200,.25)'; ctx.fillRect(h.cx - 5, h.cy - 12, 11, 4); }
+    for (const c of G.cchests) if (vis(c.x, c.y)) L.push([c.y + 8, () => { caveChest(c) || at('crate', c.x, c.y); }]);
     for (const b of G.builds) if (b.layer === 1 && vis(b.x, b.y)) L.push([b.y + 8, () => at('torch', b.x + 4, b.y - 2)]);
     for (const b of G.bags) if (b.layer === 1 && vis(b.x, b.y)) L.push([b.y, () => ctx.drawImage(P.bag, b.x - 4, b.y - 7)]);
     templeCave(L); hitDraw(L); drawZombies(L, 1); drawPlayer(L);
@@ -1581,7 +1581,7 @@ function render() {
     for (const c of G.cchests) if (vis(c.x, c.y)) at('b_ex', c.x, c.y - 12 - bobY);
     drawShots(1); drawFx(1); xDrawTop(1); drawCursor();
     ctx.restore();
-    const lights = [[p.x, p.y - 6, (G.tools.lantern ? 56 : 30) * (G.relics.owl ? 1.5 : 1)], ...(G.flare && G.flare.layer === 1 ? [[G.flare.x, G.flare.y, 40]] : []), ...(G.build ? [[G.cur.x, G.cur.y, 26]] : []), ...G.holes.map(h => [h.cx, h.cy - 6, 20]), ...G.builds.filter(b => b.layer === 1).map(b => [b.x + 4, b.y, 34])];
+    const lights = [[p.x, p.y - 6, (G.tools.lantern ? 56 : 30) * (G.relics.owl ? 1.5 : 1)], ...(G.flare && G.flare.layer === 1 ? [[G.flare.x, G.flare.y, 40]] : []), ...(G.build ? [[G.cur.x, G.cur.y, 26]] : []), ...G.holes.map(h => [h.cx, h.cy - 6, 20]), ...G.builds.filter(b => b.layer === 1).map(b => [b.x + 4, b.y, 34]), ...caveLights()];
     templeLights(lights); darkness(.93, lights, ox, oy);
   } else {
     const c0 = Math.max(0, Math.floor(camX / CHK)), c1 = Math.min(Math.ceil(WW / CHK) - 1, Math.floor((camX + VW) / CHK)), r0 = Math.max(0, Math.floor(camY / CHK)), r1 = Math.min(Math.ceil(WH / CHK) - 1, Math.floor((camY + VH) / CHK));

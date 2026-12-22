@@ -1,0 +1,340 @@
+/* =====================================================================
+   Last Light Harbor - in-game menu kit (sprite handoff v11)
+   Put this file next to style.css and load it LAST:
+     <link rel="stylesheet" href="ui-kit.css">
+   and load ui-kit.js once (it adds page flipping and the landscape lock).
+   It restyles the menu markup the game already makes (.over > .card, .tabs,
+   .recipes/.rec, .inv/.slot, .row, .field, .chk ...). No game logic changes.
+   Icons it uses live in img/ (ic_*_24.png, ic_*_32.png, ui_slot*.png).
+   ===================================================================== */
+:root{
+  --k-line:#2b2a33;
+  --k-wood:#a35f2e; --k-wood-hi:#c9803f; --k-wood-lo:#6b3a22; --k-wood-dk:#4a2a18;
+  --k-parch:#f4e7c8; --k-parch-hi:#fff7e2; --k-parch-lo:#dcc699;
+  --k-ink:#2b2a33; --k-ink-2:#5a4f40;
+  --k-gold:#ffe066;
+  --k-go:#437a31; --k-go-hi:#62a046; --k-go-lo:#2c5420;
+  --k-bad:#a8403a; --k-bad-hi:#c8604e; --k-bad-lo:#6e2622;
+  --k-night:#2e3658; --k-night-hi:#454f7c;
+  --k-pad:16px; --k-tap:44px;
+}
+
+/* ---------------------------------------------------------------- base */
+.over [hidden]{display:none!important}
+.pg-off{display:none!important}
+.over>.card{
+  background:linear-gradient(180deg,var(--k-parch-hi),var(--k-parch) 120px);
+  color:var(--k-ink);
+  border:3px solid var(--k-line);border-radius:12px;
+  box-shadow:inset 0 0 0 3px var(--k-wood),inset 0 0 0 5px var(--k-wood-lo),inset 0 0 0 7px var(--k-parch-lo),
+             0 6px 0 #0b1c26,0 18px 40px rgba(0,0,0,.4);
+  padding:calc(var(--k-pad) + 4px);
+  gap:10px;
+  overflow-x:hidden;overscroll-behavior:contain;
+}
+/* every card's first heading becomes a wooden name plate across the top */
+.over>.card>h2:first-child{
+  margin:calc(-1*var(--k-pad) - 4px) calc(-1*var(--k-pad) - 4px) 2px;
+  padding:10px 16px 11px;
+  font-size:24px;line-height:1.05;color:#fff;text-align:center;letter-spacing:.5px;
+  text-shadow:2px 2px 0 var(--k-line);
+  background:linear-gradient(180deg,var(--k-wood-hi) 0 4px,var(--k-wood) 4px calc(100% - 5px),var(--k-wood-lo) calc(100% - 5px));
+  border-bottom:3px solid var(--k-line);border-radius:9px 9px 0 0;
+}
+.over>.card p{color:var(--k-ink)}
+.over .fine{color:var(--k-ink-2)}
+.over h3{margin:4px 0 0;font-size:16px;color:var(--k-wood-lo)}
+
+/* ---------------------------------------------------------------- buttons */
+.over .btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:var(--k-tap);border-radius:8px;touch-action:manipulation;
+  transition:transform .08s ease-out,filter .12s,box-shadow .08s;
+}
+.over .btn:hover:not([disabled]){filter:brightness(1.1)}
+.over .btn:active:not([disabled]){transform:translateY(2px);box-shadow:inset 0 2px 0 rgba(0,0,0,.25)}
+.over .btn[disabled]{filter:grayscale(.7);opacity:.6;cursor:not-allowed}
+.over .btn:focus-visible{outline:3px solid var(--k-gold);outline-offset:2px}
+/* go = the one thing you most likely want, bad = loses progress */
+#play,#resume,#wake,#wincont,#cjoin,#chost{background:var(--k-go);box-shadow:inset 0 3px 0 var(--k-go-hi),inset 0 -4px 0 var(--k-go-lo)}
+#fresh,#again,#restart,#plogout,#cstop{background:var(--k-bad);box-shadow:inset 0 3px 0 var(--k-bad-hi),inset 0 -4px 0 var(--k-bad-lo)}
+/* pixel icons on the big menu buttons */
+#play::before,#resume::before,#tintro::before,#ptour::before,#tsettings::before,#psettings::before,
+#tboard::before,#pboard::before,#tcoop::before,#pcoop::before,#tsaves::before,#psaves::before,
+#phelp::before,#restart::before,#fresh::before,#again::before,#wake::before,#mus::before{
+  content:"";width:24px;height:24px;flex:none;background:center/contain no-repeat;image-rendering:pixelated;
+  filter:drop-shadow(1px 1px 0 var(--k-line));
+}
+#play::before,#resume::before,#wake::before{background-image:url(img/ic_play_24.png)}
+#tintro::before,#ptour::before{background-image:url(img/ic_scroll_24.png)}
+#tsettings::before,#psettings::before{background-image:url(img/ic_gear_24.png)}
+#tboard::before,#pboard::before{background-image:url(img/ic_trophy_24.png)}
+#tcoop::before,#pcoop::before{background-image:url(img/ic_crew_24.png)}
+#tsaves::before,#psaves::before{background-image:url(img/ic_chest_24.png)}
+#phelp::before{background-image:url(img/ic_book_24.png)}
+#restart::before,#fresh::before,#again::before{background-image:url(img/ic_restart_24.png)}
+#mus::before{background-image:url(img/ic_sound_24.png)}
+
+/* ---------------------------------------------------------------- pager (made by ui-kit.js) */
+.pager{display:flex;align-items:center;justify-content:center;gap:10px;flex:none}
+.pager .btn{width:48px;min-height:40px;padding:0}
+.pager .btn::before{content:"";border:8px solid transparent;border-right:11px solid #fff;border-left:0;filter:drop-shadow(2px 2px 0 var(--k-line))}
+.pager .pg-next::before{border-right:0;border-left:11px solid #fff}
+.pager .pg-n{font-weight:700;min-width:4.2em;text-align:center;color:var(--k-ink)}
+.pg-in>*{animation:pg-in .16s ease-out}
+@keyframes pg-in{from{opacity:0;transform:translateX(var(--pg-dx,12px))}to{opacity:1;transform:none}}
+
+/* ---------------------------------------------------------------- title */
+#title .card{
+  max-width:none;width:min(920px,100%);height:min(600px,100%);
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);
+  grid-template-rows:auto auto auto auto minmax(0,1fr);gap:10px 18px;align-content:start;
+}
+#title .card>h2,#login .card>h2{
+  grid-column:1/-1;font-size:36px;color:var(--k-gold);
+  text-shadow:3px 3px 0 var(--k-line),-1px -1px 0 var(--k-line),1px -1px 0 var(--k-line),-1px 1px 0 var(--k-line);
+  background:linear-gradient(180deg,#3b4466,#1d2a45);
+}
+#title .card>p:not([id]){grid-column:1;grid-row:2;font-size:15px}
+#title #acctbar,#title #best{grid-column:1;font-size:13px;color:var(--k-ink-2)}
+#title .card>.row{grid-column:1;grid-row:5;align-self:end;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#title .card>.row .btn{font-size:15px;padding:4px 10px;justify-content:flex-start}
+#title #play{grid-column:1/-1;min-height:56px;font-size:21px;justify-content:center}
+#title .card>ul{
+  grid-column:2;grid-row:2/6;min-height:0;overflow:hidden;position:relative;
+  margin:0;padding:34px 12px 8px;list-style:none;
+  background:var(--k-parch-hi);border:2px solid var(--k-line);border-radius:8px;box-shadow:inset 0 -3px 0 var(--k-parch-lo);
+  display:flex;flex-direction:column;gap:6px;
+}
+#title .card>ul::before{
+  content:"How to play";position:absolute;left:0;right:0;top:0;padding:5px 12px;
+  font:700 15px 'Pixelify Sans',system-ui,sans-serif;color:#fff;text-shadow:2px 2px 0 var(--k-line);
+  background:var(--k-wood);border-bottom:2px solid var(--k-line);border-radius:6px 6px 0 0;
+}
+#title .card>ul>li{font-size:14px;line-height:1.4;padding:4px 2px 6px;border-bottom:2px dashed var(--k-parch-lo)}
+#title .card>ul>li:last-child{border-bottom:0}
+#title .card>.pager{grid-column:2;grid-row:6}
+
+/* ---------------------------------------------------------------- pause */
+#paused .card{max-width:600px;width:100%}
+#paused .card>.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#paused .card>.row .btn{flex-direction:column;gap:3px;min-height:66px;font-size:14px;padding:6px}
+#paused #restart{order:9}
+#paused #resume{grid-column:1/-1;flex-direction:row;min-height:58px;font-size:22px}
+#paused .card>.row .btn::before{width:28px;height:28px}
+
+/* ---------------------------------------------------------------- bag / craft / build menu */
+#menu .card{
+  max-width:none;width:min(880px,100%);height:min(640px,100%);
+  display:grid;grid-template-columns:152px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:12px 16px;
+}
+#menu #tabs{
+  grid-column:1;grid-row:1/3;display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:6px;
+  margin:-6px 0 -6px -6px;padding:8px;border-radius:8px;
+  background:var(--k-wood-dk);box-shadow:inset 0 0 0 2px var(--k-line),inset 0 4px 0 rgba(0,0,0,.3);
+}
+#menu #tabs .btn{
+  flex-direction:column;gap:2px;min-height:60px;padding:4px 2px 3px;font-size:11.5px;line-height:1;
+  background:var(--k-wood);box-shadow:inset 0 3px 0 var(--k-wood-hi),inset 0 -4px 0 var(--k-wood-lo);
+}
+#menu #tabs .btn[aria-selected=true]{
+  background:var(--k-parch-hi);color:var(--k-ink);text-shadow:none;
+  box-shadow:inset 0 3px 0 rgba(0,0,0,.12),0 0 0 2px var(--k-gold);
+}
+#menu #tabs .btn::before{content:"";width:30px;height:30px;background:center/contain no-repeat;image-rendering:pixelated;filter:drop-shadow(1px 1px 0 var(--k-line))}
+#menu #tabs [data-t=bag]::before{background-image:url(img/ic_bag_32.png)}
+#menu #tabs [data-t=tools]::before{background-image:url(img/ic_pick_32.png)}
+#menu #tabs [data-t=weapons]::before{background-image:url(img/ic_spear_32.png)}
+#menu #tabs [data-t=items]::before{background-image:url(img/ic_bandage_32.png)}
+#menu #tabs [data-t=build]::before{background-image:url(img/ic_hammer_32.png)}
+#menu #tabs [data-t=treasure]::before{background-image:url(img/ic_chest_32.png)}
+#menu #tabs [data-t=camp]::before{background-image:url(img/ic_crew_32.png)}
+#menu #tabs [data-t=goals]::before{background-image:url(img/ic_flag_32.png)}
+#menu #menubody{grid-column:2;grid-row:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;container-type:inline-size}
+#menu #menuclose{grid-column:2;grid-row:2;justify-self:end;min-width:120px}
+#menu .card>.pager{grid-column:2;grid-row:2;justify-self:start}
+
+.over .recipes{
+  flex:0 1 auto;min-height:0;overflow:hidden;position:relative;
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));align-content:start;gap:8px;
+}
+.over .recipes>:not(.rec){grid-column:1/-1;margin:0}
+.over .recipes>p{font-size:14px}
+.over .recipes>.row{justify-content:flex-start}
+.over .btn.small{flex:none;min-height:38px;font-size:14px;padding:4px 12px}
+.over .rec{
+  display:grid;grid-template-columns:46px minmax(0,1fr) auto;align-items:center;gap:10px;
+  padding:6px 8px;background:var(--k-parch-hi);border:2px solid var(--k-line);border-radius:8px;
+  box-shadow:inset 0 -3px 0 var(--k-parch-lo);
+}
+.over .rec .pic{width:46px;height:46px;border:0;border-radius:0;background:url(img/ui_slot.png) center/100% 100% no-repeat;image-rendering:pixelated}
+.over .rec .pic img{width:32px;height:32px;min-height:0;object-fit:contain;image-rendering:pixelated}
+/* unfound relics: the game gives them src="data:" (a broken image); show a "?" slot instead */
+.over .rec .pic{position:relative}
+.over .rec .pic img[src="data:"],.over .rec .pic img:not([src]){visibility:hidden}
+.over .rec .pic:has(img[src="data:"])::after{content:"?";position:absolute;inset:0;display:grid;place-items:center;font:700 22px 'Pixelify Sans',system-ui,sans-serif;color:#8a7f6e;text-shadow:2px 2px 0 var(--k-line)}
+.over .rec b{display:block;font-size:15px;line-height:1.15}
+.over .rec small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font:12.5px/1.3 system-ui,sans-serif;color:var(--k-ink-2)}
+.over .rec .cost{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
+.over .rec .cost>span{display:inline-flex;align-items:center;gap:2px;padding:0 6px 0 2px;border-radius:4px;font-size:13px;font-weight:700;background:#e3efcb;color:#2c5420}
+.over .rec .cost>span.no{background:#f5d9d0;color:#8a2a22}
+.over .rec .cost .ico{width:18px;height:18px}
+.over .rec .btn{min-height:40px;padding:4px 12px;font-size:14px}
+
+/* bag: real slot frames (fixes the clipped/cream slots), 10 per row, hotbar numbered */
+#menubody .inv{
+  --s:min(48px,calc((100cqw - 36px)/10));
+  display:grid;grid-template-columns:repeat(10,var(--s));gap:4px;justify-content:center;max-width:none;margin:4px 0;counter-reset:hb;
+}
+#menubody .inv .slot,.over .inv .slot{
+  width:var(--s,46px);height:var(--s,46px);margin:0;border:0;border-radius:0;box-shadow:none;
+  background:url(img/ui_slot.png) center/100% 100% no-repeat;image-rendering:pixelated;
+}
+#menubody .inv .slot.on,.over .inv .slot.on{background-image:url(img/ui_slot_on.png)}
+#menubody .inv .slot.hb::before{counter-increment:hb;content:counter(hb);position:absolute;left:4px;top:1px;font-size:11px;color:var(--k-gold);text-shadow:1px 1px 0 var(--k-line)}
+#menubody .inv .slot img{width:70%;height:70%;object-fit:contain}
+
+/* ---------------------------------------------------------------- talk: an RPG text box along the bottom */
+#talk{align-items:flex-end}
+#talk .card{max-width:820px;width:100%;padding-top:14px}
+#talk .who{gap:12px}
+#talk #portrait{width:64px;height:72px;padding:6px 8px;image-rendering:pixelated;background:url(img/ui_slot.png) center/100% 100% no-repeat;flex:none}
+#talk #tname{font-size:22px;color:var(--k-wood-lo)}
+#talk #trole{font:13px system-ui,sans-serif;color:var(--k-ink-2)}
+#talk #ttext{font-size:16px;line-height:1.45}
+#talk .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;min-height:0;overflow:hidden}
+#talk .opts .btn{justify-content:flex-start;text-align:left}
+
+/* ---------------------------------------------------------------- death / win */
+#dead .card>h2:first-child{background:linear-gradient(180deg,var(--k-bad-hi) 0 4px,var(--k-bad) 4px calc(100% - 5px),var(--k-bad-lo) calc(100% - 5px))}
+#win .card>h2:first-child{color:var(--k-ink);text-shadow:1px 1px 0 #fff6c0;background:linear-gradient(180deg,#fff0a0 0 4px,#f2c445 4px calc(100% - 5px),#b98a1e calc(100% - 5px))}
+#dead .card>.row,#win .card>.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#win .stats{margin:0;padding:8px 12px;list-style:none;background:var(--k-parch-hi);border:2px solid var(--k-line);border-radius:8px;display:grid;grid-template-columns:1fr 1fr;gap:2px 14px;overflow:hidden;min-height:0}
+
+/* ---------------------------------------------------------------- settings: sliders + pixel toggles */
+#settings .card{max-width:640px;width:100%}
+#settings .pgbody{flex:0 1 auto;min-height:0;overflow:hidden;position:relative;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px 16px;align-content:start}
+#settings .card>.row{justify-content:flex-end}
+#settings .pgbody>.fine,#settings .pgbody>div:not(.field),#settings .pgbody>h3{grid-column:1/-1}
+.over input[type=range]{
+  -webkit-appearance:none;appearance:none;border:0;padding:0;box-shadow:none;height:26px;background:transparent;width:100%;accent-color:var(--k-wood);
+}
+.over input[type=range]::-webkit-slider-runnable-track{height:10px;background:var(--k-wood-lo);border:2px solid var(--k-line);border-radius:3px}
+.over input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-8px;background:var(--k-gold);border:3px solid var(--k-line);border-radius:3px;box-shadow:inset 0 -3px 0 #d9a92a}
+.over input[type=range]::-moz-range-track{height:8px;background:var(--k-wood-lo);border:2px solid var(--k-line);border-radius:3px}
+.over input[type=range]::-moz-range-thumb{width:18px;height:18px;background:var(--k-gold);border:3px solid var(--k-line);border-radius:3px}
+.over .chk{min-height:40px;font-size:14px;gap:10px}
+.over .chk input[type=checkbox]{
+  -webkit-appearance:none;appearance:none;flex:none;margin:0;cursor:pointer;
+  width:42px;height:24px;border:3px solid var(--k-line);border-radius:4px;background:#8a7f6e;position:relative;
+  box-shadow:inset 0 -3px 0 rgba(0,0,0,.25);transition:background .12s;
+}
+.over .chk input[type=checkbox]::after{content:"";position:absolute;top:1px;left:1px;width:16px;height:16px;background:var(--k-parch-hi);border-radius:2px;box-shadow:inset 0 -2px 0 var(--k-parch-lo);transition:transform .12s}
+.over .chk input[type=checkbox]:checked{background:var(--k-go)}
+.over .chk input[type=checkbox]:checked::after{transform:translateX(18px)}
+.over .chk input[type=checkbox]:focus-visible{outline:3px solid var(--k-gold);outline-offset:2px}
+.over .ltabs .btn.on{background:var(--k-wood);box-shadow:inset 0 3px 0 var(--k-wood-hi),inset 0 -4px 0 var(--k-wood-lo),0 0 0 2px var(--k-gold)}
+
+/* ---------------------------------------------------------------- lists: board, saves, arcade, multiplayer */
+.over ol.board,#svlist{flex:0 1 auto;min-height:0;overflow:hidden;position:relative;margin:0}
+#arcpick .cbig,#coopov .cbig{background:var(--k-night);box-shadow:inset 0 3px 0 var(--k-night-hi),inset 0 -4px 0 #1b2140}
+#arcpick .cbig small,#coopov .cbig small{color:#e3e6f5}
+
+/* ---------------------------------------------------------------- portrait phones: turn sideways (ui-kit.js adds #llh-rotate) */
+#llh-rotate{display:none}
+@media (orientation:portrait) and (pointer:coarse) and (max-width:600px){
+  #llh-rotate{
+    position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;
+    padding:24px;text-align:center;color:#fff;background:radial-gradient(ellipse at 50% 40%,#2e3f68,#0d1626 75%);
+    font-family:'Pixelify Sans',system-ui,sans-serif;
+  }
+  #llh-rotate b{font-size:24px;text-shadow:2px 2px 0 var(--k-line)}
+  #llh-rotate small{font:15px/1.4 system-ui,sans-serif;color:#cfd8ea;max-width:22em}
+  #llh-rotate .ph{width:46px;height:80px;border:4px solid var(--k-parch);border-radius:9px;box-shadow:0 4px 0 #050a14,inset 0 -8px 0 rgba(255,255,255,.12);animation:llh-turn 2.4s ease-in-out infinite}
+  @keyframes llh-turn{0%,15%{transform:rotate(0)}45%,80%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
+}
+
+/* ---------------------------------------------------------------- landscape phones (short screens): everything fits, nothing scrolls */
+@media (max-height:500px){
+  :root{--k-pad:10px}
+  body>header{display:none}
+  #frame{margin:0;border:0;border-radius:0;box-shadow:none}
+  .over{padding:max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+  .over>.card{gap:7px;max-height:100%}
+  .over>.card>h2:first-child{font-size:19px;padding:6px 12px 7px}
+  .over>.card p{font-size:13.5px;line-height:1.4}
+  .over .btn{font-size:15px;padding:4px 12px}
+
+  #title .card{height:100%;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);gap:6px 14px}
+  #title .card>h2{font-size:24px}
+  #title .card>p:not([id]){font-size:13px}
+  #title .card>.row{gap:6px;grid-template-columns:repeat(3,minmax(0,1fr))}
+  #title .card>.row .btn{min-height:38px;font-size:13px;padding:2px 6px;justify-content:center;line-height:1.1}
+  #title .card>.row .btn:not(#play)::before{display:none}
+  #title #play{min-height:46px;font-size:18px}
+  #title .card>ul{padding-top:30px}
+  #title .card>ul::before{font-size:13px;padding:4px 10px}
+  #title .card>ul>li{font-size:12.5px;line-height:1.35;padding:3px 2px 4px}
+
+  #paused .card{max-width:720px}
+  #paused .card>.row{grid-template-columns:repeat(5,minmax(0,1fr))}
+  #paused .card>.row .btn{min-height:58px;font-size:12.5px}
+  #paused #resume{min-height:48px;font-size:19px}
+
+  #menu .card{height:100%;grid-template-columns:126px minmax(0,1fr);gap:8px 12px}
+  #menu #tabs{gap:4px;padding:6px}
+  #menu #tabs .btn{min-height:50px;font-size:10.5px}
+  #menu #tabs .btn::before{width:24px;height:24px}
+  #menu #menuclose{min-height:40px;min-width:96px}
+  .over .recipes{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px}
+  .over .recipes>p{font-size:12.5px;line-height:1.35}
+  .over .rec{padding:4px 6px;gap:8px;grid-template-columns:40px minmax(0,1fr) auto}
+  .over .rec .pic{width:40px;height:40px}
+  .over .rec .pic img{width:28px;height:28px}
+  .over .rec b{font-size:13.5px}
+  .over .rec small{font-size:11.5px;-webkit-line-clamp:1}
+  .over .rec .btn{min-height:38px;padding:2px 9px;font-size:13px}
+  #menubody .inv{--s:min(46px,calc((100cqw - 36px)/10))}
+
+  #talk .card{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;padding-top:10px}
+  #talk .who{display:contents}
+  #talk #portrait{grid-row:1/3;width:52px;height:60px}
+  #talk .who>div{align-self:end}
+  #talk #ttext{grid-column:2;font-size:14px}
+  #talk .opts{grid-column:1/-1}
+  #talk .opts .btn{min-height:40px}
+
+  /* saves: device copies on the left, the save file tools on the right */
+  #saves .card{max-width:760px;width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-flow:row dense;gap:6px 16px;align-content:start}
+  #saves .card>*{grid-column:1;align-self:start}
+  #saves .card>h2,#saves .card>.row:last-child{grid-column:1/-1}
+  #saves .card>h3~h3,#saves .card>h3~h3~*:not(.row:last-child){grid-column:2}
+  #saves .card>.row:last-child{justify-content:flex-end}
+  /* multiplayer: host and join side by side */
+  #coopov .card{max-width:720px;width:100%}
+  #coopov .cpick{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  #coopov #cnamew{flex-direction:row;align-items:center;gap:10px}
+  #coopov #cnamew input{flex:1;min-height:40px}
+  #coopov .card>.row:last-of-type{justify-content:flex-end}
+  #arcpick .card{max-width:720px;width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
+  #arcpick .card>h2,#arcpick .card>p,#arcpick .card>.row{grid-column:1/-1}
+  #arcpick .card>.row{justify-content:flex-end}
+  #settings .card{max-width:780px;height:100%}
+  #settings .pgbody{grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px 14px}
+  .over .field{font-size:13.5px;gap:0}
+  .over .chk{min-height:36px;font-size:13px}
+  #win .stats{font-size:13px}
+}
+@media (max-width:620px){
+  #title .card{display:flex}
+  #menu .card{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr) auto}
+  #menu #tabs{grid-column:1;grid-row:1;grid-template-columns:repeat(8,1fr);margin:0}
+  #menu #tabs .btn{font-size:0;min-height:44px}
+  #menu #menubody{grid-column:1;grid-row:2}
+  #menu #menuclose,#menu .card>.pager{grid-column:1;grid-row:3}
+  #paused .card>.row{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (prefers-reduced-motion:reduce){
+  .pg-in>*,#llh-rotate .ph{animation:none}
+  .over .btn,.over .chk input[type=checkbox],.over .chk input[type=checkbox]::after{transition:none}
+}

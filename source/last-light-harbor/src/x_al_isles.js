@@ -63,12 +63,13 @@ function iambDraw() {
 }
 // ---- hits: a short freeze, a white spark, and bodies that fall and fade ----
 var HITFX = [], FALLEN = [];
-function hitFx(z, dead) {
-  if (z.layer !== G.p.layer) return; HITFX.push({ x: z.x, y: z.y - 8, a: rand() * 3, t: time, big: dead });
+function hitFx(z, dead, dx, dy) {
+  if (z.layer !== G.p.layer) return; const drawn = fxHit(z, dead, dx, dy); if (!drawn) HITFX.push({ x: z.x, y: z.y - 8, a: rand() * 3, t: time, big: dead });
   if (!COOP.role) G.hs = Math.max(G.hs || 0, dead ? .06 : .03);
-  if (dead && V2READY) { const k = z.type === 'stalker' ? 'stalker_float' : castSheets(z.type)[0]; if (V2[k]) FALLEN.push({ k, r: z._r || 0, x: z.x, y: z.y, t: time, layer: z.layer, s: z.kx > 0 ? 1 : -1 }); }
+  if (dead && V2READY && !(drawn && FXGONE[z.type])) { const k = z.type === 'stalker' ? 'stalker_float' : castSheets(z.type)[0]; if (V2[k]) FALLEN.push({ k, r: z._r || 0, x: z.x, y: z.y, t: time, layer: z.layer, s: z.kx > 0 ? 1 : -1 }); }
 }
 function hitDraw(L) {
+  fxDraw(L);
   FALLEN = FALLEN.filter(f => time - f.t < .55); HITFX = HITFX.filter(h => time - h.t < .13);
   for (const f of FALLEN) if (f.layer === G.p.layer) L.push([f.y - 1, () => { const q = (time - f.t) / .55; ctx.save(); ctx.globalAlpha *= Math.max(0, 1 - q * q); ctx.translate(f.x + f.s * q * 5, f.y); ctx.rotate(f.s * Math.min(1, q * 2.2) * 1.35); v2draw(f.k, 0, f.r, 0, 0, q < .15); ctx.restore(); }]);
   if (HITFX.length) L.push([1e9, () => { for (const h of HITFX) { const q = (time - h.t) / .13, n = h.big ? 6 : 4, r0 = 2 + q * (h.big ? 8 : 5), r1 = r0 + (1 - q) * (h.big ? 9 : 6); ctx.strokeStyle = q < .5 ? '#ffffff' : '#ffe07a'; ctx.lineWidth = h.big ? 1.5 : 1; ctx.beginPath();
