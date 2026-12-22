@@ -7,6 +7,7 @@ H = os.path.dirname(os.path.abspath(__file__)); D = sys.argv[1]; txt = {}; miss 
 for m in ("x_an_caves.js", "x_ao_fx.js"): shutil.copy(os.path.join(H, m), os.path.join(D, "src", m))
 for h in json.load(open(os.path.join(H, "hooks.json"), encoding="utf8")):
     f = os.path.join(D, h["file"]); t = txt[f] if f in txt else open(f, encoding="utf8", newline="").read()
+    if "\r\n" in t: h = {**h, "find": h["find"].replace("\n", "\r\n"), "replace": h["replace"].replace("\n", "\r\n")}      # Windows checkout
     if t.count(h["replace"]) == 1: txt[f] = t; continue
     if t.count(h["find"]) != 1: miss.append(h); txt[f] = t; continue
     txt[f] = t.replace(h["find"], h["replace"]); n += 1
