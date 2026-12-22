@@ -1,5 +1,5 @@
 {
- "handoff_version": 14,
+ "handoff_version": 16,
  "handoff_url": "https://github.com/Deathbladelol/Grooves/pull/1",
  "status": {
   "checked_against_live_game": "2026-12-21, commit 47731a4",
@@ -63,6 +63,14 @@
    {
     "version": 14,
     "what": "Smooth camera: the player and the world no longer shake against each other"
+   },
+   {
+    "version": 15,
+    "what": "Front gate that opens and closes by itself, new crates and barrels"
+   },
+   {
+    "version": 16,
+    "what": "Real light: lit sides, shadows that block light, new night colours"
    }
   ]
  },
@@ -665,5 +673,48 @@
   "edits": "v14/hooks.json",
   "script": "v14/apply_hooks.py",
   "sprites": "none"
+ },
+ "gate_and_props_v15": {
+  "modules": [
+   "v15/x_ar_yard.js"
+  ],
+  "edits": "v15/hooks.json",
+  "script": "v15/apply_hooks.py",
+  "sprites": [
+   "sprites/world_barrel.png",
+   "sprites/world_barrel2.png",
+   "sprites/world_barrel3.png",
+   "sprites/world_barrelf.png",
+   "sprites/world_barrelw.png",
+   "sprites/world_crate.png",
+   "sprites/world_crate2.png",
+   "sprites/world_crate3.png",
+   "sprites/world_gate0.png",
+   "sprites/world_gate1i.png",
+   "sprites/world_gate1o.png",
+   "sprites/world_gate2i.png",
+   "sprites/world_gate2o.png",
+   "sprites/world_wchest.png"
+  ],
+  "previews": [
+   "previews/gate.gif",
+   "previews/crates-and-barrels.png"
+  ]
+ },
+ "light_v16": {
+  "modules": [
+   "v16/x_as_reallight.js"
+  ],
+  "edits": "v16/hooks.json",
+  "script": "v16/apply_hooks.py",
+  "sprites": [
+   "sprites/world_lightmaps.png"
+  ],
+  "previews": [
+   "previews/lighting-before-after.png",
+   "previews/lantern-before-after.png",
+   "previews/new-light.gif"
+  ],
+  "needs": "v14"
  }
 }

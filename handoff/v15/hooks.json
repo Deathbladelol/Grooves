@@ -1,0 +1,50 @@
+[
+ {
+  "file": "src/x_af_world.js",
+  "what": "sizes of the new crates, barrels, chest and gate",
+  "find": "var WART = null, WTV = null",
+  "replace": "Object.assign(WSPEC, {\"barrel\":[1,18,26,0,9,22,\"b\",[-1,-1,9,10]],\"barrel2\":[1,18,25,0,9,21,\"b\",[-1,-1,9,10]],\"barrel3\":[1,25,25,0,12,17,\"b\",[-1,-1,10,10]],\"barrelf\":[4,30,20,3,15,14,\"p\"],\"barrelw\":[4,18,25,3,9,21,\"b\",[-1,-1,9,10]],\"crate\":[1,24,27,0,12,19,\"b\",[-1,-1,10,10]],\"crate2\":[1,26,26,0,13,19,\"b\",[-1,-1,10,10]],\"crate3\":[1,34,26,0,13,18,\"b\",[1,-1,10,10]],\"gate0\":[1,43,30,0,22,21,\"p\"],\"gate1i\":[7,42,32,0,21,30,\"p\"],\"gate1o\":[7,42,32,0,21,24,\"p\"],\"gate2i\":[7,42,32,0,21,30,\"p\"],\"gate2o\":[7,42,32,0,21,24,\"p\"],\"wchest\":[1,26,23,0,13,17,\"b\",[-1,-1,10,10]]}); // handoff v15\nvar WART = null, WTV = null"
+ },
+ {
+  "file": "src/x_af_world.js",
+  "what": "no shadow for a barrel in the water",
+  "find": "var WNOSH = { fire: 1,",
+  "replace": "var WNOSH = { barrelf: 1, fire: 1,"
+ },
+ {
+  "file": "src/x_af_world.js",
+  "what": "three kinds of crate and three kinds of barrel, always the same one in the same place",
+  "find": "  else if (k === 'lighthouse') n =",
+  "replace": "  else if (k === 'crate' && (x || y)) { const h = hash(Math.round(x) * 3 + 5, Math.round(y) * 7 + 1), q = h < .5 ? 'crate' : h < .78 ? 'crate2' : 'crate3'; if (WART[q]) return q; }\n  else if (k === 'barrel' && (x || y)) { const q = ['barrel', 'barrel2', 'barrel3'][Math.floor(hash(Math.round(x) * 5 + 3, Math.round(y) * 3 + 11) * 2.999)]; if (WART[q]) return q; }\n  else if (k === 'lighthouse') n ="
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "the barrels and crate beside the hut stand up (they were painted flat on the ground, so new art never reached them)",
+  "find": "stamp('barrel', O.x + 41, O.y + 82); stamp('barrelw', O.x + 41, O.y + 92); stamp('crate', O.x + 49, O.y + 95);",
+  "replace": "prop('barrel', O.x + 51, O.y + 83, O.y + 92); prop('barrelw', O.x + 41, O.y + 91, O.y + 100); prop('crate', O.x + 50, O.y + 96, O.y + 105);"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "the front gate opens by itself",
+  "find": "      else L.push([s.y + 10, () => drawFence(s, st) || at((s.gate",
+  "replace": "      else if (s.kind === 'campgate' && campGate(s, st, L)) {} // the front gate opens by itself\n      else L.push([s.y + 10, () => drawFence(s, st) || at((s.gate"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "shipwreck chests look like a chest",
+  "find": "for (const c of G.crates) if (vis(c.x, c.y)) L.push([c.y + 8, () => at('crate', c.x, c.y)]);",
+  "replace": "for (const c of G.crates) if (vis(c.x, c.y)) L.push([c.y + 8, () => c.chest && wBox('wchest', c.x, c.y) || at('crate', c.x, c.y)]);"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "barrels adrift",
+  "find": "{ const bob = Math.floor(time * 1.5 + f.ph) % 2; ctx.drawImage(P.barrel,",
+  "replace": "{ const bob = Math.floor(time * 1.5 + f.ph) % 2; if (wPivot('barrelf', f.x, f.y + 1, Math.floor(time * 3 + f.ph * 4) % 4)) continue; ctx.drawImage(P.barrel,"
+ },
+ {
+  "file": "src/x_ak_outpost.js",
+  "what": "outposts have a barrel too",
+  "find": "at('crate', o.x + 20, o.y + 10); }]);",
+  "replace": "at('barrel', o.x + 21, o.y + 11); }]);"
+ }
+]

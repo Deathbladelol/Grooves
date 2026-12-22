@@ -1,0 +1,104 @@
+[
+ {
+  "file": "src/x_j_post.js",
+  "what": "the sorted world pass also fills the light pictures",
+  "find": "RIMS = OFF('rim') ? null : rimState(); if (!RIMS || !NOSH) { for (const f of L) f[1](); return; }",
+  "replace": "const ll = llBegin(); RIMS = OFF('rim') ? null : rimState(); const rim = RIMS && NOSH; if (!rim && !ll) { for (const f of L) f[1](); return; }"
+ },
+ {
+  "file": "src/x_j_post.js",
+  "what": "every sprite tells the light what it looks like",
+  "find": "if (arguments.length === 3) rimDraw(img, x, y); };",
+  "replace": "if (ll) llAdd(img, arguments); if (rim && arguments.length === 3) rimDraw(img, x, y); };"
+ },
+ {
+  "file": "src/x_g_light.js",
+  "what": "the old lamp shadows rest while the new ones are on",
+  "find": "if (bl) out.push(bl);\n  if (G.dark <= 0) return out;",
+  "replace": "if (llOn()) return out;\n  if (bl) out.push(bl);\n  if (G.dark <= 0) return out;"
+ },
+ {
+  "file": "src/x_af_world.js",
+  "what": "mirrored sprites know their original",
+  "find": "const d = flipped(c); d.nosh = c.nosh; return d;",
+  "replace": "const d = flipped(c); d.nosh = c.nosh; d._llf = c; return d;"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "the cave uses the same sorted pass",
+  "find": "    L.sort((a, b) => a[0] - b[0]).forEach(f => f[1]());\n    for (const q of G.parts) if (q.layer === 1)",
+  "replace": "    drawSorted(L);\n    for (const q of G.parts) if (q.layer === 1)"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "cave lamps: lantern warm, daylight in the holes, torches",
+  "find": "const lights = [[p.x, p.y - 6, (G.tools.lantern ? 56 : 30) * (G.relics.owl ? 1.5 : 1)]",
+  "replace": "const lights = [[p.x, p.y - 6, (G.tools.lantern ? 56 : 30) * (G.relics.owl ? 1.5 : 1), undefined, 8, G.tools.lantern ? 'warm' : 'dim']"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "cave holes",
+  "find": "...G.holes.map(h => [h.cx, h.cy - 6, 20])",
+  "replace": "...G.holes.map(h => [h.cx, h.cy - 6, 20, undefined, 20, 'sky'])"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "cave torches",
+  "find": "G.builds.filter(b => b.layer === 1).map(b => [b.x + 4, b.y, 34])",
+  "replace": "G.builds.filter(b => b.layer === 1).map(b => [b.x + 4, b.y, 34, undefined, 12, 'fire'])"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "cave light",
+  "find": "darkness(.93, lights, ox, oy);",
+  "replace": "if (!llNight(1, lights, ox, oy)) darkness(.93, lights, ox, oy);"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "heights of the camp lamps",
+  "find": "[O.x + 55, O.y + 162, 20 + fl, 'fire'], [O.x + 72, O.y + 162, 20 - fl, 'fire']",
+  "replace": "[O.x + 55, O.y + 162, 20 + fl, 'fire', 15], [O.x + 72, O.y + 162, 20 - fl, 'fire', 15]"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "heights of built lamps",
+  "find": "b.kind === 'bonfire' ? 58 + fl * 1.5 : 18, b.kind === 'tower' ? 'warm' : 'fire']",
+  "replace": "b.kind === 'bonfire' ? 58 + fl * 1.5 : 18, b.kind === 'tower' ? 'warm' : 'fire', b.kind === 'bonfire' ? 6 : b.kind === 'torch' ? 12 : 18]"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "height of the lighthouse lamp",
+  "find": "[s.lh.x, s.lh.y - 43, 54 + fl, 'warm']",
+  "replace": "[s.lh.x, s.lh.y - 43, 54 + fl, 'warm', 43]"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "heights of the arcade lamps",
+  "find": "lights.push([ARC.x, ARC.y - 12, 22 + fl, 'arc'], [CAS.x, CAS.y - 12, 22 - fl, 'cas']);",
+  "replace": "lights.push([ARC.x, ARC.y - 12, 22 + fl, 'arc', 14], [CAS.x, CAS.y - 12, 22 - fl, 'cas', 14]);"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "the night",
+  "find": "      darkness(nightAlpha() * G.dark, lights, ox, oy);\n",
+  "replace": "      if (llNight(G.dark, lights, ox, oy)) nightEyes(ox, oy); else darkness(nightAlpha() * G.dark, lights, ox, oy);\n"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "low sun on the sprites",
+  "find": "atmosphere(ox, oy); PROF.atm",
+  "replace": "atmosphere(ox, oy); llDay(); PROF.atm"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "zombie eyes on their own, so both kinds of night can draw them",
+  "find": "  ctx.save(); ctx.translate(ox, oy);\n  for (const z of G.zs) { const e = z._e; if (!e) continue;",
+  "replace": "  nightEyes(ox, oy);\n}\nfunction nightEyes(ox, oy) {\n  ctx.save(); ctx.translate(ox, oy);\n  for (const z of G.zs) { const e = z._e; if (!e) continue;"
+ },
+ {
+  "file": "src/x_aq_camera.js",
+  "what": "the hero is drawn on his own canvas: tell the light",
+  "find": "h.drawImage.apply(h, arguments); };",
+  "replace": "h.drawImage.apply(h, arguments); llAdd(arguments[0], arguments); };"
+ }
+]
