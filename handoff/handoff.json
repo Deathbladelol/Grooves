@@ -2,7 +2,7 @@
  "handoff_version": 13,
  "handoff_url": "https://github.com/Deathbladelol/Grooves/pull/1",
  "status": {
-  "checked_against_live_game": "2026-12-20",
+  "checked_against_live_game": "2026-12-21, commit 47731a4",
   "game_url": "https://deathbladelol.github.io/Grooves/last-light-harbor/",
   "already_in_the_game": [
    {
@@ -40,9 +40,7 @@
    {
     "version": 9,
     "what": "Animated arcade and slot cabinets, and an attack animation for every weapon"
-   }
-  ],
-  "to_do": [
+   },
    {
     "version": 10,
     "what": "Trees redone: leaf-clump crowns in deeper greens, darker bark, and tree3 is now a layered pine. 16 sprites (4 trees x 4 seasons), a few pixels bigger than before."
@@ -54,13 +52,18 @@
    {
     "version": 12,
     "what": "Tools only while you use them: the equipped weapon stays in his hand; the axe, pickaxe, shovel, fishing rod and hammer appear only for their own job (7 new animations), then he goes straight back to the weapon. Also darker, calmer grass on the starting island."
+   },
+   {
+    "version": 13,
+    "what": "Tide caves, and drawn hits, deaths, gathering and weather"
    }
   ],
-  "older_data": "The sprite data for v1-v9 was removed from this page because the game already has it. If a file is ever lost, ask the user for llh-handoff-v9.zip."
+  "older_data": "v1-v9/ has every file of versions 1 to 9, as a backup.",
+  "to_do": []
  },
  "trees": {
   "changed_in": 10,
-  "status": "NOT in the game yet: the live sprites/world_tree*.png and world_bigtree*.png are still the v6 trees.",
+  "status": "In the game since commit a67d1f2.",
   "how": "Overwrite sprites/world_<name>.png with each entry. The new trees are a few pixels wider/taller than the old ones, so also update each tree's entry in WSPEC (width, height and pivot) from this data; never hard-code the old 42x49 etc. Placement is unchanged: the pivot (bottom-centre of the trunk) goes where it went before, y-sort and the variant hash stay as they are.",
   "scale": "1 sprite pixel = 0.5 world units (V2PX), nearest-neighbour.",
   "sprites": [

@@ -4,6 +4,24 @@ For Claude: these are your instructions. For people: tell Claude "look at the up
 
 This pull request is only a delivery box. **Do not merge it.** It is updated in place whenever there is new art.
 
+## Status: the game has everything up to version 13
+
+Checked on 2026-12-21 against commit 47731a4: every picture, menu file and code change from versions 1 to 13 is in the game. **If CLAUDE.md says 13, there is nothing to install: tell the user so.** The steps below stay here only for a copy of the game that is still on an older version.
+
+| Version | What | In the game | Files in this folder |
+|---|---|---|---|
+| 1-5 | Characters, spear combat, the cast, Magma-dead, Frost-dead | yes | `v1-v9/` |
+| 6-7 | World art, ground textures, the smithy | yes | `v1-v9/` |
+| 8-9 | Weapons, icons, HUD, arcade, weapon attacks | yes | `v1-v9/` |
+| 10 | Trees | yes | `sprites/world_*tree*.png` |
+| 11 | Menus and landscape | yes | `ui-kit.css`, `ui-kit.js`, `img/` |
+| 12 | Darker grass, tools only while used | yes | `sprites/terrain_*.png`, `sprites/hero_*.png` |
+| 13 | Tide caves, drawn effects | yes | `v13/`, `sprites/cave_*.png`, `sprites/fx_*.png` |
+
+One picture is not used by the game, and that is fine: `v1-v9/png/terrain_path.png` is an optional texture for path tiles, which the game doesn't have.
+
+`v1-v9/` is the complete older pack as plain files (its own README, `sprite-data.json`, `hud.css` and 300 PNGs). It is a backup: use it only if a file is ever lost. Where it and a newer version have the same file (trees, grass), the newer one wins. Never copy an older file over the game's own newer changes (its `ui-kit.js`, `kit-fit.css`, `x_an_caves.js` and `x_ao_fx.js` have fixes made in the game).
+
 ## Get the files
 
 ```
@@ -22,21 +40,21 @@ The game is on the branch `claude/loving-franklin-yzmlbk`. PNGs go to `last-ligh
 ```text
 This folder is the art handoff for Last Light Harbor, version 13. Everything you need is in it.
 
-STATUS (checked on 2026-12-21 against commit 55c7c2f, the update with the lamp bosses and the temple): versions 1 to 9 are already in the game: characters, spear combat, the whole cast, the world art, the workshop, weapons/icons/HUD, the arcade and slot cabinets and every weapon attack. Their data has been taken out of the handoff. Five things are left, in this order. Do number 1 first: its script expects the code as it is today.
+FOR A COPY OF THE GAME THAT IS STILL ON VERSION 9 (the live game already has all of this, see Status above): versions 1 to 9 are in it: characters, spear combat, the whole cast, the world art, the workshop, weapons/icons/HUD, the arcade and slot cabinets and every weapon attack. Their files are in v1-v9/. Five things are left, in this order. Do number 1 first: its script expects the code as it is today.
   1. CAVES AND EFFECTS (v13): tide caves, and drawn hits, deaths, gathering and weather.
-  2. TREES (v10): 16 new tree sprites. Not in the game yet.
+  2. TREES (v10): 16 new tree sprites.
   3. GRASS (v12): darker grass textures and the matching colours.
   4. MENUS AND LANDSCAPE (v11): the in-game menu kit and landscape-only play on phones.
   5. TOOLS (v12): the equipped weapon always stays in his hand; tools show only while their job is done.
 
-BEFORE YOU START: read the "Sprite handoff" note in the project's CLAUDE.md. It records the handoff version already implemented. 9 (or no note, since the game is at 9): do all five. 10: CAVES AND EFFECTS, GRASS, MENUS, TOOLS. 11: CAVES AND EFFECTS, GRASS, TOOLS. 12: CAVES AND EFFECTS. 13: nothing to do; tell the user. Below 9: the data you need is no longer here, ask the user for llh-handoff-v9.zip.
+BEFORE YOU START: read the "Sprite handoff" note in the project's CLAUDE.md. It records the handoff version already implemented. No note: look whether src/x_ao_fx.js exists; if it does, the game is at 13. 9: do all five. 10: CAVES AND EFFECTS, GRASS, MENUS, TOOLS. 11: CAVES AND EFFECTS, GRASS, TOOLS. 12: CAVES AND EFFECTS. 13: nothing to do; tell the user. Below 9: do v1-v9/README_FOR_CLAUDE.md first (its files are in v1-v9/), then the steps here.
 
 READING THIS FOLDER: the data is `handoff.json`. Every picture is a real PNG in `sprites/` or `img/` with its final file name, and every code file is a real file. Nothing has to be decoded: where a step below says "decode", just copy the file.
 
 CAVES AND EFFECTS (v13):
 E1. Copy handoff/sprites/cave_*.png and handoff/sprites/fx_*.png into the game's sprites/ folder.
 E2. Run: python3 handoff/v13/apply_hooks.py source/last-light-harbor
-    It copies two new modules into src/ (x_an_caves.js, x_ao_fx.js) and makes 31 small edits, listed with their purpose in handoff/v13/hooks.json. An edit that no longer fits because the code has changed is printed as DO BY HAND with its old and new text: make that one yourself, keeping its intent. Running the script twice is safe.
+    It copies two new modules into src/ (x_an_caves.js, x_ao_fx.js) and makes 31 small edits, listed with their purpose in handoff/v13/hooks.json. An edit that no longer fits because the code has changed is printed as DO BY HAND with its old and new text: make that one yourself, keeping its intent. If the game already has v13, the script changes nothing.
 E3. Build the game and the site the usual way (build.py needs UTF-8: PYTHONUTF8=1 on Windows).
 E4. This changes only the look. Collision, mining, loot, damage, sounds, hit freeze, screen shake and saves must stay exactly as they are. Until an image has loaded, the old look is drawn.
 E5. Rules the art follows, if you add to it: walls are y-sorted rows, so they hide the feet of whoever stands behind them; cave decorations never block and their place comes from hash(tile), so they are the same every visit; effects last half a second at most; SET.flash off skips the brightest frame.

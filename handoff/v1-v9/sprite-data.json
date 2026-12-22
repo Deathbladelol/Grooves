@@ -1,0 +1,5027 @@
+{
+ "handoff_version": 9,
+ "handoff_url": "https://claude.ai/artifact/7EvC7o8Yg1CQs759L8qSQc",
+ "changelog": [
+  {
+   "version": 1,
+   "changes": "Wanderer (player), Elder, Chicken and Shadow Stalker: 8-direction idle/walk/float/peck/lunge."
+  },
+  {
+   "version": 2,
+   "changes": "Spear combat for the Wanderer: armed idle/walk, thrust, sweep, spin, throw, and the flying spear projectile."
+  },
+  {
+   "version": 3,
+   "changes": "Last Light Harbor cast: 24 characters from the old 32x32 atlas (12 zombies, 3 bosses, 5 camp members, 2 island people, goat, dog) plus the spitter's glob projectile."
+  },
+  {
+   "version": 4,
+   "changes": "Magma-dead redesigned: bigger burning rock body, flaming head, molten fists, new ground-slam attack. Frames are now 64 px (idle/walk) and 96 px (attack), with a new pivot and combat data."
+  },
+  {
+   "version": 5,
+   "changes": "Frost-dead redesigned: frozen body with ice crystals and a giant ice fist, new ice-spike smash attack. Frames are now 64 px (idle/walk) and 96 px (attack), with a new pivot and combat data."
+  },
+  {
+   "version": 6,
+   "changes": "PRIORITY: the world. 81 environment sprites for the whole home island (trees, hut levels 1-3, fences, gate, stone walls, every defence, camp buildings, animals' pens, coast, boats, rescue ship) plus textured terrain (grass in all four seasons, sand, wet sand, shallows, sea) and seasonal trees. Do this before any other change."
+  },
+  {
+   "version": 7,
+   "changes": "Workshop redesigned as a proper smithy: half-timbered walls, red shingle roof, stone chimney and glowing forge, anvil with a hot bar, quench barrel, sword and axe on the wall, hanging anvil sign. Re-extract world_workshop.png (same placement: pivot on WORK.x, WORK.y)."
+  },
+  {
+   "version": 8,
+   "changes": "Weapons, icons and HUD. 13 weapons as v2 sprites held in the hand (one image each, rotated to the swing) with matching icons; 45 icons for resources, tools, hearts, sun and moon, seasons, crew, ammo and buttons; new speech bubbles; and a new HUD: Blender-rendered wooden frames, a day/night dial, a resource ledger, hotbar slots and night mode, as a drop-in hud.css. Do it after the world art."
+  },
+  {
+   "version": 9,
+   "changes": "Arcade and slot machine redone as animated cabinets (Dustline Rally with a live race on the screen; Lucky Tide with a lever pull, reels landing on 7-7-7, bulbs and a candle light), and an attack animation for every weapon: machete and katana 2-hit combos, battle-axe chop, war-club ground smash, trident lunge, storm-staff lightning cast, slingshot, bow, crossbow, flintlock, throwing knives and firebombs."
+  }
+ ],
+ "how_to_update": "Compare handoff_version with the version recorded in the project (CLAUDE.md, 'Sprite handoff'). Re-extract and re-wire only the sheets whose changed_in is greater than the recorded version, then record the new version.",
+ "format": "8-direction sprite sheets, PNG with transparency",
+ "rows_top_to_bottom": [
+  "S",
+  "SE",
+  "E",
+  "NE",
+  "N",
+  "NW",
+  "W",
+  "SW"
+ ],
+ "columns": "animation frames, left to right",
+ "pivot": "ground contact point inside one frame, in pixels from the frame's top-left",
+ "combat_distances": "in sprite pixels at 1x; reach toward N/S is about 0.6x the E/W value because of the 35-degree camera, so hit shapes are ellipses squashed vertically",
+ "priority": "v6 world art first (see 'world'), then v8 weapons, icons and HUD (see 'items'), then v9 weapon attacks (see 'attacks') and the re-done arcade/casino world sprites, then any character sheets newer than your recorded version.",
+ "world": {
+  "priority": "Implement this world art FIRST, before any other part of this page you have not done yet.",
+  "added_in": 6,
+  "scale": "1 sprite pixel = 0.5 world units, exactly like the v2 character sheets (V2PX = 0.5). Nearest-neighbour only.",
+  "frames": "Animated sprites are horizontal strips: frame i is at x = i * frame_width. Everything else is a single image.",
+  "align_rules": {
+   "bottom": "Draw the sprite so its bottom-centre lands on the old sprite's bottom-centre. With the old box (ox, oy, w, h) relative to the at(key, x, y) call that is (x + ox + w/2, y + oy + h).",
+   "center": "Draw the sprite so its centre lands on the old sprite's centre: (x + ox + w/2, y + oy + h/2).",
+   "pivot": "Draw the sprite so its pivot (pixels from its top-left) lands on the world point given in the note."
+  },
+  "shadows": "No shadows are baked in: keep the game's own castShadows.",
+  "sprites": [
+   {
+    "name": "tree",
+    "file": "world_tree.png",
+    "group": "nature",
+    "replaces": "atlas 'tree' (S.tree)",
+    "align": "bottom",
+    "note": "Pick tree / tree2 / tree3 per tree with a stable hash of its position so the forest varies. Summer look.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 42,
+    "frame_height": 49,
+    "fps": null,
+    "pivot": {
+     "x": 21,
+     "y": 46
+    },
+    "size_world_units": [
+     21.0,
+     24.5
+    ],
+    "old_box": {
+     "ox": -9,
+     "oy": -9,
+     "w": 19,
+     "h": 23
+    },
+    "png_file": "png/world_tree.png"
+   },
+   {
+    "name": "tree2",
+    "file": "world_tree2.png",
+    "group": "nature",
+    "replaces": "atlas 'tree' (S.tree)",
+    "align": "bottom",
+    "note": "Pick tree / tree2 / tree3 per tree with a stable hash of its position so the forest varies. Summer look.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 39,
+    "frame_height": 48,
+    "fps": null,
+    "pivot": {
+     "x": 19,
+     "y": 45
+    },
+    "size_world_units": [
+     19.5,
+     24.0
+    ],
+    "old_box": {
+     "ox": -9,
+     "oy": -9,
+     "w": 19,
+     "h": 23
+    },
+    "png_file": "png/world_tree2.png"
+   },
+   {
+    "name": "tree3",
+    "file": "world_tree3.png",
+    "group": "nature",
+    "replaces": "atlas 'tree' (S.tree)",
+    "align": "bottom",
+    "note": "Pick tree / tree2 / tree3 per tree with a stable hash of its position so the forest varies. Summer look.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 35,
+    "frame_height": 52,
+    "fps": null,
+    "pivot": {
+     "x": 17,
+     "y": 49
+    },
+    "size_world_units": [
+     17.5,
+     26.0
+    ],
+    "old_box": {
+     "ox": -9,
+     "oy": -9,
+     "w": 19,
+     "h": 23
+    },
+    "png_file": "png/world_tree3.png"
+   },
+   {
+    "name": "bigtree",
+    "file": "world_bigtree.png",
+    "group": "nature",
+    "replaces": "atlas 'bigtree'",
+    "align": "bottom",
+    "note": "Summer look.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 68,
+    "frame_height": 73,
+    "fps": null,
+    "pivot": {
+     "x": 33,
+     "y": 68
+    },
+    "size_world_units": [
+     34.0,
+     36.5
+    ],
+    "old_box": {
+     "ox": -13,
+     "oy": -13,
+     "w": 27,
+     "h": 31
+    },
+    "png_file": "png/world_bigtree.png"
+   },
+   {
+    "name": "tree_spring",
+    "file": "world_tree_spring.png",
+    "group": "seasons",
+    "replaces": "'tree' in spring",
+    "align": "bottom",
+    "note": "Season skin: in applySeason use this instead of tree when the season is spring (replaces treeSkin's recolour). Same placement as tree.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 43,
+    "frame_height": 50,
+    "fps": null,
+    "pivot": {
+     "x": 22,
+     "y": 47
+    },
+    "size_world_units": [
+     21.5,
+     25.0
+    ],
+    "old_box": {
+     "ox": -9,
+     "oy": -9,
+     "w": 19,
+     "h": 23
+    },
+    "png_file": "png/world_tree_spring.png"
+   },
+   {
+    "name": "tree2_spring",
+    "file": "world_tree2_spring.png",
+    "group": "seasons",
+    "replaces": "'tree2' in spring",
+    "align": "bottom",
+    "note": "Season skin: in applySeason use this instead of tree2 when the season is spring (replaces treeSkin's recolour). Same placement as tree2.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 39,
+    "frame_height": 49,
+    "fps": null,
+    "pivot": {
+     "x": 19,
+     "y": 46
+    },
+    "size_world_units": [
+     19.5,
+     24.5
+    ],
+    "old_box": {
+     "ox": -9,
+     "oy": -9,
+     "w": 19,
+     "h": 23
+    },
+    "png_file": "png/world_tree2_spring.png"
+   },
+   {
+    "name": "tree3_spring",
+    "file": "world_tree3_spring.png",
+    "group": "seasons",
+    "replaces": "'tree3' in spring",
+    "align": "bottom",
+    "note": "Season skin: in applySeason use this instead of tree3 when the season is spring (replaces treeSkin's recolour). Same placement as tree3.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 35,
+    "frame_height": 53,
+    "fps": null,
+    "pivot": {
+     "x": 17,
+     "y": 50
+    },
+    "size_world_units": [
+     17.5,
+     26.5
+    ],
+    "old_box": {
+     "ox": -9,
+     "oy": -9,
+     "w": 19,
+     "h": 23
+    },
+    "png_file": "png/world_tree3_spring.png"
+   },
+   {
+    "name": "bigtree_spring",
+    "file": "world_bigtree_spring.png",
+    "group": "seasons",
+    "replaces": "'bigtree' in spring",
+    "align": "bottom",
+    "note": "Season skin: in applySeason use this instead of bigtree when the season is spring (replaces treeSkin's recolour). Same placement as bigtree.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 69,
+    "frame_height": 75,
+    "fps": null,
+    "pivot": {
+     "x": 33,
+     "y": 70
+    },
+    "size_world_units": [
+     34.5,
+     37.5
+    ],
+    "old_box": {
+     "ox": -13,
+     "oy": -13,
+     "w": 27,
+     "h": 31
+    },
+    "png_file": "png/world_bigtree_spring.png"
+   },
+   {
+    "name": "tree_autumn",
+    "file": "world_tree_autumn.png",
+    "group": "seasons",
+    "replaces": "'tree' in autumn",
+    "align": "bottom",
+    "note": "Season skin: in applySeason use this instead of tree when the season is autumn (replaces treeSkin's recolour). Same placement as tree.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 42,
+    "frame_height": 49,
+    "fps": null,
+    "pivot": {
+     "x": 21,
+     "y": 46
+    },
+    "size_world_units": [
+     21.0,
+     24.5
+    ],
+    "old_box": {
+     "ox": -9,
+     "oy": -9,
+     "w": 19,
+     "h": 23
+    },
+    "png_file": "png/world_tree_autumn.png"
+   },
+   {
+    "name": "tree2_autumn",
+    "file": "world_tree2_autumn.png",
+    "group": "seasons",
+    "replaces": "'tree2' in autumn",
+    "align": "bottom",
+    "note": "Season skin: in applySeason use this instead of tree2 when the season is autumn (replaces treeSkin's recolour). Same placement as tree2.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 39,
+    "frame_height": 48,
+    "fps": null,
+    "pivot": {
+     "x": 19,
+     "y": 45
+    },
+    "size_world_units": [
+     19.5,
+     24.0
+    ],
+    "old_box": {
+     "ox": -9,
+     "oy": -9,
+     "w": 19,
+     "h": 23
+    },
+    "png_file": "png/world_tree2_autumn.png"
+   },
+   {
+    "name": "tree3_autumn",
+    "file": "world_tree3_autumn.png",
+    "group": "seasons",
+    "replaces": "'tree3' in autumn",
+    "align": "bottom",
+    "note": "Season skin: in applySeason use this instead of tree3 when the season is autumn (replaces treeSkin's recolour). Same placement as tree3.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 35,
+    "frame_height": 52,
+    "fps": null,
+    "pivot": {
+     "x": 17,
+     "y": 49
+    },
+    "size_world_units": [
+     17.5,
+     26.0
+    ],
+    "old_box": {
+     "ox": -9,
+     "oy": -9,
+     "w": 19,
+     "h": 23
+    },
+    "png_file": "png/world_tree3_autumn.png"
+   },
+   {
+    "name": "bigtree_autumn",
+    "file": "world_bigtree_autumn.png",
+    "group": "seasons",
+    "replaces": "'bigtree' in autumn",
+    "align": "bottom",
+    "note": "Season skin: in applySeason use this instead of bigtree when the season is autumn (replaces treeSkin's recolour). Same placement as bigtree.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 68,
+    "frame_height": 73,
+    "fps": null,
+    "pivot": {
+     "x": 33,
+     "y": 68
+    },
+    "size_world_units": [
+     34.0,
+     36.5
+    ],
+    "old_box": {
+     "ox": -13,
+     "oy": -13,
+     "w": 27,
+     "h": 31
+    },
+    "png_file": "png/world_bigtree_autumn.png"
+   },
+   {
+    "name": "tree_winter",
+    "file": "world_tree_winter.png",
+    "group": "seasons",
+    "replaces": "'tree' in winter",
+    "align": "bottom",
+    "note": "Season skin: in applySeason use this instead of tree when the season is winter (replaces treeSkin's recolour). Same placement as tree.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 48,
+    "frame_height": 51,
+    "fps": null,
+    "pivot": {
+     "x": 24,
+     "y": 48
+    },
+    "size_world_units": [
+     24.0,
+     25.5
+    ],
+    "old_box": {
+     "ox": -9,
+     "oy": -9,
+     "w": 19,
+     "h": 23
+    },
+    "png_file": "png/world_tree_winter.png"
+   },
+   {
+    "name": "tree2_winter",
+    "file": "world_tree2_winter.png",
+    "group": "seasons",
+    "replaces": "'tree2' in winter",
+    "align": "bottom",
+    "note": "Season skin: in applySeason use this instead of tree2 when the season is winter (replaces treeSkin's recolour). Same placement as tree2.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 44,
+    "frame_height": 49,
+    "fps": null,
+    "pivot": {
+     "x": 22,
+     "y": 46
+    },
+    "size_world_units": [
+     22.0,
+     24.5
+    ],
+    "old_box": {
+     "ox": -9,
+     "oy": -9,
+     "w": 19,
+     "h": 23
+    },
+    "png_file": "png/world_tree2_winter.png"
+   },
+   {
+    "name": "tree3_winter",
+    "file": "world_tree3_winter.png",
+    "group": "seasons",
+    "replaces": "'tree3' in winter",
+    "align": "bottom",
+    "note": "Season skin: in applySeason use this instead of tree3 when the season is winter (replaces treeSkin's recolour). Same placement as tree3.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 41,
+    "frame_height": 53,
+    "fps": null,
+    "pivot": {
+     "x": 20,
+     "y": 50
+    },
+    "size_world_units": [
+     20.5,
+     26.5
+    ],
+    "old_box": {
+     "ox": -9,
+     "oy": -9,
+     "w": 19,
+     "h": 23
+    },
+    "png_file": "png/world_tree3_winter.png"
+   },
+   {
+    "name": "bigtree_winter",
+    "file": "world_bigtree_winter.png",
+    "group": "seasons",
+    "replaces": "'bigtree' in winter",
+    "align": "bottom",
+    "note": "Season skin: in applySeason use this instead of bigtree when the season is winter (replaces treeSkin's recolour). Same placement as bigtree.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 73,
+    "frame_height": 73,
+    "fps": null,
+    "pivot": {
+     "x": 35,
+     "y": 68
+    },
+    "size_world_units": [
+     36.5,
+     36.5
+    ],
+    "old_box": {
+     "ox": -13,
+     "oy": -13,
+     "w": 27,
+     "h": 31
+    },
+    "png_file": "png/world_bigtree_winter.png"
+   },
+   {
+    "name": "stump",
+    "file": "world_stump.png",
+    "group": "nature",
+    "replaces": "atlas 'stump'",
+    "align": "bottom",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 12,
+    "frame_height": 12,
+    "fps": null,
+    "pivot": {
+     "x": 6,
+     "y": 8
+    },
+    "size_world_units": [
+     6.0,
+     6.0
+    ],
+    "old_box": {
+     "ox": -3,
+     "oy": -1,
+     "w": 7,
+     "h": 5
+    },
+    "png_file": "png/world_stump.png"
+   },
+   {
+    "name": "bush",
+    "file": "world_bush.png",
+    "group": "nature",
+    "replaces": "atlas 'bush'",
+    "align": "bottom",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 31,
+    "frame_height": 21,
+    "fps": null,
+    "pivot": {
+     "x": 15,
+     "y": 17
+    },
+    "size_world_units": [
+     15.5,
+     10.5
+    ],
+    "old_box": {
+     "ox": -7,
+     "oy": -5,
+     "w": 15,
+     "h": 11
+    },
+    "png_file": "png/world_bush.png"
+   },
+   {
+    "name": "berry",
+    "file": "world_berry.png",
+    "group": "nature",
+    "replaces": "atlas 'berry'",
+    "align": "bottom",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 31,
+    "frame_height": 22,
+    "fps": null,
+    "pivot": {
+     "x": 15,
+     "y": 17
+    },
+    "size_world_units": [
+     15.5,
+     11.0
+    ],
+    "old_box": {
+     "ox": -7,
+     "oy": -5,
+     "w": 15,
+     "h": 11
+    },
+    "png_file": "png/world_berry.png"
+   },
+   {
+    "name": "fibergrass",
+    "file": "world_fibergrass.png",
+    "group": "nature",
+    "replaces": "atlas 'fibergrass'",
+    "align": "bottom",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 19,
+    "frame_height": 19,
+    "fps": null,
+    "pivot": {
+     "x": 9,
+     "y": 14
+    },
+    "size_world_units": [
+     9.5,
+     9.5
+    ],
+    "old_box": {
+     "ox": -1,
+     "oy": -8,
+     "w": 9,
+     "h": 10
+    },
+    "png_file": "png/world_fibergrass.png"
+   },
+   {
+    "name": "rock",
+    "file": "world_rock.png",
+    "group": "nature",
+    "replaces": "atlas 'rock'",
+    "align": "bottom",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 16,
+    "frame_height": 12,
+    "fps": null,
+    "pivot": {
+     "x": 9,
+     "y": 9
+    },
+    "size_world_units": [
+     8.0,
+     6.0
+    ],
+    "old_box": {
+     "ox": -1,
+     "oy": -1,
+     "w": 9,
+     "h": 7
+    },
+    "png_file": "png/world_rock.png"
+   },
+   {
+    "name": "bigrock",
+    "file": "world_bigrock.png",
+    "group": "nature",
+    "replaces": "atlas 'bigrock'",
+    "align": "bottom",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 23,
+    "frame_height": 17,
+    "fps": null,
+    "pivot": {
+     "x": 12,
+     "y": 13
+    },
+    "size_world_units": [
+     11.5,
+     8.5
+    ],
+    "old_box": {
+     "ox": -1,
+     "oy": -1,
+     "w": 12,
+     "h": 9
+    },
+    "png_file": "png/world_bigrock.png"
+   },
+   {
+    "name": "pebble",
+    "file": "world_pebble.png",
+    "group": "nature",
+    "replaces": "atlas 'pebble'",
+    "align": "bottom",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 9,
+    "frame_height": 6,
+    "fps": null,
+    "pivot": {
+     "x": 5,
+     "y": 4
+    },
+    "size_world_units": [
+     4.5,
+     3.0
+    ],
+    "old_box": {
+     "ox": -1,
+     "oy": -1,
+     "w": 6,
+     "h": 5
+    },
+    "png_file": "png/world_pebble.png"
+   },
+   {
+    "name": "palm",
+    "file": "world_palm.png",
+    "group": "nature",
+    "replaces": "atlas 'palm'",
+    "align": "pivot",
+    "note": "Put the pivot (trunk base) on the old trunk base, (x, y + 1) for the at() call. The trunk leans, so don't centre it.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 50,
+    "frame_height": 63,
+    "fps": null,
+    "pivot": {
+     "x": 14,
+     "y": 59
+    },
+    "size_world_units": [
+     25.0,
+     31.5
+    ],
+    "png_file": "png/world_palm.png"
+   },
+   {
+    "name": "palm2",
+    "file": "world_palm2.png",
+    "group": "nature",
+    "replaces": "atlas 'palm2'",
+    "align": "pivot",
+    "note": "Put the pivot (trunk base) on the old trunk base, (x, y + 1) for the at() call. The trunk leans, so don't centre it.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 54,
+    "frame_height": 64,
+    "fps": null,
+    "pivot": {
+     "x": 36,
+     "y": 60
+    },
+    "size_world_units": [
+     27.0,
+     32.0
+    ],
+    "png_file": "png/world_palm2.png"
+   },
+   {
+    "name": "palm3",
+    "file": "world_palm3.png",
+    "group": "nature",
+    "replaces": "atlas 'palm3'",
+    "align": "pivot",
+    "note": "Put the pivot (trunk base) on the old trunk base, (x, y + 1) for the at() call. The trunk leans, so don't centre it.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 56,
+    "frame_height": 63,
+    "fps": null,
+    "pivot": {
+     "x": 23,
+     "y": 59
+    },
+    "size_world_units": [
+     28.0,
+     31.5
+    ],
+    "png_file": "png/world_palm3.png"
+   },
+   {
+    "name": "f2",
+    "file": "world_f2.png",
+    "group": "camp",
+    "replaces": "atlas 'f2' (camp fence and stake walls)",
+    "align": "bottom",
+    "note": "Index by wall state as now (2 whole, 1 damaged, 0 broken).",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 18,
+    "frame_height": 25,
+    "fps": null,
+    "pivot": {
+     "x": 9,
+     "y": 23
+    },
+    "size_world_units": [
+     9.0,
+     12.5
+    ],
+    "old_box": {
+     "ox": -1,
+     "oy": -1,
+     "w": 9,
+     "h": 12
+    },
+    "png_file": "png/world_f2.png"
+   },
+   {
+    "name": "vpost2",
+    "file": "world_vpost2.png",
+    "group": "camp",
+    "replaces": "code-drawn VPOST side fence posts, state 2",
+    "align": "bottom",
+    "note": "Replaces the 7x12 rectangles drawn at (s.x - 1, s.y - 3) for the left and right fence sides: the old box is ox -1, oy -3, w 7, h 12.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 12,
+    "frame_height": 31,
+    "fps": null,
+    "pivot": {
+     "x": 6,
+     "y": 26
+    },
+    "size_world_units": [
+     6.0,
+     15.5
+    ],
+    "old_box": {
+     "ox": -1,
+     "oy": -3,
+     "w": 7,
+     "h": 12
+    },
+    "png_file": "png/world_vpost2.png"
+   },
+   {
+    "name": "g2",
+    "file": "world_g2.png",
+    "group": "camp",
+    "replaces": "atlas 'g2' (camp gate)",
+    "align": "bottom",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 28,
+    "frame_height": 19,
+    "fps": null,
+    "pivot": {
+     "x": 14,
+     "y": 19
+    },
+    "size_world_units": [
+     14.0,
+     9.5
+    ],
+    "old_box": {
+     "ox": -1,
+     "oy": 2,
+     "w": 16,
+     "h": 8
+    },
+    "png_file": "png/world_g2.png"
+   },
+   {
+    "name": "swall2",
+    "file": "world_swall2.png",
+    "group": "defence",
+    "replaces": "STONEW[2] (stone wall, drawn at s.x - 1, s.y - 3)",
+    "align": "bottom",
+    "note": "Old box: ox -1, oy -3, w 10, h 12.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 18,
+    "frame_height": 21,
+    "fps": null,
+    "pivot": {
+     "x": 9,
+     "y": 18
+    },
+    "size_world_units": [
+     9.0,
+     10.5
+    ],
+    "old_box": {
+     "ox": -1,
+     "oy": -3,
+     "w": 10,
+     "h": 12
+    },
+    "png_file": "png/world_swall2.png"
+   },
+   {
+    "name": "f1",
+    "file": "world_f1.png",
+    "group": "camp",
+    "replaces": "atlas 'f1' (camp fence and stake walls)",
+    "align": "bottom",
+    "note": "Index by wall state as now (2 whole, 1 damaged, 0 broken).",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 18,
+    "frame_height": 26,
+    "fps": null,
+    "pivot": {
+     "x": 9,
+     "y": 24
+    },
+    "size_world_units": [
+     9.0,
+     13.0
+    ],
+    "old_box": {
+     "ox": -1,
+     "oy": -1,
+     "w": 9,
+     "h": 12
+    },
+    "png_file": "png/world_f1.png"
+   },
+   {
+    "name": "vpost1",
+    "file": "world_vpost1.png",
+    "group": "camp",
+    "replaces": "code-drawn VPOST side fence posts, state 1",
+    "align": "bottom",
+    "note": "Replaces the 7x12 rectangles drawn at (s.x - 1, s.y - 3) for the left and right fence sides: the old box is ox -1, oy -3, w 7, h 12.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 12,
+    "frame_height": 20,
+    "fps": null,
+    "pivot": {
+     "x": 6,
+     "y": 15
+    },
+    "size_world_units": [
+     6.0,
+     10.0
+    ],
+    "old_box": {
+     "ox": -1,
+     "oy": -3,
+     "w": 7,
+     "h": 12
+    },
+    "png_file": "png/world_vpost1.png"
+   },
+   {
+    "name": "g1",
+    "file": "world_g1.png",
+    "group": "camp",
+    "replaces": "atlas 'g1' (camp gate)",
+    "align": "bottom",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 28,
+    "frame_height": 20,
+    "fps": null,
+    "pivot": {
+     "x": 14,
+     "y": 19
+    },
+    "size_world_units": [
+     14.0,
+     10.0
+    ],
+    "old_box": {
+     "ox": -1,
+     "oy": 2,
+     "w": 16,
+     "h": 8
+    },
+    "png_file": "png/world_g1.png"
+   },
+   {
+    "name": "swall1",
+    "file": "world_swall1.png",
+    "group": "defence",
+    "replaces": "STONEW[1] (stone wall, drawn at s.x - 1, s.y - 3)",
+    "align": "bottom",
+    "note": "Old box: ox -1, oy -3, w 10, h 12.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 20,
+    "frame_height": 19,
+    "fps": null,
+    "pivot": {
+     "x": 11,
+     "y": 13
+    },
+    "size_world_units": [
+     10.0,
+     9.5
+    ],
+    "old_box": {
+     "ox": -1,
+     "oy": -3,
+     "w": 10,
+     "h": 12
+    },
+    "png_file": "png/world_swall1.png"
+   },
+   {
+    "name": "f0",
+    "file": "world_f0.png",
+    "group": "camp",
+    "replaces": "atlas 'f0' (camp fence and stake walls)",
+    "align": "bottom",
+    "note": "Index by wall state as now (2 whole, 1 damaged, 0 broken).",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 22,
+    "frame_height": 16,
+    "fps": null,
+    "pivot": {
+     "x": 10,
+     "y": 9
+    },
+    "size_world_units": [
+     11.0,
+     8.0
+    ],
+    "old_box": {
+     "ox": -1,
+     "oy": 5,
+     "w": 9,
+     "h": 6
+    },
+    "png_file": "png/world_f0.png"
+   },
+   {
+    "name": "vpost0",
+    "file": "world_vpost0.png",
+    "group": "camp",
+    "replaces": "code-drawn VPOST side fence posts, state 0",
+    "align": "bottom",
+    "note": "Replaces the 7x12 rectangles drawn at (s.x - 1, s.y - 3) for the left and right fence sides: the old box is ox -1, oy -3, w 7, h 12.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 12,
+    "frame_height": 14,
+    "fps": null,
+    "pivot": {
+     "x": 6,
+     "y": 9
+    },
+    "size_world_units": [
+     6.0,
+     7.0
+    ],
+    "old_box": {
+     "ox": -1,
+     "oy": -3,
+     "w": 7,
+     "h": 12
+    },
+    "png_file": "png/world_vpost0.png"
+   },
+   {
+    "name": "g0",
+    "file": "world_g0.png",
+    "group": "camp",
+    "replaces": "atlas 'g0' (camp gate)",
+    "align": "bottom",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 28,
+    "frame_height": 17,
+    "fps": null,
+    "pivot": {
+     "x": 14,
+     "y": 8
+    },
+    "size_world_units": [
+     14.0,
+     8.5
+    ],
+    "old_box": {
+     "ox": -1,
+     "oy": 6,
+     "w": 16,
+     "h": 4
+    },
+    "png_file": "png/world_g0.png"
+   },
+   {
+    "name": "swall0",
+    "file": "world_swall0.png",
+    "group": "defence",
+    "replaces": "STONEW[0] (stone wall, drawn at s.x - 1, s.y - 3)",
+    "align": "bottom",
+    "note": "Old box: ox -1, oy -3, w 10, h 12.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 19,
+    "frame_height": 15,
+    "fps": null,
+    "pivot": {
+     "x": 9,
+     "y": 8
+    },
+    "size_world_units": [
+     9.5,
+     7.5
+    ],
+    "old_box": {
+     "ox": -1,
+     "oy": -3,
+     "w": 10,
+     "h": 12
+    },
+    "png_file": "png/world_swall0.png"
+   },
+   {
+    "name": "hut",
+    "file": "world_hut.png",
+    "group": "camp",
+    "replaces": "atlas 'hut' (level 1)",
+    "align": "bottom",
+    "note": "Level by G.x.hut: hut, hut2, hut3.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 82,
+    "frame_height": 84,
+    "fps": null,
+    "pivot": {
+     "x": 41,
+     "y": 61
+    },
+    "size_world_units": [
+     41.0,
+     42.0
+    ],
+    "old_box": {
+     "ox": -2,
+     "oy": -1,
+     "w": 38,
+     "h": 35
+    },
+    "png_file": "png/world_hut.png"
+   },
+   {
+    "name": "hut2",
+    "file": "world_hut2.png",
+    "group": "camp",
+    "replaces": "hut at level 2",
+    "align": "bottom",
+    "note": "Has its own red banner and chimney: delete the code-drawn level-2 overlay (grey chimney rectangle, red flag, smoke can stay).",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 82,
+    "frame_height": 84,
+    "fps": null,
+    "pivot": {
+     "x": 41,
+     "y": 61
+    },
+    "size_world_units": [
+     41.0,
+     42.0
+    ],
+    "old_box": {
+     "ox": -2,
+     "oy": -1,
+     "w": 38,
+     "h": 35
+    },
+    "png_file": "png/world_hut2.png"
+   },
+   {
+    "name": "hut3",
+    "file": "world_hut3.png",
+    "group": "camp",
+    "replaces": "hut at level 3",
+    "align": "bottom",
+    "note": "Gold banner, stone path and lantern post are in the art: delete the code-drawn level-3 overlay (flag, stone path rectangles, extra torch).",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 82,
+    "frame_height": 97,
+    "fps": null,
+    "pivot": {
+     "x": 41,
+     "y": 61
+    },
+    "size_world_units": [
+     41.0,
+     48.5
+    ],
+    "old_box": {
+     "ox": -2,
+     "oy": -1,
+     "w": 38,
+     "h": 35
+    },
+    "png_file": "png/world_hut3.png"
+   },
+   {
+    "name": "fire",
+    "file": "world_fire.png",
+    "group": "camp",
+    "replaces": "atlas 'fire' (campfire ring and logs)",
+    "align": "bottom",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 24,
+    "frame_height": 15,
+    "fps": null,
+    "pivot": {
+     "x": 12,
+     "y": 9
+    },
+    "size_world_units": [
+     12.0,
+     7.5
+    ],
+    "old_box": {
+     "ox": -6,
+     "oy": -2,
+     "w": 15,
+     "h": 9
+    },
+    "png_file": "png/world_fire.png"
+   },
+   {
+    "name": "flame",
+    "file": "world_flame.png",
+    "group": "fx",
+    "replaces": "atlas 'flame0' / 'flame1'",
+    "align": "bottom",
+    "note": "4 frames at 8 fps instead of the 2-frame toggle. Its bottom-centre goes where the old flame's bottom-centre was (old flame box 7x6 at the at() call).",
+    "changed_in": 6,
+    "frames": 4,
+    "frame_width": 10,
+    "frame_height": 17,
+    "fps": 8,
+    "pivot": {
+     "x": 5,
+     "y": 16
+    },
+    "size_world_units": [
+     5.0,
+     8.5
+    ],
+    "old_box": {
+     "ox": 0,
+     "oy": 0,
+     "w": 7,
+     "h": 6
+    },
+    "png_file": "png/world_flame.png"
+   },
+   {
+    "name": "torch",
+    "file": "world_torch.png",
+    "group": "camp",
+    "replaces": "atlas 'torch' (torch posts)",
+    "align": "bottom",
+    "note": "4 frames at 8 fps, flame included: don't draw a separate flame on torches. Offset the phase per torch.",
+    "changed_in": 6,
+    "frames": 4,
+    "frame_width": 6,
+    "frame_height": 30,
+    "fps": 8,
+    "pivot": {
+     "x": 3,
+     "y": 29
+    },
+    "size_world_units": [
+     3.0,
+     15.0
+    ],
+    "old_box": {
+     "ox": -2,
+     "oy": -2,
+     "w": 5,
+     "h": 15
+    },
+    "png_file": "png/world_torch.png"
+   },
+   {
+    "name": "barrel",
+    "file": "world_barrel.png",
+    "group": "camp",
+    "replaces": "atlas 'barrel'",
+    "align": "bottom",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 18,
+    "frame_height": 26,
+    "fps": null,
+    "pivot": {
+     "x": 9,
+     "y": 21
+    },
+    "size_world_units": [
+     9.0,
+     13.0
+    ],
+    "old_box": {
+     "ox": -1,
+     "oy": -1,
+     "w": 9,
+     "h": 10
+    },
+    "png_file": "png/world_barrel.png"
+   },
+   {
+    "name": "barrelw",
+    "file": "world_barrelw.png",
+    "group": "camp",
+    "replaces": "atlas 'barrelw' (rain barrel)",
+    "align": "bottom",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 18,
+    "frame_height": 28,
+    "fps": null,
+    "pivot": {
+     "x": 9,
+     "y": 23
+    },
+    "size_world_units": [
+     9.0,
+     14.0
+    ],
+    "old_box": {
+     "ox": -1,
+     "oy": -1,
+     "w": 9,
+     "h": 10
+    },
+    "png_file": "png/world_barrelw.png"
+   },
+   {
+    "name": "crate",
+    "file": "world_crate.png",
+    "group": "camp",
+    "replaces": "atlas 'crate'",
+    "align": "bottom",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 20,
+    "frame_height": 27,
+    "fps": null,
+    "pivot": {
+     "x": 10,
+     "y": 20
+    },
+    "size_world_units": [
+     10.0,
+     13.5
+    ],
+    "old_box": {
+     "ox": -1,
+     "oy": -1,
+     "w": 10,
+     "h": 10
+    },
+    "png_file": "png/world_crate.png"
+   },
+   {
+    "name": "cell0",
+    "file": "world_cell0.png",
+    "group": "camp",
+    "replaces": "atlas 'cell0' (farm bed, growth stage 0)",
+    "align": "center",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 26,
+    "frame_height": 14,
+    "fps": null,
+    "pivot": {
+     "x": 13,
+     "y": 8
+    },
+    "size_world_units": [
+     13.0,
+     7.0
+    ],
+    "old_box": {
+     "ox": 0,
+     "oy": 0,
+     "w": 12,
+     "h": 9
+    },
+    "png_file": "png/world_cell0.png"
+   },
+   {
+    "name": "cell1",
+    "file": "world_cell1.png",
+    "group": "camp",
+    "replaces": "atlas 'cell1' (farm bed, growth stage 1)",
+    "align": "center",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 26,
+    "frame_height": 15,
+    "fps": null,
+    "pivot": {
+     "x": 13,
+     "y": 9
+    },
+    "size_world_units": [
+     13.0,
+     7.5
+    ],
+    "old_box": {
+     "ox": 0,
+     "oy": 0,
+     "w": 12,
+     "h": 9
+    },
+    "png_file": "png/world_cell1.png"
+   },
+   {
+    "name": "cell2",
+    "file": "world_cell2.png",
+    "group": "camp",
+    "replaces": "atlas 'cell2' (farm bed, growth stage 2)",
+    "align": "center",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 26,
+    "frame_height": 16,
+    "fps": null,
+    "pivot": {
+     "x": 13,
+     "y": 10
+    },
+    "size_world_units": [
+     13.0,
+     8.0
+    ],
+    "old_box": {
+     "ox": 0,
+     "oy": 0,
+     "w": 12,
+     "h": 9
+    },
+    "png_file": "png/world_cell2.png"
+   },
+   {
+    "name": "cell3",
+    "file": "world_cell3.png",
+    "group": "camp",
+    "replaces": "atlas 'cell3' (farm bed, growth stage 3)",
+    "align": "center",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 26,
+    "frame_height": 18,
+    "fps": null,
+    "pivot": {
+     "x": 13,
+     "y": 12
+    },
+    "size_world_units": [
+     13.0,
+     9.0
+    ],
+    "old_box": {
+     "ox": 0,
+     "oy": 0,
+     "w": 12,
+     "h": 9
+    },
+    "png_file": "png/world_cell3.png"
+   },
+   {
+    "name": "tent",
+    "file": "world_tent.png",
+    "group": "camp",
+    "replaces": "atlas 'tent'",
+    "align": "bottom",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 46,
+    "frame_height": 38,
+    "fps": null,
+    "pivot": {
+     "x": 23,
+     "y": 28
+    },
+    "size_world_units": [
+     23.0,
+     19.0
+    ],
+    "old_box": {
+     "ox": -11,
+     "oy": -1,
+     "w": 23,
+     "h": 12
+    },
+    "png_file": "png/world_tent.png"
+   },
+   {
+    "name": "board",
+    "file": "world_board.png",
+    "group": "camp",
+    "replaces": "XP board (x_board, job board at BOARD)",
+    "align": "pivot",
+    "note": "Pivot on (BOARD.x, BOARD.y).",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 30,
+    "frame_height": 30,
+    "fps": null,
+    "pivot": {
+     "x": 15,
+     "y": 29
+    },
+    "size_world_units": [
+     15.0,
+     15.0
+    ],
+    "png_file": "png/world_board.png"
+   },
+   {
+    "name": "stash",
+    "file": "world_stash.png",
+    "group": "camp",
+    "replaces": "XP stash (x_stash)",
+    "align": "pivot",
+    "note": "Pivot on (STASH.x, STASH.y).",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 28,
+    "frame_height": 22,
+    "fps": null,
+    "pivot": {
+     "x": 14,
+     "y": 17
+    },
+    "size_world_units": [
+     14.0,
+     11.0
+    ],
+    "png_file": "png/world_stash.png"
+   },
+   {
+    "name": "stash2",
+    "file": "world_stash2.png",
+    "group": "camp",
+    "replaces": "XP stash2 (x_stash2)",
+    "align": "pivot",
+    "note": "Pivot on (STASH.x, STASH.y).",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 28,
+    "frame_height": 22,
+    "fps": null,
+    "pivot": {
+     "x": 14,
+     "y": 17
+    },
+    "size_world_units": [
+     14.0,
+     11.0
+    ],
+    "png_file": "png/world_stash2.png"
+   },
+   {
+    "name": "workshop",
+    "file": "world_workshop.png",
+    "group": "camp",
+    "replaces": "XP workshop (x_workshop)",
+    "align": "pivot",
+    "note": "Pivot on (WORK.x, WORK.y). The forge glows in the art; the extra flame at WORK.x - 11 can go.",
+    "changed_in": 7,
+    "frames": 1,
+    "frame_width": 62,
+    "frame_height": 71,
+    "fps": null,
+    "pivot": {
+     "x": 28,
+     "y": 58
+    },
+    "size_world_units": [
+     31.0,
+     35.5
+    ],
+    "png_file": "png/world_workshop.png"
+   },
+   {
+    "name": "goldchest",
+    "file": "world_goldchest.png",
+    "group": "camp",
+    "replaces": "P.gold (goldchest)",
+    "align": "bottom",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 29,
+    "frame_height": 21,
+    "fps": null,
+    "pivot": {
+     "x": 10,
+     "y": 13
+    },
+    "size_world_units": [
+     14.5,
+     10.5
+    ],
+    "old_box": {
+     "ox": -1,
+     "oy": -1,
+     "w": 11,
+     "h": 8
+    },
+    "png_file": "png/world_goldchest.png"
+   },
+   {
+    "name": "arcade",
+    "file": "world_arcade.png",
+    "group": "camp",
+    "replaces": "P.arcade (prop 'arcade') and the pixels drawn by arcScreen()",
+    "align": "bottom",
+    "note": "v9: Dustline Rally cabinet, an 8-frame strip at 8 fps (race on the screen, chasing bulbs, flag). Delete the px() drawing in arcScreen() but keep its b_ex bubble. Bottom-centre on the old box as before.",
+    "changed_in": 9,
+    "frames": 8,
+    "frame_width": 31,
+    "frame_height": 58,
+    "fps": 8,
+    "pivot": {
+     "x": 15,
+     "y": 52
+    },
+    "size_world_units": [
+     15.5,
+     29.0
+    ],
+    "old_box": {
+     "ox": -7,
+     "oy": -18,
+     "w": 14,
+     "h": 19
+    },
+    "png_file": "png/world_arcade.png"
+   },
+   {
+    "name": "casino",
+    "file": "world_casino.png",
+    "group": "camp",
+    "replaces": "P.casino (prop 'casino') and the pixels drawn by casScreen()",
+    "align": "bottom",
+    "note": "v9: Lucky Tide slot machine, an 8-frame strip at 8 fps (lever pull, reels land on 7-7-7, bulbs, candle light). Delete the px() drawing in casScreen(). Bottom-centre on the old box as before.",
+    "changed_in": 9,
+    "frames": 8,
+    "frame_width": 29,
+    "frame_height": 50,
+    "fps": 8,
+    "pivot": {
+     "x": 14,
+     "y": 44
+    },
+    "size_world_units": [
+     14.5,
+     25.0
+    ],
+    "old_box": {
+     "ox": -7,
+     "oy": -18,
+     "w": 14,
+     "h": 19
+    },
+    "png_file": "png/world_casino.png"
+   },
+   {
+    "name": "henhouse",
+    "file": "world_henhouse.png",
+    "group": "camp",
+    "replaces": "RANI.henhouse (henhouse build)",
+    "align": "bottom",
+    "note": "Eggs still drawn by code in front of it.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 32,
+    "frame_height": 39,
+    "fps": null,
+    "pivot": {
+     "x": 16,
+     "y": 27
+    },
+    "size_world_units": [
+     16.0,
+     19.5
+    ],
+    "old_box": {
+     "ox": 0,
+     "oy": -1,
+     "w": 18,
+     "h": 17
+    },
+    "png_file": "png/world_henhouse.png"
+   },
+   {
+    "name": "penback",
+    "file": "world_penback.png",
+    "group": "camp",
+    "replaces": "RANI.penback (goat pen, back layer: drawn at b.x, b.y)",
+    "align": "bottom",
+    "note": "Bottom-centre on (b.x + 12, b.y + 12). Keep the two-layer draw so goats stand between back and front.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 52,
+    "frame_height": 31,
+    "fps": null,
+    "pivot": {
+     "x": 26,
+     "y": 24
+    },
+    "size_world_units": [
+     26.0,
+     15.5
+    ],
+    "png_file": "png/world_penback.png"
+   },
+   {
+    "name": "penfront",
+    "file": "world_penfront.png",
+    "group": "camp",
+    "replaces": "RANI.penfront (goat pen, front layer: drawn at b.x, b.y + 12)",
+    "align": "bottom",
+    "note": "Bottom-centre on (b.x + 12, b.y + 17).",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 52,
+    "frame_height": 15,
+    "fps": null,
+    "pivot": {
+     "x": 26,
+     "y": 6
+    },
+    "size_world_units": [
+     26.0,
+     7.5
+    ],
+    "png_file": "png/world_penfront.png"
+   },
+   {
+    "name": "hole",
+    "file": "world_hole.png",
+    "group": "camp",
+    "replaces": "atlas 'hole' (dug cave hole)",
+    "align": "center",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 28,
+    "frame_height": 14,
+    "fps": null,
+    "pivot": {
+     "x": 14,
+     "y": 8
+    },
+    "size_world_units": [
+     14.0,
+     7.0
+    ],
+    "old_box": {
+     "ox": -6,
+     "oy": -4,
+     "w": 13,
+     "h": 9
+    },
+    "png_file": "png/world_hole.png"
+   },
+   {
+    "name": "ladder",
+    "file": "world_ladder.png",
+    "group": "camp",
+    "replaces": "atlas 'ladder' (cave exit)",
+    "align": "bottom",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 28,
+    "frame_height": 26,
+    "fps": null,
+    "pivot": {
+     "x": 14,
+     "y": 18
+    },
+    "size_world_units": [
+     14.0,
+     13.0
+    ],
+    "old_box": {
+     "ox": -1,
+     "oy": -1,
+     "w": 8,
+     "h": 16
+    },
+    "png_file": "png/world_ladder.png"
+   },
+   {
+    "name": "watchtower",
+    "file": "world_watchtower.png",
+    "group": "defence",
+    "replaces": "atlas 'watchtower'",
+    "align": "bottom",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 42,
+    "frame_height": 77,
+    "fps": null,
+    "pivot": {
+     "x": 21,
+     "y": 63
+    },
+    "size_world_units": [
+     21.0,
+     38.5
+    ],
+    "old_box": {
+     "ox": -2,
+     "oy": -5,
+     "w": 19,
+     "h": 32
+    },
+    "png_file": "png/world_watchtower.png"
+   },
+   {
+    "name": "spikes",
+    "file": "world_spikes.png",
+    "group": "defence",
+    "replaces": "atlas 'spikes'",
+    "align": "center",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 22,
+    "frame_height": 14,
+    "fps": null,
+    "pivot": {
+     "x": 11,
+     "y": 10
+    },
+    "size_world_units": [
+     11.0,
+     7.0
+    ],
+    "old_box": {
+     "ox": -1,
+     "oy": -1,
+     "w": 11,
+     "h": 7
+    },
+    "png_file": "png/world_spikes.png"
+   },
+   {
+    "name": "cannon",
+    "file": "world_cannon.png",
+    "group": "defence",
+    "replaces": "P.cannon (cannon build)",
+    "align": "bottom",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 35,
+    "frame_height": 27,
+    "fps": null,
+    "pivot": {
+     "x": 18,
+     "y": 21
+    },
+    "size_world_units": [
+     17.5,
+     13.5
+    ],
+    "old_box": {
+     "ox": 0,
+     "oy": 0,
+     "w": 14,
+     "h": 11
+    },
+    "png_file": "png/world_cannon.png"
+   },
+   {
+    "name": "turret",
+    "file": "world_turret.png",
+    "group": "defence",
+    "replaces": "DEFP.turret (scrap turret base)",
+    "align": "bottom",
+    "note": "Base only: keep the code-drawn turning barrel and ammo bar on top; centre of the swivel is about 70% up the sprite.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 32,
+    "frame_height": 26,
+    "fps": null,
+    "pivot": {
+     "x": 16,
+     "y": 19
+    },
+    "size_world_units": [
+     16.0,
+     13.0
+    ],
+    "old_box": {
+     "ox": 1,
+     "oy": 2,
+     "w": 16,
+     "h": 13
+    },
+    "png_file": "png/world_turret.png"
+   },
+   {
+    "name": "flood",
+    "file": "world_flood.png",
+    "group": "defence",
+    "replaces": "DEFP.flood (floodlight, day)",
+    "align": "bottom",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 16,
+    "frame_height": 31,
+    "fps": null,
+    "pivot": {
+     "x": 8,
+     "y": 28
+    },
+    "size_world_units": [
+     8.0,
+     15.5
+    ],
+    "old_box": {
+     "ox": -3,
+     "oy": -11,
+     "w": 9,
+     "h": 14
+    },
+    "png_file": "png/world_flood.png"
+   },
+   {
+    "name": "floodOn",
+    "file": "world_floodOn.png",
+    "group": "defence",
+    "replaces": "DEFP.floodOn (floodlight, night)",
+    "align": "bottom",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 16,
+    "frame_height": 31,
+    "fps": null,
+    "pivot": {
+     "x": 8,
+     "y": 28
+    },
+    "size_world_units": [
+     8.0,
+     15.5
+    ],
+    "old_box": {
+     "ox": -3,
+     "oy": -11,
+     "w": 9,
+     "h": 14
+    },
+    "png_file": "png/world_floodOn.png"
+   },
+   {
+    "name": "wire",
+    "file": "world_wire.png",
+    "group": "defence",
+    "replaces": "DEFP.wire (barbed wire)",
+    "align": "center",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 22,
+    "frame_height": 11,
+    "fps": null,
+    "pivot": {
+     "x": 11,
+     "y": 10
+    },
+    "size_world_units": [
+     11.0,
+     5.5
+    ],
+    "png_file": "png/world_wire.png"
+   },
+   {
+    "name": "bonfire",
+    "file": "world_bonfire.png",
+    "group": "defence",
+    "replaces": "code-drawn bonfire stones + fire",
+    "align": "pivot",
+    "note": "Pivot on the bonfire centre (b.x + 8, b.y + 8).",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 36,
+    "frame_height": 23,
+    "fps": null,
+    "pivot": {
+     "x": 18,
+     "y": 15
+    },
+    "size_world_units": [
+     18.0,
+     11.5
+    ],
+    "png_file": "png/world_bonfire.png"
+   },
+   {
+    "name": "bigflame",
+    "file": "world_bigflame.png",
+    "group": "fx",
+    "replaces": "bonfire flames",
+    "align": "bottom",
+    "note": "4 frames at 8 fps; bottom-centre on the bonfire centre, 1-2 world units up.",
+    "changed_in": 6,
+    "frames": 4,
+    "frame_width": 18,
+    "frame_height": 29,
+    "fps": 8,
+    "pivot": {
+     "x": 9,
+     "y": 26
+    },
+    "size_world_units": [
+     9.0,
+     14.5
+    ],
+    "png_file": "png/world_bigflame.png"
+   },
+   {
+    "name": "dock",
+    "file": "world_dock.png",
+    "group": "coast",
+    "replaces": "atlas 'dock' (stamped)",
+    "align": "center",
+    "note": "Centre on the old dock's centre. If the dock is stamped into the ground chunk, stamp this instead (it is flat).",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 38,
+    "frame_height": 99,
+    "fps": null,
+    "pivot": {
+     "x": 19,
+     "y": 51
+    },
+    "size_world_units": [
+     19.0,
+     49.5
+    ],
+    "old_box": {
+     "ox": -2,
+     "oy": -1,
+     "w": 16,
+     "h": 42
+    },
+    "png_file": "png/world_dock.png"
+   },
+   {
+    "name": "wreck",
+    "file": "world_wreck.png",
+    "group": "coast",
+    "replaces": "atlas 'wreck' (stamped)",
+    "align": "bottom",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 50,
+    "frame_height": 19,
+    "fps": null,
+    "pivot": {
+     "x": 25,
+     "y": 13
+    },
+    "size_world_units": [
+     25.0,
+     9.5
+    ],
+    "old_box": {
+     "ox": -1,
+     "oy": -1,
+     "w": 20,
+     "h": 11
+    },
+    "png_file": "png/world_wreck.png"
+   },
+   {
+    "name": "plank",
+    "file": "world_plank.png",
+    "group": "coast",
+    "replaces": "atlas 'plank' (washed-up planks)",
+    "align": "bottom",
+    "note": "",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 24,
+    "frame_height": 11,
+    "fps": null,
+    "pivot": {
+     "x": 12,
+     "y": 8
+    },
+    "size_world_units": [
+     12.0,
+     5.5
+    ],
+    "old_box": {
+     "ox": -1,
+     "oy": 1,
+     "w": 13,
+     "h": 9
+    },
+    "png_file": "png/world_plank.png"
+   },
+   {
+    "name": "raft",
+    "file": "world_raft.png",
+    "group": "coast",
+    "replaces": "P.raft / P.raftF",
+    "align": "bottom",
+    "note": "Faces right; mirror for P.raftF. Bottom-centre where the old raft's bottom-centre was (x, y + 2 in drawBoat).",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 38,
+    "frame_height": 22,
+    "fps": null,
+    "pivot": {
+     "x": 18,
+     "y": 12
+    },
+    "size_world_units": [
+     19.0,
+     11.0
+    ],
+    "png_file": "png/world_raft.png"
+   },
+   {
+    "name": "hull",
+    "file": "world_hull.png",
+    "group": "coast",
+    "replaces": "P.hull / P.hullF",
+    "align": "bottom",
+    "note": "Faces right; mirror for left. Bottom-centre at (x, y + 1) in drawBoat.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 36,
+    "frame_height": 14,
+    "fps": null,
+    "pivot": {
+     "x": 18,
+     "y": 9
+    },
+    "size_world_units": [
+     18.0,
+     7.0
+    ],
+    "png_file": "png/world_hull.png"
+   },
+   {
+    "name": "sail",
+    "file": "world_sail.png",
+    "group": "coast",
+    "replaces": "P.sail / P.sailF",
+    "align": "bottom",
+    "note": "Faces right; mirror for left. Mast foot sits on the hull deck, about 3 world units behind the hull centre.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 21,
+    "frame_height": 32,
+    "fps": null,
+    "pivot": {
+     "x": 9,
+     "y": 31
+    },
+    "size_world_units": [
+     10.5,
+     16.0
+    ],
+    "png_file": "png/world_sail.png"
+   },
+   {
+    "name": "ship",
+    "file": "world_ship.png",
+    "group": "coast",
+    "replaces": "XP ship (x_ship, rescue ship)",
+    "align": "bottom",
+    "note": "Faces right. Bottom-centre where the old ship's bottom-centre was.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 135,
+    "frame_height": 100,
+    "fps": null,
+    "pivot": {
+     "x": 59,
+     "y": 95
+    },
+    "size_world_units": [
+     67.5,
+     50.0
+    ],
+    "old_box": {
+     "ox": -33,
+     "oy": -44,
+     "w": 66,
+     "h": 46
+    },
+    "png_file": "png/world_ship.png"
+   },
+   {
+    "name": "pyre",
+    "file": "world_pyre.png",
+    "group": "coast",
+    "replaces": "XP pyre (x_pyre, signal pyre)",
+    "align": "pivot",
+    "note": "Pivot on (PYRE.x, PYRE.y). When lit, keep the code flames, raised to the top of the log pile.",
+    "changed_in": 6,
+    "frames": 1,
+    "frame_width": 38,
+    "frame_height": 35,
+    "fps": null,
+    "pivot": {
+     "x": 19,
+     "y": 27
+    },
+    "size_world_units": [
+     19.0,
+     17.5
+    ],
+    "png_file": "png/world_pyre.png"
+   }
+  ],
+  "terrain": {
+   "tile_size": 128,
+   "pixels_per_world_unit": 2,
+   "seamless": true,
+   "how": "Ground chunks are painted at 1 px per world unit today. Make each chunk canvas 2x (CHK*2 square) and draw it at the same world size. For canvas pixel (sx, sy): world X = x0 + sx/2, Y = y0 + sy/2, tile t = tAt(X, Y); colour = texture[t][(x0*2 + sx) mod 128][(y0*2 + sy) mod 128]. Then draw a 2 px lip on the higher tile wherever it borders a lower one (colours in rims). Grass uses the season's file. Keep the old colours for the other islands' biomes (iron, jungle, biomeCol) until they get their own textures. The textures already have tufts and flowers, so skip the scattered tuft/flower pixels on home-island grass (keep the water sparkles). 2x canvases use 4x memory: halve the chunk cache if needed.",
+   "textures": [
+    {
+     "file": "terrain_grass.png",
+     "tile": "t 5 grass (summer)",
+     "note": "Home-island grass. Use the season files below in spring/autumn/winter.",
+     "png_file": "png/terrain_grass.png"
+    },
+    {
+     "file": "terrain_grass_spring.png",
+     "tile": "t 5 grass (spring)",
+     "note": "",
+     "png_file": "png/terrain_grass_spring.png"
+    },
+    {
+     "file": "terrain_grass_autumn.png",
+     "tile": "t 5 grass (autumn)",
+     "note": "Has fallen leaves.",
+     "png_file": "png/terrain_grass_autumn.png"
+    },
+    {
+     "file": "terrain_grass_winter.png",
+     "tile": "t 5 grass (winter)",
+     "note": "Snow.",
+     "png_file": "png/terrain_grass_winter.png"
+    },
+    {
+     "file": "terrain_sand.png",
+     "tile": "t 4 sand",
+     "note": "",
+     "png_file": "png/terrain_sand.png"
+    },
+    {
+     "file": "terrain_wet.png",
+     "tile": "t 3 wet sand",
+     "note": "",
+     "png_file": "png/terrain_wet.png"
+    },
+    {
+     "file": "terrain_shallow.png",
+     "tile": "t 1 shallow water (and t 2 foam: shallow texture with his foam colour #eef9fb on top)",
+     "note": "",
+     "png_file": "png/terrain_shallow.png"
+    },
+    {
+     "file": "terrain_water.png",
+     "tile": "t 0 deep water",
+     "note": "",
+     "png_file": "png/terrain_water.png"
+    },
+    {
+     "file": "terrain_path.png",
+     "tile": "camp path / stepping stones",
+     "note": "Optional: for the path tiles if the game has them.",
+     "png_file": "png/terrain_path.png"
+    }
+   ],
+   "rims": {
+    "grass>sand": "#8fae44 (spring #7cae46, autumn #a68a3c, winter #b8c6d8)",
+    "sand>wet": "#e9d08e",
+    "wet>shallow": "#f4ecd0 (this is the foam line)",
+    "shallow>water": "#5aaed2"
+   }
+  },
+  "not_covered_yet": "Other islands (Frostfang, Ironback, Mangrove, reef, lighthouse) and their props (jungle tree, tiki, pillars, beacons, graves, lighthouse, spire) keep the old art for now."
+ },
+ "items": {
+  "added_in": 8,
+  "priority": "After the world art (v6), before anything else you have not done.",
+  "where_to_save": "Save wh_*.png with the other sprites. Save ic_*.png and ui_*.png in an img/ folder next to style.css (hud.css refers to img/...). If you use another folder, change the paths in hud.css.",
+  "weapons": {
+   "how": "Each weapon is ONE image pointing right (+x), drawn at the hand point and rotated to the swing angle with ctx.rotate (imageSmoothingEnabled = false). The pivot is the grip, in pixels from the image's top-left. Scale it like the v2 characters: 1 sprite pixel = 0.5 world units (V2PX). This replaces the px() line drawing for melee and magic weapons and the PI.w_* hand icons for ranged and thrown ones.",
+   "draw_weapon_js": "// v2 weapons: one sprite per weapon, pointing right (+x), pivot = the grip.\n// WH[id] = { img, px, py } built at load from weapons.hand[] (file wh_<id>.png, pivot px/py).\nfunction drawWeapon(p, bob, Wo) {\n  const W = Wo || curWeapon(), hx = p.x + p.face * 5, hy = p.y - 6 - bob;   // keep your current hand point\n  if (p.fish > 0) { drawSpear(p, bob); return; }\n  const s = WH[W.id]; if (!s) return;\n  if (W.type === 'Thrown' && p.atk > 0) return;                              // the projectile is in flight\n  const aim = Math.atan2(p.fy, p.fx);\n  let a = aim, reach = 0;\n  if (W.type === 'Melee' || W.type === 'Magic') {\n    if (p.atk > 0 && W.swing) a = aim + (p.atk / .22 - .5) * 2.4 * p.face;    // slash arc, as before\n    else if (p.atk > 0) reach = p.atk > .11 ? 4 : 1;                          // thrust: slide forward\n    else a = -Math.PI / 2 + p.face * .35;                                     // carried upright, tilted forward\n  }\n  ctx.save();\n  ctx.imageSmoothingEnabled = false;\n  ctx.translate(Math.round(hx + Math.cos(a) * reach), Math.round(hy + Math.sin(a) * reach));\n  ctx.rotate(a);\n  if (Math.cos(a) < 0) ctx.scale(1, -1);       // pointing left: flip so the top edge stays on top\n  ctx.scale(V2PX, V2PX);                        // same 0.5 world units per sprite pixel as the characters\n  ctx.drawImage(s.img, -s.px, -s.py);\n  ctx.restore();\n}",
+   "hand": [
+    {
+     "id": "spear",
+     "name": "Wooden spear",
+     "type": "Melee",
+     "file": "wh_spear.png",
+     "width": 48,
+     "height": 6,
+     "pivot": {
+      "x": 5,
+      "y": 3
+     },
+     "png_file": "png/wh_spear.png"
+    },
+    {
+     "id": "machete",
+     "name": "Machete",
+     "type": "Melee",
+     "file": "wh_machete.png",
+     "width": 31,
+     "height": 6,
+     "pivot": {
+      "x": 4,
+      "y": 3
+     },
+     "png_file": "png/wh_machete.png"
+    },
+    {
+     "id": "baxe",
+     "name": "Battle axe",
+     "type": "Melee",
+     "file": "wh_baxe.png",
+     "width": 39,
+     "height": 17,
+     "pivot": {
+      "x": 4,
+      "y": 11
+     },
+     "png_file": "png/wh_baxe.png"
+    },
+    {
+     "id": "club",
+     "name": "War club",
+     "type": "Melee",
+     "file": "wh_club.png",
+     "width": 39,
+     "height": 10,
+     "pivot": {
+      "x": 6,
+      "y": 5
+     },
+     "png_file": "png/wh_club.png"
+    },
+    {
+     "id": "katana",
+     "name": "Ghost katana",
+     "type": "Melee",
+     "file": "wh_katana.png",
+     "width": 46,
+     "height": 9,
+     "pivot": {
+      "x": 6,
+      "y": 6
+     },
+     "png_file": "png/wh_katana.png"
+    },
+    {
+     "id": "trident",
+     "name": "Trident",
+     "type": "Melee",
+     "file": "wh_trident.png",
+     "width": 50,
+     "height": 10,
+     "pivot": {
+      "x": 5,
+      "y": 5
+     },
+     "png_file": "png/wh_trident.png"
+    },
+    {
+     "id": "staff",
+     "name": "Storm staff",
+     "type": "Magic",
+     "file": "wh_staff.png",
+     "width": 51,
+     "height": 11,
+     "pivot": {
+      "x": 5,
+      "y": 6
+     },
+     "png_file": "png/wh_staff.png"
+    },
+    {
+     "id": "sling",
+     "name": "Slingshot",
+     "type": "Ranged",
+     "file": "wh_sling.png",
+     "width": 16,
+     "height": 12,
+     "pivot": {
+      "x": 4,
+      "y": 6
+     },
+     "png_file": "png/wh_sling.png"
+    },
+    {
+     "id": "bow",
+     "name": "Bow",
+     "type": "Ranged",
+     "file": "wh_bow.png",
+     "width": 16,
+     "height": 32,
+     "pivot": {
+      "x": 2,
+      "y": 16
+     },
+     "png_file": "png/wh_bow.png"
+    },
+    {
+     "id": "xbow",
+     "name": "Crossbow",
+     "type": "Ranged",
+     "file": "wh_xbow.png",
+     "width": 25,
+     "height": 22,
+     "pivot": {
+      "x": 9,
+      "y": 11
+     },
+     "png_file": "png/wh_xbow.png"
+    },
+    {
+     "id": "pistol",
+     "name": "Flintlock pistol",
+     "type": "Ranged",
+     "file": "wh_pistol.png",
+     "width": 27,
+     "height": 8,
+     "pivot": {
+      "x": 8,
+      "y": 3
+     },
+     "png_file": "png/wh_pistol.png"
+    },
+    {
+     "id": "knife",
+     "name": "Throwing knives",
+     "type": "Thrown",
+     "file": "wh_knife.png",
+     "width": 15,
+     "height": 4,
+     "pivot": {
+      "x": 5,
+      "y": 2
+     },
+     "png_file": "png/wh_knife.png"
+    },
+    {
+     "id": "bomb",
+     "name": "Firebombs",
+     "type": "Thrown",
+     "file": "wh_bomb.png",
+     "width": 14,
+     "height": 8,
+     "pivot": {
+      "x": 2,
+      "y": 4
+     },
+     "png_file": "png/wh_bomb.png"
+    }
+   ],
+   "notes": "The Ghost katana's blade, the Storm staff's orb and the firebomb's flame are in the art, so the old staff sparkle pixel can go. Ranged weapons now also turn to the aim direction; keep the old unrotated look by passing a = 0 or Math.PI if you prefer."
+  },
+  "icons": [
+   {
+    "name": "coins",
+    "replaces": "IC.coins (S.coin) in #res",
+    "file_24": "ic_coins_24.png",
+    "file_32": "ic_coins_32.png",
+    "png_file_24": "png/coins_24.png",
+    "png_file_32": "png/coins_32.png"
+   },
+   {
+    "name": "wood",
+    "replaces": "IC.wood (S.plank)",
+    "file_24": "ic_wood_24.png",
+    "file_32": "ic_wood_32.png",
+    "png_file_24": "png/wood_24.png",
+    "png_file_32": "png/wood_32.png"
+   },
+   {
+    "name": "stone",
+    "replaces": "IC.stone (S.i_stone); also slingshot ammo",
+    "file_24": "ic_stone_24.png",
+    "file_32": "ic_stone_32.png",
+    "png_file_24": "png/stone_24.png",
+    "png_file_32": "png/stone_32.png"
+   },
+   {
+    "name": "fiber",
+    "replaces": "IC.fiber",
+    "file_24": "ic_fiber_24.png",
+    "file_32": "ic_fiber_32.png",
+    "png_file_24": "png/fiber_24.png",
+    "png_file_32": "png/fiber_32.png"
+   },
+   {
+    "name": "scrap",
+    "replaces": "IC.scrap",
+    "file_24": "ic_scrap_24.png",
+    "file_32": "ic_scrap_32.png",
+    "png_file_24": "png/scrap_24.png",
+    "png_file_32": "png/scrap_32.png"
+   },
+   {
+    "name": "food",
+    "replaces": "IC.food",
+    "file_24": "ic_food_24.png",
+    "file_32": "ic_food_32.png",
+    "png_file_24": "png/food_24.png",
+    "png_file_32": "png/food_32.png"
+   },
+   {
+    "name": "bandage",
+    "replaces": "IC.bandage and the Bandage item (i_band)",
+    "file_24": "ic_bandage_24.png",
+    "file_32": "ic_bandage_32.png",
+    "png_file_24": "png/bandage_24.png",
+    "png_file_32": "png/bandage_32.png"
+   },
+   {
+    "name": "stew",
+    "replaces": "the Fish stew item (i_fish)",
+    "file_24": "ic_stew_24.png",
+    "file_32": "ic_stew_32.png",
+    "png_file_24": "png/stew_24.png",
+    "png_file_32": "png/stew_32.png"
+   },
+   {
+    "name": "heart",
+    "replaces": "HEART",
+    "file_24": "ic_heart_24.png",
+    "file_32": "ic_heart_32.png",
+    "png_file_24": "png/heart_24.png",
+    "png_file_32": "png/heart_32.png"
+   },
+   {
+    "name": "heart0",
+    "replaces": "HEART0 (empty heart)",
+    "file_24": "ic_heart0_24.png",
+    "file_32": "ic_heart0_32.png",
+    "png_file_24": "png/heart0_24.png",
+    "png_file_32": "png/heart0_32.png"
+   },
+   {
+    "name": "sun",
+    "replaces": "SUN (#i-phase by day)",
+    "file_24": "ic_sun_24.png",
+    "file_32": "ic_sun_32.png",
+    "png_file_24": "png/sun_24.png",
+    "png_file_32": "png/sun_32.png"
+   },
+   {
+    "name": "moon",
+    "replaces": "MOON (#i-phase by night)",
+    "file_24": "ic_moon_24.png",
+    "file_32": "ic_moon_32.png",
+    "png_file_24": "png/moon_24.png",
+    "png_file_32": "png/moon_32.png"
+   },
+   {
+    "name": "crew",
+    "replaces": "#i-crew (now url(S.farmer))",
+    "file_24": "ic_crew_24.png",
+    "file_32": "ic_crew_32.png",
+    "png_file_24": "png/crew_24.png",
+    "png_file_32": "png/crew_32.png"
+   },
+   {
+    "name": "spring",
+    "replaces": "NEW: season icon in #season",
+    "file_24": "ic_spring_24.png",
+    "file_32": "ic_spring_32.png",
+    "png_file_24": "png/spring_24.png",
+    "png_file_32": "png/spring_32.png"
+   },
+   {
+    "name": "summer",
+    "replaces": "NEW: season icon",
+    "file_24": "ic_summer_24.png",
+    "file_32": "ic_summer_32.png",
+    "png_file_24": "png/summer_24.png",
+    "png_file_32": "png/summer_32.png"
+   },
+   {
+    "name": "autumn",
+    "replaces": "NEW: season icon",
+    "file_24": "ic_autumn_24.png",
+    "file_32": "ic_autumn_32.png",
+    "png_file_24": "png/autumn_24.png",
+    "png_file_32": "png/autumn_32.png"
+   },
+   {
+    "name": "winter",
+    "replaces": "NEW: season icon",
+    "file_24": "ic_winter_24.png",
+    "file_32": "ic_winter_32.png",
+    "png_file_24": "png/winter_24.png",
+    "png_file_32": "png/winter_32.png"
+   },
+   {
+    "name": "pick",
+    "replaces": "TOOLIMG.pick (t_pick)",
+    "file_24": "ic_pick_24.png",
+    "file_32": "ic_pick_32.png",
+    "png_file_24": "png/pick_24.png",
+    "png_file_32": "png/pick_32.png"
+   },
+   {
+    "name": "shovel",
+    "replaces": "TOOLIMG.shovel (t_shovel); also the Dig button",
+    "file_24": "ic_shovel_24.png",
+    "file_32": "ic_shovel_32.png",
+    "png_file_24": "png/shovel_24.png",
+    "png_file_32": "png/shovel_32.png"
+   },
+   {
+    "name": "axe",
+    "replaces": "TOOLIMG.axe (t_axe)",
+    "file_24": "ic_axe_24.png",
+    "file_32": "ic_axe_32.png",
+    "png_file_24": "png/axe_24.png",
+    "png_file_32": "png/axe_32.png"
+   },
+   {
+    "name": "rod",
+    "replaces": "TOOLIMG.rod (t_rod)",
+    "file_24": "ic_rod_24.png",
+    "file_32": "ic_rod_32.png",
+    "png_file_24": "png/rod_24.png",
+    "png_file_32": "png/rod_32.png"
+   },
+   {
+    "name": "lantern",
+    "replaces": "TOOLIMG.lantern (t_lantern)",
+    "file_24": "ic_lantern_24.png",
+    "file_32": "ic_lantern_32.png",
+    "png_file_24": "png/lantern_24.png",
+    "png_file_32": "png/lantern_32.png"
+   },
+   {
+    "name": "raft",
+    "replaces": "TOOLIMG.raft (raftI)",
+    "file_24": "ic_raft_24.png",
+    "file_32": "ic_raft_32.png",
+    "png_file_24": "png/raft_24.png",
+    "png_file_32": "png/raft_32.png"
+   },
+   {
+    "name": "sail",
+    "replaces": "TOOLIMG.sail (sailI)",
+    "file_24": "ic_sail_24.png",
+    "file_32": "ic_sail_32.png",
+    "png_file_24": "png/sail_24.png",
+    "png_file_32": "png/sail_32.png"
+   },
+   {
+    "name": "arrow",
+    "replaces": "PI.a_arrow (arrow ammo)",
+    "file_24": "ic_arrow_24.png",
+    "file_32": "ic_arrow_32.png",
+    "png_file_24": "png/arrow_24.png",
+    "png_file_32": "png/arrow_32.png"
+   },
+   {
+    "name": "shot",
+    "replaces": "PI.a_shot (pistol shot)",
+    "file_24": "ic_shot_24.png",
+    "file_32": "ic_shot_32.png",
+    "png_file_24": "png/shot_24.png",
+    "png_file_32": "png/shot_32.png"
+   },
+   {
+    "name": "pause",
+    "replaces": "#pause button text 'II'",
+    "file_24": "ic_pause_24.png",
+    "file_32": "ic_pause_32.png",
+    "png_file_24": "png/pause_24.png",
+    "png_file_32": "png/pause_32.png"
+   },
+   {
+    "name": "sound",
+    "replaces": "#mute button text '\u266a' (sound on)",
+    "file_24": "ic_sound_24.png",
+    "file_32": "ic_sound_32.png",
+    "png_file_24": "png/sound_24.png",
+    "png_file_32": "png/sound_32.png"
+   },
+   {
+    "name": "mute",
+    "replaces": "#mute button when muted",
+    "file_24": "ic_mute_24.png",
+    "file_32": "ic_mute_32.png",
+    "png_file_24": "png/mute_24.png",
+    "png_file_32": "png/mute_32.png"
+   },
+   {
+    "name": "bag",
+    "replaces": "#bbag button text 'Bag'",
+    "file_24": "ic_bag_24.png",
+    "file_32": "ic_bag_32.png",
+    "png_file_24": "png/bag_24.png",
+    "png_file_32": "png/bag_32.png"
+   },
+   {
+    "name": "saw",
+    "replaces": "#bcraft button text 'Craft'",
+    "file_24": "ic_saw_24.png",
+    "file_32": "ic_saw_32.png",
+    "png_file_24": "png/saw_24.png",
+    "png_file_32": "png/saw_32.png"
+   },
+   {
+    "name": "hammer",
+    "replaces": "#bbuild button text 'Build'",
+    "file_24": "ic_hammer_24.png",
+    "file_32": "ic_hammer_32.png",
+    "png_file_24": "png/hammer_24.png",
+    "png_file_32": "png/hammer_32.png"
+   },
+   {
+    "name": "spear",
+    "replaces": "PI.w_spear / PIU.w_spear: hotbar, bag and the weapon plate",
+    "file_24": "ic_spear_24.png",
+    "file_32": "ic_spear_32.png",
+    "png_file_24": "png/spear_24.png",
+    "png_file_32": "png/spear_32.png"
+   },
+   {
+    "name": "machete",
+    "replaces": "PI.w_machete / PIU.w_machete: hotbar, bag and the weapon plate",
+    "file_24": "ic_machete_24.png",
+    "file_32": "ic_machete_32.png",
+    "png_file_24": "png/machete_24.png",
+    "png_file_32": "png/machete_32.png"
+   },
+   {
+    "name": "baxe",
+    "replaces": "PI.w_baxe / PIU.w_baxe: hotbar, bag and the weapon plate",
+    "file_24": "ic_baxe_24.png",
+    "file_32": "ic_baxe_32.png",
+    "png_file_24": "png/baxe_24.png",
+    "png_file_32": "png/baxe_32.png"
+   },
+   {
+    "name": "club",
+    "replaces": "PI.w_club / PIU.w_club: hotbar, bag and the weapon plate",
+    "file_24": "ic_club_24.png",
+    "file_32": "ic_club_32.png",
+    "png_file_24": "png/club_24.png",
+    "png_file_32": "png/club_32.png"
+   },
+   {
+    "name": "katana",
+    "replaces": "PI.w_katana / PIU.w_katana: hotbar, bag and the weapon plate",
+    "file_24": "ic_katana_24.png",
+    "file_32": "ic_katana_32.png",
+    "png_file_24": "png/katana_24.png",
+    "png_file_32": "png/katana_32.png"
+   },
+   {
+    "name": "trident",
+    "replaces": "PI.w_trident / PIU.w_trident: hotbar, bag and the weapon plate",
+    "file_24": "ic_trident_24.png",
+    "file_32": "ic_trident_32.png",
+    "png_file_24": "png/trident_24.png",
+    "png_file_32": "png/trident_32.png"
+   },
+   {
+    "name": "staff",
+    "replaces": "PI.w_staff / PIU.w_staff: hotbar, bag and the weapon plate",
+    "file_24": "ic_staff_24.png",
+    "file_32": "ic_staff_32.png",
+    "png_file_24": "png/staff_24.png",
+    "png_file_32": "png/staff_32.png"
+   },
+   {
+    "name": "sling",
+    "replaces": "PI.w_sling / PIU.w_sling: hotbar, bag and the weapon plate",
+    "file_24": "ic_sling_24.png",
+    "file_32": "ic_sling_32.png",
+    "png_file_24": "png/sling_24.png",
+    "png_file_32": "png/sling_32.png"
+   },
+   {
+    "name": "bow",
+    "replaces": "PI.w_bow / PIU.w_bow: hotbar, bag and the weapon plate",
+    "file_24": "ic_bow_24.png",
+    "file_32": "ic_bow_32.png",
+    "png_file_24": "png/bow_24.png",
+    "png_file_32": "png/bow_32.png"
+   },
+   {
+    "name": "xbow",
+    "replaces": "PI.w_xbow / PIU.w_xbow: hotbar, bag and the weapon plate",
+    "file_24": "ic_xbow_24.png",
+    "file_32": "ic_xbow_32.png",
+    "png_file_24": "png/xbow_24.png",
+    "png_file_32": "png/xbow_32.png"
+   },
+   {
+    "name": "pistol",
+    "replaces": "PI.w_pistol / PIU.w_pistol: hotbar, bag and the weapon plate",
+    "file_24": "ic_pistol_24.png",
+    "file_32": "ic_pistol_32.png",
+    "png_file_24": "png/pistol_24.png",
+    "png_file_32": "png/pistol_32.png"
+   },
+   {
+    "name": "knife",
+    "replaces": "PI.w_knife / PIU.w_knife: hotbar, bag and the weapon plate",
+    "file_24": "ic_knife_24.png",
+    "file_32": "ic_knife_32.png",
+    "png_file_24": "png/knife_24.png",
+    "png_file_32": "png/knife_32.png"
+   },
+   {
+    "name": "bomb",
+    "replaces": "PI.w_bomb / PIU.w_bomb: hotbar, bag and the weapon plate",
+    "file_24": "ic_bomb_24.png",
+    "file_32": "ic_bomb_32.png",
+    "png_file_24": "png/bomb_24.png",
+    "png_file_32": "png/bomb_32.png"
+   }
+  ],
+  "bubbles": {
+   "how": "World sprites drawn over people, like the old b_* bubbles, at 1 sprite pixel = 0.5 world units. Pivot = the tip of the tail: put it where the old bubble's bottom-centre was. They are smaller than the characters on purpose; also draw at most 3 at once (nearest to the player) so they stop covering the camp.",
+   "sprites": [
+    {
+     "name": "b_ex",
+     "replaces": "at('b_ex', ...): the ! over people and the arcade",
+     "file": "ui_b_ex.png",
+     "width": 20,
+     "height": 22,
+     "pivot": {
+      "x": 9,
+      "y": 21
+     },
+     "png_file": "png/ui_b_ex.png"
+    },
+    {
+     "name": "b_coin",
+     "replaces": "at('b_coin', ...)",
+     "file": "ui_b_coin.png",
+     "width": 20,
+     "height": 22,
+     "pivot": {
+      "x": 9,
+      "y": 21
+     },
+     "png_file": "png/ui_b_coin.png"
+    },
+    {
+     "name": "b_ham",
+     "replaces": "at('b_ham', ...): repair",
+     "file": "ui_b_ham.png",
+     "width": 20,
+     "height": 22,
+     "pivot": {
+      "x": 9,
+      "y": 21
+     },
+     "png_file": "png/ui_b_ham.png"
+    },
+    {
+     "name": "b_heart",
+     "replaces": "at('b_heart', ...)",
+     "file": "ui_b_heart.png",
+     "width": 20,
+     "height": 22,
+     "pivot": {
+      "x": 9,
+      "y": 21
+     },
+     "png_file": "png/ui_b_heart.png"
+    },
+    {
+     "name": "b_skull",
+     "replaces": "at('b_skull', ...)",
+     "file": "ui_b_skull.png",
+     "width": 20,
+     "height": 22,
+     "pivot": {
+      "x": 9,
+      "y": 21
+     },
+     "png_file": "png/ui_b_skull.png"
+    }
+   ]
+  },
+  "hud": {
+   "how": "Add hud.css after style.css (it overrides the HUD rules), apply the markup and game.js changes below, and save the ui_* frames and ic_* icons in img/. Element ids stay the same, so the rest of hudUpdate keeps working.",
+   "css": "/* Last Light Harbor HUD v2. Drop-in for the HUD rules in style.css (same element ids).\n   Every frame and icon is a Blender render at 1 image px = 1 CSS px (crisp at any device pixel ratio).\n   Image paths assume the files sit in img/ next to style.css. */\n:root{\n  --line:#1a1224;            /* the same outline colour as every v2 sprite */\n  --ink:#fff7e6;             /* text on dark panels: 12.7:1 by day, 13.8:1 by night (worst case: bright sand behind the panel) */\n  --ink-2:#e8d6b0;           /* secondary text: 9.4:1 / 10.2:1 */\n  --fill:rgba(36,22,24,.9);  /* panel body by day */\n  --fill-night:rgba(16,18,38,.9);\n  --parch:#f2e8d0;           /* toast and prompt body */\n  --parch-ink:#2b1d14;       /* 13.4:1 on --parch */\n  --gold:#ffd24a;\n  --danger:#ff5a4a;\n  --icon-sm:24px;            /* counters, hearts, dial */\n  --icon-md:32px;            /* hotbar, buttons */\n}\n.hud{font:600 16px/1.15 'Pixelify Sans',system-ui,sans-serif;color:var(--ink)}\n.hud img,.hud .ico,#mini img,#qbtn img{image-rendering:pixelated}\n\n/* ---- panels: wooden frame with brass corners (9-slice), dark body */\n.panel{border:8px solid transparent;border-image:url(img/ui_panel.png) 8/8px stretch;border-radius:0;\n  background:var(--fill) padding-box;box-shadow:none;color:var(--ink);text-shadow:1px 1px 0 var(--line);\n  padding:1px 4px;display:flex;align-items:center;gap:6px}\nbody.night .panel,.panel.night{border-image-source:url(img/ui_panel_night.png);background-color:var(--fill-night)}\n.ico{width:var(--icon-sm);height:var(--icon-sm)}\n\n/* ---- top left: vitals (hearts + day dial) and the resource ledger */\n#tl,#tr{position:absolute;top:6px;display:flex;flex-direction:column;gap:4px}\n#tl{left:6px;align-items:flex-start}\n#tr{right:6px;align-items:flex-end}\n#vitals{display:grid;grid-template-columns:auto auto;grid-template-rows:auto auto;column-gap:8px;row-gap:1px;align-items:center;padding:2px 6px 2px 2px}\n#hearts{display:flex;gap:1px;flex-wrap:wrap;max-width:calc(10 * 25px);grid-column:2;border:0;background:none;padding:0}\n#hearts .ico{width:24px;height:24px}\n#hearts.low .ico:not(.empty){animation:beat .6s steps(2) infinite}\n@keyframes beat{50%{transform:translateY(-2px)}}\n#phase{grid-row:1/3;grid-column:1;border:0;background:none;padding:0}\n#phase .dial{position:relative;width:40px;height:40px;display:grid;place-items:center}\n#phase .dial::before{content:\"\";position:absolute;inset:6px;border-radius:50%;\n  background:conic-gradient(var(--arc,var(--gold)) calc(var(--p,100) * 1%),#140e16 0)}\n#phase .dial::after{content:\"\";position:absolute;inset:0;background:url(img/ui_ring.png)}\n#phase.night .dial{--arc:var(--danger)}\n#pleft{position:absolute;right:-5px;bottom:-3px;z-index:2;font-style:normal;font-size:12px;line-height:12px;padding:0 3px 1px;color:#fff;background:#a8202a;box-shadow:0 0 0 1px var(--line),inset 0 1px 0 #e2504a;text-shadow:1px 1px 0 var(--line)}\n#pleft:empty{display:none}\n#i-phase{position:relative;z-index:1;width:24px;height:24px}\n#daytext{grid-column:2;display:flex;align-items:center;gap:4px;font-size:16px;letter-spacing:.5px}\n#daytext small{display:inline-flex;align-items:center;gap:2px;color:var(--ink-2);font-size:13px;font-weight:500}\n#daytext small img{width:24px;height:24px;margin:-4px -2px}\n#res{display:grid;grid-template-columns:repeat(2,auto);gap:0 10px;padding:1px 6px 1px 2px}\n#res span,#tools span,#relics span{display:inline-flex;align-items:center;gap:2px;min-width:3.2ch}\n#res span{font-variant-numeric:tabular-nums}\n\n/* ---- top right: map, crew, tools, relics */\n#mapbox{padding:0;border-width:8px;pointer-events:auto;cursor:pointer}\n#mapbox #mm,#mapbox img{display:block;width:110px;height:110px;image-rendering:pixelated}\n#crew{padding:0 6px 0 2px}\n#tools,#relics{gap:2px;flex-wrap:wrap;max-width:160px;padding:1px 2px}\n\n/* ---- bottom: hotbar of Blender slots, weapon plate above it */\n#hot{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);display:flex;gap:2px;pointer-events:auto}\n.slot{position:relative;width:46px;height:46px;padding:0;border:0;border-radius:0;background:url(img/ui_slot.png);\n  box-shadow:none;display:flex;align-items:center;justify-content:center;cursor:pointer;font:inherit}\n#hot .slot{background:url(img/ui_slot.png)}\n.slot.on,#hot .slot.on{background:url(img/ui_slot_on.png)}\n.slot img{width:32px;height:32px}\n.slot em{position:absolute;left:6px;top:3px;font-style:normal;font-size:12px;color:var(--ink-2);text-shadow:1px 1px 0 var(--line)}\n.slot.on em{color:var(--gold)}\n.slot span{position:absolute;right:5px;bottom:2px;font-size:13px;color:#fff;text-shadow:1px 1px 0 var(--line),-1px 0 0 var(--line),0 -1px 0 var(--line)}\n.slot.wpn::after{content:\"\";position:absolute;left:50%;top:-5px;width:12px;height:4px;transform:translateX(-50%);background:var(--gold);box-shadow:0 0 0 1px var(--line)}\n.slot:focus-visible,#qbtn:focus-visible,#mini .btn:focus-visible,#mapbox:focus-visible{outline:2px solid var(--gold);outline-offset:2px}\n#wpn{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);font-size:13px;padding:0 6px 0 2px;white-space:nowrap}\n#wpn.empty span{color:var(--danger)}\n\n/* ---- prompts and toasts: parchment body, same frame */\n#act,#toast{--fill:var(--parch);background:var(--parch) padding-box;color:var(--parch-ink);text-shadow:none;box-shadow:none}\nbody.night #act,body.night #toast{border-image-source:url(img/ui_panel.png);background-color:var(--parch)}\n#act{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);font-size:14px;white-space:nowrap}\n#act b{display:inline-block;min-width:10px;padding:0 3px 2px;margin-right:2px;color:var(--parch-ink);font-size:12px;\n  border:6px solid transparent;border-image:url(img/ui_key.png) 6 fill/6px stretch;line-height:6px}\n#toast{position:absolute;left:50%;top:10px;transform:translateX(-50%);font-size:15px;white-space:nowrap;opacity:0;transition:opacity .25s steps(3)}\n#toast.on{opacity:1}\n\n/* ---- ability: brass ring button */\n#qbtn{position:absolute;right:10px;bottom:62px;width:48px;height:48px;padding:0;border:0;border-radius:50%;\n  background:radial-gradient(circle,#2a1e26 0 14px,transparent 14.5px),url(img/ui_ring.png) center no-repeat;\n  display:grid;place-items:center;pointer-events:auto;box-shadow:none}\n#qbtn img{width:24px;height:24px}\n#qbtn span{position:absolute;inset:8px;border-radius:50%;display:grid;place-items:center;background:rgba(20,14,22,.7);font-size:14px;color:var(--ink)}\n#qbtn::after{content:\"Q\";position:absolute;right:-2px;bottom:-2px;width:10px;line-height:6px;font-size:11px;color:var(--parch-ink);\n  border:6px solid transparent;border-image:url(img/ui_key.png) 6 fill/6px stretch;text-align:center}\n\n/* ---- small buttons: icon squares with a key hint (aria-label stays on the button) */\n#mini{position:absolute;left:6px;bottom:6px;display:flex;gap:2px;pointer-events:auto}\n#mini .btn{position:relative;width:48px;height:48px;min-width:0;min-height:0;padding:0;font-size:0;border:8px solid transparent;\n  border-image:url(img/ui_panel.png) 8/8px stretch;background:var(--fill) padding-box;box-shadow:none;border-radius:0;display:grid;place-items:center}\n#mini .btn img{width:32px;height:32px;margin:-8px}\n#mini .btn em{position:absolute;right:-6px;bottom:-7px;font-style:normal;font-size:11px;color:var(--ink-2);text-shadow:1px 1px 0 var(--line)}\n#mini .btn:active,.slot:active{transform:translateY(1px)}\n\n@media (prefers-reduced-motion:reduce){#hearts.low .ico{animation:none}#toast{transition:none}}\n@media (min-width:1800px) and (min-height:1000px){.hud,#mini,#qbtn{zoom:2}}   /* whole-number scale only */\n",
+   "markup": "<!-- index.html: replace the .hud block's #tl and #tr, move #wpn, and give #mini icons -->\n<link rel=\"stylesheet\" href=\"hud.css\">   <!-- after style.css -->\n\n<div id=\"tl\">\n  <div class=\"panel\" id=\"vitals\">\n    <div id=\"phase\"><span class=\"dial\"><img class=\"ico\" id=\"i-phase\" alt=\"\"><i id=\"pleft\"></i></span></div>\n    <div id=\"hearts\" role=\"img\" aria-label=\"Health\"></div>\n    <div id=\"daytext\"><span id=\"ptext\">DAY 1</span><small id=\"season\"><img alt=\"\"><span></span></small></div>\n  </div>\n  <div class=\"panel\" id=\"res\"></div>\n</div>\n<div id=\"tr\">\n  <button class=\"panel\" id=\"mapbox\" aria-label=\"Map: tap to enlarge\"><canvas id=\"mm\"></canvas><span>Tap to close</span></button>\n  <div class=\"panel\" id=\"crew\"><img class=\"ico\" id=\"i-crew\" alt=\"\"><span id=\"crewn\">0/0</span></div>\n  <div class=\"panel\" id=\"tools\" hidden></div>\n  <div class=\"panel\" id=\"relics\" hidden></div>\n</div>\n<!-- #toast, #act and #hot stay where they are; #wpn moves out of #tr, next to #hot: -->\n<div class=\"panel\" id=\"wpn\" aria-label=\"Weapon\"></div>\n\n<div id=\"mini\">\n  <button class=\"btn\" id=\"pause\" aria-label=\"Pause (P)\"><img src=\"img/ic_pause_32.png\" alt=\"\"><em>P</em></button>\n  <button class=\"btn\" id=\"mute\" aria-label=\"Sound on or off (M)\"><img src=\"img/ic_sound_32.png\" alt=\"\"><em>M</em></button>\n  <button class=\"btn\" id=\"bbag\" aria-label=\"Bag (I)\"><img src=\"img/ic_bag_32.png\" alt=\"\"><em>I</em></button>\n  <button class=\"btn\" id=\"bcraft\" aria-label=\"Craft (C)\"><img src=\"img/ic_saw_32.png\" alt=\"\"><em>C</em></button>\n  <button class=\"btn\" id=\"bbuild\" aria-label=\"Build (B)\"><img src=\"img/ic_hammer_32.png\" alt=\"\"><em>B</em></button>\n  <button class=\"btn\" id=\"bdig\" aria-label=\"Dig (G)\"><img src=\"img/ic_shovel_32.png\" alt=\"\"><em>G</em></button>\n</div>",
+   "game_js": "// game.js changes for the v2 HUD (keep the rest of hudUpdate as it is)\nconst IMG = k => `img/${k}.png`;\nconst IC = { coins: IMG('ic_coins_24'), wood: IMG('ic_wood_24'), stone: IMG('ic_stone_24'), fiber: IMG('ic_fiber_24'),\n             scrap: IMG('ic_scrap_24'), food: IMG('ic_food_24'), bandage: IMG('ic_bandage_24') };\nconst HEART = IMG('ic_heart_24'), HEART0 = IMG('ic_heart0_24'), SUN = IMG('ic_sun_24'), MOON = IMG('ic_moon_24');\n$('i-crew').src = IMG('ic_crew_24');\n// TOOLIMG: ic_<id>_24 for pick, shovel, axe, rod, lantern, raft, sail (spear2/spear3 use ic_spear_24).\n// itemIcon(id): weapons -> ic_<id>_32, bandage -> ic_bandage_32, stew -> ic_stew_32, arrows -> ic_arrow_32, shot -> ic_shot_32, stones -> ic_stone_32.\n// #wpn plate: img(IMG('ic_' + W.id + '_24')).\n// The mute button swaps ic_sound_32 / ic_mute_32 instead of changing its text.\n\nconst fmt = n => n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\\.0$/, '') + 'K' : n;   // 1.2K, 37K\n// #res: `${img(IC[k], RNAME[k])}${fmt(r[k])}`\n\n// hearts: mark empty ones so only full hearts beat when health is low\nim.className = 'ico' + (i < G.p.hp ? '' : ' empty');\n\n// day dial replaces #pbar\nconst pct = night ? 100 * Math.min(1, left / (G.waveTotal || 1)) : 100 * (1 - G.t / G.dayLen);\ndocument.querySelector('#phase .dial').style.setProperty('--p', pct.toFixed(1));\n$('pleft').textContent = night && !cave ? left : '';\ndocument.body.classList.toggle('night', night && !cave);\nconst se = SE(), sk = seasonK();\nif ($('season').dataset.k !== sk) { $('season').dataset.k = sk; $('season').querySelector('img').src = IMG('ic_' + sk + '_24'); $('season').querySelector('span').textContent = se.n; }",
+   "frames": [
+    {
+     "name": "panel",
+     "use": "9-slice frame for every .panel by day: border-image slice 8",
+     "file": "ui_panel.png",
+     "width": 32,
+     "height": 32,
+     "png_file": "png/ui_panel.png"
+    },
+    {
+     "name": "panel_night",
+     "use": "the same frame at night (body.night)",
+     "file": "ui_panel_night.png",
+     "width": 32,
+     "height": 32,
+     "png_file": "png/ui_panel_night.png"
+    },
+    {
+     "name": "slot",
+     "use": "hotbar slot background, 46 x 46",
+     "file": "ui_slot.png",
+     "width": 46,
+     "height": 46,
+     "png_file": "png/ui_slot.png"
+    },
+    {
+     "name": "slot_on",
+     "use": "selected hotbar slot",
+     "file": "ui_slot_on.png",
+     "width": 46,
+     "height": 46,
+     "png_file": "png/ui_slot_on.png"
+    },
+    {
+     "name": "key",
+     "use": "9-slice keycap (slice 6) for the key in #act and the Q badge",
+     "file": "ui_key.png",
+     "width": 18,
+     "height": 18,
+     "png_file": "png/ui_key.png"
+    },
+    {
+     "name": "ring",
+     "use": "brass ring of the day dial and the ability button, 40 x 40",
+     "file": "ui_ring.png",
+     "width": 40,
+     "height": 40,
+     "png_file": "png/ui_ring.png"
+    }
+   ],
+   "design_rules": [
+    "One family: every frame and icon is a Blender render with the same outline as the sprites. No emoji or text glyphs as icons (the old II and \u266a buttons are now icons with aria-labels).",
+    "Pixel-exact: images are shown at 1 image px = 1 CSS px with image-rendering: pixelated; on very large screens the whole HUD doubles (zoom: 2), never a fractional scale.",
+    "Two icon sizes only: 24 px (counters, hearts, dial, tools) and 32 px (hotbar, bag, buttons).",
+    "Contrast (worst case, bright sand behind a panel): main text 12.7:1 by day and 13.8:1 by night, secondary text 9.4:1, prompt and toast text 13.4:1 on parchment.",
+    "Touch: hotbar slots are 46 px and the small buttons and ability button 48 px (minimum 44).",
+    "Health never relies on colour alone: empty hearts are a different shape value (hollow purple), and low health also makes the full hearts beat. prefers-reduced-motion turns the beat and the toast fade off.",
+    "Night is a state of the whole HUD (body.night): navy frames, the dial turns red and counts the dead left."
+   ],
+   "font": "Keep Pixelify Sans (already in fonts/)."
+  },
+  "not_covered_yet": "Relic and ability icons (heartfruit, whetstone ... flare), crop and seed icons, builder-bar icons, blueprint and scroll icons, and the tool sprites drawn in the world while chopping or digging keep the old art for now. The hero's attack poses are unchanged: the weapon sprite is drawn on top at the hand point."
+ },
+ "attacks": {
+  "added_in": 9,
+  "how": "Each weapon has its own attack sheet(s): hero_<weapon>-<move>_sheet.png, 8 rows (S, SE, E, NE, N, NW, W, SW) like every other sheet, 128 px frames, pivot (64, 78) = his feet. The weapon is drawn inside the sheet, so while one plays, skip drawWeapon() and the normal idle/walk sheet. When attack() fires for a weapon listed here, start that sheet from frame 1 with its own timer (do not use p.atk for the frame: p.atk lasts 0.22 s, these run 0.3 to 0.7 s) and pick the row from p.fx, p.fy. When it ends, go back to idle/walk with the v8 hand sprite. Damage and cooldowns stay exactly as they are.",
+  "combos": "Machete and Ghost katana have two moves: alternate them on each attack (slash, then backslash / upslash), and go back to the first one if the player waits longer than 0.6 s.",
+  "projectiles": "Ranged and thrown weapons let go on release_frame. For the best feel, push the shot into G.shots on that frame instead of instantly (keep a pending shot with the same values); the cooldown does not change. If you keep the instant shot, the animation still reads fine.",
+  "spear": "The spear keeps its v2 sheets (thrust, sweep, spin, throw).",
+  "weapons": {
+   "machete": [
+    {
+     "move": "slash",
+     "file": "hero_machete-slash_sheet.png",
+     "frames": 5,
+     "fps": 16,
+     "seconds": 0.31,
+     "impact_frame": 3
+    },
+    {
+     "move": "backslash",
+     "file": "hero_machete-backslash_sheet.png",
+     "frames": 5,
+     "fps": 16,
+     "seconds": 0.31,
+     "impact_frame": 3
+    }
+   ],
+   "baxe": [
+    {
+     "move": "chop",
+     "file": "hero_baxe-chop_sheet.png",
+     "frames": 6,
+     "fps": 12,
+     "seconds": 0.5,
+     "impact_frame": 5
+    }
+   ],
+   "club": [
+    {
+     "move": "smash",
+     "file": "hero_club-smash_sheet.png",
+     "frames": 7,
+     "fps": 10,
+     "seconds": 0.7,
+     "impact_frame": 5
+    }
+   ],
+   "katana": [
+    {
+     "move": "slash",
+     "file": "hero_katana-slash_sheet.png",
+     "frames": 5,
+     "fps": 18,
+     "seconds": 0.28,
+     "impact_frame": 3
+    },
+    {
+     "move": "upslash",
+     "file": "hero_katana-upslash_sheet.png",
+     "frames": 5,
+     "fps": 18,
+     "seconds": 0.28,
+     "impact_frame": 3
+    }
+   ],
+   "trident": [
+    {
+     "move": "lunge",
+     "file": "hero_trident-lunge_sheet.png",
+     "frames": 6,
+     "fps": 14,
+     "seconds": 0.43,
+     "impact_frame": 3
+    }
+   ],
+   "staff": [
+    {
+     "move": "cast",
+     "file": "hero_staff-cast_sheet.png",
+     "frames": 6,
+     "fps": 10,
+     "seconds": 0.6,
+     "impact_frame": 4,
+     "release_frame": 4
+    }
+   ],
+   "sling": [
+    {
+     "move": "shoot",
+     "file": "hero_sling-shoot_sheet.png",
+     "frames": 5,
+     "fps": 12,
+     "seconds": 0.42,
+     "release_frame": 4
+    }
+   ],
+   "bow": [
+    {
+     "move": "shoot",
+     "file": "hero_bow-shoot_sheet.png",
+     "frames": 5,
+     "fps": 10,
+     "seconds": 0.5,
+     "release_frame": 4
+    }
+   ],
+   "xbow": [
+    {
+     "move": "shoot",
+     "file": "hero_xbow-shoot_sheet.png",
+     "frames": 5,
+     "fps": 10,
+     "seconds": 0.5,
+     "release_frame": 3
+    }
+   ],
+   "pistol": [
+    {
+     "move": "fire",
+     "file": "hero_pistol-fire_sheet.png",
+     "frames": 5,
+     "fps": 10,
+     "seconds": 0.5,
+     "release_frame": 3
+    }
+   ],
+   "knife": [
+    {
+     "move": "throw",
+     "file": "hero_knife-throw_sheet.png",
+     "frames": 4,
+     "fps": 14,
+     "seconds": 0.29,
+     "release_frame": 2
+    }
+   ],
+   "bomb": [
+    {
+     "move": "lob",
+     "file": "hero_bomb-lob_sheet.png",
+     "frames": 6,
+     "fps": 10,
+     "seconds": 0.6,
+     "release_frame": 4
+    }
+   ]
+  }
+ },
+ "sheets": [
+  {
+   "file": "hero_idle_sheet.png",
+   "character": "Wanderer (player)",
+   "animation": "idle",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 2,
+   "sheet_width": 96,
+   "sheet_height": 384,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 1,
+   "png_file": "png/hero_idle_sheet.png"
+  },
+  {
+   "file": "hero_walk_sheet.png",
+   "character": "Wanderer (player)",
+   "animation": "walk",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 4,
+   "sheet_width": 192,
+   "sheet_height": 384,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 1,
+   "png_file": "png/hero_walk_sheet.png"
+  },
+  {
+   "file": "hero_armedidle_sheet.png",
+   "character": "Wanderer (player)",
+   "animation": "armedidle",
+   "frame_width": 64,
+   "frame_height": 64,
+   "frames": 2,
+   "sheet_width": 128,
+   "sheet_height": 512,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 32,
+    "y": 46
+   },
+   "changed_in": 2,
+   "png_file": "png/hero_armedidle_sheet.png"
+  },
+  {
+   "file": "hero_armedwalk_sheet.png",
+   "character": "Wanderer (player)",
+   "animation": "armedwalk",
+   "frame_width": 64,
+   "frame_height": 64,
+   "frames": 4,
+   "sheet_width": 256,
+   "sheet_height": 512,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 32,
+    "y": 46
+   },
+   "changed_in": 2,
+   "png_file": "png/hero_armedwalk_sheet.png"
+  },
+  {
+   "file": "hero_thrust_sheet.png",
+   "character": "Wanderer (player)",
+   "animation": "thrust",
+   "frame_width": 96,
+   "frame_height": 96,
+   "frames": 6,
+   "sheet_width": 576,
+   "sheet_height": 768,
+   "fps": 12,
+   "playback": "once",
+   "pivot": {
+    "x": 48,
+    "y": 62
+   },
+   "changed_in": 2,
+   "combat": {
+    "active_frames": [
+     3,
+     4
+    ],
+    "shape": "line from pivot along facing",
+    "reach_px": 35,
+    "width_px": 10
+   },
+   "png_file": "png/hero_thrust_sheet.png"
+  },
+  {
+   "file": "hero_sweep_sheet.png",
+   "character": "Wanderer (player)",
+   "animation": "sweep",
+   "frame_width": 96,
+   "frame_height": 96,
+   "frames": 7,
+   "sheet_width": 672,
+   "sheet_height": 768,
+   "fps": 14,
+   "playback": "once",
+   "pivot": {
+    "x": 48,
+    "y": 62
+   },
+   "changed_in": 2,
+   "combat": {
+    "active_frames": [
+     3,
+     4
+    ],
+    "shape": "half-circle in front of facing",
+    "radius_px": 34
+   },
+   "png_file": "png/hero_sweep_sheet.png"
+  },
+  {
+   "file": "hero_spin_sheet.png",
+   "character": "Wanderer (player)",
+   "animation": "spin",
+   "frame_width": 96,
+   "frame_height": 96,
+   "frames": 8,
+   "sheet_width": 768,
+   "sheet_height": 768,
+   "fps": 14,
+   "playback": "once",
+   "pivot": {
+    "x": 48,
+    "y": 62
+   },
+   "changed_in": 2,
+   "combat": {
+    "active_frames": [
+     3,
+     4,
+     5,
+     6
+    ],
+    "shape": "full circle around pivot",
+    "radius_px": 34
+   },
+   "png_file": "png/hero_spin_sheet.png"
+  },
+  {
+   "file": "hero_throw_sheet.png",
+   "character": "Wanderer (player)",
+   "animation": "throw",
+   "frame_width": 96,
+   "frame_height": 96,
+   "frames": 6,
+   "sheet_width": 576,
+   "sheet_height": 768,
+   "fps": 12,
+   "playback": "once",
+   "pivot": {
+    "x": 48,
+    "y": 62
+   },
+   "changed_in": 2,
+   "combat": {
+    "spawn_projectile_on_frame": 4,
+    "spawn_offset_px": {
+     "forward": 14,
+     "up": 24
+    },
+    "projectile": "spearfly_fly_sheet.png",
+    "suggested_speed_px_per_s": 240
+   },
+   "png_file": "png/hero_throw_sheet.png"
+  },
+  {
+   "file": "spearfly_fly_sheet.png",
+   "character": "Flying spear (projectile)",
+   "animation": "fly",
+   "frame_width": 64,
+   "frame_height": 64,
+   "frames": 2,
+   "sheet_width": 128,
+   "sheet_height": 512,
+   "fps": 10,
+   "playback": "loop",
+   "pivot": {
+    "x": 32,
+    "y": 32
+   },
+   "changed_in": 2,
+   "combat": {
+    "note": "pivot is the spear's middle; draw it ~20 px above its ground shadow"
+   },
+   "png_file": "png/spearfly_fly_sheet.png"
+  },
+  {
+   "file": "elder_idle_sheet.png",
+   "character": "The Elder (NPC)",
+   "animation": "idle",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 2,
+   "sheet_width": 96,
+   "sheet_height": 384,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 1,
+   "png_file": "png/elder_idle_sheet.png"
+  },
+  {
+   "file": "elder_walk_sheet.png",
+   "character": "The Elder (NPC)",
+   "animation": "walk",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 4,
+   "sheet_width": 192,
+   "sheet_height": 384,
+   "fps": 6,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 1,
+   "png_file": "png/elder_walk_sheet.png"
+  },
+  {
+   "file": "chicken_walk_sheet.png",
+   "character": "Chicken",
+   "animation": "walk",
+   "frame_width": 24,
+   "frame_height": 24,
+   "frames": 4,
+   "sheet_width": 96,
+   "sheet_height": 192,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 12,
+    "y": 17
+   },
+   "changed_in": 1,
+   "png_file": "png/chicken_walk_sheet.png"
+  },
+  {
+   "file": "chicken_peck_sheet.png",
+   "character": "Chicken",
+   "animation": "peck",
+   "frame_width": 24,
+   "frame_height": 24,
+   "frames": 3,
+   "sheet_width": 72,
+   "sheet_height": 192,
+   "fps": 8,
+   "playback": "once",
+   "pivot": {
+    "x": 12,
+    "y": 17
+   },
+   "changed_in": 1,
+   "png_file": "png/chicken_peck_sheet.png"
+  },
+  {
+   "file": "stalker_float_sheet.png",
+   "character": "Shadow Stalker (night enemy)",
+   "animation": "float",
+   "frame_width": 64,
+   "frame_height": 64,
+   "frames": 4,
+   "sheet_width": 256,
+   "sheet_height": 512,
+   "fps": 6,
+   "playback": "loop",
+   "pivot": {
+    "x": 32,
+    "y": 51
+   },
+   "changed_in": 1,
+   "png_file": "png/stalker_float_sheet.png"
+  },
+  {
+   "file": "stalker_lunge_sheet.png",
+   "character": "Shadow Stalker (night enemy)",
+   "animation": "lunge",
+   "frame_width": 64,
+   "frame_height": 64,
+   "frames": 4,
+   "sheet_width": 256,
+   "sheet_height": 512,
+   "fps": 10,
+   "playback": "once",
+   "pivot": {
+    "x": 32,
+    "y": 51
+   },
+   "changed_in": 1,
+   "png_file": "png/stalker_lunge_sheet.png"
+  },
+  {
+   "file": "hero_machete-slash_sheet.png",
+   "character": "Wanderer (player)",
+   "animation": "machete-slash",
+   "frame_width": 128,
+   "frame_height": 128,
+   "frames": 5,
+   "sheet_width": 640,
+   "sheet_height": 1024,
+   "fps": 16,
+   "playback": "once",
+   "pivot": {
+    "x": 64,
+    "y": 78
+   },
+   "changed_in": 9,
+   "png_file": "png/hero_machete-slash_sheet.png"
+  },
+  {
+   "file": "hero_machete-backslash_sheet.png",
+   "character": "Wanderer (player)",
+   "animation": "machete-backslash",
+   "frame_width": 128,
+   "frame_height": 128,
+   "frames": 5,
+   "sheet_width": 640,
+   "sheet_height": 1024,
+   "fps": 16,
+   "playback": "once",
+   "pivot": {
+    "x": 64,
+    "y": 78
+   },
+   "changed_in": 9,
+   "png_file": "png/hero_machete-backslash_sheet.png"
+  },
+  {
+   "file": "hero_baxe-chop_sheet.png",
+   "character": "Wanderer (player)",
+   "animation": "baxe-chop",
+   "frame_width": 128,
+   "frame_height": 128,
+   "frames": 6,
+   "sheet_width": 768,
+   "sheet_height": 1024,
+   "fps": 12,
+   "playback": "once",
+   "pivot": {
+    "x": 64,
+    "y": 78
+   },
+   "changed_in": 9,
+   "png_file": "png/hero_baxe-chop_sheet.png"
+  },
+  {
+   "file": "hero_club-smash_sheet.png",
+   "character": "Wanderer (player)",
+   "animation": "club-smash",
+   "frame_width": 128,
+   "frame_height": 128,
+   "frames": 7,
+   "sheet_width": 896,
+   "sheet_height": 1024,
+   "fps": 10,
+   "playback": "once",
+   "pivot": {
+    "x": 64,
+    "y": 78
+   },
+   "changed_in": 9,
+   "png_file": "png/hero_club-smash_sheet.png"
+  },
+  {
+   "file": "hero_katana-slash_sheet.png",
+   "character": "Wanderer (player)",
+   "animation": "katana-slash",
+   "frame_width": 128,
+   "frame_height": 128,
+   "frames": 5,
+   "sheet_width": 640,
+   "sheet_height": 1024,
+   "fps": 18,
+   "playback": "once",
+   "pivot": {
+    "x": 64,
+    "y": 78
+   },
+   "changed_in": 9,
+   "png_file": "png/hero_katana-slash_sheet.png"
+  },
+  {
+   "file": "hero_katana-upslash_sheet.png",
+   "character": "Wanderer (player)",
+   "animation": "katana-upslash",
+   "frame_width": 128,
+   "frame_height": 128,
+   "frames": 5,
+   "sheet_width": 640,
+   "sheet_height": 1024,
+   "fps": 18,
+   "playback": "once",
+   "pivot": {
+    "x": 64,
+    "y": 78
+   },
+   "changed_in": 9,
+   "png_file": "png/hero_katana-upslash_sheet.png"
+  },
+  {
+   "file": "hero_trident-lunge_sheet.png",
+   "character": "Wanderer (player)",
+   "animation": "trident-lunge",
+   "frame_width": 128,
+   "frame_height": 128,
+   "frames": 6,
+   "sheet_width": 768,
+   "sheet_height": 1024,
+   "fps": 14,
+   "playback": "once",
+   "pivot": {
+    "x": 64,
+    "y": 78
+   },
+   "changed_in": 9,
+   "png_file": "png/hero_trident-lunge_sheet.png"
+  },
+  {
+   "file": "hero_staff-cast_sheet.png",
+   "character": "Wanderer (player)",
+   "animation": "staff-cast",
+   "frame_width": 128,
+   "frame_height": 128,
+   "frames": 6,
+   "sheet_width": 768,
+   "sheet_height": 1024,
+   "fps": 10,
+   "playback": "once",
+   "pivot": {
+    "x": 64,
+    "y": 78
+   },
+   "changed_in": 9,
+   "png_file": "png/hero_staff-cast_sheet.png"
+  },
+  {
+   "file": "hero_sling-shoot_sheet.png",
+   "character": "Wanderer (player)",
+   "animation": "sling-shoot",
+   "frame_width": 128,
+   "frame_height": 128,
+   "frames": 5,
+   "sheet_width": 640,
+   "sheet_height": 1024,
+   "fps": 12,
+   "playback": "once",
+   "pivot": {
+    "x": 64,
+    "y": 78
+   },
+   "changed_in": 9,
+   "png_file": "png/hero_sling-shoot_sheet.png"
+  },
+  {
+   "file": "hero_bow-shoot_sheet.png",
+   "character": "Wanderer (player)",
+   "animation": "bow-shoot",
+   "frame_width": 128,
+   "frame_height": 128,
+   "frames": 5,
+   "sheet_width": 640,
+   "sheet_height": 1024,
+   "fps": 10,
+   "playback": "once",
+   "pivot": {
+    "x": 64,
+    "y": 78
+   },
+   "changed_in": 9,
+   "png_file": "png/hero_bow-shoot_sheet.png"
+  },
+  {
+   "file": "hero_xbow-shoot_sheet.png",
+   "character": "Wanderer (player)",
+   "animation": "xbow-shoot",
+   "frame_width": 128,
+   "frame_height": 128,
+   "frames": 5,
+   "sheet_width": 640,
+   "sheet_height": 1024,
+   "fps": 10,
+   "playback": "once",
+   "pivot": {
+    "x": 64,
+    "y": 78
+   },
+   "changed_in": 9,
+   "png_file": "png/hero_xbow-shoot_sheet.png"
+  },
+  {
+   "file": "hero_pistol-fire_sheet.png",
+   "character": "Wanderer (player)",
+   "animation": "pistol-fire",
+   "frame_width": 128,
+   "frame_height": 128,
+   "frames": 5,
+   "sheet_width": 640,
+   "sheet_height": 1024,
+   "fps": 10,
+   "playback": "once",
+   "pivot": {
+    "x": 64,
+    "y": 78
+   },
+   "changed_in": 9,
+   "png_file": "png/hero_pistol-fire_sheet.png"
+  },
+  {
+   "file": "hero_knife-throw_sheet.png",
+   "character": "Wanderer (player)",
+   "animation": "knife-throw",
+   "frame_width": 128,
+   "frame_height": 128,
+   "frames": 4,
+   "sheet_width": 512,
+   "sheet_height": 1024,
+   "fps": 14,
+   "playback": "once",
+   "pivot": {
+    "x": 64,
+    "y": 78
+   },
+   "changed_in": 9,
+   "png_file": "png/hero_knife-throw_sheet.png"
+  },
+  {
+   "file": "hero_bomb-lob_sheet.png",
+   "character": "Wanderer (player)",
+   "animation": "bomb-lob",
+   "frame_width": 128,
+   "frame_height": 128,
+   "frames": 6,
+   "sheet_width": 768,
+   "sheet_height": 1024,
+   "fps": 10,
+   "playback": "once",
+   "pivot": {
+    "x": 64,
+    "y": 78
+   },
+   "changed_in": 9,
+   "png_file": "png/hero_bomb-lob_sheet.png"
+  },
+  {
+   "file": "walker_idle_sheet.png",
+   "character": "Walker (zombie)",
+   "animation": "idle",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 2,
+   "sheet_width": 96,
+   "sheet_height": 384,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/walker_idle_sheet.png"
+  },
+  {
+   "file": "walker_walk_sheet.png",
+   "character": "Walker (zombie)",
+   "animation": "walk",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 4,
+   "sheet_width": 192,
+   "sheet_height": 384,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/walker_walk_sheet.png"
+  },
+  {
+   "file": "walker_attack_sheet.png",
+   "character": "Walker (zombie)",
+   "animation": "attack",
+   "frame_width": 64,
+   "frame_height": 64,
+   "frames": 4,
+   "sheet_width": 256,
+   "sheet_height": 512,
+   "fps": 10,
+   "playback": "once",
+   "pivot": {
+    "x": 32,
+    "y": 46
+   },
+   "changed_in": 3,
+   "combat": {
+    "active_frames": [
+     3
+    ],
+    "shape": "arc in front of facing",
+    "reach_px": 18
+   },
+   "png_file": "png/walker_attack_sheet.png"
+  },
+  {
+   "file": "drowned_idle_sheet.png",
+   "character": "Drowned (zombie)",
+   "animation": "idle",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 2,
+   "sheet_width": 96,
+   "sheet_height": 384,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/drowned_idle_sheet.png"
+  },
+  {
+   "file": "drowned_walk_sheet.png",
+   "character": "Drowned (zombie)",
+   "animation": "walk",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 4,
+   "sheet_width": 192,
+   "sheet_height": 384,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/drowned_walk_sheet.png"
+  },
+  {
+   "file": "drowned_attack_sheet.png",
+   "character": "Drowned (zombie)",
+   "animation": "attack",
+   "frame_width": 64,
+   "frame_height": 64,
+   "frames": 4,
+   "sheet_width": 256,
+   "sheet_height": 512,
+   "fps": 10,
+   "playback": "once",
+   "pivot": {
+    "x": 32,
+    "y": 46
+   },
+   "changed_in": 3,
+   "combat": {
+    "active_frames": [
+     3
+    ],
+    "shape": "arc in front of facing",
+    "reach_px": 18
+   },
+   "png_file": "png/drowned_attack_sheet.png"
+  },
+  {
+   "file": "bloater_idle_sheet.png",
+   "character": "Bloater (zombie)",
+   "animation": "idle",
+   "frame_width": 64,
+   "frame_height": 64,
+   "frames": 2,
+   "sheet_width": 128,
+   "sheet_height": 512,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 32,
+    "y": 44
+   },
+   "changed_in": 3,
+   "png_file": "png/bloater_idle_sheet.png"
+  },
+  {
+   "file": "bloater_walk_sheet.png",
+   "character": "Bloater (zombie)",
+   "animation": "walk",
+   "frame_width": 64,
+   "frame_height": 64,
+   "frames": 4,
+   "sheet_width": 256,
+   "sheet_height": 512,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 32,
+    "y": 44
+   },
+   "changed_in": 3,
+   "png_file": "png/bloater_walk_sheet.png"
+  },
+  {
+   "file": "bloater_attack_sheet.png",
+   "character": "Bloater (zombie)",
+   "animation": "attack",
+   "frame_width": 64,
+   "frame_height": 64,
+   "frames": 4,
+   "sheet_width": 256,
+   "sheet_height": 512,
+   "fps": 8,
+   "playback": "once",
+   "pivot": {
+    "x": 32,
+    "y": 44
+   },
+   "changed_in": 3,
+   "combat": {
+    "active_frames": [
+     3
+    ],
+    "shape": "full circle around pivot",
+    "radius_px": 23,
+    "note": "gas burst; can also leave a poison cloud"
+   },
+   "png_file": "png/bloater_attack_sheet.png"
+  },
+  {
+   "file": "climber_idle_sheet.png",
+   "character": "Climber (zombie)",
+   "animation": "idle",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 2,
+   "sheet_width": 96,
+   "sheet_height": 384,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/climber_idle_sheet.png"
+  },
+  {
+   "file": "climber_walk_sheet.png",
+   "character": "Climber (zombie)",
+   "animation": "walk",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 4,
+   "sheet_width": 192,
+   "sheet_height": 384,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/climber_walk_sheet.png"
+  },
+  {
+   "file": "climber_attack_sheet.png",
+   "character": "Climber (zombie)",
+   "animation": "attack",
+   "frame_width": 64,
+   "frame_height": 64,
+   "frames": 4,
+   "sheet_width": 256,
+   "sheet_height": 512,
+   "fps": 10,
+   "playback": "once",
+   "pivot": {
+    "x": 32,
+    "y": 46
+   },
+   "changed_in": 3,
+   "combat": {
+    "active_frames": [
+     3
+    ],
+    "shape": "arc in front of facing",
+    "reach_px": 24,
+    "note": "pounce: moves ~12 px forward on 2-3"
+   },
+   "png_file": "png/climber_attack_sheet.png"
+  },
+  {
+   "file": "burrower_idle_sheet.png",
+   "character": "Burrower (zombie)",
+   "animation": "idle",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 2,
+   "sheet_width": 96,
+   "sheet_height": 384,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/burrower_idle_sheet.png"
+  },
+  {
+   "file": "burrower_walk_sheet.png",
+   "character": "Burrower (zombie)",
+   "animation": "walk",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 4,
+   "sheet_width": 192,
+   "sheet_height": 384,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/burrower_walk_sheet.png"
+  },
+  {
+   "file": "burrower_attack_sheet.png",
+   "character": "Burrower (zombie)",
+   "animation": "attack",
+   "frame_width": 64,
+   "frame_height": 64,
+   "frames": 4,
+   "sheet_width": 256,
+   "sheet_height": 512,
+   "fps": 10,
+   "playback": "once",
+   "pivot": {
+    "x": 32,
+    "y": 46
+   },
+   "changed_in": 3,
+   "combat": {
+    "active_frames": [
+     3
+    ],
+    "shape": "arc in front of facing",
+    "reach_px": 18
+   },
+   "png_file": "png/burrower_attack_sheet.png"
+  },
+  {
+   "file": "spitter_idle_sheet.png",
+   "character": "Spitter (zombie)",
+   "animation": "idle",
+   "frame_width": 64,
+   "frame_height": 64,
+   "frames": 2,
+   "sheet_width": 128,
+   "sheet_height": 512,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 32,
+    "y": 45
+   },
+   "changed_in": 3,
+   "png_file": "png/spitter_idle_sheet.png"
+  },
+  {
+   "file": "spitter_walk_sheet.png",
+   "character": "Spitter (zombie)",
+   "animation": "walk",
+   "frame_width": 64,
+   "frame_height": 64,
+   "frames": 4,
+   "sheet_width": 256,
+   "sheet_height": 512,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 32,
+    "y": 45
+   },
+   "changed_in": 3,
+   "png_file": "png/spitter_walk_sheet.png"
+  },
+  {
+   "file": "spitter_attack_sheet.png",
+   "character": "Spitter (zombie)",
+   "animation": "attack",
+   "frame_width": 64,
+   "frame_height": 64,
+   "frames": 4,
+   "sheet_width": 256,
+   "sheet_height": 512,
+   "fps": 8,
+   "playback": "once",
+   "pivot": {
+    "x": 32,
+    "y": 45
+   },
+   "changed_in": 3,
+   "combat": {
+    "spawn_projectile_on_frame": 4,
+    "spawn_offset_px": {
+     "forward": 14,
+     "up": 16
+    },
+    "projectile": "spit_fly_sheet.png",
+    "suggested_speed_px_per_s": 140
+   },
+   "png_file": "png/spitter_attack_sheet.png"
+  },
+  {
+   "file": "frost_idle_sheet.png",
+   "character": "Frost-dead (zombie)",
+   "animation": "idle",
+   "frame_width": 64,
+   "frame_height": 64,
+   "frames": 2,
+   "sheet_width": 128,
+   "sheet_height": 512,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 32,
+    "y": 50
+   },
+   "changed_in": 5,
+   "png_file": "png/frost_idle_sheet.png"
+  },
+  {
+   "file": "frost_walk_sheet.png",
+   "character": "Frost-dead (zombie)",
+   "animation": "walk",
+   "frame_width": 64,
+   "frame_height": 64,
+   "frames": 4,
+   "sheet_width": 256,
+   "sheet_height": 512,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 32,
+    "y": 50
+   },
+   "changed_in": 5,
+   "png_file": "png/frost_walk_sheet.png"
+  },
+  {
+   "file": "frost_attack_sheet.png",
+   "character": "Frost-dead (zombie)",
+   "animation": "attack",
+   "frame_width": 96,
+   "frame_height": 96,
+   "frames": 4,
+   "sheet_width": 384,
+   "sheet_height": 768,
+   "fps": 10,
+   "playback": "once",
+   "pivot": {
+    "x": 48,
+    "y": 66
+   },
+   "changed_in": 5,
+   "combat": {
+    "active_frames": [
+     3,
+     4
+    ],
+    "shape": "line of ice spikes along facing",
+    "reach_px": 34,
+    "width_px": 16,
+    "note": "frozen-fist ground smash; spikes travel out on 3-4: good place to apply a slow or freeze"
+   },
+   "png_file": "png/frost_attack_sheet.png"
+  },
+  {
+   "file": "magma_idle_sheet.png",
+   "character": "Magma-dead (zombie)",
+   "animation": "idle",
+   "frame_width": 64,
+   "frame_height": 64,
+   "frames": 2,
+   "sheet_width": 128,
+   "sheet_height": 512,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 32,
+    "y": 50
+   },
+   "changed_in": 4,
+   "png_file": "png/magma_idle_sheet.png"
+  },
+  {
+   "file": "magma_walk_sheet.png",
+   "character": "Magma-dead (zombie)",
+   "animation": "walk",
+   "frame_width": 64,
+   "frame_height": 64,
+   "frames": 4,
+   "sheet_width": 256,
+   "sheet_height": 512,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 32,
+    "y": 50
+   },
+   "changed_in": 4,
+   "png_file": "png/magma_walk_sheet.png"
+  },
+  {
+   "file": "magma_attack_sheet.png",
+   "character": "Magma-dead (zombie)",
+   "animation": "attack",
+   "frame_width": 96,
+   "frame_height": 96,
+   "frames": 4,
+   "sheet_width": 384,
+   "sheet_height": 768,
+   "fps": 10,
+   "playback": "once",
+   "pivot": {
+    "x": 48,
+    "y": 66
+   },
+   "changed_in": 4,
+   "combat": {
+    "active_frames": [
+     3
+    ],
+    "shape": "full circle in front of facing",
+    "radius_px": 17,
+    "forward_px": 16,
+    "note": "double-fist ground slam, lava eruption: good place to apply burn"
+   },
+   "png_file": "png/magma_attack_sheet.png"
+  },
+  {
+   "file": "creeper_idle_sheet.png",
+   "character": "Vine creeper (zombie)",
+   "animation": "idle",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 2,
+   "sheet_width": 96,
+   "sheet_height": 384,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/creeper_idle_sheet.png"
+  },
+  {
+   "file": "creeper_walk_sheet.png",
+   "character": "Vine creeper (zombie)",
+   "animation": "walk",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 4,
+   "sheet_width": 192,
+   "sheet_height": 384,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/creeper_walk_sheet.png"
+  },
+  {
+   "file": "creeper_attack_sheet.png",
+   "character": "Vine creeper (zombie)",
+   "animation": "attack",
+   "frame_width": 64,
+   "frame_height": 64,
+   "frames": 4,
+   "sheet_width": 256,
+   "sheet_height": 512,
+   "fps": 10,
+   "playback": "once",
+   "pivot": {
+    "x": 32,
+    "y": 46
+   },
+   "changed_in": 3,
+   "combat": {
+    "active_frames": [
+     3
+    ],
+    "shape": "arc in front of facing",
+    "reach_px": 30,
+    "note": "vine whip: long thin reach"
+   },
+   "png_file": "png/creeper_attack_sheet.png"
+  },
+  {
+   "file": "sailor_idle_sheet.png",
+   "character": "Drowned sailor (zombie)",
+   "animation": "idle",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 2,
+   "sheet_width": 96,
+   "sheet_height": 384,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/sailor_idle_sheet.png"
+  },
+  {
+   "file": "sailor_walk_sheet.png",
+   "character": "Drowned sailor (zombie)",
+   "animation": "walk",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 4,
+   "sheet_width": 192,
+   "sheet_height": 384,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/sailor_walk_sheet.png"
+  },
+  {
+   "file": "sailor_attack_sheet.png",
+   "character": "Drowned sailor (zombie)",
+   "animation": "attack",
+   "frame_width": 64,
+   "frame_height": 64,
+   "frames": 4,
+   "sheet_width": 256,
+   "sheet_height": 512,
+   "fps": 10,
+   "playback": "once",
+   "pivot": {
+    "x": 32,
+    "y": 46
+   },
+   "changed_in": 3,
+   "combat": {
+    "active_frames": [
+     3
+    ],
+    "shape": "arc in front of facing",
+    "reach_px": 22
+   },
+   "png_file": "png/sailor_attack_sheet.png"
+  },
+  {
+   "file": "ghost_float_sheet.png",
+   "character": "Ghost",
+   "animation": "float",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 4,
+   "sheet_width": 192,
+   "sheet_height": 384,
+   "fps": 6,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 41
+   },
+   "changed_in": 3,
+   "png_file": "png/ghost_float_sheet.png"
+  },
+  {
+   "file": "ghost_attack_sheet.png",
+   "character": "Ghost",
+   "animation": "attack",
+   "frame_width": 64,
+   "frame_height": 64,
+   "frames": 4,
+   "sheet_width": 256,
+   "sheet_height": 512,
+   "fps": 10,
+   "playback": "once",
+   "pivot": {
+    "x": 32,
+    "y": 49
+   },
+   "changed_in": 3,
+   "combat": {
+    "active_frames": [
+     3
+    ],
+    "shape": "arc in front of facing",
+    "reach_px": 20
+   },
+   "png_file": "png/ghost_attack_sheet.png"
+  },
+  {
+   "file": "crab_idle_sheet.png",
+   "character": "Crab-walker (zombie)",
+   "animation": "idle",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 2,
+   "sheet_width": 96,
+   "sheet_height": 384,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/crab_idle_sheet.png"
+  },
+  {
+   "file": "crab_walk_sheet.png",
+   "character": "Crab-walker (zombie)",
+   "animation": "walk",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 4,
+   "sheet_width": 192,
+   "sheet_height": 384,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/crab_walk_sheet.png"
+  },
+  {
+   "file": "crab_attack_sheet.png",
+   "character": "Crab-walker (zombie)",
+   "animation": "attack",
+   "frame_width": 64,
+   "frame_height": 64,
+   "frames": 4,
+   "sheet_width": 256,
+   "sheet_height": 512,
+   "fps": 10,
+   "playback": "once",
+   "pivot": {
+    "x": 32,
+    "y": 46
+   },
+   "changed_in": 3,
+   "combat": {
+    "active_frames": [
+     3
+    ],
+    "shape": "arc in front of facing",
+    "reach_px": 20,
+    "note": "pincer snap"
+   },
+   "png_file": "png/crab_attack_sheet.png"
+  },
+  {
+   "file": "king_idle_sheet.png",
+   "character": "The Drowned King (boss)",
+   "animation": "idle",
+   "frame_width": 96,
+   "frame_height": 96,
+   "frames": 2,
+   "sheet_width": 192,
+   "sheet_height": 768,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 48,
+    "y": 71
+   },
+   "changed_in": 3,
+   "png_file": "png/king_idle_sheet.png"
+  },
+  {
+   "file": "king_walk_sheet.png",
+   "character": "The Drowned King (boss)",
+   "animation": "walk",
+   "frame_width": 96,
+   "frame_height": 96,
+   "frames": 4,
+   "sheet_width": 384,
+   "sheet_height": 768,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 48,
+    "y": 71
+   },
+   "changed_in": 3,
+   "png_file": "png/king_walk_sheet.png"
+  },
+  {
+   "file": "king_attack_sheet.png",
+   "character": "The Drowned King (boss)",
+   "animation": "attack",
+   "frame_width": 96,
+   "frame_height": 96,
+   "frames": 6,
+   "sheet_width": 576,
+   "sheet_height": 768,
+   "fps": 10,
+   "playback": "once",
+   "pivot": {
+    "x": 48,
+    "y": 71
+   },
+   "changed_in": 3,
+   "combat": {
+    "active_frames": [
+     4
+    ],
+    "shape": "full circle around the trident tip, in front",
+    "radius_px": 34,
+    "forward_px": 36,
+    "note": "slam, ice rings: good place to apply a slow"
+   },
+   "png_file": "png/king_attack_sheet.png"
+  },
+  {
+   "file": "hive_idle_sheet.png",
+   "character": "The Hive Mother (boss)",
+   "animation": "idle",
+   "frame_width": 96,
+   "frame_height": 96,
+   "frames": 2,
+   "sheet_width": 192,
+   "sheet_height": 768,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 48,
+    "y": 60
+   },
+   "changed_in": 3,
+   "png_file": "png/hive_idle_sheet.png"
+  },
+  {
+   "file": "hive_walk_sheet.png",
+   "character": "The Hive Mother (boss)",
+   "animation": "walk",
+   "frame_width": 96,
+   "frame_height": 96,
+   "frames": 4,
+   "sheet_width": 384,
+   "sheet_height": 768,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 48,
+    "y": 60
+   },
+   "changed_in": 3,
+   "png_file": "png/hive_walk_sheet.png"
+  },
+  {
+   "file": "hive_attack_sheet.png",
+   "character": "The Hive Mother (boss)",
+   "animation": "attack",
+   "frame_width": 96,
+   "frame_height": 96,
+   "frames": 6,
+   "sheet_width": 576,
+   "sheet_height": 768,
+   "fps": 10,
+   "playback": "once",
+   "pivot": {
+    "x": 48,
+    "y": 60
+   },
+   "changed_in": 3,
+   "combat": {
+    "active_frames": [
+     3,
+     4
+    ],
+    "shape": "full circle around pivot",
+    "radius_px": 30,
+    "note": "spore burst"
+   },
+   "png_file": "png/hive_attack_sheet.png"
+  },
+  {
+   "file": "captain_idle_sheet.png",
+   "character": "The Drowned Captain (boss)",
+   "animation": "idle",
+   "frame_width": 96,
+   "frame_height": 96,
+   "frames": 2,
+   "sheet_width": 192,
+   "sheet_height": 768,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 48,
+    "y": 70
+   },
+   "changed_in": 3,
+   "png_file": "png/captain_idle_sheet.png"
+  },
+  {
+   "file": "captain_walk_sheet.png",
+   "character": "The Drowned Captain (boss)",
+   "animation": "walk",
+   "frame_width": 96,
+   "frame_height": 96,
+   "frames": 4,
+   "sheet_width": 384,
+   "sheet_height": 768,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 48,
+    "y": 70
+   },
+   "changed_in": 3,
+   "png_file": "png/captain_walk_sheet.png"
+  },
+  {
+   "file": "captain_attack_sheet.png",
+   "character": "The Drowned Captain (boss)",
+   "animation": "attack",
+   "frame_width": 96,
+   "frame_height": 96,
+   "frames": 6,
+   "sheet_width": 576,
+   "sheet_height": 768,
+   "fps": 12,
+   "playback": "once",
+   "pivot": {
+    "x": 48,
+    "y": 70
+   },
+   "changed_in": 3,
+   "combat": {
+    "active_frames": [
+     3,
+     4
+    ],
+    "shape": "half-circle in front of facing",
+    "radius_px": 40
+   },
+   "png_file": "png/captain_attack_sheet.png"
+  },
+  {
+   "file": "farmer_idle_sheet.png",
+   "character": "Farmer (camp)",
+   "animation": "idle",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 2,
+   "sheet_width": 96,
+   "sheet_height": 384,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/farmer_idle_sheet.png"
+  },
+  {
+   "file": "farmer_walk_sheet.png",
+   "character": "Farmer (camp)",
+   "animation": "walk",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 4,
+   "sheet_width": 192,
+   "sheet_height": 384,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/farmer_walk_sheet.png"
+  },
+  {
+   "file": "builder_idle_sheet.png",
+   "character": "Builder (camp)",
+   "animation": "idle",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 2,
+   "sheet_width": 96,
+   "sheet_height": 384,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/builder_idle_sheet.png"
+  },
+  {
+   "file": "builder_walk_sheet.png",
+   "character": "Builder (camp)",
+   "animation": "walk",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 4,
+   "sheet_width": 192,
+   "sheet_height": 384,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/builder_walk_sheet.png"
+  },
+  {
+   "file": "guard_idle_sheet.png",
+   "character": "Guard (camp)",
+   "animation": "idle",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 2,
+   "sheet_width": 96,
+   "sheet_height": 384,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/guard_idle_sheet.png"
+  },
+  {
+   "file": "guard_walk_sheet.png",
+   "character": "Guard (camp)",
+   "animation": "walk",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 4,
+   "sheet_width": 192,
+   "sheet_height": 384,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/guard_walk_sheet.png"
+  },
+  {
+   "file": "scav_idle_sheet.png",
+   "character": "Scavenger (camp)",
+   "animation": "idle",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 2,
+   "sheet_width": 96,
+   "sheet_height": 384,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/scav_idle_sheet.png"
+  },
+  {
+   "file": "scav_walk_sheet.png",
+   "character": "Scavenger (camp)",
+   "animation": "walk",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 4,
+   "sheet_width": 192,
+   "sheet_height": 384,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/scav_walk_sheet.png"
+  },
+  {
+   "file": "medic_idle_sheet.png",
+   "character": "Medic (camp)",
+   "animation": "idle",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 2,
+   "sheet_width": 96,
+   "sheet_height": 384,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/medic_idle_sheet.png"
+  },
+  {
+   "file": "medic_walk_sheet.png",
+   "character": "Medic (camp)",
+   "animation": "walk",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 4,
+   "sheet_width": 192,
+   "sheet_height": 384,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/medic_walk_sheet.png"
+  },
+  {
+   "file": "trader_idle_sheet.png",
+   "character": "Trader (island)",
+   "animation": "idle",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 2,
+   "sheet_width": 96,
+   "sheet_height": 384,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/trader_idle_sheet.png"
+  },
+  {
+   "file": "trader_walk_sheet.png",
+   "character": "Trader (island)",
+   "animation": "walk",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 4,
+   "sheet_width": 192,
+   "sheet_height": 384,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/trader_walk_sheet.png"
+  },
+  {
+   "file": "hurt_idle_sheet.png",
+   "character": "Hurt survivor (island)",
+   "animation": "idle",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 2,
+   "sheet_width": 96,
+   "sheet_height": 384,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/hurt_idle_sheet.png"
+  },
+  {
+   "file": "hurt_walk_sheet.png",
+   "character": "Hurt survivor (island)",
+   "animation": "walk",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 4,
+   "sheet_width": 192,
+   "sheet_height": 384,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 38
+   },
+   "changed_in": 3,
+   "png_file": "png/hurt_walk_sheet.png"
+  },
+  {
+   "file": "goat_idle_sheet.png",
+   "character": "Goat",
+   "animation": "idle",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 2,
+   "sheet_width": 96,
+   "sheet_height": 384,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 34
+   },
+   "changed_in": 3,
+   "png_file": "png/goat_idle_sheet.png"
+  },
+  {
+   "file": "goat_walk_sheet.png",
+   "character": "Goat",
+   "animation": "walk",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 4,
+   "sheet_width": 192,
+   "sheet_height": 384,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 34
+   },
+   "changed_in": 3,
+   "png_file": "png/goat_walk_sheet.png"
+  },
+  {
+   "file": "goat_graze_sheet.png",
+   "character": "Goat",
+   "animation": "graze",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 3,
+   "sheet_width": 144,
+   "sheet_height": 384,
+   "fps": 6,
+   "playback": "once",
+   "pivot": {
+    "x": 24,
+    "y": 34
+   },
+   "changed_in": 3,
+   "png_file": "png/goat_graze_sheet.png"
+  },
+  {
+   "file": "dog_idle_sheet.png",
+   "character": "Dog",
+   "animation": "idle",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 2,
+   "sheet_width": 96,
+   "sheet_height": 384,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 31
+   },
+   "changed_in": 3,
+   "png_file": "png/dog_idle_sheet.png"
+  },
+  {
+   "file": "dog_walk_sheet.png",
+   "character": "Dog",
+   "animation": "walk",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 4,
+   "sheet_width": 192,
+   "sheet_height": 384,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 31
+   },
+   "changed_in": 3,
+   "png_file": "png/dog_walk_sheet.png"
+  },
+  {
+   "file": "dog_sit_sheet.png",
+   "character": "Dog",
+   "animation": "sit",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 2,
+   "sheet_width": 96,
+   "sheet_height": 384,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 31
+   },
+   "changed_in": 3,
+   "png_file": "png/dog_sit_sheet.png"
+  },
+  {
+   "file": "dog_dig_sheet.png",
+   "character": "Dog",
+   "animation": "dig",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 2,
+   "sheet_width": 96,
+   "sheet_height": 384,
+   "fps": 8,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 31
+   },
+   "changed_in": 3,
+   "png_file": "png/dog_dig_sheet.png"
+  },
+  {
+   "file": "dog_lie_sheet.png",
+   "character": "Dog",
+   "animation": "lie",
+   "frame_width": 48,
+   "frame_height": 48,
+   "frames": 2,
+   "sheet_width": 96,
+   "sheet_height": 384,
+   "fps": 2,
+   "playback": "loop",
+   "pivot": {
+    "x": 24,
+    "y": 31
+   },
+   "changed_in": 3,
+   "png_file": "png/dog_lie_sheet.png"
+  },
+  {
+   "file": "spit_fly_sheet.png",
+   "character": "Spitter glob (projectile)",
+   "animation": "fly",
+   "frame_width": 24,
+   "frame_height": 24,
+   "frames": 2,
+   "sheet_width": 48,
+   "sheet_height": 192,
+   "fps": 10,
+   "playback": "loop",
+   "pivot": {
+    "x": 12,
+    "y": 12
+   },
+   "changed_in": 3,
+   "combat": {
+    "note": "pivot is the glob's middle; draw it ~16 px above its ground shadow"
+   },
+   "png_file": "png/spit_fly_sheet.png"
+  }
+ ]
+}

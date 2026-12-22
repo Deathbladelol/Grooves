@@ -17,6 +17,7 @@
   const D = document;
   const TARGETS = [
     "#title .card > ul",
+    "#howto ul", // this game keeps its list folded
     "#menubody > .recipes",
     "#settings .pgbody",
     "ol.board",
@@ -103,18 +104,19 @@
   function layout(el) {
     const s = state(el);
     for (const k of el.querySelectorAll(".pg-off")) k.classList.remove("pg-off");
+    el.style.overflowY = "";
     s.pager.hidden = false;                       // measure with the pager's room taken
     const H = el.clientHeight;
     if (!H || el.scrollHeight <= H + 2 || !el.children.length) {
       s.pager.hidden = true; s.n = 1; s.rows = []; s.units = []; return;
     }
     // group units into rows (grid items on one row share a top), then rows into pages
-    const top0 = el.getBoundingClientRect().top;
+    const box = el.getBoundingClientRect(), top0 = box.top, z = box.height / el.offsetHeight || 1; // z: a menu is measured while it still grows into place
     const rows = [];
     s.units = units(el, H, []);
     for (const k of s.units) {
       const r0 = k.getBoundingClientRect();
-      const t = r0.top - top0, b = r0.bottom - top0;
+      const t = (r0.top - top0) / z, b = (r0.bottom - top0) / z;
       const r = rows.find(r => Math.abs(r.t - t) < 3);
       if (r) { r.items.push(k); r.b = Math.max(r.b, b); } else rows.push({ t, b, items: [k] });
     }
@@ -148,10 +150,16 @@
     show(el, s, 0);
   }
 
+  // one block that is taller than the whole page (very large text on a small phone) can still be scrolled to its end
+  function fitCheck(el) { el.style.overflowY = ""; el.scrollTop = 0; if (el.scrollHeight > el.clientHeight + 2) el.style.overflowY = "auto"; }
+
   function show(el, s, dir) {
     s.page = Math.max(0, Math.min(s.n - 1, s.page));
     const on = new Set(s.rows[s.page] || []);
     for (const k of s.units) k.classList.toggle("pg-off", !on.has(k));
+    for (const k of s.units) { const w = k.parentElement; if (w !== el) w.classList.remove("pg-off"); }
+    for (const k of s.units) { const w = k.parentElement; if (w !== el && ![...w.children].some(c => !c.classList.contains("pg-off"))) w.classList.add("pg-off"); } // a group with nothing on this page takes no room
+    fitCheck(el);
     s.pager.querySelector(".pg-n").textContent = (s.page + 1) + " / " + s.n;
     s.pager.querySelector(".pg-prev").disabled = s.page === 0;
     s.pager.querySelector(".pg-next").disabled = s.page === s.n - 1;
