@@ -148,7 +148,7 @@ static Texture2D MakeTexture(Image img) {
 }
 
 // Photo-scanned surface: colour from NAME.jpg, height (displacement) from NAME_h.jpg packed into alpha.
-static Texture2D LoadPhotoTexture(const char* name) {
+static Image LoadPhotoImage(const char* name) {
     std::string base = std::string("tex/") + name;
 #if defined(__ANDROID__)
     std::vector<std::string> dirs = {""};  // APK assets are read through the asset manager
@@ -174,9 +174,13 @@ static Texture2D LoadPhotoTexture(const char* name) {
         } else {
             for (int i = 0; i < c.width * c.height; ++i) px[i].a = 128;
         }
-        return MakeTexture(c);
+        return c;
     }
-    return Texture2D{};
+    return Image{};
+}
+static Texture2D LoadPhotoTexture(const char* name) {
+    Image c = LoadPhotoImage(name);
+    return c.data ? MakeTexture(c) : Texture2D{};
 }
 
 // The scan's surface detail: normal x / y and roughness from NAME_n.jpg, ambient occlusion (NAME_ao.jpg) in alpha.
@@ -284,108 +288,32 @@ static Image GenRoadImage() {
     return img;
 }
 
-// Foliage atlas, 512 x 256: left half a cluster of broad leaves, right half a fir branch with its stem running
-// from the bottom edge (base) to the top edge (tip). Grey levels are tinted by the vertex colour; the alpha is
-// cut at 0.5. Mip levels are rescaled in alpha so leaves keep their coverage in the distance instead of
-// thinning out, and transparent texels carry the leaf grey so no dark or white fringes bleed in.
-// The foliage atlas: a leaf cluster and a fir branch drawn here, then (in the right half) the impostors, four whole
-// conifers rendered at start-up and passed in as a 512 x 256 image.
+// The foliage atlas (cells: see MeshBuilder), baked from scanned trees into tex/foliage.jpg (colour, normalised to
+// a neutral green that the vertex colour tints) and foliage_h.jpg (cut-out). The bottom right quarter is filled in
+// here with the impostors rendered at start-up. Mip levels are rescaled in alpha so leaves keep their coverage in
+// the distance instead of thinning out.
+static Image foliageBase{};
 static Texture2D GenFoliageTexture(const Image* impostors = nullptr) {
-    const int W = 1024, H = 256;
-    std::vector<float> lum(W * H, 0.0f), alpha(W * H, 0.0f);
-    auto plot = [&](int x, int y, float l, float a) {
-        if (x < 0 || y < 0 || x >= W || y >= H) return;
-        int i = y * W + x;
-        if (a >= alpha[i] - 0.02f) { lum[i] = l; alpha[i] = std::max(alpha[i], a); }
-    };
-    // a soft-edged segment of given thickness
-    auto segment = [&](float x0, float y0, float x1, float y1, float th, float l0, float l1, int clipX0, int clipX1) {
-        int bx0 = (int)std::floor(std::min(x0, x1) - th - 1), bx1 = (int)std::ceil(std::max(x0, x1) + th + 1);
-        int by0 = (int)std::floor(std::min(y0, y1) - th - 1), by1 = (int)std::ceil(std::max(y0, y1) + th + 1);
-        float dx = x1 - x0, dy = y1 - y0, L2 = std::max(dx * dx + dy * dy, 1e-4f);
-        for (int y = by0; y <= by1; ++y)
-            for (int x = std::max(bx0, clipX0); x <= std::min(bx1, clipX1); ++x) {
-                float t = Sat(((x - x0) * dx + (y - y0) * dy) / L2);
-                float ex = x - (x0 + dx * t), ey = y - (y0 + dy * t);
-                float d = std::sqrt(ex * ex + ey * ey);
-                float a = Sat(th - d + 0.5f);
-                if (a > 0) plot(x, y, l0 + (l1 - l0) * t, a);
-            }
-    };
-    Rng rng(4242);
-    // ---- broad leaves (x 0..255): twigs first, then ~70 leaves drawn back to front
-    for (int k = 0; k < 6; ++k) {
-        float a = rng.Range(0.0f, kTwoPi);
-        segment(128, 128, 128 + std::cos(a) * 100, 128 + std::sin(a) * 100, 1.4f, 0.32f, 0.3f, 0, 255);
-    }
-    for (int k = 0; k < 75; ++k) {
-        float rad = 98.0f * std::sqrt(rng.F());
-        float pa = rng.Range(0.0f, kTwoPi);
-        float cx = 128 + std::cos(pa) * rad, cy = 128 + std::sin(pa) * rad;
-        float len = rng.Range(16.0f, 28.0f) * (1.15f - 0.35f * rad / 98.0f), wid = len * rng.Range(0.36f, 0.5f);
-        float ang = pa + rng.Range(-0.7f, 0.7f);
-        float ca = std::cos(ang), sa = std::sin(ang);
-        float tone = rng.Range(0.62f, 1.0f);
-        int R = (int)len + 2;
-        for (int y = (int)cy - R; y <= (int)cy + R; ++y)
-            for (int x = std::max(0, (int)cx - R); x <= std::min(255, (int)cx + R); ++x) {
-                float lx = (x - cx) * ca + (y - cy) * sa, ly = -(x - cx) * sa + (y - cy) * ca;
-                // pointed oval: wide in the middle, narrowing to the tip
-                float t = lx / len;
-                if (t < -0.5f || t > 0.5f) continue;
-                float halfW = wid * 0.5f * std::sqrt(std::max(0.0f, 1.0f - 4.0f * t * t)) * (1.0f - 0.35f * (t + 0.5f));
-                float e = halfW - std::fabs(ly);
-                if (e < -0.5f) continue;
-                float a = Sat(e + 0.5f);
-                float side = ly > 0 ? 1.0f : 0.86f;                       // two halves catch light differently
-                float rib = 1.0f - 0.25f * Sat(1.2f - std::fabs(ly));      // darker midrib
-                float l = tone * side * rib * (0.88f + 0.12f * Sat(e / 3.0f));
-                plot(x, y, l, a);
-            }
-    }
-    // fade the cluster's outline so it reads as a round clump
-    for (int y = 0; y < H; ++y)
-        for (int x = 0; x < 256; ++x) {
-            float d = std::sqrt((x - 128.0f) * (x - 128.0f) + (y - 128.0f) * (y - 128.0f)) / 126.0f;
-            if (d > 0.92f) alpha[y * W + x] *= Sat((1.0f - d) / 0.08f);
+    if (!foliageBase.data) {
+        foliageBase = LoadPhotoImage("foliage");
+        if (!foliageBase.data) {
+            TraceLog(LOG_WARNING, "Dustline: foliage atlas missing");
+            foliageBase = GenImageColor(1024, 512, Color{150, 150, 150, 255});
         }
-    // ---- fir branch (x 256..511): stem bottom -> top with needles sweeping forward, side shoots
-    auto needles = [&](float x0, float y0, float x1, float y1, float baseLen, float th) {
-        float dx = x1 - x0, dy = y1 - y0, L = std::sqrt(dx * dx + dy * dy);
-        float ux = dx / L, uy = dy / L, px = -uy, py = ux;
-        segment(x0, y0, x1, y1, th, 0.34f, 0.42f, 256, 511);
-        for (float s = 0; s < L; s += 1.6f) {
-            float t = s / L;
-            float nl = baseLen * (1.0f - 0.7f * t) * rng.Range(0.75f, 1.1f);
-            for (int side = -1; side <= 1; side += 2) {
-                float sx = x0 + ux * s, sy = y0 + uy * s;
-                float fx = ux * 0.62f + px * side * 0.78f, fy = uy * 0.62f + py * side * 0.78f;
-                float tone = rng.Range(0.6f, 1.0f) * (0.8f + 0.2f * t);
-                segment(sx, sy, sx + fx * nl, sy + fy * nl, 0.8f, tone * 0.7f, tone, 256, 511);
-            }
-        }
-    };
-    needles(384, 252, 384, 6, 30.0f, 2.2f);
-    for (int k = 0; k < 6; ++k) {
-        float t = 0.12f + k * 0.13f;
-        float sy = 252 - t * 246;
-        float side = (k & 1) ? 1.0f : -1.0f;
-        float len = 80.0f * (1.0f - t * 0.8f);
-        needles(384, sy, 384 + side * len * 0.75f, sy - len * 0.66f, 20.0f * (1.0f - t * 0.6f), 1.3f);
+#if defined(DUSTLINE_LIGHT)
+        ImageResize(&foliageBase, 1024, 512);
+#endif
     }
-    // ---- image with coverage-preserving mips
-    Image img = GenImageColor(W, H, BLANK);
+    Image img = ImageCopy(foliageBase);
+    const int W = img.width, H = img.height;
     Color* px = (Color*)img.data;
-    for (int i = 0; i < W * H; ++i) {
-        float l = alpha[i] > 0.01f ? lum[i] : 0.62f;
-        unsigned char c = (unsigned char)Clampf(l * 255.0f, 0, 255);
-        px[i] = Color{c, c, c, (unsigned char)Clampf(alpha[i] * 255.0f, 0, 255)};
-    }
-    if (impostors && impostors->data && impostors->width == 512 && impostors->height == H &&
-        impostors->format == PIXELFORMAT_UNCOMPRESSED_R8G8B8A8) {
+    if (impostors && impostors->data && impostors->format == PIXELFORMAT_UNCOMPRESSED_R8G8B8A8) {
         const Color* ip = (const Color*)impostors->data;
-        for (int y = 0; y < H; ++y)
-            for (int x = 0; x < 512; ++x) px[y * W + 512 + x] = ip[y * 512 + x];
+        for (int y = 0; y < H / 2; ++y)
+            for (int x = 0; x < W / 2; ++x)
+                px[(y + H / 2) * W + W / 2 + x] = ip[(y * impostors->height / (H / 2)) * impostors->width + x * impostors->width / (W / 2)];
+        UnloadImage(foliageBase);   // the second and last use
+        foliageBase = Image{};
     }
     ImageMipmaps(&img);
     auto coverage = [](const Color* d, int n, float scale) {
@@ -413,7 +341,7 @@ static Texture2D GenFoliageTexture(const Image* impostors = nullptr) {
     }
     Texture2D t = LoadTextureFromImage(img);
     UnloadImage(img);
-    SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR);
+    SetTextureFilter(t, TEXTURE_FILTER_ANISOTROPIC_4X);
     SetTextureWrap(t, TEXTURE_WRAP_CLAMP);
     return t;
 }
@@ -1894,7 +1822,8 @@ void Renderer::BakeImpostors() {
     Material mat = LoadMaterialDefault();
     mat.shader = bake;
     mat.maps[MATERIAL_MAP_DIFFUSE].texture = leafTex;
-    const int SW = 128, SH = 256;
+    const int SW = foliageBase.width / 8, SH = foliageBase.height / 2;
+    if (SW <= 0) return;
     RenderTexture2D rt = LoadRenderTexture(SW * 4, SH);
     if (rt.id == 0) {
         UnloadShader(bake);
@@ -1903,7 +1832,7 @@ void Renderer::BakeImpostors() {
     }
     Theme th{};
     th.trunk = Rgb(150, 132, 112);
-    th.leafA = th.leafB = Rgb(200, 200, 200);
+    th.leafA = th.leafB = Rgb(225, 225, 225);
     th.snowyTrees = false;
     BeginTextureMode(rt);
     ClearBackground(BLANK);

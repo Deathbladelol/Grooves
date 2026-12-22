@@ -13,3 +13,6 @@ concrete  concrete_wall_008   Dario Barresi, Charlotte Baglioni
 brick     brick_wall_02       Dimitrios Savva
 bark      bark_brown_02       Rob Tuytel
 plaster   plastered_wall_02   Charlotte Baglioni
+
+foliage.jpg / foliage_h.jpg: cut-outs rendered from Poly Haven scanned plants (CC0) by tools/foliage/bake.py:
+fir_tree_01, fern_02, tree_small_02

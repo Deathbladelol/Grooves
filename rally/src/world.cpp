@@ -1654,7 +1654,7 @@ void World::BuildScenery(Rng& rng, bool meshes) {
             if (impostors) {
                 // an impostor: one of the four conifers rendered into the foliage atlas, on two crossed cards
                 if (t.snowyTrees) leaf = ColorMix(leaf, Rgb(236, 240, 248), 0.45f);
-                float u0 = MeshBuilder::kImpU0 + MeshBuilder::kImpW * (float)fr.Int(0, 3);
+                MeshBuilder::Cell cell = MeshBuilder::Impostor(fr.Int(0, 3));
                 float a = fr.Range(0.0f, kPi);
                 Vector3 c{x, y - 0.4f + h * (MeshBuilder::kImpBottom + MeshBuilder::kImpTop) * 0.5f, z};
                 Vector3 v{0, h * (MeshBuilder::kImpTop - MeshBuilder::kImpBottom) * 0.5f, 0};
@@ -1662,7 +1662,7 @@ void World::BuildScenery(Rng& rng, bool meshes) {
                     float ak = a + k * kPi * 0.5f;
                     Vector3 u{std::cos(ak) * h * MeshBuilder::kImpHalfW, 0, std::sin(ak) * h * MeshBuilder::kImpHalfW};
                     Vector3 n = Vector3Normalize({-std::sin(ak) * 0.6f, 0.8f, std::cos(ak) * 0.6f});
-                    foliage[region(x, z)].Card(c, u, v, n, u0, u0 + MeshBuilder::kImpW, leaf, 0.0f);
+                    foliage[region(x, z)].Card(c, u, v, n, cell, leaf, 0.0f);
                 }
                 continue;
             }
@@ -1738,9 +1738,9 @@ void World::BuildScenery(Rng& rng, bool meshes) {
                         Vector3 v = Vector3Scale(Vector3Subtract(tip, p), 0.5f);
                         float tilt = vr.Range(0.2f, 0.6f);
                         Vector3 w = Vector3Normalize(Vector3Add(Vector3Scale(sideV, std::cos(tilt)), {0, std::sin(tilt), 0}));
-                        Vector3 u = Vector3Scale(w, size * 0.34f);
+                        Vector3 u = Vector3Scale(w, size * 0.26f);
                         Vector3 nrm = Vector3Normalize(Vector3Add({0, 1, 0}, Vector3Scale(dir, 0.4f)));
-                        mb.Card(mid, u, v, nrm, MeshBuilder::kFirU0, MeshBuilder::kFirU1, dusty(ColorScale(fc, 1.15f)), 0.5f);
+                        mb.Card(mid, u, v, nrm, MeshBuilder::kFern, dusty(ColorScale(fc, 1.15f)), 0.5f);
                     }
                 } else {
                     // a few loose stones
@@ -2034,43 +2034,67 @@ void World::FlushChunks(std::vector<MeshBuilder>& props, std::vector<MeshBuilder
     }
 }
 
-// A conifer: tall trunk with stacked drooping branch tiers, denser and darker towards the core. h is the base
-// height (before its random stretch); returns the final height.
+// A conifer made of branches cut from a scanned fir: a bark trunk, branches spiralling up it (long and drooping at
+// the bottom, short and rising near the top) and the scan's own treetop. h is the base height (before its random
+// stretch); returns the final height.
 float BuildConifer(MeshBuilder& mb, float x, float y, float z, float h, const Theme& t, Rng& rng) {
     h *= rng.Range(1.0f, 1.35f);
     Color trunk = ColorScale(t.trunk, rng.Range(0.75f, 1.1f));
-    mb.Cylinder({x, y - 0.3f, z}, {x, y + h * 0.92f, z}, 0.24f + h * 0.008f, 0.06f, 6, trunk, false, false);
+    float girth = 0.13f + h * 0.011f;
+    mb.Cylinder({x, y - 0.3f, z}, {x, y + h * 0.9f, z}, girth, 0.05f, 7, trunk, false, false);
+    mb.Cone({x, y - 0.25f, z}, {x, y + 1.1f, z}, girth * 1.9f, 6, ColorScale(trunk, 0.8f), trunk, false);
     Color leaf = ColorMix(t.leafA, t.leafB, rng.F());
-    leaf = ColorScale(leaf, rng.Range(0.8f, 1.05f));
+    leaf = ColorScale(leaf, rng.Range(0.9f, 1.2f));
 #if defined(DUSTLINE_LIGHT)
-    const int tiers = 5, spikes = 7;
+    const int branches = 34;
+    const bool bend = false;
 #else
-    const int tiers = 7, spikes = 8;
+    const int branches = 46;
+    const bool bend = true;
 #endif
-    float start = h * rng.Range(0.22f, 0.34f);
-    float rot = rng.Range(0.0f, kTwoPi);
-    for (int k = 0; k < tiers; ++k) {
-        float f = (float)k / (tiers - 1);  // 0 bottom .. 1 top
-        float by = y + start + (h - start) * f * 0.93f;
-        float r = (h * 0.23f) * (1.0f - f * 0.85f) * rng.Range(0.9f, 1.1f) + 0.25f;
-        float th = (h - start) / tiers * 1.35f;
-        Color inner = ColorScale(leaf, 0.45f + 0.2f * f);
-        Color tip = ColorScale(leaf, 1.0f + 0.15f * f);
+    float start = h * rng.Range(0.07f, 0.26f);      // where the living crown begins
+    float full = h * rng.Range(0.19f, 0.25f);        // its radius near the bottom
+    float topLen = std::min(h * 0.24f, 3.2f);        // the treetop card
+    float a = rng.Range(0.0f, kTwoPi);
+    Color white = Rgb(236, 240, 248);
+    for (int k = 0; k < branches; ++k) {
+        float f = (k + rng.Range(-0.4f, 0.4f)) / (branches - 1);  // 0 bottom .. 1 top
+        f = Sat(f);
+        // more branches low down, where the crown is wide
+        float g = 0.45f * f + 0.55f * f * f;
+        float by = start + (h - topLen * 0.8f - start) * g;
+        a += 2.39996f + rng.Range(-0.35f, 0.35f);    // golden angle, as shoots grow
+        Vector3 d{std::cos(a), 0, std::sin(a)};
+        // crown outline: fullest a little above its foot, tapering to the top
+        float hf = (by - start) / (h - start);
+        float r = full * std::pow(1.0f - hf, 0.8f) * (0.72f + 0.28f * Sat(hf * 6.0f)) + 0.35f;
+        float len = r * rng.Range(0.78f, 1.22f);
+        float rise0 = -0.32f + 0.75f * hf + rng.Range(-0.1f, 0.1f), rise1 = rise0 + rng.Range(-0.05f, 0.4f);
+        Vector3 out = Vector3Normalize({d.x, 0.15f + 0.5f * hf, d.z});
+        Color tip = ColorScale(leaf, rng.Range(0.82f, 1.15f) * (0.86f + 0.24f * hf));
+        Color inner = ColorScale(leaf, 0.34f + 0.3f * hf);
         if (t.snowyTrees) {
-            tip = ColorMix(tip, Rgb(236, 240, 248), rng.Range(0.45f, 0.8f));
-            inner = ColorMix(inner, Rgb(200, 208, 220), 0.35f);
+            tip = ColorMix(tip, white, rng.Range(0.35f, 0.75f));
+            inner = ColorMix(inner, white, 0.12f);
         }
-        Color under = ColorScale(leaf, 0.35f);
-        // a dense dark core, then needle-textured branch cards reaching out past it
-        mb.PineTier({x, by, z}, th, r * 0.62f, spikes, r * 0.2f, rot + k * 0.7f, ColorScale(inner, 0.8f),
-                    ColorScale(tip, 0.75f), under, rng);
-        for (int b = 0; b < spikes; ++b) {
-            float a = rot + k * 0.7f + kTwoPi * (b + 0.5f) / spikes + rng.Range(-0.2f, 0.2f);
-            Vector3 d{std::cos(a), 0, std::sin(a)};
-            float len = r * rng.Range(0.95f, 1.18f);
-            Vector3 base{x + d.x * 0.15f, by + th * 0.3f, z + d.z * 0.15f};
-            Color bc = ColorScale(tip, rng.Range(0.8f, 1.05f));
-            mb.FirBranch(base, d, len, len * rng.Range(0.25f, 0.45f), (b & 1) ? 0.75f : -0.75f, bc);
+        Vector3 base{x + d.x * 0.05f, y + by, z + d.z * 0.05f};
+        int c = rng.Int(0, 3);
+        float tilt = rng.Range(0.12f, 0.45f) * ((k & 1) ? 1.0f : -1.0f);
+        mb.FirBranch(base, d, len, rise0, rise1, tilt, len * 0.3f, MeshBuilder::FirTop(c), bend, out, inner, tip);
+        // the same branch seen from the side, so the crown is as full from eye level as from above
+        mb.FirBranch(base, d, len * 0.97f, rise0, rise1, 1.35f + rng.Range(-0.25f, 0.25f), len * 0.27f, MeshBuilder::FirSide(c), false, out,
+                     ColorScale(inner, 0.9f), ColorScale(tip, 0.88f));
+    }
+    // the treetop on two crossed cards
+    {
+        float r = rng.Range(0.0f, kPi);
+        Color tip = ColorScale(leaf, 1.08f), low = ColorScale(leaf, 0.7f);
+        if (t.snowyTrees) { tip = ColorMix(tip, white, 0.6f); low = ColorMix(low, white, 0.25f); }
+        for (int k = 0; k < 2; ++k) {
+            float ak = r + k * kPi * 0.5f;
+            Vector3 u{std::cos(ak) * topLen * 0.33f, 0, std::sin(ak) * topLen * 0.33f};
+            Vector3 n{-std::sin(ak) * 0.5f, 0.8f, std::cos(ak) * 0.5f};
+            mb.Card({x, y + h - topLen * 0.5f, z}, u, {0, topLen * 0.5f, 0}, n, n, MeshBuilder::kTreeTop, low, tip, 0.35f);
         }
     }
     return h;

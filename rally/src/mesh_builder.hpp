@@ -120,95 +120,90 @@ public:
         }
     }
 
-    // One drooping, star shaped branch tier of a conifer: a jagged skirt of `spikes` branch tips
-    // around a raised centre, with a darker underside. Normals lean outwards for soft foliage lighting.
-    void PineTier(Vector3 c, float th, float r, int spikes, float droop, float rot, Color inner, Color tip, Color under, Rng& rng) {
-        Vector3 apex{c.x, c.y + th, c.z};
-        Vector3 low{c.x, c.y + th * 0.05f, c.z};
-        std::vector<Vector3> tips(spikes), notch(spikes), tipN(spikes), notchN(spikes);
-        std::vector<Color> tipC(spikes);
-        for (int k = 0; k < spikes; ++k) {
-            float a = rot + kTwoPi * k / spikes + rng.Range(-0.18f, 0.18f);
-            float an = rot + kTwoPi * (k + 0.5f) / spikes;
-            float rr = r * rng.Range(0.82f, 1.12f);
-            Vector3 d{std::cos(a), 0, std::sin(a)}, dn{std::cos(an), 0, std::sin(an)};
-            tips[k] = {c.x + d.x * rr, c.y - droop * rng.Range(0.7f, 1.2f), c.z + d.z * rr};
-            notch[k] = {c.x + dn.x * r * 0.52f, c.y + th * 0.22f, c.z + dn.z * r * 0.52f};
-            tipN[k] = Vector3Normalize({d.x, 0.75f, d.z});
-            notchN[k] = Vector3Normalize({dn.x * 0.6f, 1.0f, dn.z * 0.6f});
-            tipC[k] = ColorScale(tip, rng.Range(0.85f, 1.12f));
-        }
-        Vector3 up{0, 1, 0};
-        for (int k = 0; k < spikes; ++k) {
-            int k1 = (k + 1) % spikes;
-            int km = (k + spikes - 1) % spikes;
-            TriN(apex, notch[km], tips[k], up, notchN[km], tipN[k], inner, inner, tipC[k]);
-            TriN(apex, tips[k], notch[k], up, tipN[k], notchN[k], inner, tipC[k], inner);
-            Vector3 dn{0, -1, 0};
-            TriN(low, tips[k1], tips[k], dn, Vector3Normalize({tipN[k1].x, -0.6f, tipN[k1].z}),
-                 Vector3Normalize({tipN[k].x, -0.6f, tipN[k].z}), under, under, ColorScale(under, 1.2f));
-        }
-    }
-
-    // ---- foliage cards: alpha-tested quads that sample the foliage atlas. Their texture coordinates are offset
-    // by +2 so the shader can tell them from solid triangles (whose coordinates stay within 0..1).
-    // Atlas regions: kLeafUV = a cluster of broad leaves, kFirUV = a drooping fir branch (stem along +v), then
-    // four impostors: whole conifers rendered from the side at start-up (stand-ins for distant trees)
-    static constexpr float kLeafU0 = 0.0f, kLeafU1 = 0.25f, kFirU0 = 0.25f, kFirU1 = 0.5f;
-    static constexpr float kImpU0 = 0.5f, kImpW = 0.125f;
+    // Atlas cells, baked from scanned trees (tools/foliage/bake.py). Top half: four fir branches seen from above, two
+    // from the side (the stem runs bottom to top), a treetop and a fern frond. Bottom half: two bunches of broad
+    // leaves, then four impostors: whole conifers rendered from the side at start-up (stand-ins for distant trees).
+    struct Cell { float u0, u1, v0, v1; };
+    static constexpr Cell FirTop(int k) { return {0.125f * (k & 3), 0.125f * (k & 3) + 0.125f, 0.0f, 0.5f}; }
+    static constexpr Cell FirSide(int k) { return {0.5f + 0.125f * (k & 1), 0.625f + 0.125f * (k & 1), 0.0f, 0.5f}; }
+    static constexpr Cell kTreeTop{0.75f, 0.875f, 0.0f, 0.5f}, kFern{0.875f, 1.0f, 0.0f, 0.5f};
+    static constexpr Cell LeafBunch(int k) { return {0.25f * (k & 1), 0.25f * (k & 1) + 0.25f, 0.5f, 1.0f}; }
+    static constexpr Cell Impostor(int k) { return {0.5f + 0.125f * (k & 3), 0.625f + 0.125f * (k & 3), 0.5f, 1.0f}; }
     // the impostor's frame around a tree of height h standing at the origin: x within +-kImpHalfW * h, y from
     // kImpBottom * h to kImpTop * h
     static constexpr float kImpHalfW = 0.3f, kImpBottom = -0.02f, kImpTop = 1.02f;
     // Quad centred at c spanned by half-axes u and v, lit with normal n. `sway` (0..1) bends the top edge.
-    void Card(Vector3 c, Vector3 u, Vector3 v, Vector3 n, float u0, float u1, Color color, float sway = 0.0f) {
-        Color top = color;
-        top.a = (unsigned char)(255 - (int)(Sat(sway) * 60.0f));
+    void Card(Vector3 c, Vector3 u, Vector3 v, Vector3 n, Cell uv, Color color, float sway = 0.0f) {
+        Card(c, u, v, n, n, uv, color, color, sway);
+    }
+    // the same with its own normal and colour at the bottom (n0, c0) and the top (n1, c1)
+    void Card(Vector3 c, Vector3 u, Vector3 v, Vector3 n0, Vector3 n1, Cell uv, Color c0, Color c1, float sway) {
+        c1.a = (unsigned char)(255 - (int)(Sat(sway) * 60.0f));
         Vector3 p00 = Vector3Subtract(Vector3Subtract(c, u), v), p10 = Vector3Subtract(Vector3Add(c, u), v);
         Vector3 p11 = Vector3Add(Vector3Add(c, u), v), p01 = Vector3Add(Vector3Subtract(c, u), v);
-        const float e = 0.004f;
-        Vector2 t00{2.0f + u0 + e, 2.0f + 1.0f - e}, t10{2.0f + u1 - e, 2.0f + 1.0f - e};
-        Vector2 t11{2.0f + u1 - e, 2.0f + e}, t01{2.0f + u0 + e, 2.0f + e};
-        // front face along n (the renderer draws foliage double sided)
+        const float e = 0.0015f;
+        Vector2 t00{2.0f + uv.u0 + e, 2.0f + uv.v1 - e}, t10{2.0f + uv.u1 - e, 2.0f + uv.v1 - e};
+        Vector2 t11{2.0f + uv.u1 - e, 2.0f + uv.v0 + e}, t01{2.0f + uv.u0 + e, 2.0f + uv.v0 + e};
+        // front face along the normal (the renderer draws foliage double sided)
         Vector3 fn = Vector3CrossProduct(Vector3Subtract(p10, p00), Vector3Subtract(p01, p00));
-        if (Vector3DotProduct(fn, n) < 0) { std::swap(p10, p01); std::swap(t10, t01); }
-        Color ctop = top, cbot = color;
-        Vert(p00, n, t00, cbot); Vert(p10, n, t10, cbot); Vert(p11, n, t11, ctop);
-        Vert(p00, n, t00, cbot); Vert(p11, n, t11, ctop); Vert(p01, n, t01, ctop);
+        if (Vector3DotProduct(fn, n1) >= 0) {
+            Vert(p00, n0, t00, c0); Vert(p10, n0, t10, c0); Vert(p11, n1, t11, c1);
+            Vert(p00, n0, t00, c0); Vert(p11, n1, t11, c1); Vert(p01, n1, t01, c1);
+        } else {
+            Vert(p00, n0, t00, c0); Vert(p11, n1, t11, c1); Vert(p10, n0, t10, c0);
+            Vert(p00, n0, t00, c0); Vert(p01, n1, t01, c1); Vert(p11, n1, t11, c1);
+        }
     }
-    // A broadleaf crown: a darker solid core for body and `cards` leaf clusters scattered over its surface,
-    // each facing outward (spherical normals give the soft, rounded shading of real canopies).
-    void LeafCrown(Vector3 c, Vector3 scale, int cards, Rng& rng, Color color, float coreShade = 0.55f) {
-        Blob(c, Vector3Scale(scale, 0.72f), 0.25f, rng, ColorScale(color, coreShade));
+    // A broadleaf crown: bunches of real leaves over its surface, each facing outward (spherical normals give the
+    // soft, rounded shading of real canopies), around a few dark ones that fill the inside.
+    void LeafCrown(Vector3 c, Vector3 scale, int cards, Rng& rng, Color color, float coreShade = 0.42f) {
+        float rot0 = rng.Range(0.0f, kPi);
+        for (int k = 0; k < 3; ++k) {
+            float a = rot0 + k * kPi / 3.0f;
+            Vector3 u{std::cos(a) * scale.x, 0, std::sin(a) * scale.z}, v{0, scale.y, 0};
+            Card(c, u, v, {0, 0.6f, 0}, {0, 1, 0}, LeafBunch(k), ColorScale(color, coreShade * 0.8f), ColorScale(color, coreShade * 1.4f), 0.2f);
+        }
         for (int k = 0; k < cards; ++k) {
             float a = rng.Range(0.0f, kTwoPi), y = rng.Range(-0.55f, 0.95f);
             float rr = std::sqrt(std::max(0.0f, 1.0f - y * y));
             Vector3 d{std::cos(a) * rr, y, std::sin(a) * rr};
-            Vector3 p{c.x + d.x * scale.x * 0.82f, c.y + d.y * scale.y * 0.82f, c.z + d.z * scale.z * 0.82f};
+            Vector3 p{c.x + d.x * scale.x * 0.66f, c.y + d.y * scale.y * 0.66f, c.z + d.z * scale.z * 0.66f};
             Vector3 n = Vector3Normalize(Vector3Add(d, {0, 0.25f, 0}));
-            // a random in-plane orientation, tilted partly towards the viewer-independent outward direction
             Vector3 ref = std::fabs(n.y) < 0.9f ? Vector3{0, 1, 0} : Vector3{1, 0, 0};
             Vector3 t1 = Vector3Normalize(Vector3CrossProduct(n, ref)), t2 = Vector3CrossProduct(n, t1);
-            float rot = rng.Range(0.0f, kTwoPi), sz = std::max(scale.x, scale.y) * rng.Range(0.42f, 0.62f);
+            float rot = rng.Range(0.0f, kTwoPi), sz = std::max(scale.x, scale.y) * rng.Range(0.62f, 0.85f);
             Vector3 u = Vector3Scale(Vector3Add(Vector3Scale(t1, std::cos(rot)), Vector3Scale(t2, std::sin(rot))), sz);
             Vector3 v = Vector3Scale(Vector3Add(Vector3Scale(t1, -std::sin(rot)), Vector3Scale(t2, std::cos(rot))), sz);
-            // lean the card off the surface a little so it reads from the side too
-            v = Vector3Add(v, Vector3Scale(n, sz * 0.35f));
-            Color cc = ColorScale(color, rng.Range(0.82f, 1.15f));
-            Card(p, u, v, n, kLeafU0, kLeafU1, cc, 0.6f);
+            // lean the card off the surface so it reads from the side too
+            v = Vector3Add(v, Vector3Scale(n, sz * 0.45f));
+            Color cc = ColorScale(color, rng.Range(0.82f, 1.15f) * (0.78f + 0.27f * Sat(0.5f + 0.5f * d.y)));
+            Card(p, u, v, n, LeafBunch(k), cc, 0.6f);
         }
     }
-    // A fir branch reaching out from the trunk at c in direction d (horizontal unit), drooping, `len` long.
-    void FirBranch(Vector3 c, Vector3 d, float len, float droop, float tilt, Color color) {
+    // A fir branch reaching out from the trunk at c in direction d (horizontal unit): it leaves the trunk at slope
+    // `rise0` and bends to `rise1` towards the tip. `tilt` rolls it round its stem; `out` is the crown's outward
+    // normal there. Dark at the trunk, full colour at the tip.
+    void FirBranch(Vector3 c, Vector3 d, float len, float rise0, float rise1, float tilt, float halfW, Cell uv, bool bend,
+                   Vector3 out, Color inner, Color tip) {
         Vector3 side{-d.z, 0, d.x};
-        Vector3 up{0, 1, 0};
-        // the card's stem runs along v (from base to tip); u spans its width, tilted so it is never edge-on
-        Vector3 tip = Vector3Add(Vector3Add(c, Vector3Scale(d, len)), {0, -droop, 0});
-        Vector3 mid = Vector3Scale(Vector3Add(c, tip), 0.5f);
-        Vector3 v = Vector3Scale(Vector3Subtract(tip, c), 0.5f);
-        Vector3 w = Vector3Normalize(Vector3Add(Vector3Scale(side, std::cos(tilt)), Vector3Scale(up, std::sin(tilt))));
-        Vector3 u = Vector3Scale(w, len * 0.36f);
-        Vector3 n = Vector3Normalize(Vector3Add(Vector3Scale(d, 0.6f), {0, 0.8f, 0}));
-        Card(mid, u, v, n, kFirU0, kFirU1, color, 0.5f);
+        Vector3 w = Vector3Normalize(Vector3Add(Vector3Scale(side, std::cos(tilt)), {0, std::sin(tilt), 0}));
+        Vector3 u = Vector3Scale(w, halfW);
+        Vector3 n0 = Vector3Normalize(Vector3Add(out, {0, 0.35f, 0}));
+        Vector3 n1 = Vector3Normalize(Vector3Add(out, {0, 0.75f, 0}));
+        if (!bend) {
+            Vector3 v{d.x * len * 0.5f, len * (rise0 + rise1) * 0.25f, d.z * len * 0.5f};
+            Card(Vector3Add(c, v), u, v, n0, n1, uv, inner, tip, 0.45f);
+            return;
+        }
+        float vm = 0.5f * (uv.v0 + uv.v1);
+        Vector3 v0{d.x * len * 0.25f, len * rise0 * 0.25f, d.z * len * 0.25f};
+        Vector3 v1{d.x * len * 0.25f, len * rise1 * 0.25f, d.z * len * 0.25f};
+        Vector3 mid = Vector3Add(c, Vector3Scale(v0, 2.0f));
+        Color cm = ColorMix(inner, tip, 0.6f);
+        Vector3 nm = Vector3Normalize(Vector3Add(n0, n1));
+        // (the shared edge must not move apart in the wind, so the inner half stands still and the outer bends)
+        Card(Vector3Add(c, v0), u, v0, n0, nm, {uv.u0, uv.u1, vm, uv.v1}, inner, cm, 0.0f);
+        Card(Vector3Add(mid, v1), u, v1, nm, n1, {uv.u0, uv.u1, uv.v0, vm}, cm, tip, 0.45f);
     }
 
     // Low poly jittered rock / blob (subdivided octahedron, flat shaded).

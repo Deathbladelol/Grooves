@@ -191,6 +191,7 @@ struct LaunchOptions {
     std::string screen;  // capture a menu screen instead of racing (garage, champ, podium)
     int carClass = -1;   // force a car class (testing)
     int tod = -1;        // force a time of day (testing)
+    std::string beauty;  // capture views without driving (testing): "dist,lat,height,yaw,pitch,fov;..." in m and degrees
     std::string event;   // start a tarmac event instead (testing): street, track, drift
 };
 
@@ -276,6 +277,7 @@ private:
     void DrawExtras(const CarPose& pose, bool replay);
     void SetupPost();
     void EnterPhoto(Screen from);
+    bool TickBeauty();
     void UpdatePhoto(float dt);
     void DrawPhoto();
     float BoltFlash() const;
@@ -3740,6 +3742,7 @@ bool Game::Tick() {
         }
         return true;
     }
+    if (!opts.beauty.empty()) return TickBeauty();
     if (opts.autotest > 0 && screen == Screen::Title && ++autotestFrames == 120) {
         Image img = LoadImageFromScreen();
         ExportImage(img, (opts.shots + "_title.png").c_str());
@@ -3752,6 +3755,50 @@ bool Game::Tick() {
     return true;
 }
 
+
+// Test captures: the photo camera is put at each view in turn, given a few frames for the temporal passes to settle,
+// and saved. The car stands on the road 9 m ahead of the first view.
+bool Game::TickBeauty() {
+    static size_t at = 0;
+    static int n = 0, frames = 0;
+    if (frames == 0) StartRace();
+    if (frames > 0 && frames < 14) { ++frames; return true; }
+    const int settle = std::getenv("DL_SETTLE") ? std::atoi(std::getenv("DL_SETTLE")) : 14;
+    int k = frames == 0 ? 0 : (frames - 14) % settle;
+    ++frames;
+    if (frames == 1) return true;
+    if (k == 0) {
+        float v[6] = {40, 0, 1.6f, 0, 0, 60};
+        std::string one = opts.beauty.substr(at, opts.beauty.find(';', at) - at);
+        std::sscanf(one.c_str(), "%f,%f,%f,%f,%f,%f", v, v + 1, v + 2, v + 3, v + 4, v + 5);
+        Vector3 t = world.TangentAt(v[0]);
+        Vector3 cp = world.PointAt(v[0] + 9.0f, 1.2f);
+        cp.y = world.Height(cp.x, cp.z) + 0.62f;
+        car.Reset(cp, world.TangentAt(v[0] + 9.0f));
+        photoPos = world.PointAt(v[0], v[1]);
+        photoPos.y = world.Height(photoPos.x, photoPos.z) + v[2];
+        Vector3 pp = photoPos;
+        screen = Screen::Pause;
+        EnterPhoto(Screen::Pause);
+        photoPos = pp;
+        photoYaw = std::atan2(t.x, t.z) + v[3] * DEG2RAD;
+        photoPitch = v[4] * DEG2RAD;
+        photoFov = v[5];
+        photoAperture = 0;
+        photoFilter = 0;
+        photoHideUi = true;
+    }
+    if (k == settle - 1) {
+        rlDrawRenderBatchActive();
+        Image img = LoadImageFromScreen();
+        ExportImage(img, (opts.shots + "_b" + std::to_string(n++) + ".png").c_str());
+        UnloadImage(img);
+        at = opts.beauty.find(';', at);
+        if (at == std::string::npos) return false;
+        ++at;
+    }
+    return true;
+}
 
 // =============================================================================
 // Car classes, championship, garage, podium
@@ -4997,6 +5044,7 @@ int main(int argc, char** argv) {
         else if (a == "--class") o.carClass = std::atoi(next("0"));
         else if (a == "--tod") o.tod = std::atoi(next("0"));
         else if (a == "--trial") o.mode = 0;
+        else if (a == "--beauty") { o.beauty = next("40,0,1.6,0,0,60"); if (o.autotest <= 0) o.autotest = 1; }
         else if (a == "--event") o.event = next("street");
         else if (a == "--engine-wav") o.engineWav = next("engine.wav");
         else if (a == "--cam") o.cam = std::atoi(next("0")) % 4;
