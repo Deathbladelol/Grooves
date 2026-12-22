@@ -69,4 +69,4 @@ ABTN.addEventListener('pointerup', aUp); ABTN.addEventListener('pointercancel', 
 // first fight on a touch screen: say the A button can aim
 let aTold = false;
 setInterval(() => { if (aTold || !G || !running || paused || !document.body.classList.contains('touch') || G.x.tipAim || !G.ctx || G.ctx.fn !== attack) return; aTold = true; toast('Tip: drag the A button to aim your attacks'); }, 1000);
-XT.aim = { as: () => AS && { ...AS, now: performance.now() }, touch: () => AS && { ...AS },  scr: (x, y) => { const r = cv.getBoundingClientRect(); return [r.left + (x - camX) * SC, r.top + (y - camY) * SC]; }, AIM, aimOn, aimAssist, meleeTurn, face: () => G && [G.p.fx, G.p.fy, pdir(G.p)] };
+XT.aim = { as: () => AS && { ...AS, now: performance.now() }, touch: () => AS && { ...AS },  scr: (x, y) => { const r = cv.getBoundingClientRect(), s = camW2S(x, y); return [r.left + s[0], r.top + s[1]]; }, AIM, aimOn, aimAssist, meleeTurn, face: () => G && [G.p.fx, G.p.fy, pdir(G.p)] };

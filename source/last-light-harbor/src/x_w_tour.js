@@ -59,6 +59,7 @@ function tourRect(s) {
     const x0 = Math.min(...rs.map(r => r.left)), y0 = Math.min(...rs.map(r => r.top)), x1 = Math.max(...rs.map(r => r.right)), y1 = Math.max(...rs.map(r => r.bottom));
     return { x: x0 - f.left - 5, y: y0 - f.top - 5, w: x1 - x0 + 10, h: y1 - y0 + 10 };
   }
+  if (s.w && camActive()) { const [wx, wy] = s.w(), [cx, cy] = camW2S(wx, wy), r = s.r * SC; return { x: cx - r - 4, y: cy - r - 4, w: r * 2 + 8, h: r * 2 + 8, round: 1 }; }
   if (s.w) { const [wx, wy] = s.w(), r = s.r * SC; return { x: (wx - camX) * SC - r - 4, y: (wy - camY) * SC - r - 4, w: r * 2 + 8, h: r * 2 + 8, round: 1 }; }
   return null;
 }

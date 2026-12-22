@@ -248,7 +248,7 @@ function drawMate(L) {
       if (backDir(d)) wpn(); if (!drawHero(R, R.y, { mate: true, fx: R.hx / hn, fy: R.hy / hn, moving: R.mv > 0 ? 1 : 0, noShadow: true })) feet8('mate', R.x, R.y - bob, d); if (!backDir(d)) wpn(); }
     if (R.pmax) { const w = 12, k = R.php / R.pmax; ctx.fillStyle = '#2b2a33'; ctx.fillRect(Math.round(R.x) - w / 2 - 1, Math.round(R.y) - 23, w + 2, 3); ctx.fillStyle = k > .4 ? '#9cc47f' : '#e5484d'; ctx.fillRect(Math.round(R.x) - w / 2, Math.round(R.y) - 22, Math.max(1, Math.round(w * k)), 1); }
   }]);
-  const rc = cv.getBoundingClientRect(), fr = $('frame').getBoundingClientRect(), sx = rc.left - fr.left + (R.x - camX) * rc.width / VW, sy = rc.top - fr.top + (R.y - 26 - camY) * rc.height / VH;
+  const [sx, sy] = camW2S(R.x, R.y - 26);
   tag.hidden = false; const nm = cleanName(COOP.mp?.n); if (tag.textContent !== nm) tag.textContent = nm; tag.style.transform = `translate(${Math.round(sx)}px,${Math.round(sy)}px) translate(-50%,-100%)`;
 }
 function coopMini(g) { if (REM && COOP.mate && REM.layer === 0 && G.p.layer === 0) { g.fillStyle = Math.floor(time * 3) % 2 ? '#ff9a2e' : '#ffffff'; g.fillRect((REM.x / MMS | 0) - 1, (REM.y / MMS | 0) - 1, 3, 3); } }

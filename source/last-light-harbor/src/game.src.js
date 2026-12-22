@@ -729,7 +729,7 @@ frame.addEventListener('pointerdown', e => {
   const el = $('stick'); el.style.display = 'block'; el.style.left = stick.ox + 'px'; el.style.top = stick.oy + 'px'; el.firstChild.style.transform = '';
   frame.setPointerCapture?.(e.pointerId);
 });
-function mouseAt(e) { const r = cv.getBoundingClientRect(); mouse.x = (e.clientX - r.left) / SC; mouse.y = (e.clientY - r.top) / SC; mouse.on = true; }
+function mouseAt(e) { const r = cv.getBoundingClientRect(); mouse.x = (e.clientX - r.left) / SC; mouse.y = (e.clientY - r.top) / SC; mouse.cx = e.clientX - r.left; mouse.cy = e.clientY - r.top; if (camActive()) { const [x, y] = camS2W(mouse.cx, mouse.cy); mouse.x = x - camX; mouse.y = y - camY; } mouse.on = true; }
 frame.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !e.target.closest('button,.over')) { mouseAt(e); AIM.mt = performance.now(); } });
 frame.addEventListener('contextmenu', e => { if (running && !e.target.closest('.over,button,input')) e.preventDefault(); });
 frame.addEventListener('pointerleave', () => { mouse.on = false; mouse.down = false; });
@@ -1457,8 +1457,8 @@ function drawBoat(x, y, k, face, rider) {
 function drawPlayer(L) {
   const p = G.p;
   if (G.build) return;
-  if (p.boat) { L.push([p.y, () => drawBoat(p.x, p.y, p.boat, p.face, yy => { if (p.inv > 0 && Math.floor(time * 20) % 2) return; const d = pdir(p), bx = p.x - (p.boat === 'sail' ? p.face * 3 : 0); if (backDir(d)) drawWeapon(p, p.y - yy); if (!drawHero(p, yy, { x: bx, moving: 0, noShadow: true })) feet8('survivor', bx, yy, d); if (!backDir(d)) drawWeapon(p, p.y - yy); })]); return; }
-  L.push([p.y, () => { if (p.inv > 0 && Math.floor(time * 20) % 2) return; const bob = p.moving > 0 ? Math.floor(p.moving * 8) % 2 : 0; const d = pdir(p), v2 = V2READY; if (backDir(d)) drawWeapon(p, v2 ? 0 : bob); if (!drawHero(p, p.y)) feet8('survivor', p.x, p.y - bob, d); if (!backDir(d)) drawWeapon(p, v2 ? 0 : bob); drawAimMark(p); }]);
+  if (p.boat) { L.push([p.y, () => camHero(p, () => drawBoat(p.x, p.y, p.boat, p.face, yy => { if (p.inv > 0 && Math.floor(time * 20) % 2) return; const d = pdir(p), bx = p.x - (p.boat === 'sail' ? p.face * 3 : 0); if (backDir(d)) drawWeapon(p, p.y - yy); if (!drawHero(p, yy, { x: bx, moving: 0, noShadow: true })) feet8('survivor', bx, yy, d); if (!backDir(d)) drawWeapon(p, p.y - yy); }))]); return; }
+  L.push([p.y, () => camHero(p, () => { if (p.inv > 0 && Math.floor(time * 20) % 2) return; const bob = p.moving > 0 ? Math.floor(p.moving * 8) % 2 : 0; const d = pdir(p), v2 = V2READY; if (backDir(d)) drawWeapon(p, v2 ? 0 : bob); if (!drawHero(p, p.y)) feet8('survivor', p.x, p.y - bob, d); if (!backDir(d)) drawWeapon(p, v2 ? 0 : bob); drawAimMark(p); })]);
 }
 function drawZombies0(L, layer) {
   for (const z of G.zs) { z._e = null; if (z.layer !== layer || !vis(z.x, z.y)) continue; L.push([z.y, () => {
@@ -1551,18 +1551,20 @@ function drawCursor() {
   const k = Math.floor(time * 4) % 2 ? '#ffffff' : '#2b2a33'; px(c.x, c.y - 3, k); px(c.x, c.y + 3, k); px(c.x - 3, c.y, k); px(c.x + 3, c.y, k);
 }
 function render() {
-  bubbleFrame();
+  bubbleFrame(); camSync();
   if (G.home) { drawHome(); if (typeof hurtFlash === 'function') hurtFlash(); drawMini(); blitMini(); return; }
   const tR = performance.now(); PROF.n++;
   const p = G.p, cave = p.layer === 1;
   const MAXX = cave ? CW * CT : WW, MAXY = cave ? CH * CT : WH;
   const fc = TOURCAM || (G.build ? G.bcam : p);
+  if (!camAim(fc, cave, MAXX, MAXY)) {
   camX = Math.round(Math.max(0, Math.min(MAXX - VW, fc.x + (G.build || cave || TOURCAM ? 0 : Math.round(LEAD.x)) - VW / 2))); camY = Math.round(Math.max(0, Math.min(MAXY - VH, fc.y + (G.build || cave || TOURCAM ? 0 : Math.round(LEAD.y)) - VH / 2 - 6)));
   if (VW > MAXX) camX = Math.round((MAXX - VW) / 2); if (VH > MAXY) camY = Math.round((MAXY - VH) / 2);
-  { const want = window.LLH_RS || (QUAL.tier >= 2 ? 1 : 2); if (want !== RS) { RS = want; fit(); } }
+  }
+  { const want = window.LLH_RS || (QUAL.tier >= 2 ? 1 : camActive() && QUAL.tier === 0 ? 4 : 2); if (want !== RS) { RS = want; fit(); } }
   ctx.setTransform(RS, 0, 0, RS, 0, 0); ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = cave ? '#141c28' : '#3b93c4'; ctx.fillRect(0, 0, VW, VH);
-  let sx = 0, sy = 0; if (G.shake > 0 && SET.shake) { sx = Math.round((rand() - .5) * 2); sy = Math.round((rand() - .5) * 2); }
+  let sx = 0, sy = 0; if (G.shake > 0 && SET.shake && !camActive()) { sx = Math.round((rand() - .5) * 2); sy = Math.round((rand() - .5) * 2); }
   const ox = -camX + sx, oy = -camY + sy;
   ctx.save(); ctx.translate(ox, oy);
   const L = [];
@@ -1725,7 +1727,7 @@ function frameLoop(now) {
     if (running && TOURCAM?.title) TOURCAM = null;
     if (running && !paused) { if (G.hs > 0) G.hs -= dt; else { time += dt; update(dt); iambTick(dt); markTick(); } if ((saveT += dt) > 30) { saveT = 0; autosave(); } }
     else if (!running) titleScene(dt);
-    render();
+    render(); camShow();
     hudT -= dt; if (hudT <= 0) { hudUpdate(); hudT = .12; }
     const a = $('act'), t = running && G.ctx ? G.ctx.t : '';
     if (a.dataset.k !== t) { a.dataset.k = t; a.innerHTML = t ? `<b>${actKey()}</b> ${t}${G.build ? (INPUT === 'pad' ? ' · Ⓑ to exit' : ' · B/Esc to exit') : ''}` : ''; a.style.visibility = t ? 'visible' : 'hidden'; }
@@ -1735,7 +1737,7 @@ function frameLoop(now) {
 function fit() {
   const fw = frame.clientWidth, fh = frame.clientHeight;
   SC = Math.max(1.5, Math.floor(Math.min(fw, fh) / 200 * 2) / 2); if (SC >= 2) SC = Math.floor(SC);
-  VW = Math.ceil(fw / SC); VH = Math.ceil(fh / SC);
+  VW = Math.ceil(fw / SC); VH = Math.ceil(fh / SC); if (typeof CAM !== 'undefined' && CAM) { CAM.fw = fw; CAM.fh = fh; if (camActive()) { VW += 8; VH += 8; } }
   cv.width = VW * RS; cv.height = VH * RS; light.width = VW; light.height = VH;
   cv.style.width = VW * SC + 'px'; cv.style.height = VH * SC + 'px';
   ctx.imageSmoothingEnabled = false;

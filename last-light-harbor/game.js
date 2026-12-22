@@ -729,7 +729,7 @@ frame.addEventListener('pointerdown', e => {
   const el = $('stick'); el.style.display = 'block'; el.style.left = stick.ox + 'px'; el.style.top = stick.oy + 'px'; el.firstChild.style.transform = '';
   frame.setPointerCapture?.(e.pointerId);
 });
-function mouseAt(e) { const r = cv.getBoundingClientRect(); mouse.x = (e.clientX - r.left) / SC; mouse.y = (e.clientY - r.top) / SC; mouse.on = true; }
+function mouseAt(e) { const r = cv.getBoundingClientRect(); mouse.x = (e.clientX - r.left) / SC; mouse.y = (e.clientY - r.top) / SC; mouse.cx = e.clientX - r.left; mouse.cy = e.clientY - r.top; if (camActive()) { const [x, y] = camS2W(mouse.cx, mouse.cy); mouse.x = x - camX; mouse.y = y - camY; } mouse.on = true; }
 frame.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !e.target.closest('button,.over')) { mouseAt(e); AIM.mt = performance.now(); } });
 frame.addEventListener('contextmenu', e => { if (running && !e.target.closest('.over,button,input')) e.preventDefault(); });
 frame.addEventListener('pointerleave', () => { mouse.on = false; mouse.down = false; });
@@ -1457,8 +1457,8 @@ function drawBoat(x, y, k, face, rider) {
 function drawPlayer(L) {
   const p = G.p;
   if (G.build) return;
-  if (p.boat) { L.push([p.y, () => drawBoat(p.x, p.y, p.boat, p.face, yy => { if (p.inv > 0 && Math.floor(time * 20) % 2) return; const d = pdir(p), bx = p.x - (p.boat === 'sail' ? p.face * 3 : 0); if (backDir(d)) drawWeapon(p, p.y - yy); if (!drawHero(p, yy, { x: bx, moving: 0, noShadow: true })) feet8('survivor', bx, yy, d); if (!backDir(d)) drawWeapon(p, p.y - yy); })]); return; }
-  L.push([p.y, () => { if (p.inv > 0 && Math.floor(time * 20) % 2) return; const bob = p.moving > 0 ? Math.floor(p.moving * 8) % 2 : 0; const d = pdir(p), v2 = V2READY; if (backDir(d)) drawWeapon(p, v2 ? 0 : bob); if (!drawHero(p, p.y)) feet8('survivor', p.x, p.y - bob, d); if (!backDir(d)) drawWeapon(p, v2 ? 0 : bob); drawAimMark(p); }]);
+  if (p.boat) { L.push([p.y, () => camHero(p, () => drawBoat(p.x, p.y, p.boat, p.face, yy => { if (p.inv > 0 && Math.floor(time * 20) % 2) return; const d = pdir(p), bx = p.x - (p.boat === 'sail' ? p.face * 3 : 0); if (backDir(d)) drawWeapon(p, p.y - yy); if (!drawHero(p, yy, { x: bx, moving: 0, noShadow: true })) feet8('survivor', bx, yy, d); if (!backDir(d)) drawWeapon(p, p.y - yy); }))]); return; }
+  L.push([p.y, () => camHero(p, () => { if (p.inv > 0 && Math.floor(time * 20) % 2) return; const bob = p.moving > 0 ? Math.floor(p.moving * 8) % 2 : 0; const d = pdir(p), v2 = V2READY; if (backDir(d)) drawWeapon(p, v2 ? 0 : bob); if (!drawHero(p, p.y)) feet8('survivor', p.x, p.y - bob, d); if (!backDir(d)) drawWeapon(p, v2 ? 0 : bob); drawAimMark(p); })]);
 }
 function drawZombies0(L, layer) {
   for (const z of G.zs) { z._e = null; if (z.layer !== layer || !vis(z.x, z.y)) continue; L.push([z.y, () => {
@@ -1551,18 +1551,20 @@ function drawCursor() {
   const k = Math.floor(time * 4) % 2 ? '#ffffff' : '#2b2a33'; px(c.x, c.y - 3, k); px(c.x, c.y + 3, k); px(c.x - 3, c.y, k); px(c.x + 3, c.y, k);
 }
 function render() {
-  bubbleFrame();
+  bubbleFrame(); camSync();
   if (G.home) { drawHome(); if (typeof hurtFlash === 'function') hurtFlash(); drawMini(); blitMini(); return; }
   const tR = performance.now(); PROF.n++;
   const p = G.p, cave = p.layer === 1;
   const MAXX = cave ? CW * CT : WW, MAXY = cave ? CH * CT : WH;
   const fc = TOURCAM || (G.build ? G.bcam : p);
+  if (!camAim(fc, cave, MAXX, MAXY)) {
   camX = Math.round(Math.max(0, Math.min(MAXX - VW, fc.x + (G.build || cave || TOURCAM ? 0 : Math.round(LEAD.x)) - VW / 2))); camY = Math.round(Math.max(0, Math.min(MAXY - VH, fc.y + (G.build || cave || TOURCAM ? 0 : Math.round(LEAD.y)) - VH / 2 - 6)));
   if (VW > MAXX) camX = Math.round((MAXX - VW) / 2); if (VH > MAXY) camY = Math.round((MAXY - VH) / 2);
-  { const want = window.LLH_RS || (QUAL.tier >= 2 ? 1 : 2); if (want !== RS) { RS = want; fit(); } }
+  }
+  { const want = window.LLH_RS || (QUAL.tier >= 2 ? 1 : camActive() && QUAL.tier === 0 ? 4 : 2); if (want !== RS) { RS = want; fit(); } }
   ctx.setTransform(RS, 0, 0, RS, 0, 0); ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = cave ? '#141c28' : '#3b93c4'; ctx.fillRect(0, 0, VW, VH);
-  let sx = 0, sy = 0; if (G.shake > 0 && SET.shake) { sx = Math.round((rand() - .5) * 2); sy = Math.round((rand() - .5) * 2); }
+  let sx = 0, sy = 0; if (G.shake > 0 && SET.shake && !camActive()) { sx = Math.round((rand() - .5) * 2); sy = Math.round((rand() - .5) * 2); }
   const ox = -camX + sx, oy = -camY + sy;
   ctx.save(); ctx.translate(ox, oy);
   const L = [];
@@ -1725,7 +1727,7 @@ function frameLoop(now) {
     if (running && TOURCAM?.title) TOURCAM = null;
     if (running && !paused) { if (G.hs > 0) G.hs -= dt; else { time += dt; update(dt); iambTick(dt); markTick(); } if ((saveT += dt) > 30) { saveT = 0; autosave(); } }
     else if (!running) titleScene(dt);
-    render();
+    render(); camShow();
     hudT -= dt; if (hudT <= 0) { hudUpdate(); hudT = .12; }
     const a = $('act'), t = running && G.ctx ? G.ctx.t : '';
     if (a.dataset.k !== t) { a.dataset.k = t; a.innerHTML = t ? `<b>${actKey()}</b> ${t}${G.build ? (INPUT === 'pad' ? ' · Ⓑ to exit' : ' · B/Esc to exit') : ''}` : ''; a.style.visibility = t ? 'visible' : 'hidden'; }
@@ -1735,7 +1737,7 @@ function frameLoop(now) {
 function fit() {
   const fw = frame.clientWidth, fh = frame.clientHeight;
   SC = Math.max(1.5, Math.floor(Math.min(fw, fh) / 200 * 2) / 2); if (SC >= 2) SC = Math.floor(SC);
-  VW = Math.ceil(fw / SC); VH = Math.ceil(fh / SC);
+  VW = Math.ceil(fw / SC); VH = Math.ceil(fh / SC); if (typeof CAM !== 'undefined' && CAM) { CAM.fw = fw; CAM.fh = fh; if (camActive()) { VW += 8; VH += 8; } }
   cv.width = VW * RS; cv.height = VH * RS; light.width = VW; light.height = VH;
   cv.style.width = VW * SC + 'px'; cv.style.height = VH * SC + 'px';
   ctx.imageSmoothingEnabled = false;
@@ -2031,7 +2033,7 @@ ABTN.addEventListener('pointerup', aUp); ABTN.addEventListener('pointercancel', 
 // first fight on a touch screen: say the A button can aim
 let aTold = false;
 setInterval(() => { if (aTold || !G || !running || paused || !document.body.classList.contains('touch') || G.x.tipAim || !G.ctx || G.ctx.fn !== attack) return; aTold = true; toast('Tip: drag the A button to aim your attacks'); }, 1000);
-XT.aim = { as: () => AS && { ...AS, now: performance.now() }, touch: () => AS && { ...AS },  scr: (x, y) => { const r = cv.getBoundingClientRect(); return [r.left + (x - camX) * SC, r.top + (y - camY) * SC]; }, AIM, aimOn, aimAssist, meleeTurn, face: () => G && [G.p.fx, G.p.fy, pdir(G.p)] };
+XT.aim = { as: () => AS && { ...AS, now: performance.now() }, touch: () => AS && { ...AS },  scr: (x, y) => { const r = cv.getBoundingClientRect(), s = camW2S(x, y); return [r.left + s[0], r.top + s[1]]; }, AIM, aimOn, aimAssist, meleeTurn, face: () => G && [G.p.fx, G.p.fy, pdir(G.p)] };
 
 // ---- x_ad_v2.js ----
 // ================= v2 character sprites: 8-direction sheets with real animation frames =================
@@ -3129,6 +3131,106 @@ function toolDig(p, treasure) {
   return true;
 }
 XT.tools = { state: () => { const a = G.p._wa; return a && time < a.end ? a.k : G.p.fish > 0 ? 'rod-wait' : null; } };
+
+// ---- x_aq_camera.js ----
+// ================= smooth camera =================
+// The game is drawn to its own canvas as before (camX/camY stay whole numbers, so every layer lines up). This step then shows that
+// picture through WebGL and adds the missing fraction of a unit, so the world glides and the hero no longer shakes against it.
+// Same distance and same flat view as before: no zoom, no tilt, no blur. Look only: nothing here moves a thing in the world.
+// Settings > Smooth camera turns it off (SET.smoothcam). Without WebGL, and inside the house, the old camera is used.
+var CAM = { gl: null, cv: null, was: null, x: 0, y: 0, mx: 0, my: 0, lx: 0, ly: 0, vlx: 0, vly: 0, ox: 0, oy: 0, px: null, py: null, last: 0, danger: 0, sh: 0, sx: 0, sy: 0, fw: 1, fh: 1 };
+function camActive() { return typeof CAM !== 'undefined' && !!CAM && !!CAM.gl && SET.smoothcam !== false && !(G && G.home); }
+const camCalm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+// how much of the world is on screen in the middle of the picture, in world units
+function camVW() { return camActive() ? CAM.fw / SC : VW; }
+function camVH() { return camActive() ? CAM.fh / SC : VH; }
+// world <-> screen (css pixels inside the frame)
+function camS2W(cx, cy) { return camActive() ? [CAM.x + CAM.sx + (cx / CAM.fw - .5) * camVW(), CAM.y + CAM.sy + (cy / CAM.fh - .5) * camVH()] : [camX + cx / SC, camY + cy / SC]; }
+function camW2S(x, y) { return camActive() ? [((x - CAM.x - CAM.sx) / camVW() + .5) * CAM.fw, ((y - CAM.y - CAM.sy) / camVH() + .5) * CAM.fh] : [(x - camX) * SC, (y - camY) * SC]; }
+// a spring that never overshoots: [value, speed]
+function camSpring(v, s, to, w, dt) { const e = Math.exp(-w * dt), d = v - to, t = (s + w * d) * dt; return [to + (d + t) * e, (s - w * t) * e]; }
+// Sprites sit on a grid, the camera does not, so the hero would tremble by half a pixel. He is drawn once on the grid, on a small
+// canvas of his own, and that picture is put down at his exact spot. Only on fast machines (RS 4); the world is not touched.
+let camHC = null;
+function camHero(p, draw) {
+  if (!camActive() || RS < 4 || Object.prototype.hasOwnProperty.call(ctx, SHNO[0])) return draw(); // SHNO: the shadow pass
+  const x = p.x, y = p.y, ix = Math.round(x), iy = Math.round(y), S2 = 128 * RS; if (!camHC) camHC = document.createElement('canvas').getContext('2d');
+  const h = camHC; if (h.canvas.width !== S2) h.canvas.width = h.canvas.height = S2; h.setTransform(1, 0, 0, 1, 0, 0); h.clearRect(0, 0, S2, S2); h.imageSmoothingEnabled = false;
+  const own = Object.prototype.hasOwnProperty.call(ctx, 'drawImage') ? ctx.drawImage : null, M0 = ctx.getTransform(), hx = Math.round(M0.a * ix + M0.e) - S2 / 2, hy = Math.round(M0.d * iy + M0.f) - S2 * .6 | 0, dx = (x - ix) * M0.a, dy = (y - iy) * M0.d;
+  ctx.save(); ctx.translate(x - ix, y - iy); p.x = ix; p.y = iy;
+  ctx.drawImage = function () { const m = ctx.getTransform(); h.setTransform(m.a, m.b, m.c, m.d, m.e - dx - hx, m.f - dy - hy); h.globalAlpha = ctx.globalAlpha; h.globalCompositeOperation = ctx.globalCompositeOperation; h.drawImage.apply(h, arguments); };
+  try { draw(); } finally { p.x = x; p.y = y; if (own) ctx.drawImage = own; else delete ctx.drawImage; ctx.restore(); }
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = true; CanvasRenderingContext2D.prototype.drawImage.call(ctx, h.canvas, hx + dx, hy + dy); ctx.restore();
+}
+// inside the house (and without WebGL) the old picture is shown; swap when that changes
+function camSync() { const on = camActive(); if (on === CAM.was) return; CAM.was = on; fit(); CAM.px = null; if (CAM.cv) CAM.cv.style.display = on ? 'block' : 'none'; cv.style.visibility = on ? 'hidden' : ''; }
+// the old render asks this for camX/camY. Returns false when the old camera should be used
+function camAim(fc, cave, MAXX, MAXY) {
+  if (!camActive()) return false;
+  const now = performance.now(), dt = Math.min(.05, Math.max(0, (now - CAM.last) / 1000)); CAM.last = now;
+  const p = G.p, tour = !!TOURCAM, build = !!G.build && !tour, live = running && !paused;
+  let fx = fc.x, fy = fc.y - (tour || build ? 0 : 6);
+  // someone jumped (a new day, a ladder, build mode): glide there if it is close, cut if it is far
+  if (CAM.px == null) { CAM.ox = CAM.oy = CAM.lx = CAM.ly = CAM.vlx = CAM.vly = 0; }
+  else { const jx = fx - CAM.px, jy = fy - CAM.py, d = Math.hypot(jx, jy); if (d > 14) { if (d < 220 && CAM.layer === p.layer) { CAM.ox -= jx; CAM.oy -= jy; } else CAM.ox = CAM.oy = 0; CAM.mx = CAM.my = 0; }
+    else if (live && dt > 0) { const q = 1 - Math.exp(-dt * 9); CAM.mx = (CAM.mx || 0) + (jx / dt - (CAM.mx || 0)) * q; CAM.my = (CAM.my || 0) + (jy / dt - (CAM.my || 0)) * q; } }
+  CAM.px = fx; CAM.py = fy; CAM.layer = p.layer; { const q = Math.exp(-dt * 5); CAM.ox *= q; CAM.oy *= q; }
+  // danger: 0 calm, 1 fighting. Comes quickly, leaves slowly; he looks ahead less then, so the fight stays in the middle
+  let near = 0; if (live) for (const z of G.zs) if (z.layer === p.layer && z.hp > 0 && !z.under && Math.hypot(z.x - p.x, z.y - p.y) < (z.boss ? 420 : 120)) near += z.boss ? 3 : 1;
+  const want = near ? Math.min(1, .55 + near * .15) : G.phase === 'night' && !cave ? .55 : 0;
+  CAM.danger += (want - CAM.danger) * (1 - Math.exp(-dt * (want > CAM.danger ? 2.2 : .45)));
+  // look ahead where he walks (not where the mouse points)
+  const sp = Math.hypot(CAM.mx || 0, CAM.my || 0), ahead = tour || build || cave ? 0 : (p.boat ? 30 : 15) * Math.min(1, sp / 45) * (1 - .55 * CAM.danger), tx = sp > 4 ? CAM.mx / sp * ahead : 0, ty = sp > 4 ? CAM.my / sp * ahead * .7 : 0;
+  [CAM.lx, CAM.vlx] = camSpring(CAM.lx, CAM.vlx, tx, 2.6, dt); [CAM.ly, CAM.vly] = camSpring(CAM.ly, CAM.vly, ty, 2.6, dt);
+  // shake: a soft wobble that dies out, instead of a random jump every frame
+  if (live && G.shake > 0 && SET.shake) { CAM.sh = Math.max(CAM.sh, Math.min(1, G.shake * 4)); }
+  CAM.sh *= Math.exp(-dt * 7);
+  const t = now / 1000, am = SET.shake && !camCalm() ? CAM.sh * 1.8 : 0; CAM.sx = (Math.sin(t * 61) + Math.sin(t * 37 + 2)) * .5 * am; CAM.sy = (Math.sin(t * 53 + 1) + Math.sin(t * 43)) * .5 * am;
+  // where the middle of the screen is
+  let X = fx + CAM.ox + CAM.lx, Y = fy + CAM.oy + CAM.ly; const w2 = camVW() / 2, h2 = camVH() / 2;
+  X = w2 * 2 > MAXX ? MAXX / 2 : Math.max(w2, Math.min(MAXX - w2, X)); Y = h2 * 2 > MAXY ? MAXY / 2 : Math.max(h2, Math.min(MAXY - h2, Y));
+  CAM.x = X; CAM.y = Y;
+  camX = Math.floor(X - VW / 2); camY = Math.floor(Y - VH / 2);
+  if (mouse.cx != null) { const [mx, my] = camS2W(mouse.cx, mouse.cy); mouse.x = mx - camX; mouse.y = my - camY; } // the pointer stays put on the screen while the world glides under it
+  return true;
+}
+// show the finished picture
+function camShow() {
+  if (!camActive()) return; const gl = CAM.gl, u = CAM.u, d = Math.min(2, devicePixelRatio || 1), w = Math.round(CAM.fw * d), h = Math.round(CAM.fh * d);
+  if (CAM.cv.width !== w || CAM.cv.height !== h) { CAM.cv.width = w; CAM.cv.height = h; } gl.viewport(0, 0, w, h);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+  gl.uniform2f(u.res, w, h); gl.uniform2f(u.view, camVW(), camVH()); gl.uniform2f(u.mid, CAM.x + CAM.sx - camX, CAM.y + CAM.sy - camY); gl.uniform2f(u.size, VW, VH); gl.uniform1f(u.rs, RS); gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+{
+  const c = document.createElement('canvas'); c.id = 'camgl'; c.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;display:none'; cv.after(c);
+  const gl = c.getContext('webgl', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' });
+  if (gl) {
+    const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+    try {
+      const P = gl.createProgram(); gl.attachShader(P, sh(gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'));
+      gl.attachShader(P, sh(gl.FRAGMENT_SHADER, `precision highp float;
+uniform sampler2D t; uniform vec2 res,view,mid,size; uniform float rs;
+// only the thin line between two art pixels is blended, so they stay crisp
+vec3 px(vec2 w,vec2 fw){ vec2 q=w*rs, i=floor(q-.5)+.5, f=q-i; f=clamp((f-.5)/max(fw,vec2(1e-4))+.5,0.,1.); return texture2D(t,(i+f)/(size*rs)).rgb; }
+void main(){
+  vec2 n=vec2(gl_FragCoord.x/res.x,1.-gl_FragCoord.y/res.y)-.5;
+  gl_FragColor=vec4(px(mid+n*view,min(view/res*rs,vec2(1.))),1.);
+}`));
+      gl.linkProgram(P); if (!gl.getProgramParameter(P, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P)); gl.useProgram(P);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); const a = gl.getAttribLocation(P, 'a'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      const U = k => gl.getUniformLocation(P, k); CAM.u = { res: U('res'), view: U('view'), mid: U('mid'), size: U('size'), rs: U('rs') }; CAM.gl = gl; CAM.cv = c;
+      c.addEventListener('webglcontextlost', () => { CAM.gl = null; }); // the old camera takes over
+    } catch (e) { console.warn('camera: old camera used,', e.message); }
+  }
+}
+function camSet(on) { SET.smoothcam = on; saveSet(); fit(); }
+setTimeout(() => { // Settings: on or off
+  const f = $('s_shake'); if (!f) return;
+  f.closest('label').before(el('label', { class: 'chk', html: '<input type="checkbox" id="s_cam"> Smooth camera' }));
+  const b = $('s_cam'); b.checked = SET.smoothcam !== false; b.onchange = e => camSet(e.target.checked);
+}, 0);
+XT.cam = { CAM, set: camSet, w2s: camW2S, s2w: camS2W };
 
 // ---- x_b_world.js ----
 // ================= islands: biomes, beacons, landmarks, the signal fire =================
@@ -5344,6 +5446,11 @@ function guideTarget() {
   return guideMore(q);
 }
 function edgeArrow(tx, ty, col, lab) {
+  if (camActive()) { // the same arrow, measured on the screen itself
+    const [px, py] = camW2S(tx, ty), M = 14 * SC, w = CAM.fw, h = CAM.fh; if (px > M && px < w - M && py > M * 1.7 && py < h - M) { arrowAt(tx, ty - 14 + Math.round(Math.sin(time * 5) * 2), Math.PI / 2, col); return; }
+    const [qx, qy] = camW2S(G.p.x, G.p.y - 6), a = Math.atan2(ty - G.p.y, tx - G.p.x), ux = Math.cos(a), uy = Math.sin(a), k = Math.min((ux > 0 ? w - M - qx : qx - M) / Math.abs(ux || 1e-6), (uy > 0 ? h - M - qy : qy - M) / Math.abs(uy || 1e-6)), [ex, ey] = camS2W(qx + ux * k, qy + uy * k);
+    arrowAt(ex, ey, a, col); if (lab) drawNum(Math.round(Math.hypot(tx - G.p.x, ty - G.p.y) / 8), ex - ux * 12, ey - uy * 12 - 3, col); return;
+  }
   const sx = tx - camX, sy = ty - camY, m = 14;
   if (sx > m && sx < VW - m && sy > m + 10 && sy < VH - m) { const bob = Math.round(Math.sin(time * 5) * 2); arrowAt(tx, ty - 14 + bob, Math.PI / 2, col); return; }
   const cx = VW / 2, cy = VH / 2, dx = sx - cx, dy = sy - cy, k = Math.min((VW / 2 - m) / Math.abs(dx || 1e-6), (VH / 2 - m) / Math.abs(dy || 1e-6));
@@ -5695,7 +5802,7 @@ function drawMate(L) {
       if (backDir(d)) wpn(); if (!drawHero(R, R.y, { mate: true, fx: R.hx / hn, fy: R.hy / hn, moving: R.mv > 0 ? 1 : 0, noShadow: true })) feet8('mate', R.x, R.y - bob, d); if (!backDir(d)) wpn(); }
     if (R.pmax) { const w = 12, k = R.php / R.pmax; ctx.fillStyle = '#2b2a33'; ctx.fillRect(Math.round(R.x) - w / 2 - 1, Math.round(R.y) - 23, w + 2, 3); ctx.fillStyle = k > .4 ? '#9cc47f' : '#e5484d'; ctx.fillRect(Math.round(R.x) - w / 2, Math.round(R.y) - 22, Math.max(1, Math.round(w * k)), 1); }
   }]);
-  const rc = cv.getBoundingClientRect(), fr = $('frame').getBoundingClientRect(), sx = rc.left - fr.left + (R.x - camX) * rc.width / VW, sy = rc.top - fr.top + (R.y - 26 - camY) * rc.height / VH;
+  const [sx, sy] = camW2S(R.x, R.y - 26);
   tag.hidden = false; const nm = cleanName(COOP.mp?.n); if (tag.textContent !== nm) tag.textContent = nm; tag.style.transform = `translate(${Math.round(sx)}px,${Math.round(sy)}px) translate(-50%,-100%)`;
 }
 function coopMini(g) { if (REM && COOP.mate && REM.layer === 0 && G.p.layer === 0) { g.fillStyle = Math.floor(time * 3) % 2 ? '#ff9a2e' : '#ffffff'; g.fillRect((REM.x / MMS | 0) - 1, (REM.y / MMS | 0) - 1, 3, 3); } }
@@ -6621,6 +6728,7 @@ function tourRect(s) {
     const x0 = Math.min(...rs.map(r => r.left)), y0 = Math.min(...rs.map(r => r.top)), x1 = Math.max(...rs.map(r => r.right)), y1 = Math.max(...rs.map(r => r.bottom));
     return { x: x0 - f.left - 5, y: y0 - f.top - 5, w: x1 - x0 + 10, h: y1 - y0 + 10 };
   }
+  if (s.w && camActive()) { const [wx, wy] = s.w(), [cx, cy] = camW2S(wx, wy), r = s.r * SC; return { x: cx - r - 4, y: cy - r - 4, w: r * 2 + 8, h: r * 2 + 8, round: 1 }; }
   if (s.w) { const [wx, wy] = s.w(), r = s.r * SC; return { x: (wx - camX) * SC - r - 4, y: (wy - camY) * SC - r - 4, w: r * 2 + 8, h: r * 2 + 8, round: 1 }; }
   return null;
 }

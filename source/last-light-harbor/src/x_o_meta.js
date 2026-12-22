@@ -80,6 +80,11 @@ function guideTarget() {
   return guideMore(q);
 }
 function edgeArrow(tx, ty, col, lab) {
+  if (camActive()) { // the same arrow, measured on the screen itself
+    const [px, py] = camW2S(tx, ty), M = 14 * SC, w = CAM.fw, h = CAM.fh; if (px > M && px < w - M && py > M * 1.7 && py < h - M) { arrowAt(tx, ty - 14 + Math.round(Math.sin(time * 5) * 2), Math.PI / 2, col); return; }
+    const [qx, qy] = camW2S(G.p.x, G.p.y - 6), a = Math.atan2(ty - G.p.y, tx - G.p.x), ux = Math.cos(a), uy = Math.sin(a), k = Math.min((ux > 0 ? w - M - qx : qx - M) / Math.abs(ux || 1e-6), (uy > 0 ? h - M - qy : qy - M) / Math.abs(uy || 1e-6)), [ex, ey] = camS2W(qx + ux * k, qy + uy * k);
+    arrowAt(ex, ey, a, col); if (lab) drawNum(Math.round(Math.hypot(tx - G.p.x, ty - G.p.y) / 8), ex - ux * 12, ey - uy * 12 - 3, col); return;
+  }
   const sx = tx - camX, sy = ty - camY, m = 14;
   if (sx > m && sx < VW - m && sy > m + 10 && sy < VH - m) { const bob = Math.round(Math.sin(time * 5) * 2); arrowAt(tx, ty - 14 + bob, Math.PI / 2, col); return; }
   const cx = VW / 2, cy = VH / 2, dx = sx - cx, dy = sy - cy, k = Math.min((VW / 2 - m) / Math.abs(dx || 1e-6), (VH / 2 - m) / Math.abs(dy || 1e-6));
