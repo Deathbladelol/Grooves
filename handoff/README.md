@@ -4,9 +4,9 @@ For Claude: these are your instructions. For people: tell Claude "look at the up
 
 This pull request is only a delivery box. **Do not merge it.** It is updated in place whenever there is new art.
 
-## Status: versions 14, 15 and 16 are new, install them in that order
+## Status: versions 15 and 16 are new, install them in that order
 
-Checked on 2026-12-21 against commit 47731a4: every picture, menu file and code change from versions 1 to 13 is in the game. **New: version 14 (smooth camera), 15 (front gate, crates and barrels) and 16 (light). If CLAUDE.md says 13, do the SMOOTH CAMERA, GATE AND PROPS and LIGHT steps below, in that order. If it says 14, do the last two; if 15, only LIGHT. If it says 16, there is nothing to install: tell the user so.** The three were installed together on that commit and tested. The other steps stay here only for a copy of the game that is still on an older version.
+Checked on 2026-12-21 against commit f1c0ab4: every picture, menu file and code change from versions 1 to 14 is in the game. **New: version 15 (front gate, crates and barrels) and 16 (light). If CLAUDE.md says 14, do the GATE AND PROPS and LIGHT steps below, in that order. If it says 15, do only LIGHT. If it says 16, there is nothing to install: tell the user so.** Both were installed on that commit and tested. The other steps stay here only for a copy of the game that is still on an older version.
 
 | Version | What | In the game | Files in this folder |
 |---|---|---|---|
@@ -17,7 +17,7 @@ Checked on 2026-12-21 against commit 47731a4: every picture, menu file and code 
 | 11 | Menus and landscape | yes | `ui-kit.css`, `ui-kit.js`, `img/` |
 | 12 | Darker grass, tools only while used | yes | `sprites/terrain_*.png`, `sprites/hero_*.png` |
 | 13 | Tide caves, drawn effects | yes | `v13/`, `sprites/cave_*.png`, `sprites/fx_*.png` |
-| 14 | Smooth camera | **not yet** | `v14/` |
+| 14 | Smooth camera | yes | `v14/` |
 | 15 | Front gate opens by itself, new crates and barrels | **not yet** | `v15/`, 14 pictures in `sprites/` (step P1) |
 | 16 | Real light and shadows, new night colours | **not yet** | `v16/`, `sprites/world_lightmaps.png` |
 
@@ -43,7 +43,7 @@ The game is on the branch `claude/loving-franklin-yzmlbk`. PNGs go to `last-ligh
 ```text
 This folder is the art handoff for Last Light Harbor, version 16. Everything you need is in it.
 
-FOR A COPY OF THE GAME THAT IS STILL ON VERSION 9 (the live game already has everything except numbers 6 to 8, see Status above): versions 1 to 9 are in it: characters, spear combat, the whole cast, the world art, the workshop, weapons/icons/HUD, the arcade and slot cabinets and every weapon attack. Their files are in v1-v9/. Eight things are left, in this order. Do number 1 first: its script expects the code as it is today.
+FOR A COPY OF THE GAME THAT IS STILL ON VERSION 9 (the live game already has everything except numbers 7 and 8, see Status above): versions 1 to 9 are in it: characters, spear combat, the whole cast, the world art, the workshop, weapons/icons/HUD, the arcade and slot cabinets and every weapon attack. Their files are in v1-v9/. Eight things are left, in this order. Do number 1 first: its script expects the code as it is today.
   1. CAVES AND EFFECTS (v13): tide caves, and drawn hits, deaths, gathering and weather.
   2. TREES (v10): 16 new tree sprites.
   3. GRASS (v12): darker grass textures and the matching colours.
