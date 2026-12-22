@@ -224,7 +224,7 @@ function drawWeather(ox, oy) {
 // Every tree and palm on screen sheds leaves now and then; wind and storms tear many more off.
 // A leaf flutters down from the canopy, drifts downwind (gusts can lift it), lands, lies on the
 // ground for a while and fades.
-const LCOLS = { tree: ['#6fae3f', '#e8c64a', '#f0d25a', '#d9b44a', '#e08a3a', '#c9662e', '#e8a040'], jtree: ['#7bbf4f', '#9fd65a', '#d9b44a'], snowtree: ['#eef3fa', '#c9d8ea'], ashtree: ['#7c7886', '#ff9a2e', '#5c5868'], ghosttree: ['#b0adbb', '#8d8a99'], palm: ['#9cc47f', '#b8d65a', '#d9b44a'] };
+const LCOLS = { bananatree: ['#7fcf52', '#5fb548'], windtree: ['#a9bd62', '#6f9150'], tree: ['#6fae3f', '#e8c64a', '#f0d25a', '#d9b44a', '#e08a3a', '#c9662e', '#e8a040'], jtree: ['#7bbf4f', '#9fd65a', '#d9b44a'], snowtree: ['#eef3fa', '#c9d8ea'], ashtree: ['#7c7886', '#ff9a2e', '#5c5868'], ghosttree: ['#b0adbb', '#8d8a99'], palm: ['#9cc47f', '#b8d65a', '#d9b44a'] };
 const LITTER = []; let SRC = [], srcT = 0, leafAcc = 0;
 function leafSources() {
   SRC = [];

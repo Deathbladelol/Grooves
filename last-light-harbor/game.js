@@ -1649,7 +1649,7 @@ function render() {
       const fl = Math.sin(time * 9) * 1.2;
       const lights = [[FIRE.x, FIRE.y - 4, 44 + fl * 1.5, 'fire'], [O.x + 55, O.y + 162, 20 + fl, 'fire'], [O.x + 72, O.y + 162, 20 - fl, 'fire'], [p.x, p.y - 6, (G.tools.lantern ? 50 : 20) * (G.relics.owl ? 1.6 : 1), G.tools.lantern ? 'warm' : null]];
       for (const b of G.builds) if (b.layer === 0 && (b.kind === 'torch' || b.kind === 'tower' || b.kind === 'bonfire')) lights.push([b.x + (b.kind === 'bonfire' ? 8 : 4), b.y + (b.kind === 'bonfire' ? 6 : 0), b.kind === 'torch' ? 30 + fl : b.kind === 'bonfire' ? 58 + fl * 1.5 : 18, b.kind === 'tower' ? 'warm' : 'fire']);
-      for (const s of ISLES) if (s.lh) lights.push([s.lh.x, s.lh.y - 36, 54 + fl, 'warm'], [s.lh.x + Math.cos(time) * 60, s.lh.y - 30 + Math.sin(time) * 30, 24, 'white']);
+      for (const s of ISLES) if (s.lh) lights.push([s.lh.x, s.lh.y - 43, 54 + fl, 'warm'], [s.lh.x + Math.cos(time) * 60, s.lh.y - 30 + Math.sin(time) * 30, 24, 'white']);
       lights.push([ARC.x, ARC.y - 12, 22 + fl, 'arc'], [CAS.x, CAS.y - 12, 22 - fl, 'cas']);
       if (G.flare && G.flare.layer === 0) lights.push([G.flare.x, G.flare.y, 48 + fl * 2, 'red']);
       if (G.build) lights.push([G.cur.x, G.cur.y, 32, 'white']);
@@ -1723,7 +1723,7 @@ function frameLoop(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now; pickMusic();
   if (G && !(window.Rally && Rally.isOpen) && !(window.Dustline && Dustline.isOpen)) {
     if (running && TOURCAM?.title) TOURCAM = null;
-    if (running && !paused) { if (G.hs > 0) G.hs -= dt; else { time += dt; update(dt); iambTick(dt); } if ((saveT += dt) > 30) { saveT = 0; autosave(); } }
+    if (running && !paused) { if (G.hs > 0) G.hs -= dt; else { time += dt; update(dt); iambTick(dt); markTick(); } if ((saveT += dt) > 30) { saveT = 0; autosave(); } }
     else if (!running) titleScene(dt);
     render();
     hudT -= dt; if (hudT <= 0) { hudUpdate(); hudT = .12; }
@@ -1830,7 +1830,7 @@ addSpr('stalker', mk(16, 26, () => {}), -1, -1); // stand-in; the Shadow Stalker
 addSpr('medic', recol('guard', { V: '#f4f1d8', W: '#e5484d', 5: '#e5484d' }));
 // tree skins
 const TSKIN = { frost: ['snowtree', { m: '#eef3fa', n: '#c9d8ea', o: '#8fa8c4' }], iron: ['ashtree', { m: '#7c7886', n: '#5c5868', o: '#3e3a4a', p: '#3a2e2a', q: '#2b2420' }],
-  light: ['ghosttree', { m: '#8e7fa8', n: '#6a5a88', o: '#4a3c66' }], jungle: ['jtree', { m: '#4fa04a', n: '#2f7a3a', o: '#1d5a30' }] };
+  light: ['ghosttree', { m: '#8e7fa8', n: '#6a5a88', o: '#4a3c66' }], jungle: ['jtree', { m: '#4fa04a', n: '#2f7a3a', o: '#1d5a30' }], palm: ['bananatree', { m: '#7fcf52' }], reef: ['windtree', { m: '#8fa65a' }] };
 for (const k in TSKIN) addSpr(TSKIN[k][0], recol('tree', TSKIN[k][1]), A.s.tree.ox, A.s.tree.oy);
 // resource nodes and their items
 const NP = {
@@ -2036,7 +2036,30 @@ XT.aim = { as: () => AS && { ...AS, now: performance.now() }, touch: () => AS &&
 // Rows top to bottom: S, SE, E, NE, N, NW, W, SW. Columns are frames. Each sheet's pivot is the feet.
 // The art has twice the pixels of the world art, so each sprite pixel is half a world unit. The main canvas
 // is drawn at RS (2) canvas pixels per world unit, so the new characters keep their detail at the old size.
-const V2META = { // every sheet from the sprite handoff (v1-v9)
+const V2META = { // every sheet from the sprite handoff (v1-v9), then the bosses and new dead sculpted for this game
+  'mother_float': { file: 'mother_float_sheet.png', fw: 112, fh: 128, n: 4, fps: 5, once: false, px: 56, py: 112 },
+  'mother_cast': { file: 'mother_cast_sheet.png', fw: 112, fh: 128, n: 5, fps: 8, once: true, px: 56, py: 112 },
+  'warden_idle': { file: 'warden_idle_sheet.png', fw: 96, fh: 96, n: 2, fps: 2, once: false, px: 48, py: 80 },
+  'warden_walk': { file: 'warden_walk_sheet.png', fw: 96, fh: 96, n: 4, fps: 6, once: false, px: 48, py: 80 },
+  'warden_attack': { file: 'warden_attack_sheet.png', fw: 96, fh: 96, n: 6, fps: 10, once: true, px: 48, py: 80 },
+  'hound_idle': { file: 'hound_idle_sheet.png', fw: 56, fh: 48, n: 2, fps: 2, once: false, px: 28, py: 36 },
+  'hound_walk': { file: 'hound_walk_sheet.png', fw: 56, fh: 48, n: 4, fps: 11, once: false, px: 28, py: 36 },
+  'hound_attack': { file: 'hound_attack_sheet.png', fw: 56, fh: 48, n: 4, fps: 14, once: true, px: 28, py: 36, combat: {"active_frames": [3], "reach_px": 20} },
+  'runner_idle': { file: 'runner_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 40 },
+  'runner_walk': { file: 'runner_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 11, once: false, px: 24, py: 40 },
+  'runner_attack': { file: 'runner_attack_sheet.png', fw: 48, fh: 48, n: 6, fps: 15, once: true, px: 24, py: 40, combat: {"active_frames": [4], "reach_px": 24} },
+  'breaker_idle': { file: 'breaker_idle_sheet.png', fw: 80, fh: 80, n: 2, fps: 2, once: false, px: 40, py: 66 },
+  'breaker_walk': { file: 'breaker_walk_sheet.png', fw: 80, fh: 80, n: 4, fps: 6, once: false, px: 40, py: 66 },
+  'breaker_attack': { file: 'breaker_attack_sheet.png', fw: 80, fh: 80, n: 6, fps: 15, once: true, px: 40, py: 66, combat: {"active_frames": [4], "reach_px": 30} },
+  'bomber_idle': { file: 'bomber_idle_sheet.png', fw: 56, fh: 56, n: 2, fps: 2, once: false, px: 28, py: 46 },
+  'bomber_walk': { file: 'bomber_walk_sheet.png', fw: 56, fh: 56, n: 4, fps: 7, once: false, px: 28, py: 46 },
+  'bomber_attack': { file: 'bomber_attack_sheet.png', fw: 56, fh: 56, n: 6, fps: 15, once: true, px: 28, py: 46, combat: {"active_frames": [4], "reach_px": 23} },
+  'shield_idle': { file: 'shield_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 40 },
+  'shield_walk': { file: 'shield_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 7, once: false, px: 24, py: 40 },
+  'shield_attack': { file: 'shield_attack_sheet.png', fw: 48, fh: 48, n: 6, fps: 15, once: true, px: 24, py: 40, combat: {"active_frames": [4], "reach_px": 22} },
+  'shieldless_idle': { file: 'shieldless_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 40 },
+  'shieldless_walk': { file: 'shieldless_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 7, once: false, px: 24, py: 40 },
+  'shieldless_attack': { file: 'shieldless_attack_sheet.png', fw: 48, fh: 48, n: 6, fps: 15, once: true, px: 24, py: 40, combat: {"active_frames": [4], "reach_px": 22} },
   'hero_idle': { file: 'hero_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
   'hero_walk': { file: 'hero_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
   'hero_armedidle': { file: 'hero_armedidle_sheet.png', fw: 64, fh: 64, n: 2, fps: 2, once: false, px: 32, py: 46 },
@@ -2366,14 +2389,15 @@ function choirDraw(L) {
   if (!G.x.choir) return; const c = G.x.choir, night = G.phase !== 'day';
   for (const s of c.sh) { const [x, y] = s; if (!vis(x, y, 30)) continue;
     for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28 + .3, sx = x + Math.cos(a) * 13, sy = y + Math.sin(a) * 7;
-      L.push([sy + 2, () => { ctx.fillStyle = '#6f6c7a'; ctx.fillRect(Math.round(sx) - 2, Math.round(sy) - 6, 4, 7); ctx.fillStyle = '#8d8a99'; ctx.fillRect(Math.round(sx) - 2, Math.round(sy) - 6, 3, 2);
+      L.push([sy + 2, () => { if (wPivot(i % 2 ? 'choirwax' : 'choirmask', sx, sy)) { if (night && i % 2) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(ctx, sx, sy - 9, 5 + Math.sin(time * 8 + i), [[0, 'rgba(230,215,255,.95)'], [.3, 'rgba(170,130,255,.5)'], [1, 'rgba(150,110,255,0)']]); ctx.restore(); } return; } ctx.fillStyle = '#6f6c7a'; ctx.fillRect(Math.round(sx) - 2, Math.round(sy) - 6, 4, 7); ctx.fillStyle = '#8d8a99'; ctx.fillRect(Math.round(sx) - 2, Math.round(sy) - 6, 3, 2);
         if (i % 2 === 0) { const sw = Math.round(Math.sin(time * 1.3 + i) * .8); ctx.fillStyle = '#eeeae0'; ctx.fillRect(Math.round(sx) - 1 + sw, Math.round(sy) - 4, 3, 3); ctx.fillStyle = '#1a1324'; ctx.fillRect(Math.round(sx) - 1 + sw, Math.round(sy) - 3, 1, 1); ctx.fillRect(Math.round(sx) + 1 + sw, Math.round(sy) - 3, 1, 1); }
         if (night && i % 2) { const f = Math.floor(time * 8 + i) % 2; ctx.fillStyle = '#e6dcff'; ctx.fillRect(Math.round(sx), Math.round(sy) - 8 - f, 1, 1 + f); } }]); }
     L.push([y + 1, () => { const rx = Math.round(x), ry = Math.round(y);
+      if (!wPivot('choirpole', rx, ry)) {
       ctx.fillStyle = '#4b3a2a'; ctx.fillRect(rx - 1, ry - 14, 2, 15); ctx.fillStyle = '#eeeae0'; ctx.fillRect(rx - 3, ry - 18, 6, 6); ctx.fillRect(rx - 2, ry - 19, 4, 8);
       ctx.fillStyle = '#1a1324'; ctx.fillRect(rx - 2, ry - 16, 1, 2); ctx.fillRect(rx + 1, ry - 16, 1, 2); ctx.fillRect(rx - 1, ry - 13, 2, 1);
-      ctx.fillStyle = '#8d8a99'; ctx.fillRect(rx - 5, ry - 1, 10, 3);
-      if (!s[2] && c.pages < CHOIR_PAGES.length) { ctx.fillStyle = '#f5ecd0'; ctx.fillRect(rx - 2, ry - 2, 4, 2); }
+      ctx.fillStyle = '#8d8a99'; ctx.fillRect(rx - 5, ry - 1, 10, 3); }
+      if (!s[2] && c.pages < CHOIR_PAGES.length) { ctx.fillStyle = '#f5ecd0'; ctx.fillRect(rx - 2, ry + 1, 4, 3); }
       if (night) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(ctx, rx, ry - 10, 18, [[0, 'rgba(160,110,255,.22)'], [1, 'rgba(160,110,255,0)']]); ctx.restore(); } }]);
   }
   const g = G.x.grab; if (g) { const p = G.p; L.push([p.y + 30, () => { const w = 18, f = Math.min(1, g.got / CHOIR_NEED), t = Math.min(1, g.t / CHOIR_GRAB), bx = Math.round(p.x - w / 2), by = Math.round(p.y - 30);
@@ -2416,16 +2440,17 @@ XT.choir = { state: choirState, shrines: choirShrines, seize: choirSeize, take: 
 // New environment sprites at 1 sprite pixel = 0.5 world units. at() and swayAt() look here first,
 // so every old atlas key keeps its place, y-sort and shadow; anything not loaded yet falls back to the old art.
 var WSPEC = {"tree":[1,42,49,0,21,46,"b",[-9,-9,19,23]],"tree2":[1,39,48,0,19,45,"b",[-9,-9,19,23]],"tree3":[1,35,52,0,17,49,"b",[-9,-9,19,23]],"bigtree":[1,68,73,0,33,68,"b",[-13,-13,27,31]],"tree_spring":[1,43,50,0,22,47,"b",[-9,-9,19,23]],"tree2_spring":[1,39,49,0,19,46,"b",[-9,-9,19,23]],"tree3_spring":[1,35,53,0,17,50,"b",[-9,-9,19,23]],"bigtree_spring":[1,69,75,0,33,70,"b",[-13,-13,27,31]],"tree_autumn":[1,42,49,0,21,46,"b",[-9,-9,19,23]],"tree2_autumn":[1,39,48,0,19,45,"b",[-9,-9,19,23]],"tree3_autumn":[1,35,52,0,17,49,"b",[-9,-9,19,23]],"bigtree_autumn":[1,68,73,0,33,68,"b",[-13,-13,27,31]],"tree_winter":[1,48,51,0,24,48,"b",[-9,-9,19,23]],"tree2_winter":[1,44,49,0,22,46,"b",[-9,-9,19,23]],"tree3_winter":[1,41,53,0,20,50,"b",[-9,-9,19,23]],"bigtree_winter":[1,73,73,0,35,68,"b",[-13,-13,27,31]],"stump":[1,12,12,0,6,8,"b",[-3,-1,7,5]],"bush":[1,31,21,0,15,17,"b",[-7,-5,15,11]],"berry":[1,31,22,0,15,17,"b",[-7,-5,15,11]],"fibergrass":[1,19,19,0,9,14,"b",[-1,-8,9,10]],"rock":[1,16,12,0,9,9,"b",[-1,-1,9,7]],"bigrock":[1,23,17,0,12,13,"b",[-1,-1,12,9]],"pebble":[1,9,6,0,5,4,"b",[-1,-1,6,5]],"palm":[1,50,63,0,14,59,"p",null],"palm2":[1,54,64,0,36,60,"p",null],"palm3":[1,56,63,0,23,59,"p",null],"f2":[1,18,25,0,9,23,"b",[-1,-1,9,12]],"vpost2":[1,12,31,0,6,26,"b",[-1,-3,7,12]],"g2":[1,28,19,0,14,19,"b",[-1,2,16,8]],"swall2":[1,18,21,0,9,18,"b",[-1,-3,10,12]],"f1":[1,18,26,0,9,24,"b",[-1,-1,9,12]],"vpost1":[1,12,20,0,6,15,"b",[-1,-3,7,12]],"g1":[1,28,20,0,14,19,"b",[-1,2,16,8]],"swall1":[1,20,19,0,11,13,"b",[-1,-3,10,12]],"f0":[1,22,16,0,10,9,"b",[-1,5,9,6]],"vpost0":[1,12,14,0,6,9,"b",[-1,-3,7,12]],"g0":[1,28,17,0,14,8,"b",[-1,6,16,4]],"swall0":[1,19,15,0,9,8,"b",[-1,-3,10,12]],"hut":[1,82,84,0,41,61,"b",[-2,-1,38,35]],"hut2":[1,82,84,0,41,61,"b",[-2,-1,38,35]],"hut3":[1,82,97,0,41,61,"b",[-2,-1,38,35]],"fire":[1,24,15,0,12,9,"b",[-6,-2,15,9]],"flame":[4,10,17,8,5,16,"b",[0,0,7,6]],"torch":[4,6,30,8,3,29,"b",[-2,-2,5,15]],"barrel":[1,18,26,0,9,21,"b",[-1,-1,9,10]],"barrelw":[1,18,28,0,9,23,"b",[-1,-1,9,10]],"crate":[1,20,27,0,10,20,"b",[-1,-1,10,10]],"cell0":[1,26,14,0,13,8,"c",[0,0,12,9]],"cell1":[1,26,15,0,13,9,"c",[0,0,12,9]],"cell2":[1,26,16,0,13,10,"c",[0,0,12,9]],"cell3":[1,26,18,0,13,12,"c",[0,0,12,9]],"tent":[1,46,38,0,23,28,"b",[-11,-1,23,12]],"board":[1,30,30,0,15,29,"p",null],"stash":[1,28,22,0,14,17,"p",null],"stash2":[1,28,22,0,14,17,"p",null],"workshop":[1,62,71,0,28,58,"p",null],"goldchest":[1,29,21,0,10,13,"b",[-1,-1,11,8]],"arcade":[8,31,58,8,15,52,"b",[-7,-18,14,19]],"casino":[8,29,50,8,14,44,"b",[-7,-18,14,19]],"henhouse":[1,32,39,0,16,27,"b",[0,-1,18,17]],"penback":[1,52,31,0,26,24,"b",null],"penfront":[1,52,15,0,26,6,"b",null],"hole":[1,28,14,0,14,8,"c",[-6,-4,13,9]],"ladder":[1,28,26,0,14,18,"b",[-1,-1,8,16]],"watchtower":[1,42,77,0,21,63,"b",[-2,-5,19,32]],"spikes":[1,22,14,0,11,10,"c",[-1,-1,11,7]],"cannon":[1,35,27,0,18,21,"b",[0,0,14,11]],"turret":[1,32,26,0,16,19,"b",[1,2,16,13]],"flood":[1,16,31,0,8,28,"b",[-3,-11,9,14]],"floodOn":[1,16,31,0,8,28,"b",[-3,-11,9,14]],"wire":[1,22,11,0,11,10,"c",null],"bonfire":[1,36,23,0,18,15,"p",null],"bigflame":[4,18,29,8,9,26,"b",null],"dock":[1,38,99,0,19,51,"c",[-2,-1,16,42]],"wreck":[1,50,19,0,25,13,"b",[-1,-1,20,11]],"plank":[1,24,11,0,12,8,"b",[-1,1,13,9]],"raft":[1,38,22,0,18,12,"b",null],"hull":[1,36,14,0,18,9,"b",null],"sail":[1,21,32,0,9,31,"b",null],"ship":[1,135,100,0,59,95,"b",[-33,-44,66,46]],"pyre":[1,38,35,0,19,27,"p",null]}; // name: [frames, fw, fh, fps, pivotX, pivotY, align b|c|p, oldBox]
+Object.assign(WSPEC, {"bush_frost":[1,30,20,0,15,16,"b",[-7,-5,15,11]],"bush_iron":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"bush_light":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"bush_jungle":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"bush_palm":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"bush_reef":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"beacon_palm":[1,26,45,0,13,39,"p"],"beacon_frost":[1,30,47,0,15,39,"p"],"beacon_iron":[1,28,50,0,14,43,"p"],"beacon_jungle":[1,25,44,0,12,39,"p"],"beacon_reef":[1,32,45,0,16,39,"p"],"lighthouse":[1,52,116,0,26,107,"p"],"lighthouseon":[1,52,116,0,26,107,"p"],"tiki":[1,20,38,0,10,35,"p"],"spire":[1,21,35,0,10,29,"p"],"pillar":[1,17,35,0,8,32,"p"],"pillarOn":[1,17,35,0,8,32,"p"],"pillarHi":[1,17,35,0,8,32,"p"],"grave":[1,20,27,0,10,22,"p"],"clam":[1,50,41,0,25,30,"p"],"idol":[1,46,64,0,23,55,"p"],"ribs":[1,89,39,0,46,29,"p"],"iceberg":[1,56,60,0,28,49,"p"],"vent":[1,51,35,0,26,25,"p"],"columns":[1,45,50,0,22,39,"p"],"shrooms":[1,53,55,0,27,47,"p"],"serpent":[1,49,52,0,26,46,"p"],"anchor":[1,48,57,0,23,48,"p"],"coral":[1,52,38,0,27,28,"p"],"figure":[1,54,48,0,27,39,"p"],"lamptree":[1,50,57,0,25,50,"p"],"keeper":[1,32,56,0,16,50,"p"],"gp_palm":[1,19,8,0,10,5,"p"],"gp_palm2":[1,18,10,0,9,8,"p"],"gp_frost":[1,23,11,0,12,6,"p"],"gp_frost2":[1,12,12,0,6,8,"p"],"gp_iron":[1,20,11,0,10,7,"p"],"gp_iron2":[1,18,14,0,9,11,"p"],"gp_jungle":[1,20,13,0,10,11,"p"],"gp_jungle2":[1,18,16,0,10,13,"p"],"gp_reef":[1,19,13,0,10,10,"p"],"gp_reef2":[1,20,9,0,10,5,"p"],"gp_light":[1,16,14,0,8,10,"p"],"gp_light2":[1,14,18,0,7,14,"p"],"n_coconut":[1,24,18,0,12,14,"p"],"n_ice":[1,18,23,0,9,18,"p"],"n_obsidian":[1,22,21,0,11,16,"p"],"n_glyph":[1,20,22,0,10,18,"p"],"n_salvage":[1,24,16,0,12,13,"p"],"n_lily":[1,21,20,0,11,17,"p"],"snowtree":[1,40,59,0,19,55,"t"],"snowtree2":[1,40,54,0,20,50,"t"],"snowtree3":[1,40,64,0,20,60,"t"],"ashtree":[1,48,47,0,28,41,"t"],"ashtree2":[1,55,46,0,28,40,"t"],"ashtree3":[1,50,47,0,28,41,"t"],"ghosttree":[1,47,57,0,24,51,"t"],"ghosttree2":[1,39,57,0,17,51,"t"],"ghosttree3":[1,43,57,0,23,51,"t"],"jtree":[1,53,56,0,26,49,"t"],"jtree_autumn":[1,53,56,0,26,49,"t"],"jtree_winter":[1,53,56,0,26,49,"t"],"jtree2":[1,52,56,0,26,49,"t"],"jtree2_autumn":[1,52,56,0,26,49,"t"],"jtree2_winter":[1,52,56,0,26,49,"t"],"jtree3":[1,51,56,0,25,49,"t"],"jtree3_autumn":[1,51,56,0,25,49,"t"],"jtree3_winter":[1,51,56,0,25,49,"t"],"choirpole":[1,22,44,0,11,38,"p"],"choirmask":[1,13,16,0,7,13,"p"],"choirwax":[1,13,19,0,7,16,"p"],"bananatree":[1,48,54,0,26,49,"t"],"bananatree2":[1,46,55,0,22,50,"t"],"bananatree3":[1,47,55,0,21,50,"t"],"windtree":[1,48,42,0,17,37,"t"],"windtree2":[1,50,42,0,18,37,"t"],"windtree3":[1,49,44,0,18,39,"t"],"berry_frost":[1,30,20,0,15,16,"b",[-7,-5,15,11]],"fibergrass_frost":[1,26,17,0,13,15,"b",[-1,-8,9,10]],"berry_iron":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"fibergrass_iron":[1,26,17,0,13,15,"b",[-1,-8,9,10]],"berry_light":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"fibergrass_light":[1,26,15,0,13,13,"b",[-1,-8,9,10]],"berry_jungle":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"fibergrass_jungle":[1,26,17,0,13,15,"b",[-1,-8,9,10]],"berry_palm":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"fibergrass_palm":[1,26,17,0,13,15,"b",[-1,-8,9,10]],"berry_reef":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"fibergrass_reef":[1,26,17,0,13,15,"b",[-1,-8,9,10]],"templeopen":[1,68,59,0,34,50,"p"],"templeshut":[1,68,59,0,34,50,"p"],"altar":[1,38,28,0,19,19,"p"],"moonstone":[1,14,17,0,7,13,"p"],"crop_corn1":[1,22,9,0,11,6,"p"],"crop_corn2":[1,22,15,0,11,12,"p"],"crop_corn3":[1,22,22,0,11,19,"p"],"crop_pumpkin1":[1,20,7,0,10,5,"p"],"crop_pumpkin2":[1,24,9,0,12,6,"p"],"crop_pumpkin3":[1,26,12,0,13,9,"p"],"crop_herb1":[1,18,8,0,9,5,"p"],"crop_herb2":[1,20,11,0,10,8,"p"],"crop_herb3":[1,22,13,0,11,10,"p"]}); // landmarks, beacons, shrines, resources, crops and island trees
 var WART = null, WTV = null, TEXR = null, TEX = {}, WCH = new Map();
-var WMAP = { x_board: 'board', x_stash: 'stash', x_stash2: 'stash2', x_workshop: 'workshop', x_ship: 'ship', x_pyre: 'pyre', flame0: 'flame', flame1: 'flame' };
+var WMAP = { x_board: 'board', x_stash: 'stash', x_stash2: 'stash2', x_workshop: 'workshop', x_ship: 'ship', x_pyre: 'pyre', flame0: 'flame', flame1: 'flame', x_tiki: 'tiki', x_spire: 'spire', x_grave: 'grave', x_pillar: 'pillar', x_pillarOn: 'pillarOn', x_pillarHi: 'pillarHi' };
 var WSEAS = { tree: 1, tree2: 1, tree3: 1, bigtree: 1 };
 var WNOSH = { fire: 1, flame: 1, bigflame: 1, spikes: 1, hole: 1, wire: 1, cell0: 1, cell1: 1, cell2: 1, cell3: 1, dock: 1, wreck: 1, plank: 1, penfront: 0 };
 function wLoad() {
   const A = {}; let left = Object.keys(WSPEC).length;
   for (const k in WSPEC) { const [n, fw, fh] = WSPEC[k], im = new Image();
     im.onload = () => { const f = []; for (let i = 0; i < n; i++) { const c = mk(fw, fh, g => g.drawImage(im, i * fw, 0, fw, fh, 0, 0, fw, fh)); if (WNOSH[k]) c.nosh = 1; f.push(c); }
-      A[k] = { f, ff: null }; if (!--left) { isleTrees(A); metalArt(A); WART = A; } };
-    im.onerror = () => { if (!--left) { isleTrees(A); metalArt(A); WART = A; } }; im.src = 'sprites/world_' + k + '.png'; }
+      A[k] = { f, ff: null }; if (!--left) { isleTrees(A); metalArt(A); WART = A; WCH.clear(); } };
+    im.onerror = () => { if (!--left) { isleTrees(A); metalArt(A); WART = A; WCH.clear(); } }; im.src = 'sprites/world_' + k + '.png'; }
   const T = { grass: 'grass', grass_spring: 'grass_spring', grass_autumn: 'grass_autumn', grass_winter: 'grass_winter', sand: 'sand', wet: 'wet', shallow: 'shallow', water: 'water' }; let tl = Object.keys(T).length;
   for (const k in T) { const im = new Image(); im.onload = () => { try { const c = mk(128, 128, g => g.drawImage(im, 0, 0)); TEX[k] = c.getContext('2d').getImageData(0, 0, 128, 128).data; } catch (e) {} if (!--tl && TEX.grass && TEX.sand && TEX.water) { T32C.clear(); T32M.clear(); TEXR = 1; WCH.clear(); } };
     im.onerror = () => { --tl; }; im.src = 'sprites/terrain_' + T[k] + '.png'; }
@@ -2434,7 +2459,9 @@ wLoad();
 function wName(k, x, y) {
   if (!WART) return null; let n = WMAP[k] || k;
   if (k === 'tree') { const t = WTV || { x, y }; n = ['tree', 'tree2', 'tree3'][Math.floor(hash(Math.round(t.x) * 3 + 17, Math.round(t.y) * 5 + 3) * 2.999)]; }
-  else if (ISLETREE[k]) { const t = WTV || { x, y }, v = ['tree', 'tree2', 'tree3'][Math.floor(hash(Math.round(t.x) * 3 + 17, Math.round(t.y) * 5 + 3) * 2.999)], sn = k === 'jtree' ? seasonK() : ''; n = sn === 'winter' || sn === 'autumn' ? v + '_' + sn : ISLETREE[k] + v; }
+  else if (ISLETREE[k]) { const t = WTV || { x, y }, v = ['tree', 'tree2', 'tree3'][Math.floor(hash(Math.round(t.x) * 3 + 17, Math.round(t.y) * 5 + 3) * 2.999)], sn = k === 'jtree' ? seasonK() : ''; n = ISLETREE[k] + v + (sn === 'winter' || sn === 'autumn' ? '_' + sn : ''); }
+  else if (k === 'berry' || k === 'fibergrass') { const q = k + '_' + kindAt(x, y); if (WART[q]) return q; }
+  else if (k === 'lighthouse') n = lit('light') ? 'lighthouseon' : k;
   else if (k === 'hut') { const h = G && G.x ? G.x.hut || 1 : 1; n = h >= 3 ? 'hut3' : h === 2 ? 'hut2' : 'hut'; }
   if (WSEAS[n]) { const s = seasonK(); if (s !== 'summer') n += '_' + s; }
   return WART[n] ? n : null;
@@ -2451,6 +2478,7 @@ const wFrame = (n, x, y) => { const sp = WSPEC[n]; return sp[0] > 1 ? Math.floor
 function wAnchor(n, k, x, y) {
   const sp = WSPEC[n], s = S[k], o = sp[7] || (s ? [s.o.ox, s.o.oy, s.o.w, s.o.h] : [0, 0, 0, 0]);
   if (sp[6] === 'p') return [x, y + (n.startsWith('palm') ? 1 : 0), sp[4], sp[5]];
+  if (sp[6] === 't') return [x + .5, y + 13, sp[4], sp[5]];
   if (sp[6] === 'c') return [x + o[0] + o[2] / 2, y + o[1] + o[3] / 2, sp[1] / 2, sp[2] / 2];
   return [x + o[0] + o[2] / 2, y + o[1] + o[3], sp[1] / 2, sp[2]];
 }
@@ -2513,6 +2541,7 @@ function chunkCanvas(cx, cy) {
     const s = S[d.k], a = WART && WART[d.k];
     if (a && (d.k === 'dock' || d.k === 'wreck')) { const sp = WSPEC[d.k], im = a.f[0]; g.setTransform(1, 0, 0, 1, 0, 0);
       const cxw = d.x + s.o.w / 2, cyw = d.k === 'dock' ? d.y + s.o.h / 2 : d.y + s.o.h; g.drawImage(im, Math.round((cxw - x0) * 2 - sp[1] / 2), Math.round((cyw - y0) * 2 - (d.k === 'dock' ? sp[2] / 2 : sp[2]))); return; }
+    if (d.k === 'bush') { const q = 'bush_' + kindAt(d.x + 7, d.y + 6), n = WART && WART[q] ? q : 'bush'; if (WART && WART[n]) { const im = WART[n].f[0], sp = WSPEC[n]; g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(im, Math.round((d.x + s.o.w / 2 - x0) * 2 - sp[4]), Math.round((d.y + s.o.h - 1 - y0) * 2 - sp[5])); return; } }
     g.setTransform(2, 0, 0, 2, 0, 0); g.drawImage(s.img, d.x - x0, d.y - y0);
   });
   WCH.set(key, c); if (WCH.size > 40) WCH.delete(WCH.keys().next().value);
@@ -2671,13 +2700,13 @@ XT.attack = () => attack();
 // ---- x_ai_cast.js ----
 // ================= the cast: 24 characters from the old atlas as 8-direction sheets (sprite handoff v3-v5) =================
 var CAST = { walker: 1, drowned: 1, bloater: 1, climber: 1, burrower: 1, spitter: 1, frost: 1, magma: 1, creeper: 1, sailor: 1, ghost: 1, crab: 1, king: 1, hive: 1, captain: 1,
-  farmer: 1, builder: 1, guard: 1, scav: 1, medic: 1, trader: 1, hurt: 1, goat: 1, dog: 1 };
+  farmer: 1, builder: 1, guard: 1, scav: 1, medic: 1, trader: 1, hurt: 1, goat: 1, dog: 1, hound: 1, runner: 1, breaker: 1, bomber: 1, shield: 1, shieldless: 1 };
 const castSheets = spr => spr === 'ghost' ? ['ghost_float', 'ghost_float'] : [spr + '_idle', spr + '_walk'];
 // draw o as spr with its pivot on (x, y); clip sinks the feet into water by that many world units
 function castDraw(o, spr, x, y, white, clip) {
-  if (V2READY) castReady(spr); if (!V2READY || !CAST[spr]) return null; const [idle, walk] = castSheets(spr); if (!V2[idle]) return null;
+  if (!V2READY || !CAST[spr]) return null; const [idle, walk] = castSheets(spr); if (!V2[idle]) return null;
   const atk = o._an && o._an.endsWith('_attack'), row = atk && o._adx != null ? v2row(o, o._adx, o._ady) : v2move(o);
-  const [k, f] = v2frame(o, (o._mv > 0 || o.moving > 0) && !atk ? walk : idle), s = V2[k], big = s.fw >= 96;
+  let [k, f] = v2frame(o, (o._mv > 0 || o.moving > 0) && !atk ? walk : idle); if (spr === 'shieldless') k = k.replace('shield_', 'shieldless_'); const s = V2[k], big = s.fw >= 80;
   if (!clip) v2shadow(x, y, big ? 9 : 4.5, big ? 2.6 : 1.6, spr === 'ghost' ? .18 : .3);
   if (clip) { ctx.save(); ctx.beginPath(); ctx.rect(x - 60, y - 120, 120, 120); ctx.clip(); v2draw(k, f, row, x, y + clip, white); ctx.restore(); }
   else v2draw(k, f, row, x, y, white);
@@ -2712,7 +2741,7 @@ function drawGlob(a, xx, yy, k) {
   return v2draw('spit_fly', Math.floor(a.t * s.fps) % s.n, row, xx, yy);
 }
 XT.cast = { ready: () => V2READY, has: k => !!V2[k] };
-function castScaled(z, hy, water) { const k = ZSCALE[z.type] || (z.elite ? 1.25 : 1); if (k === 1) return castDraw(z, z.type, z.x, z.y - hy, z.flash > 0, water ? 7 : 0); ctx.save(); ctx.translate(z.x, z.y - hy); ctx.scale(k, k); ctx.translate(-z.x, -(z.y - hy)); const r = castDraw(z, z.type, z.x, z.y - hy, z.flash > 0, water ? 7 : 0); ctx.restore(); return r; }
+function castScaled(z, hy, water) { const spr = z.type === 'shield' && !(z.sh > 0) ? 'shieldless' : z.type, k = ZSCALE[z.type] || (z.elite ? 1.25 : 1); if (k === 1) return castDraw(z, spr, z.x, z.y - hy, z.flash > 0, water ? 7 : 0); ctx.save(); ctx.translate(z.x, z.y - hy); ctx.scale(k, k); ctx.translate(-z.x, -(z.y - hy)); const r = castDraw(z, spr, z.x, z.y - hy, z.flash > 0, water ? 7 : 0); ctx.restore(); return r; }
 
 // ---- x_aj_level.js ----
 // ================= experience and levels: XP from fights, nights and goals; a perk to pick on every level =================
@@ -2854,8 +2883,8 @@ function isleTex(kind, base) {
 const TREEPAL = { ashtree: ['#26222c', '#8b8592', .02], ghosttree: ['#372a55', '#bda9e2', 0], jtree: ['#17482a', '#6fb34a', 0] };
 function isleTrees(A) {
   for (const v of ['tree', 'tree2', 'tree3']) {
-    if (A[v + '_winter']) { A['snow' + v] = A[v + '_winter']; WSPEC['snow' + v] = WSPEC[v + '_winter']; }
-    for (const k in TREEPAL) try { const [lo, hi, em] = TREEPAL[k], a = hex(lo), b = hex(hi), src = A[v].f[0];
+    if (A[v + '_winter'] && !A['snow' + v]) { A['snow' + v] = A[v + '_winter']; WSPEC['snow' + v] = WSPEC[v + '_winter']; }
+    for (const k in TREEPAL) if (!A[k.replace('tree', v)]) try { const [lo, hi, em] = TREEPAL[k], a = hex(lo), b = hex(hi), src = A[v].f[0];
       const c = mk(src.width, src.height, g => { g.drawImage(src, 0, 0); const im = g.getImageData(0, 0, src.width, src.height), d = im.data;
         for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; const L = lumOf(d[i], d[i + 1], d[i + 2]);
           if (d[i + 1] > d[i] && d[i + 1] > d[i + 2] && L > 34) { const t = Math.max(0, Math.min(1, (L - 60) / 130)); for (let q = 0; q < 3; q++) d[i + q] = a[q] + (b[q] - a[q]) * t; if (em && hash(i, 7) < em) { d[i] = 255; d[i + 1] = 138; d[i + 2] = 58; } }
@@ -2864,7 +2893,7 @@ function isleTrees(A) {
       const n = k.replace('tree', v); A[n] = { f: [c], ff: null }; WSPEC[n] = WSPEC[v]; } catch (e) {}
   }
 }
-const ISLETREE = { snowtree: 'snow', ashtree: 'ash', ghosttree: 'ghost', jtree: 'j' };
+const ISLETREE = { snowtree: 'snow', ashtree: 'ash', ghosttree: 'ghost', jtree: 'j', bananatree: 'banana', windtree: 'wind' };
 // ---- ambience: snow on Frostfang, embers on Ironback, spores in the Mangrove, wisps by the lighthouse, butterflies at home ----
 var IAMB = [];
 const IAMBK = { frost: [70, ['#ffffff', '#dfeaf6']], iron: [34, ['#ff9a2e', '#ff5f2e', '#8d8590']], jungle: [30, ['#d9f27a', '#a8e05a']], light: [22, ['#cdbcf5', '#e8e2ff']], palm: [8, ['#ffd24a', '#ff8fb1']], home: [7, ['#ffe07a', '#ffffff', '#ff9ec0']], reef: [8, ['#ffffff', '#bfe9f5']] };
@@ -3090,7 +3119,7 @@ function xDrawWorld(L) {
     if (s.pillars) s.pillars.forEach((q, k) => L.push([q.y, () => { const tr = G.x.trial, showing = tr && tr.kind === 'jungle' && tr.show && tr.showT >= 0 && tr.seq[Math.floor(tr.showT / .7)] === k && (tr.showT % .7) < .5;
       at(showing ? 'x_pillarHi' : tr && tr.kind === 'jungle' && tr.lit.includes(k) || G.x.beacons[i] ? 'x_pillarOn' : 'x_pillar', q.x, q.y); }]));
     if (s.lh) continue;
-    L.push([B.y, () => { at('x_beacon', B.x, B.y); if (G.x.beacons[i]) { at('flame' + f, B.x - 3, B.y - 19); at('flame' + (1 - f), B.x - 1, B.y - 17); } }]);
+    L.push([B.y, () => { if (wPivot('beacon_' + s.kind, B.x, B.y)) { if (G.x.beacons[i]) wPivot('bigflame', B.x, B.y - 15.5); return; } at('x_beacon', B.x, B.y); if (G.x.beacons[i]) { at('flame' + f, B.x - 3, B.y - 19); at('flame' + (1 - f), B.x - 1, B.y - 17); } }]);
   }
   for (const l of LAVA) if (vis(l.x, l.y, 30)) for (let k = 0; k < 2; k++) { const h = hash(l.x + k * 7, Math.floor(time * 3 + k * 1.7)); if (h < .5) L.push([l.y - 40, () => px(l.x + (h - .25) * l.r * 2.4, l.y + (hash(k, l.y) - .5) * l.r, '#ffd24a')]); }
   if (vis(O.x + 60, O.y + 120, 120)) {
@@ -3621,9 +3650,9 @@ function xDrawTop(layer) {
     for (const a of x.acid) { const k = Math.min(1, a.t / a.dur), xx = a.x0 + (a.x1 - a.x0) * k, yy = a.y0 + (a.y1 - a.y0) * k - Math.sin(k * Math.PI) * 24;
       if (a.t < 0) continue; if (!drawGlob(a, xx, yy, k)) { ctx.fillStyle = '#2b2a33'; ctx.fillRect(Math.round(xx) - 2, Math.round(yy) - 2, 4, 4); ctx.fillStyle = '#bfe05a'; ctx.fillRect(Math.round(xx) - 1, Math.round(yy) - 1, 2, 2); } px(a.x1, a.y1, 'rgba(191,224,90,.6)'); }
     for (const b of G.bags) if (b.grave && b.layer === 0 && vis(b.x, b.y)) at('b_skull', b.x - 5, b.y - 21 - bob);
-    for (let i = 1; i < ISLES.length; i++) { const B = ISLES[i].bc; if (B && !x.beacons[i] && vis(B.x, B.y) && Math.hypot(p.x - B.x, p.y - B.y) < 90) at('b_ex', B.x - 5, B.y - (ISLES[i].lh ? 56 : 30) - bob); }
+    for (let i = 1; i < ISLES.length; i++) { const B = ISLES[i].bc; if (B && !x.beacons[i] && vis(B.x, B.y) && Math.hypot(p.x - B.x, p.y - B.y) < 90) at('b_ex', B.x - 5, B.y - (ISLES[i].lh ? 72 : 36) - bob); }
     if (vis(BOARD.x, BOARD.y) && x.jobs.some(j => jobProg(j) >= jobGoal(j))) at('b_coin', BOARD.x - 5, BOARD.y - 26 - bob); else if (vis(BOARD.x, BOARD.y) && x.offerDay !== G.day && G.phase === 'day') at('b_ex', BOARD.x - 5, BOARD.y - 26 - bob);
-    const tr = x.trial; if (tr && tr.hp != null && tr.kind !== 'jungle' && tr.kind !== 'reef') { const B = ISLES[tr.i].bc, w = 24; ctx.fillStyle = '#2b2a33'; ctx.fillRect(B.x - w / 2 - 1, B.y - 36, w + 2, 4); ctx.fillStyle = '#ffd24a'; ctx.fillRect(B.x - w / 2, B.y - 35, Math.max(0, Math.round(w * tr.hp / tr.max)), 2); }
+    const tr = x.trial; if (tr && tr.hp != null && tr.kind !== 'jungle' && tr.kind !== 'reef') { const B = ISLES[tr.i].bc, w = 24; ctx.fillStyle = '#2b2a33'; ctx.fillRect(B.x - w / 2 - 1, B.y - 41, w + 2, 4); ctx.fillStyle = '#ffd24a'; ctx.fillRect(B.x - w / 2, B.y - 40, Math.max(0, Math.round(w * tr.hp / tr.max)), 2); }
   }
   if (layer === 0) drawGuides();
   for (const n of x.nums) { if (n.t > .6 && Math.floor(n.t * 20) % 2) continue; drawNum(n.v, n.x, n.y, n.col); if (n.pre === '+') { ctx.fillStyle = n.col; const w = String(n.v).length * 4; ctx.fillRect(Math.round(n.x - w / 2) - 4, Math.round(n.y) + 2, 3, 1); ctx.fillRect(Math.round(n.x - w / 2) - 3, Math.round(n.y) + 1, 1, 3); } }
@@ -3632,7 +3661,8 @@ function xLights(lights, fl) {
   wxLights(lights); defLights(lights, fl); dogLights(lights);
   const x = G.x, p = G.p;
   if (lit('light') && lights[3]) lights[3][2] *= 1.4;
-  for (let i = 1; i < ISLES.length; i++) { const B = ISLES[i].bc; if (B && x.beacons[i] && !ISLES[i].lh) lights.push([B.x, B.y - 16, 64 + fl, 'fire']); if (ISLES[i].lh && x.beacons[i]) lights.push([B.x, B.y - 40, 90 + fl, 'warm']); }
+  for (let i = 1; i < ISLES.length; i++) { const B = ISLES[i].bc; if (B && x.beacons[i] && !ISLES[i].lh) lights.push([B.x, B.y - 16, 64 + fl, 'fire']); if (ISLES[i].lh && x.beacons[i]) lights.push([B.x, B.y - 44, 90 + fl, 'warm']); }
+  markLights(lights, fl);
   for (const l of LAVA) if (Math.abs(l.x - p.x) < 300 && Math.abs(l.y - p.y) < 300) lights.push([l.x, l.y, l.r * 2.2 + fl, 'fire']);
   if (x.work) lights.push([WORK.x - 8, WORK.y - 8, 20 + fl, 'fire']);
   if ((x.hut || 1) >= 3) lights.push([O.x + 43, O.y + 101, 22 + fl, 'fire']);
@@ -4246,7 +4276,7 @@ function drawWeather(ox, oy) {
 // Every tree and palm on screen sheds leaves now and then; wind and storms tear many more off.
 // A leaf flutters down from the canopy, drifts downwind (gusts can lift it), lands, lies on the
 // ground for a while and fades.
-const LCOLS = { tree: ['#6fae3f', '#e8c64a', '#f0d25a', '#d9b44a', '#e08a3a', '#c9662e', '#e8a040'], jtree: ['#7bbf4f', '#9fd65a', '#d9b44a'], snowtree: ['#eef3fa', '#c9d8ea'], ashtree: ['#7c7886', '#ff9a2e', '#5c5868'], ghosttree: ['#b0adbb', '#8d8a99'], palm: ['#9cc47f', '#b8d65a', '#d9b44a'] };
+const LCOLS = { bananatree: ['#7fcf52', '#5fb548'], windtree: ['#a9bd62', '#6f9150'], tree: ['#6fae3f', '#e8c64a', '#f0d25a', '#d9b44a', '#e08a3a', '#c9662e', '#e8a040'], jtree: ['#7bbf4f', '#9fd65a', '#d9b44a'], snowtree: ['#eef3fa', '#c9d8ea'], ashtree: ['#7c7886', '#ff9a2e', '#5c5868'], ghosttree: ['#b0adbb', '#8d8a99'], palm: ['#9cc47f', '#b8d65a', '#d9b44a'] };
 const LITTER = []; let SRC = [], srcT = 0, leafAcc = 0;
 function leafSources() {
   SRC = [];
@@ -4535,7 +4565,7 @@ function drawSorted(L) {
   try { for (const f of L) f[1](); } finally { delete ctx.drawImage; }
 }
 // dappled tree shadows: sunlight leaks through gaps in the leaves
-const FOLIAGE = ['tree', 'bigtree', 'palm', 'palm2', 'palm3', 'berry', 'snowtree', 'ashtree', 'ghosttree', 'jtree'];
+const FOLIAGE = ['tree', 'bigtree', 'palm', 'palm2', 'palm3', 'berry', 'snowtree', 'ashtree', 'ghosttree', 'jtree', 'bananatree', 'windtree'];
 let FOLS = null;
 function dapple(img, c) {
   if (!FOLS) FOLS = new Set(FOLIAGE.filter(k => S[k]).map(k => S[k].img)); if (!FOLS.has(img)) return;
@@ -4680,7 +4710,7 @@ function growCells(dt) {
 }
 function drawCell(c) {
   const k = c.crop || 'carrot';
-  if (k === 'carrot') at('cell' + c.st, c.x, c.y); else { at('cell0', c.x, c.y); if (c.st > 0) { const im = CROPI[k][c.st - 1]; ctx.drawImage(im, Math.round(c.x + 6 - im.width / 2), Math.round(c.y + 8 - im.height)); } }
+  if (k === 'carrot') at('cell' + c.st, c.x, c.y); else { at('cell0', c.x, c.y); if (c.st > 0 && !wPivot('crop_' + k + c.st, c.x + 6, c.y + 5)) { const im = CROPI[k][c.st - 1]; ctx.drawImage(im, Math.round(c.x + 6 - im.width / 2), Math.round(c.y + 8 - im.height)); } }
   if (c.wet > 0) { ctx.fillStyle = 'rgba(40,30,60,.18)'; ctx.fillRect(c.x + 1, c.y + 8, 10, 2); }
   else if (c.st > 0 && c.st < 3 && Math.floor(time * 1.5) % 2) { ctx.fillStyle = '#e3c47f'; ctx.fillRect(c.x + 2, c.y + 9, 1, 1); ctx.fillRect(c.x + 8, c.y + 8, 1, 1); }
 }
@@ -6659,15 +6689,11 @@ function drawFence(s, st) { const lv = G.x.fence || 0; if (!lv || s.kind === 'ca
 Object.assign(ZT, { hound: { hp: 2, spd: 42, dmg: 1, coin: 2 }, runner: { hp: 2, spd: 34, dmg: 1, coin: 3 }, shield: { hp: 4, spd: 13, dmg: 1, coin: 4 }, bomber: { hp: 3, spd: 17, dmg: 2, coin: 4 }, breaker: { hp: 16, spd: 11, dmg: 2, coin: 8 } });
 Object.assign(ZNAME, { hound: 'dead hounds', runner: 'runners', shield: 'shield-dead', bomber: 'bombers', breaker: 'wall-breakers' });
 for (const k of ['walker', 'drowned', 'bloater', 'climber', 'spitter', 'frost', 'magma', 'creeper', 'sailor', 'crab', 'burrower']) ZT[k].spd = Math.round(ZT[k].spd * 1.45);
-var TINTS = { hound: ['dog', [.55, .42, .5], ['idle', 'walk']], runner: ['climber', [1.25, .62, .55], ['idle', 'walk', 'attack']], shield: ['sailor', [.75, .85, 1.05], ['idle', 'walk', 'attack']], bomber: ['bloater', [1.35, .72, .35], ['idle', 'walk', 'attack']], breaker: ['walker', [.72, .7, .85], ['idle', 'walk', 'attack']] };
-function tintSheet(img, m) { return mk(img.width, img.height, g => { g.drawImage(img, 0, 0); g.globalCompositeOperation = 'multiply'; g.fillStyle = `rgb(${m.map(v => Math.min(255, v * 235 | 0))})`; g.fillRect(0, 0, img.width, img.height); if (m[0] > 1) { g.globalCompositeOperation = 'soft-light'; g.fillStyle = 'rgba(255,90,40,.55)'; g.fillRect(0, 0, img.width, img.height); } g.globalCompositeOperation = 'destination-in'; g.drawImage(img, 0, 0); }); }
-function castReady(spr) { const t = TINTS[spr]; if (!t || V2[spr + '_idle']) return; CAST[spr] = 1; for (const a of t[2]) { const s = V2[t[0] + '_' + a]; if (s) V2[spr + '_' + a] = { ...s, white: null, img: tintSheet(s.img, t[1]) }; } }
-const ZSCALE = { breaker: 1.4, hound: 1.05 };
+const ZSCALE = {};
 // after a zombie is drawn: shield, fuse, bleeding
 function zExtras(z) {
-  if (z.type === 'shield' && z.sh > 0) { const f = z.face || 1, x = Math.round(z.x + f * 5), y = Math.round(z.y - 12); ctx.fillStyle = '#1a1224'; ctx.fillRect(x - 3, y, 7, 11); ctx.fillStyle = z.shT > 0 ? '#ffffff' : '#7a5a38'; ctx.fillRect(x - 2, y + 1, 5, 9); ctx.fillStyle = '#b9b3c4'; ctx.fillRect(x - 1, y + 4, 3, 3); }
+  if (z.type === 'shield' && z.shT > 0 && z.sh > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(ctx, z.x + (z.face || 1) * 4, z.y - 7, 8, [[0, 'rgba(255,250,220,.9)'], [1, 'rgba(255,220,150,0)']]); ctx.restore(); }
   if (z.fuse > 0 && Math.floor(time * 14) % 2) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(ctx, z.x, z.y - 9, 14, [[0, 'rgba(255,150,40,.8)'], [1, 'rgba(255,90,20,0)']]); ctx.restore(); }
-  if (z.type === 'hound') { px(z.x + (z.face || 1) * 5, z.y - 7, '#ff5a4a'); }
 }
 const bigDead = z => z.boss || z.elite || ['breaker', 'bloater', 'bomber'].includes(z.type);
 // ---- what each weapon is for ----
@@ -6861,8 +6887,8 @@ function lampBoss(z, dt) {
   if (p.layer !== z.layer || d > 330) return true;
   const sp = z.spd * (1 + ph * .25) * dt, free = (x, y) => z.layer ? !cSolidPx(x, y) : tAt(x, y) >= 1; if (d > 24) { const nx = z.x + (p.x - z.x) / d * sp, ny = z.y + (p.y - z.y) / d * sp; if (free(nx, z.y)) z.x = nx; if (free(z.x, ny)) z.y = ny; } z.face = p.x > z.x ? 1 : -1;
   if (d < 12 && z.cd <= 0) { z.cd = 1.4; hurtPlayer(z.dmg, z); }
-  if (z.cdA <= 0) { z.cdA = 3.6 - ph * .7; const n = 5 + ph * 2, a0 = rand() * 6.28; if (rand() < .5) for (let i = 0; i < n; i++) { const a = a0 + i / n * 6.283; haz(z.x + Math.cos(a) * 34, z.y + Math.sin(a) * 27, 13, 1.05, z.layer); } else for (let i = 0; i < 4 + ph; i++) setTimeout(() => G && G.p === p && haz(p.x + p.fx * 8, p.y + p.fy * 8, 13, .85, z.layer), i * 330); sfx(140, .4, 'sine', .06, 60); }
-  if (z.cdC <= 0) { z.cdC = 4.2 - ph; for (let i = 0; i < 2 + ph; i++) ORBS.push({ x: z.x, y: z.y - 14, a: Math.atan2(p.y - z.y, p.x - z.x) + (i - (1 + ph) / 2) * .6, t: 0, layer: z.layer }); sfx(600, .3, 'sine', .04, -200); }
+  if (z.cdA <= 0) { v2play(z, mom ? 'mother_cast' : 'warden_attack'); z.cdA = 3.6 - ph * .7; const n = 5 + ph * 2, a0 = rand() * 6.28; if (rand() < .5) for (let i = 0; i < n; i++) { const a = a0 + i / n * 6.283; haz(z.x + Math.cos(a) * 34, z.y + Math.sin(a) * 27, 13, 1.05, z.layer); } else for (let i = 0; i < 4 + ph; i++) setTimeout(() => G && G.p === p && haz(p.x + p.fx * 8, p.y + p.fy * 8, 13, .85, z.layer), i * 330); sfx(140, .4, 'sine', .06, 60); }
+  if (z.cdC <= 0) { v2play(z, mom ? 'mother_cast' : 'warden_attack'); z.cdC = 4.2 - ph; for (let i = 0; i < 2 + ph; i++) ORBS.push({ x: z.x, y: z.y - 14, a: Math.atan2(p.y - z.y, p.x - z.x) + (i - (1 + ph) / 2) * .6, t: 0, layer: z.layer }); sfx(600, .3, 'sine', .04, -200); }
   if (z.cdB <= 0) { z.cdB = 11 - ph * 2; if (mom) { const a = rand() * 6.28; for (let i = 0; i < 10; i++) { const x = p.x + Math.cos(a + i) * 62, y = p.y + Math.sin(a + i) * 50; if (free(x, y)) { burst(z.x, z.y - 10, '#ffe9a8', 16, 40); z.x = x; z.y = y; burst(x, y - 10, '#ffe9a8', 16, 40); break; } } for (let i = 0; i < 1 + ph; i++) spawnNear('stalker', z.x, z.y, 40, false); choirHum(); } else for (let i = 0; i < 2; i++) { const a = rand() * 6.28, x = z.x + Math.cos(a) * 26, y = z.y + Math.sin(a) * 22; if (!cSolidPx(x, y)) addZombie('walker', x, y, false, 1, false); } }
   return true;
 }
@@ -6873,8 +6899,10 @@ function bossTick(dt) {
 }
 function bossFx(layer) { for (const h of HAZ) { if (h.layer !== layer) continue; const k = h.t / h.dur; ctx.strokeStyle = '#ffd97a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(h.x, h.y, h.r, h.r * .8, 0, 0, 6.29); ctx.stroke(); ctx.fillStyle = `rgba(255,214,110,${.15 + k * .3})`; ctx.beginPath(); ctx.ellipse(h.x, h.y, h.r * k, h.r * .8 * k, 0, 0, 6.29); ctx.fill(); }
   for (const o of ORBS) if (o.layer === layer) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(ctx, o.x, o.y, 11, [[0, 'rgba(255,236,170,.9)'], [.4, 'rgba(255,190,80,.45)'], [1, 'rgba(255,160,60,0)']]); ctx.restore(); px(o.x, o.y, '#ffffff'); } }
-function drawLampBoss(z) { for (const a of ['float', 'lunge']) if (!V2['lamp_' + a] && V2['stalker_' + a]) V2['lamp_' + a] = { ...V2['stalker_' + a], white: null, img: tintSheet(V2['stalker_' + a].img, [1.2, .95, .6]) }; const k = z.type === 'mother' ? 2.1 : 1.7, row = v2move(z), b = Math.sin(time * 2.4) * 2; v2shadow(z.x, z.y, 13, 3.4, .4); ctx.save(); ctx.translate(z.x, z.y - 3 + b); ctx.scale(k, k); v2draw(V2.lamp_float ? 'lamp_float' : 'stalker_float', Math.floor(time * 6) % 4, row, 0, 0, z.flash > 0); ctx.restore();
-  const lx = z.x + (z.face || 1) * 15, ly = z.y - 20 + b; ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(ctx, lx, ly, 26 + Math.sin(time * 9) * 2, [[0, 'rgba(255,240,190,.95)'], [.25, 'rgba(255,200,90,.5)'], [1, 'rgba(255,170,60,0)']]); ctx.restore(); ctx.fillStyle = '#1a1224'; ctx.fillRect(Math.round(lx) - 3, Math.round(ly) - 5, 6, 9); ctx.fillStyle = '#fff3c4'; ctx.fillRect(Math.round(lx) - 2, Math.round(ly) - 3, 4, 6); return { dx: 0, dy: 0, img: { eyes: [] } }; }
+function drawLampBoss(z) { const mom = z.type === 'mother', row = v2move(z), base = mom ? 'mother_float' : z._mv > 0 ? 'warden_walk' : 'warden_idle', [k, f] = v2frame(z, base);
+  v2shadow(z.x, z.y, mom ? 11 : 13, mom ? 3 : 3.6, .4); v2draw(k, f, row, z.x, z.y, z.flash > 0);
+  const a = row * Math.PI / 4, c = Math.cos(a), s = Math.sin(a), up = k === 'mother_cast' ? Math.sin(Math.min(1, f / 4) * Math.PI) * 9 : 0, P = mom ? [[16, 17, 34 + up * 2, 30], [0, -3, 62, 26]] : [[0, 13, 31, 22]], N = 'rgba(' + (mom ? '255,190,90,' : '130,190,255,');
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (const [x, y, h, r] of P) { if (!mom && c < -.1) continue; glow(ctx, z.x + (x * c + y * s) / 2, z.y + ((y * c - x * s) * .41 - h * .91) / 2, r + Math.sin(time * 9 + h) * 1.5, [[0, N + '.42)'], [.35, N + '.2)'], [1, N + '0)']]); } ctx.restore(); return { dx: 0, dy: 0, img: { eyes: [] } }; }
 // ---- the end: the ship is here, and so is she ----
 function finale() {
   G.x.fin = 1; autosave(); const told = G.x.adaTold, ada = inCampP('ada');
@@ -6969,9 +6997,10 @@ function templeContext() {
 function templeTick() { const p = G.p; if (!TEMP || p.layer !== 1 || G.x.templeDone || coopGuest()) { if (WARD && p.layer !== 1) { G.zs = G.zs.filter(z => z !== WARD); if (G.x.boss === WARD) G.x.boss = null; WARD = null; } return; }
   const near = Math.hypot(p.x - TEMP.cx, p.y - TEMP.cy) < 62; if (near && !WARD) { WARD = addZombie('warden', TEMP.cx, TEMP.cy - 20, false, 1, false); WARD.boss = true; WARD.trial = 1; WARD.kbm = .08; WARD.hp = WARD.max = 95 + G.day * 3; G.x.boss = WARD; choirHum(); } }
 function wardenDown() { WARD = null; HAZ = []; ORBS = []; G.x.templeDone = 1; banner('The Warden falls', 'Nothing stands between you and the lamp now.'); }
-function templeDraw(L) { if (!TEMP || !vis(TEMP.x, TEMP.y, 40)) return; const op = templeReady(); L.push([TEMP.y - 4, () => { const x = Math.round(TEMP.x), y = Math.round(TEMP.y); ctx.fillStyle = '#1a1224'; ctx.fillRect(x - 13, y - 17, 26, 20); ctx.fillStyle = '#7c7788'; ctx.fillRect(x - 12, y - 16, 24, 18); ctx.fillStyle = '#9a94a8'; ctx.fillRect(x - 12, y - 16, 24, 3); ctx.fillStyle = '#1a1224'; ctx.fillRect(x - 7, y - 11, 14, 13); if (op) { for (let i = 0; i < 4; i++) { ctx.fillStyle = ['#5d5868', '#4a4555', '#363142', '#241f30'][i]; ctx.fillRect(x - 6, y - 1 - i * 3, 12, 3); } } else { ctx.fillStyle = '#5d5868'; ctx.fillRect(x - 6, y - 10, 12, 12); ctx.fillStyle = '#cfe8ff'; ctx.fillRect(x - 1, y - 7, 2, 5); ctx.fillRect(x - 3, y - 5, 6, 1); } }]); }
+function templeDraw(L) { if (!TEMP || !vis(TEMP.x, TEMP.y, 40)) return; const op = templeReady(); L.push([TEMP.y - 4, () => { const x = Math.round(TEMP.x), y = Math.round(TEMP.y); if (wPivot(op ? 'templeopen' : 'templeshut', x, y - 4)) return; ctx.fillStyle = '#1a1224'; ctx.fillRect(x - 13, y - 17, 26, 20); ctx.fillStyle = '#7c7788'; ctx.fillRect(x - 12, y - 16, 24, 18); ctx.fillStyle = '#9a94a8'; ctx.fillRect(x - 12, y - 16, 24, 3); ctx.fillStyle = '#1a1224'; ctx.fillRect(x - 7, y - 11, 14, 13); if (op) { for (let i = 0; i < 4; i++) { ctx.fillStyle = ['#5d5868', '#4a4555', '#363142', '#241f30'][i]; ctx.fillRect(x - 6, y - 1 - i * 3, 12, 3); } } else { ctx.fillStyle = '#5d5868'; ctx.fillRect(x - 6, y - 10, 12, 12); ctx.fillStyle = '#cfe8ff'; ctx.fillRect(x - 1, y - 7, 2, 5); ctx.fillRect(x - 3, y - 5, 6, 1); } }]); }
 function templeCave(L) { if (!TEMP || !vis(TEMP.cx, TEMP.cy, 130)) return; const { cx, cy } = TEMP; L.push([-1e6, () => { for (let r = 3; r > 0; r--) { ctx.strokeStyle = `rgba(190,220,255,${.12 * r})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(cx, cy, r * 17, r * 13, 0, 0, 6.29); ctx.stroke(); } for (let i = 0; i < 4; i++) { ctx.fillStyle = ['#8d8a99', '#75717f', '#5d5868', '#454050'][i]; ctx.fillRect(TEMP.ex - 8, TEMP.ey + 6 - i * 3, 16, 3); } }]);
-  if (G.x.templeDone !== 2) L.push([cy, () => { ctx.fillStyle = '#1a1224'; ctx.fillRect(cx - 5, cy - 5, 10, 7); ctx.fillStyle = '#8d8a99'; ctx.fillRect(cx - 4, cy - 4, 8, 5); ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(ctx, cx, cy - 11, 24 + Math.sin(time * 2) * 2, [[0, 'rgba(210,235,255,.95)'], [.3, 'rgba(130,190,255,.45)'], [1, 'rgba(90,140,255,0)']]); ctx.restore(); ctx.fillStyle = '#1a1224'; ctx.fillRect(cx - 4, cy - 16, 8, 11); ctx.fillStyle = '#eaf6ff'; ctx.fillRect(cx - 3, cy - 14, 6, 8); }]); }
+  L.push([cy - 1, () => wPivot('altar', cx, cy)]);
+  if (G.x.templeDone !== 2) L.push([cy, () => { if (WART && WART.moonstone) { const b = Math.sin(time * 2); ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(ctx, cx, cy - 13, 26 + b * 2, [[0, 'rgba(190,225,255,.8)'], [.35, 'rgba(120,180,255,.35)'], [1, 'rgba(90,140,255,0)']]); ctx.restore(); wPivot('moonstone', cx, cy - 9 + b * .8); return; } ctx.fillStyle = '#1a1224'; ctx.fillRect(cx - 5, cy - 5, 10, 7); ctx.fillStyle = '#8d8a99'; ctx.fillRect(cx - 4, cy - 4, 8, 5); ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(ctx, cx, cy - 11, 24 + Math.sin(time * 2) * 2, [[0, 'rgba(210,235,255,.95)'], [.3, 'rgba(130,190,255,.45)'], [1, 'rgba(90,140,255,0)']]); ctx.restore(); ctx.fillStyle = '#1a1224'; ctx.fillRect(cx - 4, cy - 16, 8, 11); ctx.fillStyle = '#eaf6ff'; ctx.fillRect(cx - 3, cy - 14, 6, 8); }]); }
 function templeLights(l) { if (TEMP && Math.hypot(G.p.x - TEMP.cx, G.p.y - TEMP.cy) < 160) { l.push([TEMP.cx, TEMP.cy - 8, G.x.templeDone === 2 ? 30 : 105], [TEMP.ex, TEMP.ey, 34]); } for (const o of ORBS) if (o.layer === 1) l.push([o.x, o.y, 16]); }
 // ---- moonstone: cave crystals and the temple; a fourth weapon level ----
 { const c = pat(['..ww..', '.wccw.', 'wcWWcw', 'wcWccw', '.wccw.', '..ww..'].map(r => r.replace(/W/g, 'w'))); ITEMDEF.moon = { n: 'Moonstone', d: 'Cold and faintly singing. The workshop sets it into a weapon for its fourth level', ic: c.toDataURL() }; IC.moon = ITEMDEF.moon.ic; RNAME.moon = 'moonstone'; WUP[4] = { coins: 200, moon: 3 }; }
@@ -7058,20 +7087,23 @@ const FX = {
 let hk = 2, hox = 0, hoy = 0;
 function drawHome() {
   const H = G.home, { W, H: RH } = roomDim(), lv = G.x.hut || 1, x = homeX();
-  hk = Math.max(1, Math.min(4, Math.floor(Math.min(VW / (W + 12), VH / (RH + 26))))); hox = Math.round((VW / hk - W) / 2); hoy = Math.round((VH / hk - RH) / 2) + 4;
+  hk = Math.max(1, Math.min(4, Math.floor(Math.min(VW / (W + 12), VH / (RH + 26)) * 2) / 2)); hox = Math.round((VW / hk - W) / 2); hoy = Math.round((VH / hk - RH) / 2) + 4;
   HG = ctx; ctx.setTransform(RS, 0, 0, RS, 0, 0); ctx.imageSmoothingEnabled = false; HR('#120e14', 0, 0, VW, VH); ctx.save(); ctx.scale(hk, hk); ctx.translate(hox, hoy);
   // walls and floor
+  if (!hiRoom(W, RH, lv)) {
   HR('#2b2a33', -3, -3, W + 6, RH + 6);
   if (lv >= 3) { HR('#8d8a99', 0, 0, W, WALLH); for (let r = 0; r < 6; r++) for (let c = 0; c < W; c += 10) HR('#6a6778', c + (r % 2) * 5, r * 4, 1, 4); for (let r = 1; r < 6; r++) HR('#6a6778', 0, r * 4, W, 1); }
   else { HR('#8f522b', 0, 0, W, WALLH); for (let c = 0; c < W; c += 6) HR('#6b3a22', c, 0, 1, WALLH); HR('#a35f2e', 0, 0, W, 2); }
   HR('#2b2a33', 0, WALLH - 2, W, 2); HR(lv >= 3 ? '#b0adbb' : '#c9803f', 0, WALLH - 3, W, 1);
   if (lv >= 3) { HR('#b0adbb', 0, WALLH, W, RH - WALLH); for (let yy = WALLH; yy < RH; yy += 8) for (let c = 0; c < W; c += 8) { HR('#9a97a6', c + ((yy / 8) % 2) * 4, yy, 4, 4); HR('#8d8a99', c, yy, W, 0); } }
   else { HR('#c9803f', 0, WALLH, W, RH - WALLH); for (let yy = WALLH + 5; yy < RH; yy += 6) HR('#a35f2e', 0, yy, W, 1); for (let yy = WALLH; yy < RH; yy += 6) for (let c = ((yy / 6) % 3) * 13; c < W; c += 37) HR('#a35f2e', c, yy, 1, 5); }
+  }
   HR('#2b2a33', W / 2 - 7, RH - 1, 14, 4); HR('#e9cf8e', W / 2 - 6, RH, 12, 3);
   const fix = fixedRects();
   for (const f of fix) if (f.wall) FX[f.id](f.x, f.y);
   for (const q of x.room) { const d = FBY[q.id]; if (d && d.wall) FD[q.id](q.x, q.y, d.w, d.h); }
   for (const q of x.room) { const d = FBY[q.id]; if (d && d.rug) FD[q.id](q.x, q.y, d.w, d.h); }
+  hiSun(fix);
   const L = [];
   for (const f of fix) if (!f.wall && FX[f.id]) L.push([f.y + f.h, () => FX[f.id](f.x, f.y, f.w, f.h)]);
   for (const q of x.room) { const d = FBY[q.id]; if (d && !d.wall && !d.rug) L.push([q.y + d.h, () => FD[q.id](q.x, q.y, d.w, d.h)]); }
@@ -7190,7 +7222,7 @@ function wake(msg) {
 }
 // ---------- furniture ----------
 let furnUrls = {};
-function furnIcon(id) {
+var furnIcon = function (id) {
   if (furnUrls[id]) return furnUrls[id]; const d = FBY[id], c = mk(d.w + 2, d.h + 2, () => {}), g = c.getContext('2d');
   const old = HG; HG = g; try { g.translate(1, 1); FD[id](0, 0, d.w, d.h); } finally { HG = old; } return (furnUrls[id] = c.toDataURL());
 }
@@ -7254,6 +7286,52 @@ setInterval(() => { const c = $('coach'); if (!c || c.hidden) { COACHK = ''; ret
   if (!paused && !c.classList.contains('open') && !c.matches(':hover') && performance.now() - COACHT > 9000) c.classList.add('tucked'); if (paused) COACHT += 500; }, 500);
 $('goal')?.addEventListener('click', e => { const c = $('coach'); if (!c.hidden && c.classList.contains('tucked')) { e.stopImmediatePropagation(); c.classList.remove('tucked'); c.classList.add('open'); COACHT = performance.now(); } }, true);
 
+// ---- x_zf_art.js ----
+// ================= island landmarks, the furnished home, and pixel icons for every item =================
+// Things you find on one island only. They go where nothing grows, so no saved tree or rock ever moves.
+var MARKS = { // name: [how many, half width of the solid base, its depth, night light: [height, radius, tint]]
+  palm: { idol: [5, 8, 6], clam: [5, 11, 6, [6, 24, 'white']] }, frost: { ribs: [4, 19, 5], iceberg: [6, 13, 6, [14, 22, 'white']] }, iron: { vent: [6, 13, 8, [12, 40, 'fire']], columns: [7, 12, 8] },
+  jungle: { shrooms: [9, 5, 4, [16, 42, 'white']], serpent: [4, 12, 6, [21, 26, 'white']] }, reef: { anchor: [5, 9, 5], coral: [7, 10, 5], figure: [4, 11, 6] }, light: { lamptree: [8, 4, 4, [18, 46, 'warm']], keeper: [5, 8, 6, [28, 34, 'warm']] } };
+var MARKL = [];
+function marksGen() {
+  const R = seeded(90210), all = ISLES.slice(1), land = (x, y) => tAt(x, y) >= 4, put = (k, x, y) => { const o = { k, x, y, b: y }; props.push(o); propGrid.add(o, x - 24, y - 40, x + 24, y + 6); };
+  const N = new Map(), key = (x, y) => (x >> 5) + ',' + (y >> 5); for (const n of NODES0) { const k = key(n.x, n.y); if (!N.has(k)) N.set(k, []); N.get(k).push(n); }
+  const clear = (x, y, w, up) => { for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const n of N.get(key(x + a * 32, y + b * 32)) || []) if (Math.abs(n.x - x) < w && n.y > y - up && n.y < y + 12) return false; return !LAVA.some(l => Math.hypot(l.x - x, l.y - y) < l.r + w); };
+  for (const s of all) { const B = s.bc, D = MARKS[s.kind], busy = (x, y, d) => Math.hypot(x - B.x, y - B.y) < d || POSTS.some(q => Math.hypot(q.x - x, q.y - y) < d) || Object.values(LOGS).some(q => q && Math.hypot(q.x - x, q.y - y) < 30) || (TEMP && Math.hypot(TEMP.x - x, TEMP.y - y) < 60);
+    if (!D) continue; const here = [];
+    for (const k in D) { const [n, w, d, L] = D[k]; let c = 0; for (let i = 0; i < 2600 && c < n; i++) { const a = R() * 6.283, r = 40 + R() * 760, x = Math.round(s.x + Math.cos(a) * r), y = Math.round(s.y + Math.sin(a) * r);
+      if (![[0, 0], [-w - 5, 0], [w + 5, 0], [0, -d - 8], [0, 9], [-w, 7], [w, 7]].every(([p, q]) => land(x + p, y + q)) || busy(x, y, 85) || here.some(q => Math.hypot(q[0] - x, q[1] - y) < (i < 1300 ? 130 : 70)) || !clear(x, y, w + (i < 1800 ? 9 : 5), 22)) continue;
+      c++; here.push([x, y]); put(k, x, y); const X0 = x - w, X1 = x + w, Y0 = y - d, Y1 = y + 3; XB.push([X0, Y0, X1, Y1, () => !(G && G.p && G.p.x > X0 && G.p.x < X1 && G.p.y > Y0 && G.p.y < Y1)]); MARKL.push([x, y, L, k]); } }
+    for (let i = 0, c = 0; i < 2400 && c < 90; i++) { const a = R() * 6.283, r = R() * 820, x = Math.round(s.x + Math.cos(a) * r), y = Math.round(s.y + Math.sin(a) * r); if (!land(x, y) || !land(x - 7, y) || !land(x + 7, y) || !land(x, y + 4) || !clear(x, y, 9, 8) || busy(x, y, 26) || here.some(q => Math.abs(q[0] - x) < 24 && Math.abs(q[1] - y) < 16)) continue; c++; put('gp_' + s.kind + (R() < .5 ? '' : '2'), x, y); } }
+}
+function markLights(l, fl) { for (const z of G.zs) if ((z.type === 'mother' || z.type === 'warden') && z.hp > 0 && (z.layer || 0) === (G.p.layer || 0) && vis(z.x, z.y, 70)) { const m = z.type === 'mother', a = (z._r || 0) * Math.PI / 4, c = Math.cos(a), q = Math.sin(a); l.push([z.x + (m ? 8 * c + 8 * q : 0), z.y - 17, (m ? 62 : 44) + fl, m ? 'warm' : 'white']); if (m) l.push([z.x, z.y - 28, 30 + fl, 'warm']); } for (const [x, y, L] of MARKL) if (L && vis(x, y, 60)) l.push([x, y - L[0], L[1] + fl, L[2]]); for (const s of G.x.choir ? G.x.choir.sh : []) if (vis(s[0], s[1], 40)) l.push([s[0], s[1] - 8, 26, 'white']); if (TEMP && vis(TEMP.x, TEMP.y, 40)) l.push([TEMP.x, TEMP.y - 14, 26, 'white']); }
+function markTick() { if (G.p.layer || paused) return; for (const [x, y, , k] of MARKL) if (k === 'vent' && vis(x, y, 40) && rand() < .16) G.parts.push({ x: x + rand() * 6 - 3, y: y - 11, vx: 2 + rand() * 5, vy: -13 - rand() * 8, life: 1.3, col: rand() < .3 ? '#ffb04a' : ['#8b8592', '#6d6675'][rand() * 2 | 0], layer: 0 }); }
+{ const none = mk(1, 1, () => {}); for (const k in MARKS) { for (const n in MARKS[k]) if (!S[n]) regS(n, none, 0, 0); for (const n of ['', '2']) regS('gp_' + k + n, none, 0, 0); } }
+// ---------- the home ----------
+var HI = {}, HMETA = {"bed":[38,55,19,37],"bed3":[38,55,19,37],"chest":[28,21,14,17],"kitchen":[58,35,29,30],"cshelf":[54,19,27,13],"fireplace":[46,63,23,57],"table":[38,29,19,23],"chair":[16,31,8,26],"plant":[26,31,13,28],"flowers":[17,22,8,21],"lamp":[18,40,9,37],"candles":[16,18,8,14],"bookcase":[34,55,17,52],"dogbed":[34,19,17,13],"shelf":[35,17,17,12],"trophy":[24,24,12,15],"rug":[48,30,24,30],"rug2":[40,32,20,32],"painting":[28,22,14,22],"banner":[16,28,8,28],"window":[28,24,14,24],"curtains":[38,26,19,26],"floor1":[128,64,64,64],"floor3":[128,64,64,64],"wall1":[128,48,64,48],"wall3":[128,48,64,48]};
+for (const k in HMETA) { const im = new Image(); im.onload = () => { HI[k] = im; }; im.src = 'sprites/home_' + k + '.png'; }
+// bottom middle of the picture on (x, y); g is whatever canvas the room is drawing to
+function hiDraw(k, x, y, top) { const im = HI[k]; if (!im) return false; const g = HG; g.save(); g.translate(Math.round((x - im.width / 4) * 2) / 2, Math.round((top ? y : y - im.height / 2) * 2) / 2); g.scale(.5, .5); g.drawImage(im, 0, 0); g.restore(); return true; }
+const hiShade = (x, y, w) => { HG.fillStyle = 'rgba(40,18,30,.22)'; HG.beginPath(); HG.ellipse(x, y - 1, w / 2 + 1.5, 2.6, 0, 0, 6.29); HG.fill(); };
+for (const d of FURN) { const old = FD[d.id]; FD[d.id] = (x, y, w, h) => { if (!HI[d.id]) return old(x, y, w, h); const cx = x + w / 2;
+  if (d.rug) return hiDraw(d.id, cx, y + h / 2 - HI[d.id].height / 4, 1); if (d.wall) return hiDraw(d.id, cx, y + h / 2 - HI[d.id].height / 4, 1); hiShade(cx, y + h, w); hiDraw(d.id, cx, y + h);
+  if (d.id === 'dogbed' && HG === ctx && typeof DOG !== 'undefined' && DOG && DOG.mode !== 'wild' && G.phase !== 'day' && V2.dog_lie) v2draw('dog_lie', Math.floor(time * 2) % V2.dog_lie.n, 1, cx, y + h - 3); }; }
+{ const o = { ...FX };
+  FX.bed = (x, y, w, h) => { const k = (G.x.hut || 1) >= 3 ? 'bed3' : 'bed'; if (!HI[k]) return o.bed(x, y, w, h); hiShade(x + 9, y + 26, 18); hiDraw(k, x + 9, y + 26); };
+  FX.chest = (x, y, w, h) => { if (!HI.chest) return o.chest(x, y, w, h); hiShade(x + 7, y + 10, 14); hiDraw('chest', x + 7, y + 10); };
+  FX.kitchen = (x, y, w, h) => { if (!HI.kitchen) return o.kitchen(x, y, w, h); hiDraw('cshelf', x + 14, y - 13, 1); hiShade(x + 14, y + 16, 28); hiDraw('kitchen', x + 14, y + 16);
+    if (G.home && G.home.cook > 0) for (let i = 0; i < 3; i++) { const p = (time * .8 + i / 3) % 1; HG.globalAlpha = .7 * (1 - p); HR('#fff8ee', x + 20 + Math.sin(p * 6 + i) * 2, y - 4 - p * 9, 1.5, 1.5); HG.globalAlpha = 1; } };
+  FX.fireplace = (x, y) => { if (!HI.fireplace) return o.fireplace(x, y); HG.save(); HG.beginPath(); HG.rect(x - 9, 0, 40, 60); HG.clip(); hiDraw('fireplace', x + 10, y + 21); HG.restore(); if (WART && WART.fire && HG === ctx) wPivot('fire', x + 10, y + 17.5); };
+  FX.window = (x, y) => { if (!HI.window) return o.window(x, y); const d = G.dark || 0, dusk = G.phase === 'day' && G.t > G.dayLen - 20; HR(d > .6 ? '#1b2450' : dusk ? '#ff9a6a' : '#86cdf2', x + 1, y + 1, 12, 9); HR(d > .6 ? '#2a3570' : dusk ? '#c86a8a' : '#cfeefb', x + 1, y + 7, 12, 3); if (d > .6) { HR('#fff8e0', x + 3, y + 3, .5, .5); HR('#fff8e0', x + 9, y + 2, .5, .5); HR('#fff8e0', x + 10, y + 5, 1, 1); } else HR('#ffffff', x + 2, y + 3, 4, 1); hiDraw('window', x + 7, y, 1); hiDraw('curtains', x + 7, y - 1.5, 1); }; }
+furnIcon = id => `sprites/home_${id}.png`;
+function hiRoom(W, RH, lv) { const f = HI[lv >= 3 ? 'floor3' : 'floor1'], w = HI[lv >= 3 ? 'wall3' : 'wall1']; if (!f || !w) return false; const g = ctx; HR('#2a1a22', -4, -4, W + 8, RH + 8); HR('#5f3d2a', -3, -3, W + 6, RH + 6); HR('#8a5a3a', -3, -3, W + 6, 1); g.save(); g.beginPath(); g.rect(0, 0, W, RH); g.clip(); g.scale(.5, .5); for (let y = WALLH * 2; y < RH * 2; y += 64) for (let x = 0; x < W * 2; x += 128) g.drawImage(f, x, y); for (let x = 0; x < W * 2; x += 128) g.drawImage(w, x, 0); g.restore(); HR('rgba(40,18,30,.28)', 0, WALLH, W, 2); HR('rgba(40,18,30,.14)', 0, WALLH, 2, RH - WALLH); return true; }
+function hiSun(fix) { const d = G.dark || 0; if (d > .4) return; ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = `rgba(255,226,150,${.13 * (1 - d * 2)})`; for (const f of fix) if (f.id === 'window') { ctx.beginPath(); ctx.moveTo(f.x + 5, WALLH + 1); ctx.lineTo(f.x + f.w + 5, WALLH + 1); ctx.lineTo(f.x + f.w + 17, WALLH + 24); ctx.lineTo(f.x + 13, WALLH + 24); ctx.fill(); } ctx.restore(); }
+// ---------- icons ----------
+{ const own = ['corn', 'pumpkin', 'herb', 'seed_corn', 'seed_pumpkin', 'seed_herb', 'meal_roast', 'meal_bread', 'meal_soup', 'meal_tea', 'meal_curry', 'meal_feast', 'egg', 'milk', 'meal_egg', 'meal_omelette', 'meal_milk', 'meal_pie', 'coconut', 'ice', 'obsidian', 'glyph', 'brass', 'lily', 'moon'];
+  const P = k => `sprites/it_${k}.png`; for (const k of own) { if (ITEMDEF[k]) ITEMDEF[k].ic = P(k); if (IC[k]) IC[k] = P(k); if (PIU['f_' + k]) PIU['f_' + k] = P(k); }
+  for (const a of ABILS) { const d = ITEMDEF['sc_' + a.id]; if (d) d.ic = P('sc_' + (['dash', 'shock', 'heal'].includes(a.id) ? a.id : 'other')); } for (const b of BPS) if (ITEMDEF['bp_' + b.id]) ITEMDEF['bp_' + b.id].ic = P('bp'); TOOLIMG.can = PIU.t_can = PIU.f_can = P('can'); }
+XT.marks = () => MARKL.map(m => [m[3], m[0], m[1]]);
+
 // ================= boot =================
 let CAVE0;
 const hot = window.claude?.hot;
@@ -7264,7 +7342,7 @@ function boot(d) {
     const t0 = performance.now(); let r;
     do { r = gen.next(); } while (!r.done && performance.now() - t0 < 30);
     if (!r.done) { btn.textContent = `Building the island… ${Math.round(r.value * 100)}%`; requestAnimationFrame(step); return; }
-    genCave(); CAVE0 = CAVE.slice(); worldReady(); templeGen(); storyGen(); buildMini(); ready = true;
+    genCave(); CAVE0 = CAVE.slice(); worldReady(); templeGen(); storyGen(); marksGen(); buildMini(); ready = true;
     newGame(1); setPlayLabel(); if (d && d.day) { $('login').hidden = true; start(d.day, d.carry); }
     requestAnimationFrame(frameLoop);
   };

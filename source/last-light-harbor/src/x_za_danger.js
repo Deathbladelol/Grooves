@@ -11,15 +11,11 @@ function drawFence(s, st) { const lv = G.x.fence || 0; if (!lv || s.kind === 'ca
 Object.assign(ZT, { hound: { hp: 2, spd: 42, dmg: 1, coin: 2 }, runner: { hp: 2, spd: 34, dmg: 1, coin: 3 }, shield: { hp: 4, spd: 13, dmg: 1, coin: 4 }, bomber: { hp: 3, spd: 17, dmg: 2, coin: 4 }, breaker: { hp: 16, spd: 11, dmg: 2, coin: 8 } });
 Object.assign(ZNAME, { hound: 'dead hounds', runner: 'runners', shield: 'shield-dead', bomber: 'bombers', breaker: 'wall-breakers' });
 for (const k of ['walker', 'drowned', 'bloater', 'climber', 'spitter', 'frost', 'magma', 'creeper', 'sailor', 'crab', 'burrower']) ZT[k].spd = Math.round(ZT[k].spd * 1.45);
-var TINTS = { hound: ['dog', [.55, .42, .5], ['idle', 'walk']], runner: ['climber', [1.25, .62, .55], ['idle', 'walk', 'attack']], shield: ['sailor', [.75, .85, 1.05], ['idle', 'walk', 'attack']], bomber: ['bloater', [1.35, .72, .35], ['idle', 'walk', 'attack']], breaker: ['walker', [.72, .7, .85], ['idle', 'walk', 'attack']] };
-function tintSheet(img, m) { return mk(img.width, img.height, g => { g.drawImage(img, 0, 0); g.globalCompositeOperation = 'multiply'; g.fillStyle = `rgb(${m.map(v => Math.min(255, v * 235 | 0))})`; g.fillRect(0, 0, img.width, img.height); if (m[0] > 1) { g.globalCompositeOperation = 'soft-light'; g.fillStyle = 'rgba(255,90,40,.55)'; g.fillRect(0, 0, img.width, img.height); } g.globalCompositeOperation = 'destination-in'; g.drawImage(img, 0, 0); }); }
-function castReady(spr) { const t = TINTS[spr]; if (!t || V2[spr + '_idle']) return; CAST[spr] = 1; for (const a of t[2]) { const s = V2[t[0] + '_' + a]; if (s) V2[spr + '_' + a] = { ...s, white: null, img: tintSheet(s.img, t[1]) }; } }
-const ZSCALE = { breaker: 1.4, hound: 1.05 };
+const ZSCALE = {};
 // after a zombie is drawn: shield, fuse, bleeding
 function zExtras(z) {
-  if (z.type === 'shield' && z.sh > 0) { const f = z.face || 1, x = Math.round(z.x + f * 5), y = Math.round(z.y - 12); ctx.fillStyle = '#1a1224'; ctx.fillRect(x - 3, y, 7, 11); ctx.fillStyle = z.shT > 0 ? '#ffffff' : '#7a5a38'; ctx.fillRect(x - 2, y + 1, 5, 9); ctx.fillStyle = '#b9b3c4'; ctx.fillRect(x - 1, y + 4, 3, 3); }
+  if (z.type === 'shield' && z.shT > 0 && z.sh > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(ctx, z.x + (z.face || 1) * 4, z.y - 7, 8, [[0, 'rgba(255,250,220,.9)'], [1, 'rgba(255,220,150,0)']]); ctx.restore(); }
   if (z.fuse > 0 && Math.floor(time * 14) % 2) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(ctx, z.x, z.y - 9, 14, [[0, 'rgba(255,150,40,.8)'], [1, 'rgba(255,90,20,0)']]); ctx.restore(); }
-  if (z.type === 'hound') { px(z.x + (z.face || 1) * 5, z.y - 7, '#ff5a4a'); }
 }
 const bigDead = z => z.boss || z.elite || ['breaker', 'bloater', 'bomber'].includes(z.type);
 // ---- what each weapon is for ----

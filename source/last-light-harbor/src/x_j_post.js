@@ -40,7 +40,7 @@ function drawSorted(L) {
   try { for (const f of L) f[1](); } finally { delete ctx.drawImage; }
 }
 // dappled tree shadows: sunlight leaks through gaps in the leaves
-const FOLIAGE = ['tree', 'bigtree', 'palm', 'palm2', 'palm3', 'berry', 'snowtree', 'ashtree', 'ghosttree', 'jtree'];
+const FOLIAGE = ['tree', 'bigtree', 'palm', 'palm2', 'palm3', 'berry', 'snowtree', 'ashtree', 'ghosttree', 'jtree', 'bananatree', 'windtree'];
 let FOLS = null;
 function dapple(img, c) {
   if (!FOLS) FOLS = new Set(FOLIAGE.filter(k => S[k]).map(k => S[k].img)); if (!FOLS.has(img)) return;

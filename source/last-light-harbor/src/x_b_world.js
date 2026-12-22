@@ -181,7 +181,7 @@ function xDrawWorld(L) {
     if (s.pillars) s.pillars.forEach((q, k) => L.push([q.y, () => { const tr = G.x.trial, showing = tr && tr.kind === 'jungle' && tr.show && tr.showT >= 0 && tr.seq[Math.floor(tr.showT / .7)] === k && (tr.showT % .7) < .5;
       at(showing ? 'x_pillarHi' : tr && tr.kind === 'jungle' && tr.lit.includes(k) || G.x.beacons[i] ? 'x_pillarOn' : 'x_pillar', q.x, q.y); }]));
     if (s.lh) continue;
-    L.push([B.y, () => { at('x_beacon', B.x, B.y); if (G.x.beacons[i]) { at('flame' + f, B.x - 3, B.y - 19); at('flame' + (1 - f), B.x - 1, B.y - 17); } }]);
+    L.push([B.y, () => { if (wPivot('beacon_' + s.kind, B.x, B.y)) { if (G.x.beacons[i]) wPivot('bigflame', B.x, B.y - 15.5); return; } at('x_beacon', B.x, B.y); if (G.x.beacons[i]) { at('flame' + f, B.x - 3, B.y - 19); at('flame' + (1 - f), B.x - 1, B.y - 17); } }]);
   }
   for (const l of LAVA) if (vis(l.x, l.y, 30)) for (let k = 0; k < 2; k++) { const h = hash(l.x + k * 7, Math.floor(time * 3 + k * 1.7)); if (h < .5) L.push([l.y - 40, () => px(l.x + (h - .25) * l.r * 2.4, l.y + (hash(k, l.y) - .5) * l.r, '#ffd24a')]); }
   if (vis(O.x + 60, O.y + 120, 120)) {

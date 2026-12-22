@@ -118,9 +118,9 @@ function xDrawTop(layer) {
     for (const a of x.acid) { const k = Math.min(1, a.t / a.dur), xx = a.x0 + (a.x1 - a.x0) * k, yy = a.y0 + (a.y1 - a.y0) * k - Math.sin(k * Math.PI) * 24;
       if (a.t < 0) continue; if (!drawGlob(a, xx, yy, k)) { ctx.fillStyle = '#2b2a33'; ctx.fillRect(Math.round(xx) - 2, Math.round(yy) - 2, 4, 4); ctx.fillStyle = '#bfe05a'; ctx.fillRect(Math.round(xx) - 1, Math.round(yy) - 1, 2, 2); } px(a.x1, a.y1, 'rgba(191,224,90,.6)'); }
     for (const b of G.bags) if (b.grave && b.layer === 0 && vis(b.x, b.y)) at('b_skull', b.x - 5, b.y - 21 - bob);
-    for (let i = 1; i < ISLES.length; i++) { const B = ISLES[i].bc; if (B && !x.beacons[i] && vis(B.x, B.y) && Math.hypot(p.x - B.x, p.y - B.y) < 90) at('b_ex', B.x - 5, B.y - (ISLES[i].lh ? 56 : 30) - bob); }
+    for (let i = 1; i < ISLES.length; i++) { const B = ISLES[i].bc; if (B && !x.beacons[i] && vis(B.x, B.y) && Math.hypot(p.x - B.x, p.y - B.y) < 90) at('b_ex', B.x - 5, B.y - (ISLES[i].lh ? 72 : 36) - bob); }
     if (vis(BOARD.x, BOARD.y) && x.jobs.some(j => jobProg(j) >= jobGoal(j))) at('b_coin', BOARD.x - 5, BOARD.y - 26 - bob); else if (vis(BOARD.x, BOARD.y) && x.offerDay !== G.day && G.phase === 'day') at('b_ex', BOARD.x - 5, BOARD.y - 26 - bob);
-    const tr = x.trial; if (tr && tr.hp != null && tr.kind !== 'jungle' && tr.kind !== 'reef') { const B = ISLES[tr.i].bc, w = 24; ctx.fillStyle = '#2b2a33'; ctx.fillRect(B.x - w / 2 - 1, B.y - 36, w + 2, 4); ctx.fillStyle = '#ffd24a'; ctx.fillRect(B.x - w / 2, B.y - 35, Math.max(0, Math.round(w * tr.hp / tr.max)), 2); }
+    const tr = x.trial; if (tr && tr.hp != null && tr.kind !== 'jungle' && tr.kind !== 'reef') { const B = ISLES[tr.i].bc, w = 24; ctx.fillStyle = '#2b2a33'; ctx.fillRect(B.x - w / 2 - 1, B.y - 41, w + 2, 4); ctx.fillStyle = '#ffd24a'; ctx.fillRect(B.x - w / 2, B.y - 40, Math.max(0, Math.round(w * tr.hp / tr.max)), 2); }
   }
   if (layer === 0) drawGuides();
   for (const n of x.nums) { if (n.t > .6 && Math.floor(n.t * 20) % 2) continue; drawNum(n.v, n.x, n.y, n.col); if (n.pre === '+') { ctx.fillStyle = n.col; const w = String(n.v).length * 4; ctx.fillRect(Math.round(n.x - w / 2) - 4, Math.round(n.y) + 2, 3, 1); ctx.fillRect(Math.round(n.x - w / 2) - 3, Math.round(n.y) + 1, 1, 3); } }
@@ -129,7 +129,8 @@ function xLights(lights, fl) {
   wxLights(lights); defLights(lights, fl); dogLights(lights);
   const x = G.x, p = G.p;
   if (lit('light') && lights[3]) lights[3][2] *= 1.4;
-  for (let i = 1; i < ISLES.length; i++) { const B = ISLES[i].bc; if (B && x.beacons[i] && !ISLES[i].lh) lights.push([B.x, B.y - 16, 64 + fl, 'fire']); if (ISLES[i].lh && x.beacons[i]) lights.push([B.x, B.y - 40, 90 + fl, 'warm']); }
+  for (let i = 1; i < ISLES.length; i++) { const B = ISLES[i].bc; if (B && x.beacons[i] && !ISLES[i].lh) lights.push([B.x, B.y - 16, 64 + fl, 'fire']); if (ISLES[i].lh && x.beacons[i]) lights.push([B.x, B.y - 44, 90 + fl, 'warm']); }
+  markLights(lights, fl);
   for (const l of LAVA) if (Math.abs(l.x - p.x) < 300 && Math.abs(l.y - p.y) < 300) lights.push([l.x, l.y, l.r * 2.2 + fl, 'fire']);
   if (x.work) lights.push([WORK.x - 8, WORK.y - 8, 20 + fl, 'fire']);
   if ((x.hut || 1) >= 3) lights.push([O.x + 43, O.y + 101, 22 + fl, 'fire']);

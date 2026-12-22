@@ -71,20 +71,23 @@ const FX = {
 let hk = 2, hox = 0, hoy = 0;
 function drawHome() {
   const H = G.home, { W, H: RH } = roomDim(), lv = G.x.hut || 1, x = homeX();
-  hk = Math.max(1, Math.min(4, Math.floor(Math.min(VW / (W + 12), VH / (RH + 26))))); hox = Math.round((VW / hk - W) / 2); hoy = Math.round((VH / hk - RH) / 2) + 4;
+  hk = Math.max(1, Math.min(4, Math.floor(Math.min(VW / (W + 12), VH / (RH + 26)) * 2) / 2)); hox = Math.round((VW / hk - W) / 2); hoy = Math.round((VH / hk - RH) / 2) + 4;
   HG = ctx; ctx.setTransform(RS, 0, 0, RS, 0, 0); ctx.imageSmoothingEnabled = false; HR('#120e14', 0, 0, VW, VH); ctx.save(); ctx.scale(hk, hk); ctx.translate(hox, hoy);
   // walls and floor
+  if (!hiRoom(W, RH, lv)) {
   HR('#2b2a33', -3, -3, W + 6, RH + 6);
   if (lv >= 3) { HR('#8d8a99', 0, 0, W, WALLH); for (let r = 0; r < 6; r++) for (let c = 0; c < W; c += 10) HR('#6a6778', c + (r % 2) * 5, r * 4, 1, 4); for (let r = 1; r < 6; r++) HR('#6a6778', 0, r * 4, W, 1); }
   else { HR('#8f522b', 0, 0, W, WALLH); for (let c = 0; c < W; c += 6) HR('#6b3a22', c, 0, 1, WALLH); HR('#a35f2e', 0, 0, W, 2); }
   HR('#2b2a33', 0, WALLH - 2, W, 2); HR(lv >= 3 ? '#b0adbb' : '#c9803f', 0, WALLH - 3, W, 1);
   if (lv >= 3) { HR('#b0adbb', 0, WALLH, W, RH - WALLH); for (let yy = WALLH; yy < RH; yy += 8) for (let c = 0; c < W; c += 8) { HR('#9a97a6', c + ((yy / 8) % 2) * 4, yy, 4, 4); HR('#8d8a99', c, yy, W, 0); } }
   else { HR('#c9803f', 0, WALLH, W, RH - WALLH); for (let yy = WALLH + 5; yy < RH; yy += 6) HR('#a35f2e', 0, yy, W, 1); for (let yy = WALLH; yy < RH; yy += 6) for (let c = ((yy / 6) % 3) * 13; c < W; c += 37) HR('#a35f2e', c, yy, 1, 5); }
+  }
   HR('#2b2a33', W / 2 - 7, RH - 1, 14, 4); HR('#e9cf8e', W / 2 - 6, RH, 12, 3);
   const fix = fixedRects();
   for (const f of fix) if (f.wall) FX[f.id](f.x, f.y);
   for (const q of x.room) { const d = FBY[q.id]; if (d && d.wall) FD[q.id](q.x, q.y, d.w, d.h); }
   for (const q of x.room) { const d = FBY[q.id]; if (d && d.rug) FD[q.id](q.x, q.y, d.w, d.h); }
+  hiSun(fix);
   const L = [];
   for (const f of fix) if (!f.wall && FX[f.id]) L.push([f.y + f.h, () => FX[f.id](f.x, f.y, f.w, f.h)]);
   for (const q of x.room) { const d = FBY[q.id]; if (d && !d.wall && !d.rug) L.push([q.y + d.h, () => FD[q.id](q.x, q.y, d.w, d.h)]); }
@@ -203,7 +206,7 @@ function wake(msg) {
 }
 // ---------- furniture ----------
 let furnUrls = {};
-function furnIcon(id) {
+var furnIcon = function (id) {
   if (furnUrls[id]) return furnUrls[id]; const d = FBY[id], c = mk(d.w + 2, d.h + 2, () => {}), g = c.getContext('2d');
   const old = HG; HG = g; try { g.translate(1, 1); FD[id](0, 0, d.w, d.h); } finally { HG = old; } return (furnUrls[id] = c.toDataURL());
 }

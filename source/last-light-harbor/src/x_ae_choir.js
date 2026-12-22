@@ -151,14 +151,15 @@ function choirDraw(L) {
   if (!G.x.choir) return; const c = G.x.choir, night = G.phase !== 'day';
   for (const s of c.sh) { const [x, y] = s; if (!vis(x, y, 30)) continue;
     for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28 + .3, sx = x + Math.cos(a) * 13, sy = y + Math.sin(a) * 7;
-      L.push([sy + 2, () => { ctx.fillStyle = '#6f6c7a'; ctx.fillRect(Math.round(sx) - 2, Math.round(sy) - 6, 4, 7); ctx.fillStyle = '#8d8a99'; ctx.fillRect(Math.round(sx) - 2, Math.round(sy) - 6, 3, 2);
+      L.push([sy + 2, () => { if (wPivot(i % 2 ? 'choirwax' : 'choirmask', sx, sy)) { if (night && i % 2) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(ctx, sx, sy - 9, 5 + Math.sin(time * 8 + i), [[0, 'rgba(230,215,255,.95)'], [.3, 'rgba(170,130,255,.5)'], [1, 'rgba(150,110,255,0)']]); ctx.restore(); } return; } ctx.fillStyle = '#6f6c7a'; ctx.fillRect(Math.round(sx) - 2, Math.round(sy) - 6, 4, 7); ctx.fillStyle = '#8d8a99'; ctx.fillRect(Math.round(sx) - 2, Math.round(sy) - 6, 3, 2);
         if (i % 2 === 0) { const sw = Math.round(Math.sin(time * 1.3 + i) * .8); ctx.fillStyle = '#eeeae0'; ctx.fillRect(Math.round(sx) - 1 + sw, Math.round(sy) - 4, 3, 3); ctx.fillStyle = '#1a1324'; ctx.fillRect(Math.round(sx) - 1 + sw, Math.round(sy) - 3, 1, 1); ctx.fillRect(Math.round(sx) + 1 + sw, Math.round(sy) - 3, 1, 1); }
         if (night && i % 2) { const f = Math.floor(time * 8 + i) % 2; ctx.fillStyle = '#e6dcff'; ctx.fillRect(Math.round(sx), Math.round(sy) - 8 - f, 1, 1 + f); } }]); }
     L.push([y + 1, () => { const rx = Math.round(x), ry = Math.round(y);
+      if (!wPivot('choirpole', rx, ry)) {
       ctx.fillStyle = '#4b3a2a'; ctx.fillRect(rx - 1, ry - 14, 2, 15); ctx.fillStyle = '#eeeae0'; ctx.fillRect(rx - 3, ry - 18, 6, 6); ctx.fillRect(rx - 2, ry - 19, 4, 8);
       ctx.fillStyle = '#1a1324'; ctx.fillRect(rx - 2, ry - 16, 1, 2); ctx.fillRect(rx + 1, ry - 16, 1, 2); ctx.fillRect(rx - 1, ry - 13, 2, 1);
-      ctx.fillStyle = '#8d8a99'; ctx.fillRect(rx - 5, ry - 1, 10, 3);
-      if (!s[2] && c.pages < CHOIR_PAGES.length) { ctx.fillStyle = '#f5ecd0'; ctx.fillRect(rx - 2, ry - 2, 4, 2); }
+      ctx.fillStyle = '#8d8a99'; ctx.fillRect(rx - 5, ry - 1, 10, 3); }
+      if (!s[2] && c.pages < CHOIR_PAGES.length) { ctx.fillStyle = '#f5ecd0'; ctx.fillRect(rx - 2, ry + 1, 4, 3); }
       if (night) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(ctx, rx, ry - 10, 18, [[0, 'rgba(160,110,255,.22)'], [1, 'rgba(160,110,255,0)']]); ctx.restore(); } }]);
   }
   const g = G.x.grab; if (g) { const p = G.p; L.push([p.y + 30, () => { const w = 18, f = Math.min(1, g.got / CHOIR_NEED), t = Math.min(1, g.t / CHOIR_GRAB), bx = Math.round(p.x - w / 2), by = Math.round(p.y - 30);

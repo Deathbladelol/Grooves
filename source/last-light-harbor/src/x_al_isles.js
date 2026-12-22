@@ -30,8 +30,8 @@ function isleTex(kind, base) {
 const TREEPAL = { ashtree: ['#26222c', '#8b8592', .02], ghosttree: ['#372a55', '#bda9e2', 0], jtree: ['#17482a', '#6fb34a', 0] };
 function isleTrees(A) {
   for (const v of ['tree', 'tree2', 'tree3']) {
-    if (A[v + '_winter']) { A['snow' + v] = A[v + '_winter']; WSPEC['snow' + v] = WSPEC[v + '_winter']; }
-    for (const k in TREEPAL) try { const [lo, hi, em] = TREEPAL[k], a = hex(lo), b = hex(hi), src = A[v].f[0];
+    if (A[v + '_winter'] && !A['snow' + v]) { A['snow' + v] = A[v + '_winter']; WSPEC['snow' + v] = WSPEC[v + '_winter']; }
+    for (const k in TREEPAL) if (!A[k.replace('tree', v)]) try { const [lo, hi, em] = TREEPAL[k], a = hex(lo), b = hex(hi), src = A[v].f[0];
       const c = mk(src.width, src.height, g => { g.drawImage(src, 0, 0); const im = g.getImageData(0, 0, src.width, src.height), d = im.data;
         for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; const L = lumOf(d[i], d[i + 1], d[i + 2]);
           if (d[i + 1] > d[i] && d[i + 1] > d[i + 2] && L > 34) { const t = Math.max(0, Math.min(1, (L - 60) / 130)); for (let q = 0; q < 3; q++) d[i + q] = a[q] + (b[q] - a[q]) * t; if (em && hash(i, 7) < em) { d[i] = 255; d[i + 1] = 138; d[i + 2] = 58; } }
@@ -40,7 +40,7 @@ function isleTrees(A) {
       const n = k.replace('tree', v); A[n] = { f: [c], ff: null }; WSPEC[n] = WSPEC[v]; } catch (e) {}
   }
 }
-const ISLETREE = { snowtree: 'snow', ashtree: 'ash', ghosttree: 'ghost', jtree: 'j' };
+const ISLETREE = { snowtree: 'snow', ashtree: 'ash', ghosttree: 'ghost', jtree: 'j', bananatree: 'banana', windtree: 'wind' };
 // ---- ambience: snow on Frostfang, embers on Ironback, spores in the Mangrove, wisps by the lighthouse, butterflies at home ----
 var IAMB = [];
 const IAMBK = { frost: [70, ['#ffffff', '#dfeaf6']], iron: [34, ['#ff9a2e', '#ff5f2e', '#8d8590']], jungle: [30, ['#d9f27a', '#a8e05a']], light: [22, ['#cdbcf5', '#e8e2ff']], palm: [8, ['#ffd24a', '#ff8fb1']], home: [7, ['#ffe07a', '#ffffff', '#ff9ec0']], reef: [8, ['#ffffff', '#bfe9f5']] };

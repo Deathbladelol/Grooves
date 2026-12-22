@@ -48,7 +48,7 @@ addSpr('stalker', mk(16, 26, () => {}), -1, -1); // stand-in; the Shadow Stalker
 addSpr('medic', recol('guard', { V: '#f4f1d8', W: '#e5484d', 5: '#e5484d' }));
 // tree skins
 const TSKIN = { frost: ['snowtree', { m: '#eef3fa', n: '#c9d8ea', o: '#8fa8c4' }], iron: ['ashtree', { m: '#7c7886', n: '#5c5868', o: '#3e3a4a', p: '#3a2e2a', q: '#2b2420' }],
-  light: ['ghosttree', { m: '#8e7fa8', n: '#6a5a88', o: '#4a3c66' }], jungle: ['jtree', { m: '#4fa04a', n: '#2f7a3a', o: '#1d5a30' }] };
+  light: ['ghosttree', { m: '#8e7fa8', n: '#6a5a88', o: '#4a3c66' }], jungle: ['jtree', { m: '#4fa04a', n: '#2f7a3a', o: '#1d5a30' }], palm: ['bananatree', { m: '#7fcf52' }], reef: ['windtree', { m: '#8fa65a' }] };
 for (const k in TSKIN) addSpr(TSKIN[k][0], recol('tree', TSKIN[k][1]), A.s.tree.ox, A.s.tree.oy);
 // resource nodes and their items
 const NP = {

@@ -72,7 +72,7 @@ function growCells(dt) {
 }
 function drawCell(c) {
   const k = c.crop || 'carrot';
-  if (k === 'carrot') at('cell' + c.st, c.x, c.y); else { at('cell0', c.x, c.y); if (c.st > 0) { const im = CROPI[k][c.st - 1]; ctx.drawImage(im, Math.round(c.x + 6 - im.width / 2), Math.round(c.y + 8 - im.height)); } }
+  if (k === 'carrot') at('cell' + c.st, c.x, c.y); else { at('cell0', c.x, c.y); if (c.st > 0 && !wPivot('crop_' + k + c.st, c.x + 6, c.y + 5)) { const im = CROPI[k][c.st - 1]; ctx.drawImage(im, Math.round(c.x + 6 - im.width / 2), Math.round(c.y + 8 - im.height)); } }
   if (c.wet > 0) { ctx.fillStyle = 'rgba(40,30,60,.18)'; ctx.fillRect(c.x + 1, c.y + 8, 10, 2); }
   else if (c.st > 0 && c.st < 3 && Math.floor(time * 1.5) % 2) { ctx.fillStyle = '#e3c47f'; ctx.fillRect(c.x + 2, c.y + 9, 1, 1); ctx.fillRect(c.x + 8, c.y + 8, 1, 1); }
 }

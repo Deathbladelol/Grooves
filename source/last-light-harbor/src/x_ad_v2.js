@@ -2,7 +2,30 @@
 // Rows top to bottom: S, SE, E, NE, N, NW, W, SW. Columns are frames. Each sheet's pivot is the feet.
 // The art has twice the pixels of the world art, so each sprite pixel is half a world unit. The main canvas
 // is drawn at RS (2) canvas pixels per world unit, so the new characters keep their detail at the old size.
-const V2META = { // every sheet from the sprite handoff (v1-v9)
+const V2META = { // every sheet from the sprite handoff (v1-v9), then the bosses and new dead sculpted for this game
+  'mother_float': { file: 'mother_float_sheet.png', fw: 112, fh: 128, n: 4, fps: 5, once: false, px: 56, py: 112 },
+  'mother_cast': { file: 'mother_cast_sheet.png', fw: 112, fh: 128, n: 5, fps: 8, once: true, px: 56, py: 112 },
+  'warden_idle': { file: 'warden_idle_sheet.png', fw: 96, fh: 96, n: 2, fps: 2, once: false, px: 48, py: 80 },
+  'warden_walk': { file: 'warden_walk_sheet.png', fw: 96, fh: 96, n: 4, fps: 6, once: false, px: 48, py: 80 },
+  'warden_attack': { file: 'warden_attack_sheet.png', fw: 96, fh: 96, n: 6, fps: 10, once: true, px: 48, py: 80 },
+  'hound_idle': { file: 'hound_idle_sheet.png', fw: 56, fh: 48, n: 2, fps: 2, once: false, px: 28, py: 36 },
+  'hound_walk': { file: 'hound_walk_sheet.png', fw: 56, fh: 48, n: 4, fps: 11, once: false, px: 28, py: 36 },
+  'hound_attack': { file: 'hound_attack_sheet.png', fw: 56, fh: 48, n: 4, fps: 14, once: true, px: 28, py: 36, combat: {"active_frames": [3], "reach_px": 20} },
+  'runner_idle': { file: 'runner_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 40 },
+  'runner_walk': { file: 'runner_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 11, once: false, px: 24, py: 40 },
+  'runner_attack': { file: 'runner_attack_sheet.png', fw: 48, fh: 48, n: 6, fps: 15, once: true, px: 24, py: 40, combat: {"active_frames": [4], "reach_px": 24} },
+  'breaker_idle': { file: 'breaker_idle_sheet.png', fw: 80, fh: 80, n: 2, fps: 2, once: false, px: 40, py: 66 },
+  'breaker_walk': { file: 'breaker_walk_sheet.png', fw: 80, fh: 80, n: 4, fps: 6, once: false, px: 40, py: 66 },
+  'breaker_attack': { file: 'breaker_attack_sheet.png', fw: 80, fh: 80, n: 6, fps: 15, once: true, px: 40, py: 66, combat: {"active_frames": [4], "reach_px": 30} },
+  'bomber_idle': { file: 'bomber_idle_sheet.png', fw: 56, fh: 56, n: 2, fps: 2, once: false, px: 28, py: 46 },
+  'bomber_walk': { file: 'bomber_walk_sheet.png', fw: 56, fh: 56, n: 4, fps: 7, once: false, px: 28, py: 46 },
+  'bomber_attack': { file: 'bomber_attack_sheet.png', fw: 56, fh: 56, n: 6, fps: 15, once: true, px: 28, py: 46, combat: {"active_frames": [4], "reach_px": 23} },
+  'shield_idle': { file: 'shield_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 40 },
+  'shield_walk': { file: 'shield_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 7, once: false, px: 24, py: 40 },
+  'shield_attack': { file: 'shield_attack_sheet.png', fw: 48, fh: 48, n: 6, fps: 15, once: true, px: 24, py: 40, combat: {"active_frames": [4], "reach_px": 22} },
+  'shieldless_idle': { file: 'shieldless_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 40 },
+  'shieldless_walk': { file: 'shieldless_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 7, once: false, px: 24, py: 40 },
+  'shieldless_attack': { file: 'shieldless_attack_sheet.png', fw: 48, fh: 48, n: 6, fps: 15, once: true, px: 24, py: 40, combat: {"active_frames": [4], "reach_px": 22} },
   'hero_idle': { file: 'hero_idle_sheet.png', fw: 48, fh: 48, n: 2, fps: 2, once: false, px: 24, py: 38 },
   'hero_walk': { file: 'hero_walk_sheet.png', fw: 48, fh: 48, n: 4, fps: 8, once: false, px: 24, py: 38 },
   'hero_armedidle': { file: 'hero_armedidle_sheet.png', fw: 64, fh: 64, n: 2, fps: 2, once: false, px: 32, py: 46 },

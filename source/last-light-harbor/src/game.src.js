@@ -1649,7 +1649,7 @@ function render() {
       const fl = Math.sin(time * 9) * 1.2;
       const lights = [[FIRE.x, FIRE.y - 4, 44 + fl * 1.5, 'fire'], [O.x + 55, O.y + 162, 20 + fl, 'fire'], [O.x + 72, O.y + 162, 20 - fl, 'fire'], [p.x, p.y - 6, (G.tools.lantern ? 50 : 20) * (G.relics.owl ? 1.6 : 1), G.tools.lantern ? 'warm' : null]];
       for (const b of G.builds) if (b.layer === 0 && (b.kind === 'torch' || b.kind === 'tower' || b.kind === 'bonfire')) lights.push([b.x + (b.kind === 'bonfire' ? 8 : 4), b.y + (b.kind === 'bonfire' ? 6 : 0), b.kind === 'torch' ? 30 + fl : b.kind === 'bonfire' ? 58 + fl * 1.5 : 18, b.kind === 'tower' ? 'warm' : 'fire']);
-      for (const s of ISLES) if (s.lh) lights.push([s.lh.x, s.lh.y - 36, 54 + fl, 'warm'], [s.lh.x + Math.cos(time) * 60, s.lh.y - 30 + Math.sin(time) * 30, 24, 'white']);
+      for (const s of ISLES) if (s.lh) lights.push([s.lh.x, s.lh.y - 43, 54 + fl, 'warm'], [s.lh.x + Math.cos(time) * 60, s.lh.y - 30 + Math.sin(time) * 30, 24, 'white']);
       lights.push([ARC.x, ARC.y - 12, 22 + fl, 'arc'], [CAS.x, CAS.y - 12, 22 - fl, 'cas']);
       if (G.flare && G.flare.layer === 0) lights.push([G.flare.x, G.flare.y, 48 + fl * 2, 'red']);
       if (G.build) lights.push([G.cur.x, G.cur.y, 32, 'white']);
@@ -1723,7 +1723,7 @@ function frameLoop(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now; pickMusic();
   if (G && !(window.Rally && Rally.isOpen) && !(window.Dustline && Dustline.isOpen)) {
     if (running && TOURCAM?.title) TOURCAM = null;
-    if (running && !paused) { if (G.hs > 0) G.hs -= dt; else { time += dt; update(dt); iambTick(dt); } if ((saveT += dt) > 30) { saveT = 0; autosave(); } }
+    if (running && !paused) { if (G.hs > 0) G.hs -= dt; else { time += dt; update(dt); iambTick(dt); markTick(); } if ((saveT += dt) > 30) { saveT = 0; autosave(); } }
     else if (!running) titleScene(dt);
     render();
     hudT -= dt; if (hudT <= 0) { hudUpdate(); hudT = .12; }
@@ -1790,7 +1790,7 @@ function boot(d) {
     const t0 = performance.now(); let r;
     do { r = gen.next(); } while (!r.done && performance.now() - t0 < 30);
     if (!r.done) { btn.textContent = `Building the island… ${Math.round(r.value * 100)}%`; requestAnimationFrame(step); return; }
-    genCave(); CAVE0 = CAVE.slice(); worldReady(); templeGen(); storyGen(); buildMini(); ready = true;
+    genCave(); CAVE0 = CAVE.slice(); worldReady(); templeGen(); storyGen(); marksGen(); buildMini(); ready = true;
     newGame(1); setPlayLabel(); if (d && d.day) { $('login').hidden = true; start(d.day, d.carry); }
     requestAnimationFrame(frameLoop);
   };
