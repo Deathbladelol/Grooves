@@ -124,11 +124,14 @@ public:
     // from the side (the stem runs bottom to top), a treetop and a fern frond. Bottom half: two bunches of broad
     // leaves, then four impostors: whole conifers rendered from the side at start-up (stand-ins for distant trees).
     struct Cell { float u0, u1, v0, v1; };
-    static constexpr Cell FirTop(int k) { return {0.125f * (k & 3), 0.125f * (k & 3) + 0.125f, 0.0f, 0.5f}; }
-    static constexpr Cell FirSide(int k) { return {0.5f + 0.125f * (k & 1), 0.625f + 0.125f * (k & 1), 0.0f, 0.5f}; }
-    static constexpr Cell kTreeTop{0.75f, 0.875f, 0.0f, 0.5f}, kFern{0.875f, 1.0f, 0.0f, 0.5f};
-    static constexpr Cell LeafBunch(int k) { return {0.25f * (k & 1), 0.25f * (k & 1) + 0.25f, 0.5f, 1.0f}; }
-    static constexpr Cell Impostor(int k) { return {0.5f + 0.125f * (k & 3), 0.625f + 0.125f * (k & 3), 0.5f, 1.0f}; }
+    // Under those, a strip of turf: four stretches of real grass, 0.9 m wide (short, thick, with seed heads, long).
+    static constexpr float kRow = 0.4f;   // height of the two tall rows; the turf strip takes the rest
+    static constexpr Cell FirTop(int k) { return {0.125f * (k & 3), 0.125f * (k & 3) + 0.125f, 0.0f, kRow}; }
+    static constexpr Cell FirSide(int k) { return {0.5f + 0.125f * (k & 1), 0.625f + 0.125f * (k & 1), 0.0f, kRow}; }
+    static constexpr Cell kTreeTop{0.75f, 0.875f, 0.0f, kRow}, kFern{0.875f, 1.0f, 0.0f, kRow};
+    static constexpr Cell LeafBunch(int k) { return {0.25f * (k & 1), 0.25f * (k & 1) + 0.25f, kRow, 2 * kRow}; }
+    static constexpr Cell Impostor(int k) { return {0.5f + 0.125f * (k & 3), 0.625f + 0.125f * (k & 3), kRow, 2 * kRow}; }
+    static constexpr Cell Turf(int k) { return {0.25f * (k & 3), 0.25f * (k & 3) + 0.25f, 2 * kRow, 1.0f}; }
     // the impostor's frame around a tree of height h standing at the origin: x within +-kImpHalfW * h, y from
     // kImpBottom * h to kImpTop * h
     static constexpr float kImpHalfW = 0.3f, kImpBottom = -0.02f, kImpTop = 1.02f;
@@ -223,10 +226,22 @@ public:
             Vector3 ab = Vector3Add(a, b), bd = Vector3Add(b, d), da = Vector3Add(d, a);
             Vector3 P[6] = {J(a), J(b), J(d), J(ab), J(bd), J(da)};
             Color c2 = ColorScale(color, 0.9f + 0.2f * rng.F());
-            TriOut(P[0], P[3], P[5], c, c2);
-            TriOut(P[3], P[1], P[4], c, c2);
-            TriOut(P[5], P[4], P[2], c, c2);
-            TriOut(P[3], P[4], P[5], c, c2);
+            // worn edges: normals between the facet's own and the rounded shape's
+            Vector3 N[6];
+            for (int q = 0; q < 6; ++q)
+                N[q] = Vector3Normalize({(P[q].x - c.x) / (scale.x * scale.x), (P[q].y - c.y) / (scale.y * scale.y), (P[q].z - c.z) / (scale.z * scale.z)});
+            static const int T[4][3] = {{0, 3, 5}, {3, 1, 4}, {5, 4, 2}, {3, 4, 5}};
+            for (auto& t : T) {
+                Vector3 A = P[t[0]], B = P[t[1]], C = P[t[2]];
+                Vector3 fn = Vector3Normalize(Vector3CrossProduct(Vector3Subtract(B, A), Vector3Subtract(C, A)));
+                Vector3 m = Vector3Subtract(Vector3Scale(Vector3Add(Vector3Add(A, B), C), 1.0f / 3.0f), c);
+                bool flip = Vector3DotProduct(fn, m) < 0;
+                if (flip) { fn = Vector3Scale(fn, -1.0f); std::swap(B, C); }
+                int ib = flip ? t[2] : t[1], ic = flip ? t[1] : t[2];
+                auto nm = [&](int q) { return Vector3Normalize(Vector3Add(Vector3Scale(fn, 0.55f), N[q])); };
+                auto sh = [&](const Vector3& p) { return ColorScale(c2, 0.72f + 0.33f * Sat((p.y - c.y) / scale.y * 0.5f + 0.5f)); };
+                TriN(A, B, C, nm(t[0]), nm(ib), nm(ic), sh(A), sh(B), sh(C));
+            }
         }
         rng.Next();
     }

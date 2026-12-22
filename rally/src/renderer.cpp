@@ -298,10 +298,10 @@ static Texture2D GenFoliageTexture(const Image* impostors = nullptr) {
         foliageBase = LoadPhotoImage("foliage");
         if (!foliageBase.data) {
             TraceLog(LOG_WARNING, "Dustline: foliage atlas missing");
-            foliageBase = GenImageColor(1024, 512, Color{150, 150, 150, 255});
+            foliageBase = GenImageColor(1024, 640, Color{150, 150, 150, 255});
         }
 #if defined(DUSTLINE_LIGHT)
-        ImageResize(&foliageBase, 1024, 512);
+        ImageResize(&foliageBase, 1024, 640);
 #endif
     }
     Image img = ImageCopy(foliageBase);
@@ -309,9 +309,10 @@ static Texture2D GenFoliageTexture(const Image* impostors = nullptr) {
     Color* px = (Color*)img.data;
     if (impostors && impostors->data && impostors->format == PIXELFORMAT_UNCOMPRESSED_R8G8B8A8) {
         const Color* ip = (const Color*)impostors->data;
-        for (int y = 0; y < H / 2; ++y)
+        const int rowH = H * 2 / 5;   // MeshBuilder::kRow
+        for (int y = 0; y < rowH; ++y)
             for (int x = 0; x < W / 2; ++x)
-                px[(y + H / 2) * W + W / 2 + x] = ip[(y * impostors->height / (H / 2)) * impostors->width + x * impostors->width / (W / 2)];
+                px[(y + rowH) * W + W / 2 + x] = ip[(y * impostors->height / rowH) * impostors->width + x * impostors->width / (W / 2)];
         UnloadImage(foliageBase);   // the second and last use
         foliageBase = Image{};
     }
@@ -1833,7 +1834,7 @@ void Renderer::BakeImpostors() {
     Material mat = LoadMaterialDefault();
     mat.shader = bake;
     mat.maps[MATERIAL_MAP_DIFFUSE].texture = leafTex;
-    const int SW = foliageBase.width / 8, SH = foliageBase.height / 2;
+    const int SW = foliageBase.width / 8, SH = foliageBase.height * 2 / 5;
     if (SW <= 0) return;
     RenderTexture2D rt = LoadRenderTexture(SW * 4, SH);
     if (rt.id == 0) {
@@ -1917,39 +1918,19 @@ void Renderer::BuildGrass() {
     grassBuiltQ = quality;
     if (quality < 1 || retro) return;
     const int tiles = quality >= 3 ? 9 : quality == 2 ? 7 : 5;
-    const int perTile = quality >= 3 ? 160 : quality == 2 ? 110 : 64;
-    const int blades = quality >= 2 ? 5 : 4;
+    const int perTile = quality >= 3 ? 440 : quality == 2 ? 340 : 240;
     const float T = grassTile;
     grassTiles = tiles;
     Rng r(0x9a55u);
-    // a handful of clump shapes
-    struct Blade { Vector3 a, b, tip, n; float sway; };
-    const int kProto = 8;
-    std::vector<Blade> proto[kProto];
-    for (int k = 0; k < kProto; ++k)
-        for (int b = 0; b < blades; ++b) {
-            float ang = r.Range(0.0f, kTwoPi);
-            Vector3 dir{std::cos(ang), 0, std::sin(ang)};
-            Vector3 side{-dir.z, 0, dir.x};
-            float h = r.Range(0.18f, 0.5f);
-            float lean = r.Range(0.15f, 0.6f);
-            float w = r.Range(0.018f, 0.04f);
-            Vector3 base = Vector3Scale(dir, r.Range(0.0f, 0.09f));
-            Blade bl;
-            bl.a = Vector3Subtract(base, Vector3Scale(side, w));
-            bl.b = Vector3Add(base, Vector3Scale(side, w));
-            bl.tip = Vector3Add(base, {dir.x * h * lean, h, dir.z * h * lean});
-            bl.n = Vector3Normalize(Vector3Add({0, 1.4f, 0}, Vector3Scale(dir, 0.5f)));
-            bl.sway = Sat(h / 0.5f);
-            proto[k].push_back(bl);
-        }
     int gn = (int)std::ceil(std::sqrt((float)perTile));
     std::vector<Vector2> roots;
     for (int k = 0; k < perTile; ++k) {
         int gx = k % gn, gz = k / gn;
         roots.push_back({(gx + r.Range(0.1f, 0.9f)) / gn * T, (gz + r.Range(0.1f, 0.9f)) / gn * T});
     }
-    int nv = tiles * tiles * perTile * blades * 3;
+    // each clump: two crossed cards of scanned turf. The normal carries the atlas coordinate (the shader lights
+    // grass with the ground's own upward normal), the colour carries per-clump variation and the sway in alpha
+    int nv = tiles * tiles * perTile * 12;
     Mesh m{};
     m.vertexCount = nv;
     m.triangleCount = nv / 3;
@@ -1959,26 +1940,34 @@ void Renderer::BuildGrass() {
     m.colors = (unsigned char*)MemAlloc(4 * nv);
     int v = 0;
     for (int tz = 0; tz < tiles; ++tz)
-        for (int tx = 0; tx < tiles; ++tx)
+        for (int tx = 0; tx < tiles; ++tx) {
+            Rng tr(0x77u);   // every tile the same, so the patch can jump by whole tiles
             for (int k = 0; k < perTile; ++k) {
                 Vector2 rt{tx * T + roots[k].x, tz * T + roots[k].y};
-                const std::vector<Blade>& pr = proto[(k * 7 + 3) % kProto];
-                unsigned char cr = (unsigned char)r.Int(0, 255), cg = (unsigned char)r.Int(0, 255), cb = (unsigned char)r.Int(0, 255);
-                for (const Blade& bl : pr) {
-                    const Vector3 ps[3] = {bl.a, bl.b, bl.tip};
-                    for (int q = 0; q < 3; ++q) {
-                        m.vertices[v * 3] = ps[q].x; m.vertices[v * 3 + 1] = ps[q].y; m.vertices[v * 3 + 2] = ps[q].z;
-                        m.normals[v * 3] = bl.n.x; m.normals[v * 3 + 1] = bl.n.y; m.normals[v * 3 + 2] = bl.n.z;
+                unsigned char cr = (unsigned char)tr.Int(0, 255), cg = (unsigned char)tr.Int(0, 255), cb = (unsigned char)tr.Int(0, 255);
+                int kind = tr.Int(0, 9);
+                MeshBuilder::Cell c = MeshBuilder::Turf(kind < 4 ? 0 : kind < 7 ? 1 : kind < 8 ? 2 : 3);
+                float h = kind < 7 ? 0.40f : 0.54f, w = 0.45f;
+                bool flip = tr.Chance(0.5f);
+                float u0 = flip ? c.u1 - 0.002f : c.u0 + 0.002f, u1 = flip ? c.u0 + 0.002f : c.u1 - 0.002f;
+                for (int q = 0; q < 2; ++q) {
+                    float ax = q ? 0.0f : w, az = q ? w : 0.0f, off = tr.Range(-0.08f, 0.08f);
+                    Vector3 p0{-ax + (q ? off : 0), 0, -az + (q ? 0 : off)}, p1{ax + (q ? off : 0), 0, az + (q ? 0 : off)};
+                    const Vector3 ps[6] = {p0, p1, {p1.x, h, p1.z}, p0, {p1.x, h, p1.z}, {p0.x, h, p0.z}};
+                    const Vector2 uv[6] = {{u0, c.v1 - 0.002f}, {u1, c.v1 - 0.002f}, {u1, c.v0 + 0.004f}, {u0, c.v1 - 0.002f}, {u1, c.v0 + 0.004f}, {u0, c.v0 + 0.004f}};
+                    for (int i = 0; i < 6; ++i, ++v) {
+                        m.vertices[v * 3] = ps[i].x; m.vertices[v * 3 + 1] = ps[i].y; m.vertices[v * 3 + 2] = ps[i].z;
+                        m.normals[v * 3] = uv[i].x; m.normals[v * 3 + 1] = uv[i].y; m.normals[v * 3 + 2] = 0;
                         m.texcoords[v * 2] = rt.x; m.texcoords[v * 2 + 1] = rt.y;
                         m.colors[v * 4] = cr; m.colors[v * 4 + 1] = cg; m.colors[v * 4 + 2] = cb;
-                        m.colors[v * 4 + 3] = q == 2 ? (unsigned char)(255 - (int)(60 * bl.sway)) : 255;
-                        ++v;
+                        m.colors[v * 4 + 3] = ps[i].y > 0 ? 210 : 255;
                     }
                 }
             }
+        }
     UploadMesh(&m, false);
     grassMesh = m;
-    TraceLog(LOG_INFO, "Dustline: grass patch %d tiles, %d blades", tiles * tiles, nv / 3);
+    TraceLog(LOG_INFO, "Dustline: grass patch %d tiles, %d clumps", tiles * tiles, nv / 12);
 }
 
 void Renderer::DrawGrass(const World& w) {
@@ -1990,7 +1979,7 @@ void Renderer::DrawGrass(const World& w) {
     float ox = (std::floor(cam.position.x / T) - (float)(N / 2)) * T;
     float oz = (std::floor(cam.position.z / T) - (float)(N / 2)) * T;
     float fadeR = (N * 0.5f - 0.6f) * T;
-    float dens = quality >= 3 ? 1.0f : quality == 2 ? 0.9f : 0.75f;
+    float dens = quality >= 3 ? 1.25f : quality == 2 ? 1.2f : 1.15f;
     static const bool dbg = std::getenv("DL_GRASSDBG") != nullptr;
     if (dbg) dens = -1.0f;
     Vector4 gi{ox, oz, fadeR, dens};

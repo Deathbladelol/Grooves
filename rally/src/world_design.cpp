@@ -474,7 +474,7 @@ void World::ComputeGroundColors() {
                 if (!zn && design->treeBase > 0.4f && !t.desert) {
                     // the forest floor: needles, moss and bilberry, little grass
                     c = ColorMix(c, ColorMix(Rgb(78, 76, 46), Rgb(66, 92, 44), nz * 0.5f + 0.5f), 0.55f);
-                    g *= 0.45f;
+                    g *= 0.8f;
                 }
                 if (zn) {
                     float rx = std::cos(zn->rows), rz = std::sin(zn->rows);
@@ -537,7 +537,7 @@ void World::ComputeGroundColors() {
                 }
             }
             // blades of grass: not on dirt, the road shoulders, rock or snow
-            g *= SmoothStep(rhw + 0.6f, rhw + 3.0f, d) * 0.85f + 0.15f * SmoothStep(rhw + 0.3f, rhw + 0.8f, d);
+            g *= SmoothStep(rhw + 0.7f, rhw + 2.2f, d) * 0.7f + 0.3f * SmoothStep(rhw + 0.3f, rhw + 0.8f, d);
             g *= 1.0f - SmoothStep(0.22f, 0.4f, slope);
             g *= 1.0f - SmoothStep(peakH - 5.0f, peakH + 10.0f, h + nz * 10.0f);
             if (t.desert) g *= 0.22f;

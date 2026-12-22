@@ -73,19 +73,22 @@ void main() {
         float ang = rnd2 * 6.2832;
         float ca = cos(ang), sa = sin(ang);
         vec3 off = vec3(ca * p.x - sa * p.z, p.y, sa * p.x + ca * p.z);
-        off.y *= (0.6 + 0.8 * rnd) * grow;
+        off.y *= (0.55 + 0.75 * fract(rnd * 57.3)) * grow;
         // far blades get wider so they still cover a pixel or two instead of shimmering away to nothing
-        off.xz *= grow * (1.0 + camD * 0.07);
-        p = vec3(root.x, g.x - 0.04, root.y) + off;
-        nrmIn = vec3(ca * nrmIn.x - sa * nrmIn.z, nrmIn.y, sa * nrmIn.x + ca * nrmIn.z);
+        off.xz *= grow * (1.0 + camD * 0.012);
+        p = vec3(root.x, g.x - 0.03, root.y) + off;
+        // follow the slope along the card, so clumps sit in a hillside instead of cutting through it
+        float gx = GroundAt(root + vec2(0.6, 0.0)).x - g.x, gz = GroundAt(root + vec2(0.0, 0.6)).x - g.x;
+        p.y += (gx * off.x + gz * off.z) / 0.6;
+        texc = vertexNormal.xy + 2.0;
+        nrmIn = normalize(vec3(-gx / 0.6 + (rnd2 - 0.5) * 0.35, 1.0, -gz / 0.6 + (rnd - 0.5) * 0.35));
         // colour: the ground's own colour, darker at the root, lighter and a touch yellower at the tip
         vec2 uvc = (clamp((root + groundInfo.x) / groundInfo.y, vec2(0.0), vec2(groundInfo.z - 1.0)) + 0.5) / groundInfo.z;
         vec3 gc = texture(groundCol, uvc).rgb;
-        float tip = clamp(vertexPosition.y / 0.5, 0.0, 1.0);
+        float tip = clamp(vertexPosition.y / 0.45, 0.0, 1.0);
         vec3 tint = vec3(0.92 + 0.16 * vertexColor.r, 1.0, 0.9 + 0.16 * vertexColor.b);
-        fragColor.rgb = gc * tint * mix(0.42, 1.12, tip) * (0.8 + 0.4 * vertexColor.g) * mix(vec3(1.0), vec3(1.08, 1.04, 0.8), tip * rnd2 * 0.6);
+        fragColor.rgb = gc * tint * mix(0.95, 2.0, tip) * (0.78 + 0.44 * vertexColor.g) * mix(vec3(1.0), vec3(1.08, 1.04, 0.8), tip * rnd2 * 0.6);
         if (grassInfo.w < 0.0) fragColor.rgb = vec3(1.0, 0.0, 0.0);
-        texc = vec2(0.5);
     }
     if (carMode > 0.5) {
         // crumple: the struck end is pushed in along a rippled pattern
@@ -780,7 +783,7 @@ void main() {
         return;
     }
     vec3 n = normalize(fragNormal);
-    if (!gl_FrontFacing) n = -n;
+    if (!gl_FrontFacing && !card) n = -n;   // leaf cards carry the crown's (or the ground's) normal on both sides
     vec3 v = normalize(viewPos - fragPosition);
     if (bumpK > 0.0 || nmOn) {
         // surface-gradient bump mapping (no tangents needed): from the procedural height, or from the scans'
@@ -1154,7 +1157,7 @@ uniform sampler2D texture0;
 uniform float leafMode;
 out vec4 finalColor;
 void main() {
-    if (leafMode > 0.5 && uv.x > 1.5 && texture(texture0, uv - 2.0).a < 0.5) discard;
+    if (leafMode > 0.5 && uv.x > 1.5 && (uv.y > 2.8 || texture(texture0, uv - 2.0).a < 0.5)) discard;   // turf casts none (it would only darken itself)
     finalColor = vec4(1.0);
 }
 )";
@@ -1203,12 +1206,18 @@ float CloudDensity(vec3 p, float thr, int lod) {
     float hgt = (p.y - kCloudLo) / (kCloudHi - kCloudLo);
     if (hgt < 0.0 || hgt > 1.0) return 0.0;
     vec3 q = p * 0.42 + vec3(time * 0.006, 0.0, time * 0.0022);
-    float n = vnoise3(q) * 0.5 + vnoise3(q * 2.03 + 1.7) * 0.25 + vnoise3(q * 4.07 + 3.1) * 0.125;
-    n /= 0.875;
+    float n = vnoise3(q) * 0.5 + vnoise3(q * 2.03 + 1.7) * 0.27 + vnoise3(q * 4.07 + 3.1) * 0.15;
+    if (lod > 0) n += (vnoise3(q * 8.3 + 5.3) - 0.5) * 0.12;
+    n /= 0.92;
     // cumulus profile: a sharp base, towers that narrow towards their tops
     float prof = smoothstep(0.0, 0.08, hgt) * smoothstep(1.0, 0.35, hgt);
-    float d = (n - thr) * 3.2 - (1.0 - prof) * 0.9;
-    if (lod > 0 && d > -0.1 && d < 0.35) d -= (vnoise3(q * 11.0 + 7.0) - 0.5) * 0.28 * (1.0 - hgt * 0.5);
+    float d = (n - thr) * 2.6 - (1.0 - prof) * 0.8;
+    if (lod > 0 && d > 0.0) {
+        // edges torn into wisps: billowing detail eats into the thin parts and leaves the dense core alone
+        vec3 w = q + vec3(0.0, time * 0.002, 0.0);
+        float b = abs(vnoise3(w * 14.0 + 7.0) * 2.0 - 1.0) * 0.6 + abs(vnoise3(w * 31.0 + 2.0) * 2.0 - 1.0) * 0.4;
+        d -= b * 0.42 * (1.0 - smoothstep(0.1, 0.75, d));
+    }
     return clamp(d, 0.0, 1.0);
 }
 // colour of the sky the clouds sit in, used for their ambient light and for haze between them and the camera
@@ -1226,12 +1235,12 @@ vec4 MarchClouds(vec3 d, float thr) {
     float g1 = 0.72, g2 = -0.2;
     float hg = 0.8 * (1.0 - g1 * g1) / pow(1.0 + g1 * g1 - 2.0 * g1 * mu, 1.5) + 0.2 * (1.0 - g2 * g2) / pow(1.0 + g2 * g2 - 2.0 * g2 * mu, 1.5);
     hg *= 0.0796;   // 1 / (4 pi)
-    vec3 amb = SkyAmbient() * 0.9 + vec3(0.06);
+    vec3 amb = SkyAmbient() * 0.75 + vec3(0.05);
     float sunUp = smoothstep(-0.08, 0.06, sunDir.y);
-    vec3 sunL = sunColor * sunUp * 2.4;
+    vec3 sunL = sunColor * sunUp * 1.25;
     vec3 acc = vec3(0.0);
     float T = 1.0;
-    const float sigma = 9.0;   // extinction per km at density 1
+    const float sigma = 7.0;   // extinction per km at density 1
     for (int i = 0; i < 40; ++i) {
         if (i >= n || T < 0.02) break;
         vec3 p = d * t;
@@ -1248,7 +1257,7 @@ vec4 MarchClouds(vec3 d, float thr) {
                 stepL *= 1.7;
             }
             // Beer-Lambert towards the sun plus a softer multiple-scattering term; powder darkens thin dark-side edges
-            float beer = exp(-od * sigma) + 0.35 * exp(-od * sigma * 0.25);
+            float beer = exp(-od * sigma) * 0.85 + 0.30 * exp(-od * sigma * 0.22);
             float powder = 1.0 - exp(-den * 6.0);
             float hgt = (p.y - kCloudLo) / (kCloudHi - kCloudLo);
             vec3 S = sunL * beer * mix(1.0, powder, 0.5) * (hg * 6.0 + 0.25) + amb * mix(0.45, 1.0, hgt);
@@ -1335,7 +1344,7 @@ void main() {
         float fadeH = smoothstep(0.0, 0.18, h);
         if (quality >= 2 && h > 0.02) {
             // real 3D clouds: marched through a slab with lighting towards the sun
-            vec4 cl = MarchClouds(d, thr - 0.06);
+            vec4 cl = MarchClouds(d, thr - 0.03);
             col = col * mix(1.0, cl.a, fadeH) + cl.rgb * fadeH;
         } else if (dens > 0.0) {
             vec2 st = normalize(sunDir.xz + vec2(1e-4)) * 0.05 / max(sunDir.y + 0.25, 0.25);

@@ -2,7 +2,7 @@ from splat import *
 from branches import group,branch
 from scipy.ndimage import gaussian_filter
 import sys
-W,H=2048,1024; SS=3
+W,H=2048,1280; SS=3
 RGB=np.zeros((H,W,3),np.float32); A=np.zeros((H,W),np.float32)
 def shade(im,al,dz,nn,px_m,view,up):
     """self shadowing: needles below the local surface are darker; a little key light from the tip/top"""
@@ -11,12 +11,12 @@ def shade(im,al,dz,nn,px_m,view,up):
     ao=np.clip(.80+(z-zb)*5.0,.28,1.25)
     nz=np.abs(nn@view); l=.72+.28*nz
     return im*(ao*l)[...,None]
-def cell(x,y,w,h,p,c,n,right,up,fwd,box,ref):
+def cell(x,y,w,h,p,c,n,right,up,fwd,box,ref,gain=1.25):
     m=np.ones(len(p),bool)
     im,al,dz,nn=splat(p,c,n,right,up,fwd,box,w,h,SS)
     im=shade(im,al,dz,nn,w*SS/(box[1]-box[0]),fwd,up)
     # close pin holes from the point sampling
-    C,a=down(im,al,SS); a=np.clip(a*1.25,0,1)
+    C,a=down(im,al,SS); a=np.clip(a*gain,0,1)
     a[:2]=a[-2:]=0; a[:,:2]=0; a[:,-2:]=0
     C=C/ref*.60
     # bleed colour outwards for the mips
@@ -87,6 +87,24 @@ for i,ctr in enumerate((c1,c2)):
     ps=[points(lv,900000,inb,la),points(bk,300000,inb)]
     p,c,n=[np.concatenate([q[k] for q in ps]) for k in range(3)]
     cell(512*i,512,512,512,p-ctr,c,n,s,u,f,(-R,R,-R,R),rl)
+# turf: scanned grass clumps planted side by side, 0.9 m wide, seen from the front
+G=[]
+for nm in ("grass_medium_01","grass_medium_02"):
+    for name,pr in load(nm): G.append((name.replace("grass_medium_","").replace("_LOD0",""),pr[0],f"ph/{nm}/textures/alpha.png"))
+def turf(slot,kinds,num,hmax,seed):
+    r=np.random.default_rng(seed); P,C,N=[],[],[]
+    for i in range(num):
+        k=kinds[r.integers(len(kinds))]; name,pr,am=next(q for q in G if q[0]==k)
+        p,c,n=points(pr,6e5,alpha=am,rng=r); c=c/np.median(c,0)*(.8+.4*r.random())
+        t=r.random()*6.283; sc=1.35+.8*r.random(); x=(i+.5)/num*.72-.36+.05*r.normal(); z=.12*r.normal()
+        R=np.array([[np.cos(t),0,np.sin(t)],[0,1,0],[-np.sin(t),0,np.cos(t)]])
+        q=p@R.T*sc; q[:,1]*=1-.35*(abs(x)/.4)**2; P.append(q+[x,0,z]); C.append(c); N.append(n@R.T)
+    p,c,n=map(np.concatenate,(P,C,N)); c=c*(.35+.65*np.clip(p[:,1:2]/(.35*hmax),0,1))
+    cell(512*slot,1024,512,256,p,c,n,np.array([1.,0,0]),Y,np.array([0,0,1.]),(-.46,.46,.008,hmax),np.ones(3),3.2)
+turf(0,["01_large_b","01_large_a","01_large_c","01_mid_a","02_d"],30,.40,1)
+turf(1,["01_large_a","01_mid_c","01_mid_a","02_d","02_e"],34,.40,2)
+turf(2,["01_large_b","01_mid_b","01_tall_a","01_tall_b","02_e","02_d","01_mid_a"],34,.50,3)
+turf(3,["02_c","02_d","02_e","02_e","02_d","02_b"],40,.54,4)
 np.savez("atlas.npz",rgb=RGB,a=A); print(meta)
 srgb=lambda v:np.clip(v,0,1)**(1/2.2)
 Image.fromarray((srgb(RGB)*255).astype(np.uint8)).save("foliage.jpg",quality=90,subsampling=0)

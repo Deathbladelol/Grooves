@@ -1054,16 +1054,14 @@ void World::BuildRallyDetail(Rng& rng, std::vector<MeshBuilder>& props, std::vec
                             up, up, up, cc, cc, cc);
                 }
             } else if (pick < 0.75f) {
-                // tall grass clump that leans in the wind (vertex alpha below 1 marks the swaying tips)
+                // tall grass clump that leans in the wind: scanned turf on two crossed cards
                 Color gc = ColorMix(t.grassA, t.leafB, vr.F() * 0.5f);
-                Color tip = ColorMix(gc, Rgb(210, 200, 140), t.snowyTrees ? 0.6f : 0.35f);
-                tip.a = 120;
-                for (int b = 0; b < 7; ++b) {
-                    float a = vr.Range(0.0f, kTwoPi), r = vr.Range(0.05f, 0.25f), h = vr.Range(0.45f, 0.95f);
-                    Vector3 base = Vector3Add(p, {std::cos(a) * r * 0.4f, 0, std::sin(a) * r * 0.4f});
-                    Vector3 top = Vector3Add(p, {std::cos(a) * r * 1.6f, h, std::sin(a) * r * 1.6f});
-                    Vector3 sideV{-std::sin(a) * 0.035f, 0, std::cos(a) * 0.035f};
-                    fb.TriN(Vector3Add(base, sideV), Vector3Subtract(base, sideV), top, {0, 1, 0}, {0, 1, 0}, {0, 1, 0}, gc, gc, tip);
+                Color tip = ColorScale(ColorMix(gc, Rgb(210, 200, 140), t.snowyTrees ? 0.6f : 0.3f), 1.25f);
+                float a = vr.Range(0.0f, kPi), w = vr.Range(0.35f, 0.6f), h = vr.Range(0.5f, 0.9f);
+                MeshBuilder::Cell cell = MeshBuilder::Turf(vr.Int(2, 3));
+                for (int q = 0; q < 2; ++q) {
+                    Vector3 u{std::cos(a + q * 1.5708f) * w, 0, std::sin(a + q * 1.5708f) * w};
+                    fb.Card(Vector3Add(p, {0, h * 0.5f - 0.03f, 0}), u, {0, h * 0.5f, 0}, {0, 1, 0}, {0, 1, 0}, cell, ColorScale(gc, 0.8f), tip, 0.9f);
                 }
             } else {
                 // a low shrub

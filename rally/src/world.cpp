@@ -1677,19 +1677,13 @@ void World::BuildScenery(Rng& rng, bool meshes) {
     if (meshes) {
 #if defined(DUSTLINE_LIGHT)
         const float step = 2.4f;
-        const int blades = 4;
 #else
         const float step = 1.25f;
-        const int blades = 6;
 #endif
         Rng vr(0x5eedu + (unsigned)n * 31u);
         Color gA = t.grassA, gB = ColorScale(t.grassB, 1.15f);
         if (t.desert) { gA = Rgb(150, 128, 78); gB = Rgb(196, 172, 108); }
         if (t.snowyTrees) { gA = Rgb(96, 104, 86); gB = Rgb(150, 150, 120); }
-        auto blade2 = [&](MeshBuilder& mb, Vector3 a, Vector3 b, Vector3 tip, Vector3 nrm, Color cb, Color ct) {
-            mb.Vert(a, nrm, {0, 0}, cb); mb.Vert(b, nrm, {1, 0}, cb); mb.Vert(tip, nrm, {0.5f, 1}, ct);
-            mb.Vert(a, nrm, {0, 0}, cb); mb.Vert(tip, nrm, {0.5f, 1}, ct); mb.Vert(b, nrm, {1, 0}, cb);
-        };
         float L = length;
         for (float d = 0; d < L; d += step * vr.Range(0.7f, 1.3f)) {
             if (busy[((int)(d / ds) % n + n) % n]) continue;
@@ -1706,20 +1700,14 @@ void World::BuildScenery(Rng& rng, bool meshes) {
                               : 0.6f * std::exp(-std::max(0.0f, std::fabs(lat) - rhw - 0.5f) / 2.2f);
                 auto dusty = [&](Color c) { return ColorMix(c, ColorMix(t.dust, c, 0.25f), dustK); };
                 if (kind < 0.72f) {
-                    // tuft: blades fanning out and leaning
-                    float hBase = t.desert ? 0.32f : 0.42f;
-                    Color base = ColorScale(gA, 0.7f);
-                    for (int b = 0; b < blades; ++b) {
-                        float ang = vr.Range(0.0f, kTwoPi);
-                        Vector3 dir{std::cos(ang), 0, std::sin(ang)};
-                        Vector3 sideV{-dir.z, 0, dir.x};
-                        float h = hBase * vr.Range(0.55f, 1.35f);
-                        Vector3 root = Vector3Add(p, Vector3Scale(dir, vr.Range(0.0f, 0.12f)));
-                        Vector3 tip = Vector3Add(root, {dir.x * h * 0.45f, h, dir.z * h * 0.45f});
-                        Color ct = dusty(ColorMix(gA, gB, vr.F()));
-                        ct.a = (unsigned char)(255 - (int)(70 * Sat(h / 0.55f)));
-                        Vector3 nrm = Vector3Normalize(Vector3Add({0, 1, 0}, Vector3Scale(dir, 0.6f)));
-                        blade2(mb, Vector3Subtract(root, Vector3Scale(sideV, 0.035f)), Vector3Add(root, Vector3Scale(sideV, 0.035f)), tip, nrm, dusty(base), ct);
+                    // a clump of long roadside grass on two crossed cards
+                    float w = vr.Range(0.32f, 0.55f), h = (t.desert ? 0.36f : 0.46f) * vr.Range(0.7f, 1.35f), a0 = vr.Range(0.0f, kPi);
+                    Color ct = dusty(ColorScale(ColorMix(gA, gB, vr.F()), 1.25f)), cb = dusty(ColorScale(gA, 0.75f));
+                    MeshBuilder::Cell cell = MeshBuilder::Turf(t.desert || t.snowyTrees ? 3 : vr.Int(1, 3));
+                    for (int q = 0; q < 2; ++q) {
+                        float a = a0 + q * 1.5708f;
+                        Vector3 u{std::cos(a) * w, 0, std::sin(a) * w};
+                        mb.Card(Vector3Add(p, {0, h * 0.5f - 0.03f, 0}), u, {0, h * 0.5f, 0}, {0, 1, 0}, {0, 1, 0}, cell, cb, ct, 0.8f);
                     }
                 } else if (kind < 0.88f && !t.desert && !t.snowyTrees) {
                     // fern: fronds rise and droop at the tip
@@ -2190,9 +2178,9 @@ void World::BuildVergeMesh() {
     int n = (int)track.size();
     float rhw = roadHalfWidth;
     const int cols = 8;
-    const float off[cols] = {0.75f, 1.15f, 1.6f, 2.1f, 2.7f, 3.4f, 4.3f, 5.4f};
+    const float off[cols] = {0.55f, 1.15f, 1.6f, 2.1f, 2.7f, 3.4f, 4.3f, 5.4f};
     // height above the ground along the profile: ridge, ditch floor, bank, back to the ground
-    const float prof[cols] = {0.035f, 0.11f, 0.04f, 0.035f, 0.1f, 0.16f, 0.09f, 0.03f};
+    const float prof[cols] = {-0.05f, 0.09f, 0.04f, 0.035f, 0.1f, 0.16f, 0.09f, 0.03f};
     const int block = 200;
     Color gravel = ColorMix(t.road, t.dirt, 0.25f);
     Color ditch = ColorScale(ColorMix(t.dirt, t.road, 0.3f), t.rain > 0 ? 0.62f : 0.8f);
@@ -2217,9 +2205,10 @@ void World::BuildVergeMesh() {
                 Vector3 far = Vector3Add(s.pos, Vector3Scale(s.right, side * (rhw + 6.0f)));
                 float rise = Height(far.x, far.z) - s.pos.y;
                 float cut = SmoothStep(0.6f, 2.5f, rise);
+                const float wob = 0.28f * std::sin(dist * 0.43f + side * 1.7f) + 0.2f * std::sin(dist * 1.07f + side) + 0.12f * std::sin(dist * 2.9f);
                 for (int c = 0; c < cols; ++c) {
                     int v = r * cols + c;
-                    Vector3 p = Vector3Add(s.pos, Vector3Scale(s.right, side * (rhw + off[c])));
+                    Vector3 p = Vector3Add(s.pos, Vector3Scale(s.right, side * (rhw + off[c] + wob * (c < 5 ? 1.0f : 0.3f))));
                     float g = Height(p.x, p.z);
                     // furrows down the bank: ridged noise that changes along the road, deeper on a cutting
                     float fur = 0.0f;
@@ -2234,7 +2223,8 @@ void World::BuildVergeMesh() {
                     nn = Vector3Normalize(Vector3Subtract(nn, Vector3Scale(s.right, side * slopeL * 1.5f)));
                     Color col;
                     Color edge = GroundColorAt(p.x, p.z);
-                    if (c <= 1) col = ColorMix(gravel, edge, c == 0 ? 0.15f : 0.35f);
+                    if (c == 0) col = edge;   // dips under the ground in the ground's own colour: no hard line along the road
+                    else if (c == 1) col = ColorMix(gravel, edge, 0.5f);
                     else if (c <= 3) col = ColorMix(ditch, edge, c == 3 ? 0.45f : 0.2f);
                     else if (c == cols - 1) col = edge;
                     else col = ColorMix(edge, ColorMix(soil, t.rock, fur * 1.5f), cut * (c == 6 ? 0.5f : 0.85f) + 0.1f);
