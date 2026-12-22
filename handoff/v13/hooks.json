@@ -1,0 +1,188 @@
+[
+ {
+  "file": "src/game.src.js",
+  "what": "cave background",
+  "find": "ctx.fillStyle = cave ? '#14111a' : '#3b93c4';",
+  "replace": "ctx.fillStyle = cave ? '#141c28' : '#3b93c4';"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "floor, walls, decorations",
+  "find": "    for (let ty = u0; ty <= u1; ty++) for (let tx = t0; tx <= t1; tx++) { const t = CAVE[ty * CW + tx]; ctx.drawImage(TILE[t], tx * CT, ty * CT); }",
+  "replace": "    if (!caveGround(L, t0, t1, u0, u1)) for (let ty = u0; ty <= u1; ty++) for (let tx = t0; tx <= t1; tx++) { const t = CAVE[ty * CW + tx]; ctx.drawImage(TILE[t], tx * CT, ty * CT); }"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "ladder",
+  "find": "for (const h of G.holes) if (vis(h.cx, h.cy)) { at('ladder', h.cx - 3, h.cy - 10);",
+  "replace": "for (const h of G.holes) if (vis(h.cx, h.cy)) { if (CVOK) { L.push([h.cy + 2, () => caveLadder(h)]); continue; } at('ladder', h.cx - 3, h.cy - 10);"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "sea chest",
+  "find": "L.push([c.y + 8, () => { at('crate', c.x, c.y); }]);\n    for (const b of G.builds) if (b.layer === 1",
+  "replace": "L.push([c.y + 8, () => { caveChest(c) || at('crate', c.x, c.y); }]);\n    for (const b of G.builds) if (b.layer === 1"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "algae glow",
+  "find": "...G.builds.filter(b => b.layer === 1).map(b => [b.x + 4, b.y, 34])];",
+  "replace": "...G.builds.filter(b => b.layer === 1).map(b => [b.x + 4, b.y, 34]), ...caveLights()];"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "pass the direction",
+  "find": "z.flash = .12; hitFx(z, z.hp <= 0);",
+  "replace": "z.flash = .12; hitFx(z, z.hp <= 0, dx, dy);"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "specks in the enemy's own colour",
+  "find": "if (z.layer === G.p.layer) burst(z.x, z.y - 6, '#76a160', 4, 25);\n  if (z.hp <= 0)",
+  "replace": "if (z.layer === G.p.layer) burst(z.x, z.y - 6, fxTint(z), 4, 25);\n  if (z.hp <= 0)"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "old green death squares off",
+  "find": "burst(z.x, z.y - 5, '#9cc47f', 10, 40); burst(z.x, z.y - 5, '#ffd24a', 3, 25);",
+  "replace": "if (!FXI.d_goo) burst(z.x, z.y - 5, '#9cc47f', 10, 40); burst(z.x, z.y - 5, '#ffd24a', 3, 25);"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "explosion picture",
+  "find": "if (layer === G.p.layer) { burst(x, y, '#ff9a2e', 16, 45); burst(x, y, '#ffd24a', 8, 30); burst(x, y, '#6a6778', 8, 20); G.shake = .15; }",
+  "replace": "if (layer === G.p.layer) { if (!fxAdd('boom', x, y + 4, { layer })) { burst(x, y, '#ff9a2e', 16, 45); burst(x, y, '#ffd24a', 8, 30); burst(x, y, '#6a6778', 8, 20); } G.shake = .15; }"
+ },
+ {
+  "file": "src/x_za_danger.js",
+  "what": "bombers explode with the drawn blast",
+  "find": "{ burst(x, y - 4, '#ff9a2e', 22, 60); burst(x, y - 4, '#ffd24a', 10, 40); burst(x, y - 4, '#6a6778', 12, 30); G.shake",
+  "replace": "{ if (!fxAdd('boom', x, y + 2, { layer: 0 })) { burst(x, y - 4, '#ff9a2e', 22, 60); burst(x, y - 4, '#ffd24a', 10, 40); burst(x, y - 4, '#6a6778', 12, 30); } G.shake"
+ },
+ {
+  "file": "src/x_al_isles.js",
+  "what": "drawn hit instead of lines",
+  "find": "function hitFx(z, dead) {\n  if (z.layer !== G.p.layer) return; HITFX.push(",
+  "replace": "function hitFx(z, dead, dx, dy) {\n  if (z.layer !== G.p.layer) return; const drawn = fxHit(z, dead, dx, dy); if (!drawn) HITFX.push("
+ },
+ {
+  "file": "src/x_al_isles.js",
+  "what": "frost, magma and ghosts break apart",
+  "find": "  if (dead && V2READY) { const k = z.type === 'stalker'",
+  "replace": "  if (dead && V2READY && !(drawn && FXGONE[z.type])) { const k = z.type === 'stalker'"
+ },
+ {
+  "file": "src/x_al_isles.js",
+  "what": "draw the effects",
+  "find": "function hitDraw(L) {\n",
+  "replace": "function hitDraw(L) {\n  fxDraw(L);\n"
+ },
+ {
+  "file": "src/x_ah_attack.js",
+  "what": "spear: thrust pierces, sweep and spin slash",
+  "find": "if (hit) { hurtZombie(z, dmg, z.x - p.x, z.y - p.y, Math.max(1, Math.hypot(z.x - p.x, z.y - p.y)), W.kb + (m === 2 ? 4 : 0));",
+  "replace": "if (hit) { FXSRC = m ? 'machete' : ''; hurtZombie(z, dmg, z.x - p.x, z.y - p.y, Math.max(1, Math.hypot(z.x - p.x, z.y - p.y)), W.kb + (m === 2 ? 4 : 0)); FXSRC = '';"
+ },
+ {
+  "file": "src/x_ah_attack.js",
+  "what": "thrown spear",
+  "find": "if (hitZ) { hurtZombie(hitZ, f.dmg, f.vx, f.vy, Math.hypot(f.vx, f.vy), 10);",
+  "replace": "if (hitZ) { FXSRC = 'spear'; hurtZombie(hitZ, f.dmg, f.vx, f.vy, Math.hypot(f.vx, f.vy), 10); FXSRC = '';"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "chop, mine, cut",
+  "find": "      burst(n.x, n.y + (n.k === 'tree' ? 6 : 0), n.k === 'tree' ? '#8a4e2b' : n.k === 'rock' ? '#9095a8' : '#4fa04a', 4, 20);",
+  "replace": "      const drawn = fxNode(n); if (!drawn) burst(n.x, n.y + (n.k === 'tree' ? 6 : 0), n.k === 'tree' ? '#8a4e2b' : n.k === 'rock' ? '#9095a8' : '#4fa04a', 4, 20);"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "felled tree",
+  "find": "if (n.k === 'tree') burst(n.x, n.y, '#3d8a43', 10, 35);",
+  "replace": "if (n.k === 'tree' && !drawn) burst(n.x, n.y, '#3d8a43', 10, 35);"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "mining",
+  "find": "  burst(tx * CT + 4, ty * CT + 4, t === 2 ? '#ff9a2e' : t === 3 ? '#7fe0f0' : '#8d8a99', 4, 20);",
+  "replace": "  if (!fxMine(tx, ty, t, CHP[i] <= 1 || !!G.relics.miner)) burst(tx * CT + 4, ty * CT + 4, t === 2 ? '#ff9a2e' : t === 3 ? '#7fe0f0' : '#8d8a99', 4, 20);"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "digging",
+  "find": "burst(hx, hy, '#8a4e2b', 14, 30);",
+  "replace": "fxAdd('dirt', hx, hy) || burst(hx, hy, '#8a4e2b', 14, 30);"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "cave chest",
+  "find": "coopGone(ch.id); burst(ch.x + 4, ch.y + 4, '#ffd24a', 10);",
+  "replace": "coopGone(ch.id); fxAdd('gold', ch.x + 4, ch.y + 8) || burst(ch.x + 4, ch.y + 4, '#ffd24a', 10);"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "crates",
+  "find": "burst(cr.x + 4, cr.y + 4, cr.chest ? '#ffd24a' : '#e8a865', 10);",
+  "replace": "fxAdd(cr.chest ? 'gold' : 'crate', cr.x + 4, cr.y + 8) || burst(cr.x + 4, cr.y + 4, cr.chest ? '#ffd24a' : '#e8a865', 10);"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "bobber lands",
+  "find": "{ t: p.fish > 0 ? 'Fishing…' : 'Fish', fn: () => { if (p.fish <= 0) { p.fish = 1.6 + rand() * 1.6;",
+  "replace": "{ t: p.fish > 0 ? 'Fishing…' : 'Fish', fn: () => { if (p.fish <= 0) { fxAdd('plop', ...fxBob(p)); p.fish = 1.6 + rand() * 1.6;"
+ },
+ {
+  "file": "src/game.src.js",
+  "what": "fish on",
+  "find": "{ p.fish -= dt; if (p.fish <= 0) { if (rand() < .75) {",
+  "replace": "{ p.fish -= dt; if (p.fish <= 0) { fxAdd('splash', ...fxBob(p)); if (rand() < .75) {"
+ },
+ {
+  "file": "src/x_h_weather.js",
+  "what": "fog banks",
+  "find": "function fogLayer(a, ox, oy) {\n",
+  "replace": "function fogLayer(a, ox, oy) {\n  if (wxFog(a, ox, oy)) return;\n"
+ },
+ {
+  "file": "src/x_h_weather.js",
+  "what": "more snowflakes",
+  "find": "Math.round((snow ? 150 : 320) * o.rain",
+  "replace": "Math.round((snow ? 320 : 320) * o.rain"
+ },
+ {
+  "file": "src/x_h_weather.js",
+  "what": "snowflakes",
+  "find": "d.y += 18 * rdt; ctx.fillRect(Math.round(d.x + ox), Math.round(d.y + oy), 1, 1); } }",
+  "replace": "d.y += (13 + d.ph * 2) * rdt; wxFlake(d, d.x + ox, d.y + oy); } }"
+ },
+ {
+  "file": "src/x_h_weather.js",
+  "what": "raindrops",
+  "find": "        ctx.moveTo(Math.round(hx) + .5, Math.round(hy)); ctx.lineTo(Math.round(hx - wind * sl * .7) + .5, Math.round(hy - sl));",
+  "replace": "        wxDrop(d, hx, hy, wind, sl);"
+ },
+ {
+  "file": "src/x_h_weather.js",
+  "what": "splash length",
+  "find": "const L = s.w ? .45 : .14;",
+  "replace": "const L = s.w ? .41 : .18;"
+ },
+ {
+  "file": "src/x_h_weather.js",
+  "what": "splashes",
+  "find": "        if (s.w) { const r = 1 + s.t * 9;",
+  "replace": "        if (wxSplash(s, X, Y)) continue;\n        if (s.w) { const r = 1 + s.t * 9;"
+ },
+ {
+  "file": "src/x_h_weather.js",
+  "what": "pixel lightning",
+  "find": "  if (b.pts && I > .15) {\n",
+  "replace": "  if (b.pts && I > .15 && !wxBolt(b, I)) {\n"
+ },
+ {
+  "file": "src/x_h_weather.js",
+  "what": "where it lands",
+  "find": "  if (far) return;\n  if (z) XT.hurt",
+  "replace": "  if (far) return; fxAdd('strike', tx, ty, { layer: 0 });\n  if (z) XT.hurt"
+ }
+]

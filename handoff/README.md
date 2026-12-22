@@ -1,4 +1,4 @@
-# Last Light Harbor art handoff, version 12
+# Last Light Harbor art handoff, version 13
 
 For Claude: these are your instructions. For people: tell Claude "look at the updated handoff, pull request #1".
 
@@ -20,17 +20,29 @@ The game is on the branch `claude/loving-franklin-yzmlbk`. PNGs go to `last-ligh
 ## Instructions
 
 ```text
-This folder is the art handoff for Last Light Harbor, version 12. Everything you need is in it.
+This folder is the art handoff for Last Light Harbor, version 13. Everything you need is in it.
 
-STATUS (checked against the live game on 2026-12-20): versions 1 to 9 are already in the game: characters, spear combat, the whole cast, the world art, the workshop, weapons/icons/HUD, the arcade and slot cabinets and every weapon attack. Their data has been taken out of the handoff. Four things are left, in this order:
-  1. TREES (v10): 16 new tree sprites. Not in the game yet.
-  2. GRASS (v12): darker grass textures and the matching colours.
-  3. MENUS AND LANDSCAPE (v11): the in-game menu kit and landscape-only play on phones.
-  4. TOOLS (v12): the equipped weapon always stays in his hand; tools show only while their job is done.
+STATUS (checked on 2026-12-21 against commit 55c7c2f, the update with the lamp bosses and the temple): versions 1 to 9 are already in the game: characters, spear combat, the whole cast, the world art, the workshop, weapons/icons/HUD, the arcade and slot cabinets and every weapon attack. Their data has been taken out of the handoff. Five things are left, in this order. Do number 1 first: its script expects the code as it is today.
+  1. CAVES AND EFFECTS (v13): tide caves, and drawn hits, deaths, gathering and weather.
+  2. TREES (v10): 16 new tree sprites. Not in the game yet.
+  3. GRASS (v12): darker grass textures and the matching colours.
+  4. MENUS AND LANDSCAPE (v11): the in-game menu kit and landscape-only play on phones.
+  5. TOOLS (v12): the equipped weapon always stays in his hand; tools show only while their job is done.
 
-BEFORE YOU START: read the "Sprite handoff" note in the project's CLAUDE.md. It records the handoff version already implemented. 9 (or no note, since the game is at 9): do all four. 10: GRASS, MENUS, TOOLS. 11: GRASS and TOOLS. 12: nothing to do; tell the user. Below 9: the data you need is no longer here, ask the user for llh-handoff-v9.zip.
+BEFORE YOU START: read the "Sprite handoff" note in the project's CLAUDE.md. It records the handoff version already implemented. 9 (or no note, since the game is at 9): do all five. 10: CAVES AND EFFECTS, GRASS, MENUS, TOOLS. 11: CAVES AND EFFECTS, GRASS, TOOLS. 12: CAVES AND EFFECTS. 13: nothing to do; tell the user. Below 9: the data you need is no longer here, ask the user for llh-handoff-v9.zip.
 
 READING THIS FOLDER: the data is `handoff.json`. Every picture is a real PNG in `sprites/` or `img/` with its final file name, and every code file is a real file. Nothing has to be decoded: where a step below says "decode", just copy the file.
+
+CAVES AND EFFECTS (v13):
+E1. Copy handoff/sprites/cave_*.png and handoff/sprites/fx_*.png into the game's sprites/ folder.
+E2. Run: python3 handoff/v13/apply_hooks.py source/last-light-harbor
+    It copies two new modules into src/ (x_an_caves.js, x_ao_fx.js) and makes 31 small edits, listed with their purpose in handoff/v13/hooks.json. An edit that no longer fits because the code has changed is printed as DO BY HAND with its old and new text: make that one yourself, keeping its intent. Running the script twice is safe.
+E3. Build the game and the site the usual way (build.py needs UTF-8: PYTHONUTF8=1 on Windows).
+E4. This changes only the look. Collision, mining, loot, damage, sounds, hit freeze, screen shake and saves must stay exactly as they are. Until an image has loaded, the old look is drawn.
+E5. Rules the art follows, if you add to it: walls are y-sorted rows, so they hide the feet of whoever stands behind them; cave decorations never block and their place comes from hash(tile), so they are the same every visit; effects last half a second at most; SET.flash off skips the brightest frame.
+E6. New enemies or weapons: add one line to FXD (which death), FXC (speck colour) or FXW (which hit shape) in x_ao_fx.js.
+E7. The hit shape follows the game's own HITW. The five new dead, the Warden and the Mother of Lanterns already have a death each, and the temple is drawn in the new stone.
+E8. Check in the game: a cave with and without the lantern, mining rock, ore and a gem, a sea chest, the ladder; one kill of each enemy type; chopping, mining, fishing; rain, storm, fog and winter snow. Show the user.
 
 TREES (v10):
 T1. For each entry in trees.sprites, base64-decode png_base64 and save it as sprites/<file> (world_tree.png ... world_bigtree_winter.png), overwriting the old one.
@@ -67,6 +79,6 @@ Replace the "Sprite handoff" section in the project's CLAUDE.md with this, so ne
 ## Sprite handoff
 - Where: pull request #1 of this repo ("Art handoff"), folder `handoff/`. It stays open and is updated in place; do not merge it.
 - Get the newest version: `git fetch origin pull/1/head && git checkout FETCH_HEAD -- handoff && git reset -q handoff`
-- Implemented handoff version: 12
+- Implemented handoff version: 13
 - When the user says "look at the updated handoff" (or similar), run the command above, read `handoff/README.md`, and apply every change newer than the implemented version. Then update the version number here and delete the `handoff/` folder again.
 ```
