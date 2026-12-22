@@ -2930,10 +2930,10 @@ void Game::RenderScene() {
         rend.SetRivalLights(rp, rd, ron, 4);
     }
     {
-        // tail and brake lights glow red on the road behind the cars after dark (and whenever the brakes are on)
+        // tail and brake lights glow red on the road behind the cars after dark, brighter while braking
         auto tailLights = [&](const CarPose& p, float brake) {
-            float k = (rend.Headlights() ? 0.35f : 0.0f) + brake * 0.5f;
-            if (k <= 0.01f) return;
+            if (!rend.Headlights()) return;  // daylight drowns it
+            float k = 0.35f + brake * 0.5f;
             rend.AddDynamicLight(Vector3Transform({0.0f, 0.15f, -2.35f}, p.xf), {1.0f, 0.08f, 0.05f}, k * k, {-p.xf.m8, -p.xf.m9, -p.xf.m10});
         };
         if (showPlayer) tailLights(pose, pose.brake);
@@ -3772,6 +3772,7 @@ bool Game::TickBeauty() {
         float v[6] = {40, 0, 1.6f, 0, 0, 60};
         std::string one = opts.beauty.substr(at, opts.beauty.find(';', at) - at);
         std::sscanf(one.c_str(), "%f,%f,%f,%f,%f,%f", v, v + 1, v + 2, v + 3, v + 4, v + 5);
+        if (!one.empty() && one[0] == 'c') v[0] = 191.0f;
         Vector3 t = world.TangentAt(v[0]);
         Vector3 cp = world.PointAt(v[0] + 9.0f, 1.2f);
         cp.y = world.Height(cp.x, cp.z) + 0.62f;
@@ -3785,6 +3786,18 @@ bool Game::TickBeauty() {
         photoYaw = std::atan2(t.x, t.z) + v[3] * DEG2RAD;
         photoPitch = v[4] * DEG2RAD;
         photoFov = v[5];
+        if (one.size() > 1 && one[0] == 'c') {
+            // "c azimuth,elevation,distance,aim height,fov": look at the car from around it (0 = from the front)
+            float c[5] = {35, 8, 6, 0.0f, 35};
+            std::sscanf(one.c_str() + 1, "%f,%f,%f,%f,%f", c, c + 1, c + 2, c + 3, c + 4);
+            Vector3 f = world.TangentAt(v[0] + 9.0f);
+            float a = std::atan2(f.x, f.z) + c[0] * DEG2RAD, el = c[1] * DEG2RAD;
+            Vector3 aim = Vector3Add(car.pos, {0, c[3], 0});
+            photoPos = Vector3Add(aim, {std::sin(a) * std::cos(el) * c[2], std::sin(el) * c[2], std::cos(a) * std::cos(el) * c[2]});
+            photoYaw = a + kPi;
+            photoPitch = -el;
+            photoFov = c[4];
+        }
         photoAperture = 0;
         photoFilter = 0;
         photoHideUi = true;

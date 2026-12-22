@@ -6,6 +6,7 @@
 // two-tone paint schemes without textures.
 #include "carmodel.hpp"
 #include "mesh_builder.hpp"
+#include <functional>
 
 namespace rally {
 
@@ -15,12 +16,13 @@ static Color Metal(Color c) { c.a = kMatSatin; return c; }
 
 const std::vector<Livery>& Liveries() {
     static const std::vector<Livery> l = {
-        {"Nordic Blue", Rgb(22, 58, 150), Rgb(250, 196, 20), Rgb(240, 240, 240), Rgb(214, 170, 60)},
-        {"Classic White", Rgb(236, 236, 232), Rgb(200, 24, 36), Rgb(20, 40, 110), Rgb(220, 220, 225)},
-        {"Lime Hornet", Rgb(110, 190, 40), Rgb(20, 20, 24), Rgb(250, 250, 250), Rgb(40, 40, 44)},
-        {"Sunset Orange", Rgb(236, 110, 20), Rgb(24, 24, 30), Rgb(250, 230, 200), Rgb(200, 200, 205)},
-        {"Midnight", Rgb(24, 26, 34), Rgb(0, 190, 210), Rgb(230, 40, 120), Rgb(0, 190, 210)},
-        {"Racing Red", Rgb(196, 18, 24), Rgb(245, 245, 245), Rgb(30, 30, 34), Rgb(220, 220, 225)},
+        // body, accent (pinstripe), second colour, wheels
+        {"Nordic Blue", Rgb(18, 40, 82), Rgb(190, 146, 48), Rgb(214, 216, 218), Rgb(132, 134, 138)},
+        {"Classic White", Rgb(222, 222, 218), Rgb(168, 22, 30), Rgb(20, 30, 62), Rgb(112, 114, 118)},
+        {"Lime Hornet", Rgb(86, 132, 34), Rgb(226, 228, 226), Rgb(20, 21, 24), Rgb(78, 80, 84)},
+        {"Sunset Orange", Rgb(186, 74, 14), Rgb(228, 226, 220), Rgb(24, 25, 30), Rgb(150, 152, 156)},
+        {"Midnight", Rgb(22, 25, 32), Rgb(0, 150, 168), Rgb(96, 100, 108), Rgb(118, 88, 54)},
+        {"Racing Red", Rgb(142, 12, 18), Rgb(224, 224, 222), Rgb(22, 22, 26), Rgb(150, 152, 156)},
     };
     return l;
 }
@@ -30,56 +32,134 @@ namespace {
 constexpr float kFrontZ = 2.06f, kRearZ = -2.04f;
 constexpr float kWheelZ[2] = {1.30f, -1.25f};
 
-float Bump(float z, float c, float w) { return std::exp(-((z - c) * (z - c)) / (w * w)); }
-
 // --- body profiles (car space: +X left, +Y up, +Z forward)
-float BodyHalfWidth(float z) {
-    float w = 0.84f + 0.075f * (Bump(z, kWheelZ[0], 0.42f) + Bump(z, kWheelZ[1], 0.42f));
-    float u = z > 0 ? z / kFrontZ : z / kRearZ;  // 0 centre .. 1 ends
-    return w * std::sqrt(std::max(0.0f, 1.0f - std::pow(u, 10.0f))) * 0.97f + 0.03f;
+float Fender(float z) {  // boxed wheel arches: 1 over a wheel, 0 between them
+    float d = std::min(std::fabs(z - kWheelZ[0]), std::fabs(z - kWheelZ[1]));
+    return 1.0f - SmoothStep(0.36f, 0.68f, d);
 }
-float BodyTop(float z) {
-    if (z > 0.80f) {  // bonnet sloping down to the nose
+float BodyHalfWidth(float z) {  // the widest point of the side at z
+    float w = 0.862f - 0.02f * SmoothStep(0.9f, 2.0f, std::fabs(z));
+    return w + 0.055f * Fender(z);
+}
+float BodyTop(float z) {  // the deck on the centre line: bonnet, belt line under the cabin, top of the tailgate
+    if (z > 0.80f) {
         float t = (z - 0.80f) / (kFrontZ - 0.80f);
-        return 0.34f - 0.16f * t * t - 0.10f * SmoothStep(0.86f, 1.0f, t);
+        return 0.345f - 0.125f * std::pow(t, 1.8f);
     }
-    if (z < -1.30f) {  // short rear deck / tailgate
-        float t = (-1.30f - z) / (-1.30f - kRearZ);
-        return 0.36f - 0.06f * t - 0.14f * SmoothStep(0.85f, 1.0f, t);
-    }
-    return 0.34f + 0.02f * SmoothStep(0.80f, -1.30f, z);
+    if (z < -1.30f) return 0.365f - 0.02f * SmoothStep(-1.30f, kRearZ, z);
+    return 0.345f + 0.02f * SmoothStep(0.80f, -1.30f, z);
 }
 // round wheel arches: the side panel is cut away in a circle around each wheel
-constexpr float kArchR = 0.43f, kArchY = -0.27f;
+constexpr float kArchR = 0.405f, kArchY = -0.27f, kSillY = -0.37f;
 float BodyBottom(float z) {
-    float b = -0.36f;
-    float u = z > 0 ? z / kFrontZ : z / kRearZ;
-    b += 0.10f * SmoothStep(0.82f, 1.0f, u);
+    float b = kSillY;
     for (float wz : kWheelZ) {
         float dz = z - wz;
         if (std::fabs(dz) < kArchR) b = std::max(b, kArchY + std::sqrt(kArchR * kArchR - dz * dz));
     }
     return b;
 }
+constexpr float kShoulder = 0.062f;  // the side ends this far below the deck
+float ShoulderY(float z) { return BodyTop(z) - kShoulder; }
+// Half width of the side panel at height y: rocker tucked in, scalloped doors, a crisp character line below the
+// windows, then leaning in to the shoulder. Over the wheels the boxed arches stand proud with a flat shelf on top.
+float SideX(float y, float z) {
+    float f = Fender(z), hw = BodyHalfWidth(z), w0 = hw - 0.055f * f;
+    float crease = 0.175f - 0.03f * (z + 0.2f) * 0.5f;
+    float x = w0;
+    if (y > crease) x -= 0.030f * std::pow((y - crease) / 0.12f, 1.25f) + 0.010f * SmoothStep(crease, crease + 0.014f, y);
+    else x -= 0.022f * std::exp(-std::pow((y - (crease - 0.17f)) / 0.10f, 2.0f)) * (1.0f - f);
+    x -= 0.045f * SmoothStep(-0.22f, kSillY, y) * (1.0f - 0.6f * f);
+    x += 0.055f * f * (1.0f - SmoothStep(0.185f, 0.235f, y));
+    return x;
+}
+// deck height at x: lightly crowned, with the front wings standing a little above the bonnet
+float DeckY(float x, float z) {
+    float u = std::min(std::fabs(x) / 0.80f, 1.0f);
+    float y = BodyTop(z) - 0.030f * u * u;
+    float nose = SmoothStep(0.85f, 1.15f, z);
+    y += nose * 0.016f * std::exp(-std::pow((std::fabs(x) - 0.66f) / 0.10f, 2.0f));
+    y += nose * 0.010f * (SmoothStep(0.44f, 0.36f, std::fabs(x) + 0.06f * (z - 1.4f)));
+    return y;
+}
+// plan and lean of the nose and tail: the corners sweep back into the wings and the top edge leans in
+float EndWarp(float z, float x, float y) {
+    float u = std::min(std::fabs(x) / 0.86f, 1.0f);
+    if (z > 1.72f) {
+        float w = std::pow((z - 1.72f) / (kFrontZ - 1.72f), 1.25f);
+        float in = 0.155f * std::pow(u, 3.2f) + 0.075f * SmoothStep(-0.02f, 0.24f, y) + 0.03f * SmoothStep(-0.2f, -0.36f, y);
+        return z - w * in;
+    }
+    if (z < -1.72f) {
+        float w = std::pow((-1.72f - z) / (-1.72f - kRearZ), 1.25f);
+        float in = 0.115f * std::pow(u, 3.6f) + 0.085f * SmoothStep(0.02f, 0.36f, y) + 0.05f * SmoothStep(-0.18f, -0.36f, y);
+        return z + w * in;
+    }
+    return z;
+}
+// The body skin on the +X side: z along the car, t from the sill (0) over the shoulder (kTSide..kTRound) to the
+// centre line (1). `cutArch` clips it at the wheel arches.
+constexpr float kTSide = 0.60f, kTRound = 0.74f;
+Vector3 Shell(float z, float t, bool cutArch) {
+    const float r = 0.055f;
+    float e = z > 0 ? kFrontZ - z : z - kRearZ;
+    float inset = e < r ? r * (1.0f - std::sqrt(std::max(0.0f, 1.0f - (1.0f - e / r) * (1.0f - e / r)))) : 0.0f;
+    float ys = ShoulderY(z), xs = SideX(ys, z);
+    Vector3 q{0, 0, z};
+    if (t <= kTSide) {
+        q.y = Lerp(kSillY + inset, ys - inset, t / kTSide);
+        if (cutArch) q.y = std::max(q.y, std::min(BodyBottom(z), ys - inset));
+        q.x = SideX(q.y, z);
+    } else {
+        float xb = xs - 0.075f;
+        if (t <= kTRound) {
+            float k = (t - kTSide) / (kTRound - kTSide), a = (1 - k) * (1 - k), b = 2 * k * (1 - k), c = k * k;
+            q.x = a * xs + b * (xs - 0.014f) + c * xb;
+            q.y = a * ys + b * (DeckY(xs, z) - 0.006f) + c * DeckY(xb, z);
+        } else {
+            q.x = xb * (1.0f - (t - kTRound) / (1.0f - kTRound));
+            q.y = DeckY(q.x, z);
+        }
+        q.y -= inset;
+    }
+    q.x = std::max(q.x - inset, 0.0f);
+    q.z = EndWarp(z, q.x, q.y);
+    return q;
+}
+Vector3 ShellNormal(float z, float t) {
+    const float e = 0.004f;
+    float z0 = std::max(z - e, kRearZ), z1 = std::min(z + e, kFrontZ), t0 = std::max(t - e, 0.0f), t1 = std::min(t + e, 1.0f);
+    Vector3 n = Vector3CrossProduct(Vector3Subtract(Shell(z, t1, false), Shell(z, t0, false)),
+                                    Vector3Subtract(Shell(z1, t, false), Shell(z0, t, false)));
+    if (Vector3Length(n) < 1e-9f) return {0, 1, 0};
+    n = Vector3Normalize(n);
+    if (n.x * (t < kTRound ? 1.0f : 0.0f) + n.y * (t >= kTSide ? 1.0f : 0.0f) < 0) n = Vector3Scale(n, -1.0f);
+    return n;
+}
 
 // --- cabin (greenhouse) profiles
-constexpr float kCabFront = 0.86f, kCabRear = -1.50f;
+constexpr float kCabFront = 0.90f, kCabRear = -1.90f;
 // cockpit ergonomics (car space, left-hand drive): the wheel sits about half a metre in front of the
 // driver's eyes and a hand-span below them, its top leaning back towards the chest
 constexpr float kWheelRim = 0.18f;
 constexpr Vector3 kWheelPos{0.36f, 0.42f, 0.14f};
 constexpr float kWheelTilt = -0.40f;
 constexpr float kWheelTurns = 3.6f;  // wheel rotation per radian of road-wheel steer
-float CabinHeight(float z) {
-    float up = SmoothStep(kCabFront, 0.12f, z);           // windscreen
-    float down = SmoothStep(kCabRear, -0.95f, z);          // rear window
-    return 0.50f * std::min(up, down);
+float SMin(float a, float b, float k) {
+    float h = std::max(k - std::fabs(a - b), 0.0f) / k;
+    return std::min(a, b) - h * h * k * 0.25f;
 }
+float CabinHeight(float z) {  // straight windscreen and tailgate glass, a roof that falls gently to the rear
+    float roof = 0.530f - 0.05f * std::pow(std::fabs(z + 0.20f) / 1.2f, 2.0f);
+    float h = SMin(SMin(roof, (kCabFront - z) * 0.70f, 0.10f), (z - kCabRear) * 1.02f, 0.10f);
+    return std::max(h, 0.0f);
+}
+float CabinBase(float z) { return 0.785f - 0.05f * SmoothStep(-0.7f, -1.9f, z) - 0.03f * SmoothStep(0.3f, 0.9f, z); }
 // The greenhouse (the cabin loft) is a rounded section that narrows towards the roof. CabinHalfWidthAt gives
 // how far out from the centre line a point at height y can sit at z while staying `margin` inside the glass;
 // FitCabin moves a point sideways (and only if it is above the roof, down) so cage tubes and trim never poke out.
 float CabinHalfWidthAt(float y, float z, float margin) {
-    float base = BodyTop(z) - 0.03f, h = std::max(CabinHeight(z) - margin, 0.01f), hwBase = BodyHalfWidth(z) - 0.07f - margin;
+    float base = BodyTop(z) - 0.03f, h = std::max(CabinHeight(z) - margin, 0.01f), hwBase = CabinBase(z) - margin;
     float yy = Clampf((y - base) / h, 0.0f, 1.0f);
     float hw = std::max(hwBase - 0.16f * yy, 0.0f);
     return hw * std::pow(std::max(0.0f, 1.0f - std::pow(yy, 3.5f)), 1.0f / 3.5f);
@@ -108,51 +188,6 @@ Vector3 Super(float theta, float hw, float hh, float n) {
     return {x, y, 0};
 }
 
-// Cross-section parameters around the unit superellipse, spaced by arc length, with extra samples through the
-// shoulder crease so the feature line stays crisp
-const std::vector<float>& SectionThetas() {
-    static std::vector<float> th = [] {
-        const float n = 4.2f;
-        const int dense = 2000, C = 60;
-        std::vector<float> a(dense + 1), len(dense + 1, 0.0f);
-        Vector3 prev = Super(0, 1, 1, n);
-        for (int i = 0; i <= dense; ++i) {
-            a[i] = kTwoPi * i / dense;
-            Vector3 q = Super(a[i], 1, 1, n);
-            if (i > 0) len[i] = len[i - 1] + Vector3Distance(q, prev);
-            prev = q;
-        }
-        std::vector<float> out;
-        int k = 0;
-        for (int j = 0; j < C; ++j) {
-            float target = len[dense] * j / C;
-            while (k < dense && len[k + 1] < target) ++k;
-            float f = (target - len[k]) / std::max(len[k + 1] - len[k], 1e-6f);
-            out.push_back(a[k] + (a[k + 1] - a[k]) * f);
-        }
-        // crease rows: y = +-sin(th)^(2/n) at these heights on both sides
-        for (float yr : {0.22f, 0.28f, 0.32f, 0.35f, 0.37f, 0.40f, 0.45f, -0.30f, -0.45f, -0.60f}) {
-            float t = std::asin(std::pow(std::fabs(yr), n / 2.0f));
-            float sgn = yr < 0 ? -1.0f : 1.0f;
-            out.push_back(std::fmod(sgn * t + kTwoPi, kTwoPi));          // right side (+x)
-            out.push_back(kPi - sgn * t);                                 // left side (-x)
-        }
-        std::sort(out.begin(), out.end());
-        std::vector<float> res;
-        for (float v : out)
-            if (res.empty() || v - res.back() > 0.004f) res.push_back(v);
-        return res;
-    }();
-    return th;
-}
-// outward offset of the side surface at relative height yr (-1 floor .. 1 top): a sharp shoulder line catching the
-// light along the car and a shallow scallop low on the doors
-float SideSculpt(float yr) {
-    float shoulder = yr < 0.35f ? SmoothStep(0.18f, 0.35f, yr) : 1.0f - SmoothStep(0.35f, 0.42f, yr);
-    float scallop = std::exp(-std::pow((yr + 0.45f) / 0.16f, 2.0f));
-    return 0.013f * shoulder - 0.009f * scallop;
-}
-
 // Lofted surface: rows of points (one per station) closed around; normals from the grid.
 struct Loft {
     std::vector<std::vector<Vector3>> p;
@@ -173,13 +208,73 @@ struct Loft {
     }
 };
 
-// top surface of the body shell at (x, z)
-float BodyTopAt(float x, float z) {
-    float hw = BodyHalfWidth(z), top = BodyTop(z), bot = BodyBottom(z);
-    float mid = 0.5f * (top + bot), hh = 0.5f * (top - bot);
-    float u = std::min(std::fabs(x) / hw, 1.0f);
-    return mid + hh * std::pow(std::max(0.0f, 1.0f - std::pow(u, 4.2f)), 1.0f / 4.2f);
+// ---- crisp panels: polygons cut along implicit lines, so windows, shut lines and paint never follow the mesh
+struct PV { Vector3 p, n; };
+using Poly = std::vector<PV>;
+using Field = std::function<float(const Vector3&)>;
+void Cut(const Poly& in, const Field& f, Poly& pos, Poly& neg) {
+    pos.clear(); neg.clear();
+    int n = (int)in.size();
+    if (n < 3) return;
+    std::vector<float> d(n);
+    for (int i = 0; i < n; ++i) d[i] = f(in[i].p);
+    for (int i = 0; i < n; ++i) {
+        int j = (i + 1) % n;
+        (d[i] >= 0 ? pos : neg).push_back(in[i]);
+        if ((d[i] >= 0) != (d[j] >= 0)) {
+            float t = d[i] / (d[i] - d[j]);
+            PV m{Vector3Lerp(in[i].p, in[j].p, t), Vector3Normalize(Vector3Lerp(in[i].n, in[j].n, t))};
+            pos.push_back(m); neg.push_back(m);
+        }
+    }
 }
+struct Layer {
+    Field f;                 // inside where positive
+    Color col;
+    MeshBuilder* mesh;
+    float lift;              // moved out along the normal (sits proud of what is under it)
+    bool under;              // also leave a dark backing below (for panels that can come off)
+    float band;              // > 0: only a line this wide around f = 0
+};
+void EmitPoly(MeshBuilder& m, const Poly& q, Color c, float lift) {
+    for (size_t i = 1; i + 1 < q.size(); ++i) {
+        Vector3 a = q[0].p, b = q[i].p, d = q[i + 1].p;
+        if (Vector3Length(Vector3CrossProduct(Vector3Subtract(b, a), Vector3Subtract(d, a))) < 1e-9f) continue;
+        m.TriN(Vector3Add(a, Vector3Scale(q[0].n, lift)), Vector3Add(b, Vector3Scale(q[i].n, lift)),
+               Vector3Add(d, Vector3Scale(q[i + 1].n, lift)), q[0].n, q[i].n, q[i + 1].n, c, c, c);
+    }
+}
+void Paint(Poly q, const std::vector<Layer>& layers, MeshBuilder& baseMesh, Color base, size_t from = 0) {
+    Poly in, out, a, b;
+    for (size_t k = from; k < layers.size() && q.size() >= 3; ++k) {
+        const Layer& L = layers[k];
+        if (L.band > 0) {
+            Cut(q, [&](const Vector3& p) { return L.f(p) + L.band * 0.5f; }, a, b);
+            Poly rest = b;
+            Cut(a, [&](const Vector3& p) { return L.band * 0.5f - L.f(p); }, in, out);
+            EmitPoly(*L.mesh, in, L.col, L.lift);
+            if (rest.size() >= 3 && out.size() >= 3) { Paint(rest, layers, baseMesh, base, k + 1); q = out; }
+            else q = rest.size() >= 3 ? rest : out;
+            continue;
+        }
+        Cut(q, L.f, in, out);
+        if (in.size() >= 3) {
+            EmitPoly(*L.mesh, in, L.col, L.lift);
+            if (L.under) EmitPoly(baseMesh, in, Rgb(18, 18, 20, kMatTyre), -0.02f);
+        }
+        q = out;
+    }
+    if (q.size() >= 3) EmitPoly(baseMesh, q, base, 0);
+}
+// signed distance to a rounded, optionally sheared box (positive inside)
+float RBox(float x, float y, float cx, float cy, float hx, float hy, float r, float shear = 0) {
+    x -= cx + shear * (y - cy); y -= cy;
+    float qx = std::fabs(x) - hx + r, qy = std::fabs(y) - hy + r;
+    float o = std::sqrt(std::max(qx, 0.0f) * std::max(qx, 0.0f) + std::max(qy, 0.0f) * std::max(qy, 0.0f));
+    return r - o - std::min(std::max(qx, qy), 0.0f);
+}
+// top surface of the body shell at (x, z)
+float BodyTopAt(float x, float z) { return DeckY(x, z); }
 
 // UV sphere (ellipsoid) with smooth normals
 void Sphere(MeshBuilder& mb, Vector3 c, Vector3 r, Color col, int rings = 7, int segs = 10) {
@@ -301,232 +396,308 @@ void CarModel::Build(const Livery& L, int variant, int number) {
     MeshBuilder b, d, g, lm, tl, w, in, sw;
     MeshBuilder pF, pR, pB, pW, pL, dsc, ext, spr, dmp, crD, crC, hel, ndl, hnd, dec, wb;
 
-    const Color sill = ColorScale(L.body, 0.45f);
-    auto paint = [&](Vector3 c, Vector3 n) -> Color {
-        // lower body plastics
-        if (c.y < -0.25f) return Rgb(30, 30, 34);
-        // centre stripe over bonnet, roof and tailgate
-        if (std::fabs(c.x) < 0.17f && n.y > 0.55f) return L.stripe;
-        if (std::fabs(c.x) < 0.21f && n.y > 0.55f) return L.accent;
-        // sweeping side band rising towards the rear
-        if (std::fabs(n.x) > 0.45f) {
-            float centre = 0.02f - 0.075f * c.z;
-            float dy = c.y - centre;
-            if (std::fabs(dy) < 0.055f) return L.accent;
-            if (dy < -0.055f && dy > -0.085f) return L.stripe;
-            if (c.y < -0.17f) return sill;
-        }
-        return L.body;
-    };
+    const Color blk = Rgb(17, 17, 19, kMatTyre), gloss = Rgb(9, 9, 11), gap = Rgb(6, 6, 7, kMatTyre);
+    const Color carbon = Rgb(20, 20, 22, kMatCarbon);
 
     // ----------------------------------------------------------------- body shell
     {
-        // stations: denser near the ends, plus pairs either side of each arch edge so the cut-outs stay sharp
+        // the bonnet and both bumpers are their own panels (they can come off)
+        Field bonnet = [](const Vector3& p) {
+            return std::min({p.z - 0.93f, 1.90f - 0.10f * p.x * p.x - p.z, 0.635f - 0.05f * (p.z - 1.0f) - std::fabs(p.x)});
+        };
+        auto lineDown = [&](const Vector3& p) {  // the livery's sweep: low at the front wheel, climbing to the tail
+            float t = Clampf((1.2f - p.z) / 3.2f, 0.0f, 1.0f);
+            return -0.27f + 0.52f * std::pow(t, 1.7f) - p.y;
+        };
+        std::vector<Layer> side = {
+            {[](const Vector3& p) { return -0.265f - p.y; }, blk, &b, 0.004f, false, 0},                               // sills
+            {[](const Vector3& p) { float d = 1e9f; for (float wz : kWheelZ) d = std::min(d, std::hypot(p.z - wz, p.y - kArchY)); return kArchR + 0.030f - d; },
+             blk, &b, 0.006f, false, 0},                                                                               // arch lips
+            {[](const Vector3& p) { return RBox(p.z, p.y, 0.10f, 0.10f, 0.50f, 0.46f, 0.06f, 0.10f); }, gap, &b, 0, false, 0.007f},   // front door
+            {[](const Vector3& p) { return std::min(RBox(p.z, p.y, -0.68f, 0.10f, 0.29f, 0.46f, 0.06f, 0.10f), std::hypot(p.z - kWheelZ[1], p.y - kArchY) - 0.47f); },
+             gap, &b, 0, false, 0.007f},                                                                               // rear door
+            {[](const Vector3& p) { return RBox(p.z, p.y, -1.46f, 0.225f, 0.065f, 0.055f, 0.02f); }, gap, &b, 0, false, 0.006f},      // fuel flap
+            {[](const Vector3& p) { return RBox(p.z, p.y, 1.72f, 0.02f, 0.034f, 0.012f, 0.008f); }, Rgb(214, 104, 14), &b, 0.002f, false, 0},  // side repeater
+            {[&](const Vector3& p) { return lineDown(p); }, L.stripe, &b, 0, false, 0},
+            {[&](const Vector3& p) { return lineDown(p) + 0.022f; }, L.body, &b, 0, false, 0},
+            {[&](const Vector3& p) { return lineDown(p) + 0.036f; }, L.accent, &b, 0, false, 0},
+        };
+        const bool dark2 = L.stripe.r + L.stripe.g + L.stripe.b < 200;
+        std::vector<Layer> deck = {
+            {bonnet, gap, &b, 0, false, 0.008f},
+        };
+        std::vector<Layer> bon = {
+            {[](const Vector3& p) { return RBox(std::fabs(p.x), p.z, 0.30f, 1.32f, 0.105f, 0.075f, 0.02f, 0.25f); }, gap, &pB, -0.012f, false, 0},   // vents
+            {[](const Vector3& p) { return RBox(std::fabs(p.x), p.z, 0.30f, 1.32f, 0.117f, 0.087f, 0.03f, 0.25f); }, carbon, &pB, 0.004f, false, 0},
+            {[](const Vector3& p) { return 0.012f - std::fabs(std::fabs(p.x) - 0.165f - 0.02f * (p.z - 1.4f)); }, L.accent, &pB, 0, false, 0},
+            {[](const Vector3& p) { return 0.145f + 0.02f * (p.z - 1.4f) - std::fabs(p.x); }, dark2 ? L.stripe : Rgb(18, 19, 22), &pB, 0, false, 0},
+        };
         std::vector<float> zs;
-        const int S0 = 104;
+        const int S0 = 92;
         for (int i = 0; i <= S0; ++i) zs.push_back(kRearZ + (kFrontZ - kRearZ) * (0.5f - 0.5f * std::cos((float)i / S0 * kPi)));
         for (float wz : kWheelZ)
             for (float e : {-1.0f, 1.0f})
-                for (float o : {-0.012f, -0.003f, 0.003f, 0.012f}) zs.push_back(wz + e * kArchR + o);
+                for (float o : {-0.02f, -0.008f, -0.002f, 0.002f, 0.012f}) zs.push_back(wz + e * (kArchR + o));
         std::sort(zs.begin(), zs.end());
-        std::vector<float> zf;
+        std::vector<float> zf, ts;
         for (float z : zs)
-            if (zf.empty() || z - zf.back() > 0.004f) zf.push_back(z);
-        const std::vector<float>& th = SectionThetas();
-        const int S = (int)zf.size() - 1, C = (int)th.size();
-        Loft lf;
-        for (float z : zf) {
-            float hw = BodyHalfWidth(z), top = BodyTop(z), bot = BodyBottom(z);
-            float mid = 0.5f * (top + bot), hh = 0.5f * (top - bot);
-            std::vector<Vector3> row;
-            for (int j = 0; j < C; ++j) {
-                Vector3 q = Super(th[j], hw, hh, 4.2f);
-                // the sculpted lines follow the full-height body, so they run straight over the arches
-                float yAbs = mid + q.y;
-                float yr = (yAbs - (-0.36f + 0.0f)) / (BodyTop(z) + 0.36f) * 2.0f - 1.0f;
-                float side = SmoothStep(0.55f, 0.85f, std::fabs(q.x) / std::max(hw, 0.01f));
-                q.x += Sign(q.x) * SideSculpt(yr) * side * (1.0f - SmoothStep(0.85f, 1.0f, std::fabs(z > 0 ? z / kFrontZ : z / kRearZ)));
-                row.push_back({q.x, yAbs, z});
-            }
-            lf.p.push_back(row);
-        }
-        for (int i = 0; i < S; ++i)
-            for (int j = 0; j < C; ++j) {
-                int j1 = (j + 1) % C;
-                Vector3 a = lf.p[i][j], bb = lf.p[i][j1], c = lf.p[i + 1][j1], dd = lf.p[i + 1][j];
-                Vector3 na = lf.Normal(i, j, true), nb = lf.Normal(i, j1, true), nc = lf.Normal(i + 1, j1, true),
-                        nd = lf.Normal(i + 1, j, true);
-                Vector3 cen = Vector3Scale(Vector3Add(Vector3Add(a, bb), Vector3Add(c, dd)), 0.25f);
-                Vector3 fn = Vector3Normalize(Vector3Add(Vector3Add(na, nb), Vector3Add(nc, nd)));
-                // the panel under the cabin is covered by the glass from outside and would block the cockpit view
-                if (fn.y > 0.5f && cen.z > kCabRear + 0.12f && cen.z < kCabFront - 0.08f &&
-                    std::fabs(cen.x) < BodyHalfWidth(cen.z) - 0.09f)
-                    continue;
-                Color col = paint(cen, fn);
-                // wheel-well liners: the inside of the arches is black plastic
-                if (fn.y < -0.35f) col = Rgb(22, 22, 24);
-                // under the bonnet panel: the engine bay shows if the bonnet is torn off
-                if (fn.y > 0.45f && cen.z > 0.9f && cen.z < kFrontZ - 0.16f && std::fabs(cen.x) < BodyHalfWidth(cen.z) - 0.16f)
-                    col = Rgb(46, 46, 48);
-                b.TriN(a, bb, c, na, nb, nc, col, col, col);
-                b.TriN(a, c, dd, na, nc, nd, col, col, col);
-            }
-        // end caps (bumpers)
-        for (int e = 0; e < 2; ++e) {
-            const auto& row = lf.p[e == 0 ? 0 : S];
-            Vector3 n{0, 0, e == 0 ? -1.0f : 1.0f};
-            Vector3 cen{0, 0, row[0].z};
-            for (auto& q : row) cen.y += q.y / row.size();
-            for (int j = 0; j < C; ++j) {
-                int j1 = (j + 1) % C;
-                b.TriN(cen, row[j], row[j1], n, n, n, Rgb(32, 32, 36), Rgb(32, 32, 36), Rgb(32, 32, 36));
+            if (zf.empty() || z - zf.back() > 0.0015f) zf.push_back(z);
+        for (int i = 0; i < 24; ++i) ts.push_back(kTSide * i / 24);
+        for (int i = 0; i < 7; ++i) ts.push_back(kTSide + (kTRound - kTSide) * i / 7);
+        for (int i = 0; i <= 10; ++i) ts.push_back(kTRound + (1.0f - kTRound) * i / 10);
+        const int S = (int)zf.size() - 1, C = (int)ts.size() - 1;
+        std::vector<std::vector<PV>> g0(S + 1);
+        for (int i = 0; i <= S; ++i)
+            for (float t : ts) g0[i].push_back({Shell(zf[i], t, true), ShellNormal(zf[i], t)});
+        for (int sd = -1; sd <= 1; sd += 2) {
+            auto M = [&](PV v) { v.p.x *= sd; v.n.x *= sd; return v; };
+            for (int i = 0; i < S; ++i)
+                for (int j = 0; j < C; ++j) {
+                    Poly q{M(g0[i][j]), M(g0[i][j + 1]), M(g0[i + 1][j + 1]), M(g0[i + 1][j])};
+                    if (ts[j] < kTSide - 0.001f) { Paint(q, side, b, L.body); continue; }
+                    Vector3 cen = Vector3Scale(Vector3Add(q[0].p, q[2].p), 0.5f);
+                    // the deck under the cabin is covered by the glass from outside and would block the cockpit view
+                    if (ts[j] >= kTRound - 0.001f && cen.z > kCabRear + 0.10f && cen.z < kCabFront - 0.05f && std::fabs(cen.x) < CabinBase(cen.z) - 0.03f) continue;
+                    Poly in, out;
+                    Cut(q, bonnet, in, out);
+                    if (in.size() >= 3) {
+                        EmitPoly(b, in, Rgb(34, 34, 36, kMatTyre), -0.02f);
+                        Paint(in, bon, pB, L.body);
+                    }
+                    if (out.size() >= 3) Paint(out, deck, b, L.body);
+                }
+            // wheel wells and the floor's edge: from the cut side inwards
+            for (int i = 0; i < S; ++i) {
+                PV a = M(g0[i][0]), c = M(g0[i + 1][0]);
+                Vector3 a1{sd * 0.42f, a.p.y, a.p.z}, c1{sd * 0.42f, c.p.y, c.p.z};
+                Vector3 n = Vector3Normalize(Vector3CrossProduct(Vector3Subtract(c.p, a.p), {(float)sd, 0, 0}));
+                if (n.y > 0) n = Neg(n);
+                b.TriN(a.p, c.p, c1, n, n, n, gap, gap, gap);
+                b.TriN(a.p, c1, a1, n, n, n, gap, gap, gap);
+                if (a.p.y > kSillY + 0.03f || c.p.y > kSillY + 0.03f) {  // the well's inner wall
+                    Vector3 a2{a1.x, kSillY - 0.03f, a1.z}, c2{c1.x, kSillY - 0.03f, c1.z}, nw{(float)sd, 0, 0};
+                    b.TriN(a1, c1, c2, nw, nw, nw, gap, gap, gap);
+                    b.TriN(a1, c2, a2, nw, nw, nw, gap, gap, gap);
+                }
             }
         }
+
+        // ---- nose and tail
+        auto cap = [&](bool front, const std::vector<Layer>& layers) {
+            const float zE = front ? kFrontZ : kRearZ, dir = front ? 1.0f : -1.0f, yc = front ? -0.06f : 0.0f;
+            const std::vector<PV>& row = g0[front ? S : 0];
+            auto F = [&](float x, float y) {
+                PV v;
+                const float e = 0.003f;
+                v.p = {x, y, EndWarp(zE, x, y)};
+                float dx = (EndWarp(zE, x + e, y) - EndWarp(zE, x - e, y)) / (2 * e), dy = (EndWarp(zE, x, y + e) - EndWarp(zE, x, y - e)) / (2 * e);
+                v.n = Vector3Normalize({-dx * dir, -dy * dir, dir});
+                return v;
+            };
+            const float x1 = 0.90f, y0 = -0.38f, y1 = 0.40f;
+            const int NX = 64, NY = 30;
+            // a regular grid trimmed by the outline of the last row of the shell
+            std::vector<Vector2> ol;
+            for (auto& v : row) ol.push_back({v.p.x, v.p.y});
+            Field inside = [&](const Vector3& p) {
+                float x = std::fabs(p.x), best = 1e9f;
+                bool in = false;
+                int n = (int)ol.size();
+                for (int i = 0; i + 1 < n; ++i) {
+                    Vector2 a = ol[i], c = ol[i + 1];
+                    float ex = c.x - a.x, ey = c.y - a.y, l2 = ex * ex + ey * ey;
+                    float t = l2 > 0 ? Clampf(((x - a.x) * ex + (p.y - a.y) * ey) / l2, 0, 1) : 0;
+                    best = std::min(best, std::hypot(x - a.x - ex * t, p.y - a.y - ey * t));
+                    if ((a.y > p.y) != (c.y > p.y) && x < a.x + (p.y - a.y) / ey * ex) in = !in;
+                }
+                best = std::min(best, std::fabs(p.y - ol[0].y));
+                return (in && p.y > ol[0].y) ? best : -best;
+            };
+            for (int i = 0; i < NX; ++i)
+                for (int j = 0; j < NY; ++j) {
+                    float xa = -x1 + 2 * x1 * i / NX, xb = -x1 + 2 * x1 * (i + 1) / NX, ya = y0 + (y1 - y0) * j / NY, yb = y0 + (y1 - y0) * (j + 1) / NY;
+                    Poly in, out;
+                    Cut({F(xa, ya), F(xb, ya), F(xb, yb), F(xa, yb)}, inside, in, out);
+                    if (in.size() >= 3) Paint(in, layers, b, L.body);
+                }
+        };
+        auto AX = [](const Vector3& p) { return std::fabs(p.x); };
+        // headlamps: a slim wedge rising into the wing, black inside, with a light bar along the lower edge
+        Field lampF = [&](const Vector3& p) {
+            float x = AX(p), k = (x - 0.42f) / 0.40f;
+            return std::min({p.y - (0.030f + 0.045f * k), (0.118f + 0.062f * k) - p.y, x - 0.435f - 0.5f * (p.y - 0.03f), 0.835f - x});
+        };
+        std::vector<Layer> nose = {
+            {[&](const Vector3& p) { return std::min(lampF(p) - 0.006f, (0.052f + 0.045f * (AX(p) - 0.42f) / 0.40f) - p.y); }, Rgb(236, 242, 255), &lm, 0.003f, false, 0},
+            {lampF, gloss, &b, -0.004f, false, 0},
+            {[&](const Vector3& p) { return lampF(p) + 0.007f; }, gap, &b, 0, false, 0},
+            // upper grille with slats, and its bright lower line
+            {[&](const Vector3& p) { return std::min(RBox(p.x, p.y, 0, 0.078f, 0.400f, 0.036f, 0.012f), 0.0022f - std::fabs(std::fmod(p.y + 1.0f, 0.018f) - 0.009f)); }, Rgb(40, 40, 44), &b, 0.004f, false, 0},
+            {[&](const Vector3& p) { return RBox(p.x, p.y, 0, 0.078f, 0.400f, 0.036f, 0.012f); }, gap, &b, -0.004f, false, 0},
+            {[&](const Vector3& p) { return RBox(p.x, p.y, 0, 0.078f, 0.410f, 0.045f, 0.018f); }, gloss, &b, 0.002f, false, 0},
+            // bumper: the line where it meets the wings, big lower intake, brake ducts, black chin
+            {[&](const Vector3& p) { return p.y - 0.016f; }, gap, &b, 0, false, 0.006f},
+        };
+        std::vector<Layer> bump = {
+            {[&](const Vector3& p) { return std::min(RBox(p.x, p.y, 0, -0.145f, 0.46f, 0.088f, 0.03f, 0), 0.0025f - std::fabs(std::fmod(p.y + 1.0f, 0.034f) - 0.017f)); }, Rgb(34, 34, 38, kMatTyre), &pF, 0.004f, false, 0},
+            {[&](const Vector3& p) { return RBox(p.x, p.y, 0, -0.145f, 0.46f - 0.35f * (p.y + 0.145f), 0.088f, 0.03f); }, gap, &pF, -0.006f, false, 0},
+            {[&](const Vector3& p) { return RBox(p.x, p.y, 0, -0.145f, 0.475f - 0.35f * (p.y + 0.145f), 0.103f, 0.04f); }, blk, &pF, 0.003f, false, 0},
+            {[&](const Vector3& p) { return RBox(AX(p), p.y, 0.66f, -0.13f, 0.085f, 0.062f, 0.02f, 0.35f); }, gap, &pF, -0.006f, false, 0},
+            {[&](const Vector3& p) { return RBox(AX(p), p.y, 0.66f, -0.13f, 0.098f, 0.075f, 0.03f, 0.35f); }, blk, &pF, 0.003f, false, 0},
+            {[&](const Vector3& p) { return -0.262f - p.y; }, blk, &pF, 0.004f, false, 0},
+        };
+        // tail: wrap-round lamps with a light signature, tailgate line, bumper with a black diffuser
+        Field tailF = [&](const Vector3& p) { return RBox(AX(p), p.y, 0.665f, 0.185f, 0.175f, 0.052f, 0.016f, 0.45f); };
+        std::vector<Layer> tailL = {
+            {[&](const Vector3& p) { return std::min(tailF(p) - 0.007f, 0.0075f - std::fabs(tailF(p) - 0.0145f)); }, Rgb(196, 14, 14), &tl, 0.003f, false, 0},
+            {[&](const Vector3& p) { return std::min(tailF(p) - 0.026f, 0.055f - std::fabs(AX(p) - 0.60f)); }, Rgb(150, 10, 10), &tl, 0.002f, false, 0},
+            {tailF, Rgb(38, 5, 7), &b, 0, false, 0},
+            {[&](const Vector3& p) { return tailF(p) + 0.006f; }, gap, &b, 0, false, 0},
+            {[&](const Vector3& p) { return RBox(p.x, p.y, 0, 0.185f, 0.47f, 0.020f, 0.004f); }, gloss, &b, 0.002f, false, 0},   // trim between the lamps
+            {[&](const Vector3& p) { return RBox(p.x, p.y, 0, 0.30f, 0.60f, 0.285f, 0.05f); }, gap, &b, 0, false, 0.006f},       // tailgate
+            {[&](const Vector3& p) { return RBox(p.x, p.y, 0, 0.082f, 0.285f, 0.064f, 0.015f); }, gloss, &b, -0.004f, false, 0},  // plate recess
+        };
+        std::vector<Layer> rbump = {
+            {[&](const Vector3& p) { return RBox(AX(p), p.y, 0.70f, -0.105f, 0.075f, 0.010f, 0.006f); }, Rgb(120, 10, 12), &pR, 0.002f, false, 0},
+            {[&](const Vector3& p) { return RBox(p.x, p.y, 0, -0.30f, 0.60f - 0.5f * (p.y + 0.30f), 0.135f, 0.02f); }, blk, &pR, 0.002f, false, 0},
+            {[&](const Vector3& p) { return -0.265f - p.y; }, blk, &pR, 0.004f, false, 0},
+        };
+        // bumpers: painted into their own mesh, over a dark crash structure on the body
+        auto withBumper = [&](bool front, std::vector<Layer>& upper, const std::vector<Layer>& lower, float split, MeshBuilder& part) {
+            MeshBuilder shellPart;
+            std::swap(b, shellPart);  // collect the lower half separately
+            std::vector<Layer> all = lower;
+            Field above = [split](const Vector3& p) { return p.y - split; };
+            MeshBuilder junk;
+            all.insert(all.begin(), Layer{above, L.body, &junk, 0, false, 0});
+            cap(front, all);
+            part.Append(b);
+            b.Clear();
+            std::swap(b, shellPart);
+            upper.push_back({[split](const Vector3& p) { return split - p.y; }, gap, &b, -0.02f, false, 0});
+            cap(front, upper);
+        };
+        withBumper(true, nose, bump, 0.013f, pF);
+        withBumper(false, tailL, rbump, 0.005f, pR);
     }
 
-    // ----------------------------------------------------------------- cabin: glass with painted roof and pillars
+    // ----------------------------------------------------------------- cabin: glass in black frames, painted roof
     {
-        const int S = 30, C = 18;
+        const int S = 72, C = 44;
         Loft lf;
         for (int i = 0; i <= S; ++i) {
             float z = kCabRear + (kCabFront - kCabRear) * i / S;
-            float base = BodyTop(z) - 0.03f;
-            float h = std::max(CabinHeight(z), 0.004f);
-            float hwBase = BodyHalfWidth(z) - 0.07f;
+            float base = BodyTop(z) - 0.03f, h = std::max(CabinHeight(z), 0.004f), hwBase = CabinBase(z);
             std::vector<Vector3> row;
             for (int j = 0; j <= C; ++j) {
-                float th = kPi * j / C;  // upper half only, right side (+x) to left
-                float c = std::cos(th), s = std::sin(th);
-                float yy = std::pow(s, 2.0f / 3.5f);
+                float th = kPi * j / C;
+                float c = std::cos(th), sn = std::sin(th);
+                float yy = std::pow(sn, 2.0f / 3.5f);
                 float hw = hwBase - 0.16f * yy;  // tumblehome: narrower towards the roof
-                float xx = Sign(c) * std::pow(std::fabs(c), 2.0f / 3.5f) * hw;
-                row.push_back({xx, base + yy * h, z});
+                row.push_back({Sign(c) * std::pow(std::fabs(c), 2.0f / 3.5f) * hw, base + yy * h, z});
             }
             lf.p.push_back(row);
         }
+        auto edgeX = [](float z) { return CabinBase(z) - 0.16f; };  // where the roof turns down into the side
+        // the three glazed areas, as distances to their edges
+        Field screen = [&](const Vector3& p) { return std::min({edgeX(p.z) - 0.055f + 0.05f * (p.z - 0.2f) - std::fabs(p.x), p.z - 0.185f, 0.875f - p.z}); };
+        Field rearG = [&](const Vector3& p) { return std::min({edgeX(p.z) - 0.075f - std::fabs(p.x), -1.49f - p.z, p.z + 1.80f}); };
+        Field sideG = [&](const Vector3& p) {
+            float base = BodyTop(p.z) - 0.03f, top = base + CabinHeight(p.z);
+            return std::min({p.y - (base + 0.055f), (top - 0.085f - p.y) * 0.85f, (p.z - (-1.33f + 0.50f * (p.y - base))) * 0.9f});
+        };
+        Field bPost = [](const Vector3& p) { return 0.040f - std::fabs(p.z + 0.42f - 0.10f * (p.y - 0.35f)); };
+        const Color glassCol = Rgb(20, 25, 31);
+        std::vector<Layer> sideL = {
+            {bPost, gloss, &b, 0, false, 0}, {sideG, glassCol, &g, 0, false, 0},
+            {[&](const Vector3& p) { return sideG(p) + 0.018f; }, gloss, &b, 0.002f, false, 0}};
+        std::vector<Layer> topL = {
+            {screen, glassCol, &g, 0, false, 0}, {[&](const Vector3& p) { return screen(p) + 0.022f; }, gloss, &b, 0.001f, false, 0},
+            {rearG, glassCol, &g, 0, false, 0}, {[&](const Vector3& p) { return rearG(p) + 0.024f; }, gloss, &b, 0.001f, false, 0},
+            {[](const Vector3& p) { return p.z < -1.36f ? -1.0f : 0.004f - std::fabs(std::fabs(p.x) - 0.52f); }, gap, &b, 0, false, 0}};   // roof ditches
+        // the post layer must only colour the glazed part
+        sideL[0].f = [&](const Vector3& p) { return std::min(bPost(p), sideG(p)); };
         for (int i = 0; i < S; ++i)
             for (int j = 0; j < C; ++j) {
-                Vector3 a = lf.p[i][j], bb = lf.p[i][j + 1], c = lf.p[i + 1][j + 1], dd = lf.p[i + 1][j];
-                Vector3 na = lf.Normal(i, j, false), nb = lf.Normal(i, j + 1, false), nc = lf.Normal(i + 1, j + 1, false),
-                        nd = lf.Normal(i + 1, j, false);
-                Vector3 cen = Vector3Scale(Vector3Add(Vector3Add(a, bb), Vector3Add(c, dd)), 0.25f);
-                float zc = cen.z;
-                bool top = j > 3 && j < C - 4;
-                bool roof = top && zc > -0.92f && zc < 0.10f;
-                bool aPillar = !top && zc > 0.10f && (j == 3 || j == C - 4 || j == 2 || j == C - 3);
-                bool bPillar = !top && zc > -0.46f && zc < -0.34f;
-                bool cPillar = !top && zc < -0.92f;
-                bool frame = !top && (j == 0 || j == C - 1);  // thin belt line under the windows
-                bool painted = roof || aPillar || bPillar || cPillar || frame;
-                MeshBuilder& m = painted ? b : g;
-                Color col = painted ? (roof && std::fabs(cen.x) < 0.17f ? L.stripe : (roof && std::fabs(cen.x) < 0.21f ? L.accent : L.body))
-                                    : Rgb(26, 32, 42);
-                m.TriN(a, bb, c, na, nb, nc, col, col, col);
-                m.TriN(a, c, dd, na, nc, nd, col, col, col);
+                Poly q{{lf.p[i][j], lf.Normal(i, j, false)}, {lf.p[i][j + 1], lf.Normal(i, j + 1, false)},
+                       {lf.p[i + 1][j + 1], lf.Normal(i + 1, j + 1, false)}, {lf.p[i + 1][j], lf.Normal(i + 1, j, false)}};
+                Vector3 cen = Vector3Scale(Vector3Add(q[0].p, q[2].p), 0.5f);
+                bool sideFace = std::fabs(cen.x) > edgeX(cen.z) - 0.035f;
+                Paint(q, sideFace ? sideL : topL, b, L.body);
             }
     }
 
     // ----------------------------------------------------------------- details
-    const float noseY = 0.02f;
     const Color chrome = Rgb(196, 198, 204, kMatChrome);
     Color trim = Rgb(24, 24, 28);
-    // front bumper / splitter, grille, light pod
-    // wrap-around bumpers: a rounded section swept along the plan shape of the nose / tail, curling back at the
-    // corners towards the arches
-    auto bumper = [&](MeshBuilder& m, float zEnd, float dir, float yc, float hh, float dd, Color col) {
-        const int N = 26, R = 12;
-        std::vector<std::vector<Vector3>> rings;
-        for (int i = 0; i <= N; ++i) {
-            float u = -1.0f + 2.0f * i / N;
-            float x = u * 0.86f;
-            float zc = zEnd - dir * (0.02f + 0.26f * std::pow(std::fabs(u), 5.0f));
-            // tangent of the path in plan, to orient the section
-            float dz = -dir * 0.26f * 5.0f * std::pow(std::fabs(u), 4.0f) * Sign(u) / 0.86f;
-            Vector3 t = Vector3Normalize({1.0f, 0, dz});
-            Vector3 out = Vector3Normalize({-t.z, 0, t.x});  // plan normal of the path, pointing away from the car
-            if (out.z * dir < 0) out = Neg(out);
-            std::vector<Vector3> ring;
-            for (int k = 0; k < R; ++k) {
-                float a = kTwoPi * k / R;
-                Vector3 q = Super(a, dd, hh, 5.0f);  // q.x along `out`, q.y up
-                ring.push_back(Vector3Add({x, yc + q.y, zc}, Vector3Scale(out, q.x)));
-            }
-            rings.push_back(ring);
-        }
-        for (int i = 0; i < N; ++i)
-            for (int k = 0; k < R; ++k) {
-                int k1 = (k + 1) % R;
-                Vector3 a = rings[i][k], bb = rings[i][k1], c = rings[i + 1][k1], e = rings[i + 1][k];
-                // normals from each ring's own centre, so neighbouring segments share them (no ribbing)
-                Vector3 c0 = Vector3Scale(Vector3Add(rings[i][0], rings[i][R / 2]), 0.5f);
-                Vector3 c1 = Vector3Scale(Vector3Add(rings[i + 1][0], rings[i + 1][R / 2]), 0.5f);
-                Vector3 n1 = Vector3Normalize(Vector3Subtract(a, c0)), n2 = Vector3Normalize(Vector3Subtract(bb, c0)),
-                        n3 = Vector3Normalize(Vector3Subtract(c, c1)), n4 = Vector3Normalize(Vector3Subtract(e, c1));
-                m.TriN(a, bb, c, n1, n2, n3, col, col, col);
-                m.TriN(a, c, e, n1, n3, n4, col, col, col);
-            }
-        for (int e = 0; e < 2; ++e) {  // end caps
-            const auto& ring = rings[e == 0 ? 0 : N];
-            Vector3 ctr{0, 0, 0};
-            for (auto& q : ring) ctr = Vector3Add(ctr, Vector3Scale(q, 1.0f / R));
-            for (int k = 0; k < R; ++k) m.TriOut(ctr, ring[k], ring[(k + 1) % R], Vector3Add(ctr, {e == 0 ? 1.0f : -1.0f, 0, 0}), col);
+    // a flat blade following the nose or tail in plan (splitter, diffuser floor)
+    auto blade = [&](MeshBuilder& m, float zE, float out, float y, float th, float halfW, float depth, Color col) {
+        const int N = 22;
+        float dir = zE > 0 ? 1.0f : -1.0f;
+        for (int i = 0; i < N; ++i) {
+            float xa = -halfW + 2 * halfW * i / N, xb = -halfW + 2 * halfW * (i + 1) / N;
+            float za = EndWarp(zE, xa, -0.25f) + dir * out, zb = EndWarp(zE, xb, -0.25f) + dir * out;
+            Vector3 c[8] = {{xa, y - th, za}, {xb, y - th, zb}, {xb, y + th, zb}, {xa, y + th, za},
+                            {xa, y - th, za - dir * depth}, {xb, y - th, zb - dir * depth}, {xb, y + th, zb - dir * depth}, {xa, y + th, za - dir * depth}};
+            m.Hexa(c, col);
         }
     };
-    bumper(pF, kFrontZ + 0.01f, 1.0f, -0.29f, 0.075f, 0.065f, trim);
-    pF.Box({0, -0.37f, kFrontZ + 0.02f}, {0.74f, 0.01f, 0.07f}, Rgb(14, 14, 16, kMatCarbon));  // splitter
-    d.Box({0, noseY - 0.03f, kFrontZ + 0.005f}, {0.38f, 0.06f, 0.012f}, Rgb(10, 10, 12));
-    bumper(pR, kRearZ - 0.0f, -1.0f, -0.29f, 0.07f, 0.06f, trim);
-    pR.Box({0, -0.24f, kRearZ - 0.03f}, {0.50f, 0.012f, 0.02f}, Rgb(200, 30, 30));  // reflector strip
-    // the bonnet: a separate painted panel over the engine bay (it can be torn off)
-    {
-        const int NZ = 10, NX = 10;
-        float z0 = 0.9f, z1 = kFrontZ - 0.16f;
-        auto P = [&](int i, int j) {
-            float z = z0 + (z1 - z0) * i / NZ;
-            float hw = BodyHalfWidth(z) - 0.16f;
-            float x = -hw + 2.0f * hw * j / NX;
-            return Vector3{x, BodyTopAt(x, z) + 0.012f, z};
+    blade(pF, kFrontZ, 0.045f, -0.375f, 0.007f, 0.80f, 0.16f, carbon);
+    blade(pR, kRearZ, 0.0f, -0.375f, 0.007f, 0.62f, 0.20f, carbon);
+    for (int k = -2; k <= 2; ++k) pR.Box({k * 0.20f, -0.32f, kRearZ + 0.03f}, {0.006f, 0.055f, 0.055f}, carbon);  // diffuser fins
+    d.Box({0, -0.40f, 0}, {0.72f, 0.012f, 1.80f}, Rgb(18, 18, 20));  // skid plate
+    // an aerofoil: cambered section swept across the car
+    auto foil = [&](MeshBuilder& m, float halfW, Vector3 at, float chord, float angle, Color col) {
+        const int N = 12, K = 14;
+        auto sec = [&](int k, Vector3& n) {
+            float a = kTwoPi * k / K, u = 0.5f + 0.5f * std::cos(a);  // 1 = leading edge
+            float th = 0.075f * std::sin(a) * (0.25f + 0.75f * std::sqrt(u)) * (1.15f - 0.55f * u), cam = -0.09f * 4 * u * (1 - u);
+            Vector3 q{0, (th + cam) * chord, (u - 0.5f) * chord};
+            n = {0, std::sin(a), std::cos(a) * 0.25f};
+            float c = std::cos(angle), sn = std::sin(angle);
+            n = Vector3Normalize({0, n.y * c - n.z * sn, n.y * sn + n.z * c});
+            return Vector3{0, q.y * c - q.z * sn, q.y * sn + q.z * c};
         };
-        for (int i = 0; i < NZ; ++i)
-            for (int j = 0; j < NX; ++j) {
-                Vector3 a = P(i, j), bb = P(i, j + 1), c = P(i + 1, j + 1), dd = P(i + 1, j);
-                Vector3 nrm = Vector3Normalize(Vector3CrossProduct(Vector3Subtract(dd, a), Vector3Subtract(bb, a)));
-                if (nrm.y < 0) nrm = Neg(nrm);
-                Vector3 cen = Vector3Scale(Vector3Add(Vector3Add(a, bb), Vector3Add(c, dd)), 0.25f);
-                Color col = paint(cen, nrm);
-                pB.TriN(a, bb, c, nrm, nrm, nrm, col, col, col);
-                pB.TriN(a, c, dd, nrm, nrm, nrm, col, col, col);
+        for (int i = 0; i < N; ++i)
+            for (int k = 0; k < K; ++k) {
+                Vector3 n0, n1, p0 = Vector3Add(at, sec(k, n0)), p1 = Vector3Add(at, sec((k + 1) % K, n1));
+                float xa = -halfW + 2 * halfW * i / N, xb = -halfW + 2 * halfW * (i + 1) / N;
+                Vector3 a = p0, bb = p1, c = p1, e = p0;
+                a.x = bb.x = xa; c.x = e.x = xb;
+                m.TriN(a, bb, c, n0, n1, n1, col, col, col);
+                m.TriN(a, c, e, n0, n1, n0, col, col, col);
             }
-        // panel edge (shut line) so the bonnet reads as a separate part
-        for (int sd = -1; sd <= 1; sd += 2) {
-            float zc = (z0 + z1) * 0.5f, hw = BodyHalfWidth(zc) - 0.16f;
-            pB.Box({sd * hw, BodyTopAt(hw, zc) + 0.008f, zc}, {0.006f, 0.008f, (z1 - z0) * 0.5f}, ColorScale(L.body, 0.45f));
-        }
-    }
-    d.Box({0, -0.42f, 0}, {0.80f, 0.012f, 1.90f}, Rgb(18, 18, 20));  // underbody / skid plate
-    // rear wing on pylons (the kit car has a small lip spoiler, the V8 a tall wing)
+    };
+    auto roofAt = [](float z) { return BodyTop(z) - 0.03f + CabinHeight(z); };
     if (variant == 1) {
-        float zr = -1.95f, y = BodyTop(zr) + 0.02f;
-        pW.Box({0, y, zr}, {0.70f, 0.025f, 0.10f}, L.accent);
+        // a small roof spoiler
+        foil(pW, 0.54f, {0, roofAt(-1.40f) + 0.030f, -1.52f}, 0.26f, 0.05f, L.body);
+        for (int s = -1; s <= 1; s += 2) pW.Box({s * 0.36f, roofAt(-1.40f) + 0.004f, -1.44f}, {0.012f, 0.03f, 0.06f}, gloss);
     } else {
-        float zr = -1.88f, y = BodyTop(zr) + (variant == 2 ? 0.40f : 0.26f);
-        Vector3 c[8] = {{-0.82f, y - 0.02f, zr - 0.20f}, {0.82f, y - 0.02f, zr - 0.20f}, {0.82f, y + 0.035f, zr + 0.14f},
-                        {-0.82f, y + 0.035f, zr + 0.14f}, {-0.82f, y + 0.01f, zr - 0.20f}, {0.82f, y + 0.01f, zr - 0.20f},
-                        {0.82f, y + 0.06f, zr + 0.14f}, {-0.82f, y + 0.06f, zr + 0.14f}};
-        pW.Hexa(c, L.accent);
+        // rally wing over the end of the roof: main plane, flap above it, end plates and two swan-neck mounts
+        float y = roofAt(-1.35f) + (variant == 2 ? 0.17f : 0.115f), zr = -1.62f;
+        foil(pW, 0.70f, {0, y, zr}, 0.30f, 0.16f, carbon);
+        foil(pW, 0.70f, {0, y + 0.075f, zr - 0.15f}, 0.13f, 0.42f, L.body);
         for (int s = -1; s <= 1; s += 2) {
-            float py = variant == 2 ? 0.2f : 0.13f;
-            pW.Box({s * 0.50f, y - py + 0.01f, zr}, {0.025f, py, 0.08f}, trim);
-            pW.Box({s * 0.83f, y + 0.0f, zr - 0.03f}, {0.012f, 0.09f, 0.20f}, trim);  // end plates
+            Vector3 c[8];
+            const float xs[2] = {s * 0.700f, s * 0.709f};
+            for (int q = 0; q < 2; ++q) {
+                c[q * 4 + 0] = {xs[q], y - 0.085f, zr + 0.10f}; c[q * 4 + 1] = {xs[q], y + 0.055f, zr + 0.17f};
+                c[q * 4 + 2] = {xs[q], y + 0.125f, zr - 0.22f}; c[q * 4 + 3] = {xs[q], y - 0.055f, zr - 0.19f};
+            }
+            pW.Hexa(c, L.body);
+            Vector3 foot{s * 0.40f, roofAt(-1.32f) - 0.01f, -1.30f}, knee{s * 0.40f, y - 0.01f, zr + 0.10f};
+            Vector3 m[8] = {{foot.x - 0.008f, foot.y, foot.z + 0.07f}, {foot.x + 0.008f, foot.y, foot.z + 0.07f}, {foot.x + 0.008f, foot.y - 0.02f, foot.z - 0.08f}, {foot.x - 0.008f, foot.y - 0.02f, foot.z - 0.08f},
+                            {knee.x - 0.008f, knee.y, knee.z + 0.02f}, {knee.x + 0.008f, knee.y, knee.z + 0.02f}, {knee.x + 0.008f, knee.y - 0.012f, knee.z - 0.10f}, {knee.x - 0.008f, knee.y - 0.012f, knee.z - 0.10f}};
+            pW.Hexa(m, gloss);
         }
     }
     if (variant == 2) {
-        // power bulge on the bonnet, second tailpipe
-        float bz = 1.25f;
-        pB.Box({0, BodyTop(bz) + 0.045f, bz}, {0.30f, 0.045f, 0.36f}, ColorScale(L.body, 0.9f));
-        pB.Box({0, BodyTop(bz) + 0.07f, bz + 0.30f}, {0.22f, 0.03f, 0.012f}, Rgb(10, 10, 12));
-        d.Cylinder({-0.48f, -0.32f, kRearZ + 0.05f}, {-0.48f, -0.32f, kRearZ - 0.10f}, 0.05f, 0.055f, 10, Rgb(80, 80, 84, kMatSatin), false, false);
-        exhaustTips.push_back({-0.48f, -0.32f, kRearZ - 0.105f});
+        // supercharger scoop on the bonnet, second tailpipe
+        Sphere(pB, {0, BodyTopAt(0, 1.32f) + 0.005f, 1.30f}, {0.125f, 0.065f, 0.26f}, L.body, 10, 18);
+        pB.Box({0, BodyTopAt(0, 1.52f) + 0.030f, 1.50f}, {0.075f, 0.018f, 0.02f}, gap);
+        d.Cylinder({-0.36f, -0.30f, kRearZ + 0.12f}, {-0.36f, -0.30f, kRearZ - 0.035f}, 0.046f, 0.050f, 20, Rgb(120, 120, 126, kMatSatin), false, false);
+        exhaustTips.push_back({-0.36f, -0.30f, kRearZ - 0.04f});
     }
     // windscreen wipers parked along the base of the glass
     for (float wx : {-0.12f, 0.42f}) {
@@ -535,124 +706,88 @@ void CarModel::Build(const Livery& L, int variant, int number) {
         d.Box({wx - 0.23f, wy + 0.01f, wz - 0.03f}, {0.22f, 0.006f, 0.008f}, Rgb(10, 10, 12));
     }
     // roof scoop and aerial
-    d.Box({0, BodyTop(-0.3f) + CabinHeight(-0.3f) + 0.02f, -0.05f}, {0.12f, 0.035f, 0.14f}, trim);
+    Sphere(d, {0, roofAt(-0.12f) + 0.002f, -0.14f}, {0.115f, 0.048f, 0.20f}, carbon, 10, 18);
+    d.Box({0, roofAt(0.0f) + 0.020f, 0.012f}, {0.075f, 0.013f, 0.02f}, gap);
+    d.Cylinder({0.30f, roofAt(-0.75f), -0.75f}, {0.30f, roofAt(-0.75f) + 0.22f, -0.86f}, 0.0045f, 0.0025f, 6, gloss, false, true);
     for (int s = -1; s <= 1; s += 2) {
-        float x = s * (BodyHalfWidth(0.7f) + 0.02f);
-        // door mirrors: an aero housing on a short stalk, the glass facing back
-        Sphere(b, {x + s * 0.03f, 0.47f, 0.70f}, {0.075f, 0.048f, 0.07f}, L.body, 6, 12);
-        d.Cylinder({x - s * 0.04f, 0.44f, 0.72f}, {x + s * 0.02f, 0.46f, 0.71f}, 0.014f, 0.012f, 6, Rgb(20, 20, 22), false, false);
-        g.Box({x + s * 0.03f, 0.47f, 0.645f}, {0.06f, 0.036f, 0.004f}, Rgb(150, 170, 190));
-        // door handles (recessed pull) and the fuel filler on the rear quarter
-        for (float hz : {0.22f, -0.55f}) {
-            float hxw = BodyHalfWidth(hz);
-            d.Box({s * (hxw + 0.004f), 0.215f, hz}, {0.006f, 0.014f, 0.06f}, Rgb(24, 24, 26));
-            b.Box({s * (hxw + 0.009f), 0.226f, hz}, {0.005f, 0.006f, 0.055f}, ColorScale(L.body, 0.8f));
+        // door mirrors: an aero housing on a blade stalk, the glass facing back
+        float mx = s * 0.90f, my = 0.445f, mz = 0.50f;
+        Sphere(b, {mx, my, mz}, {0.088f, 0.056f, 0.062f}, L.body, 10, 18);
+        d.Box({mx, my, mz - 0.036f}, {0.074f, 0.043f, 0.012f}, gloss);
+        g.Box({mx, my, mz - 0.050f}, {0.066f, 0.036f, 0.003f}, Rgb(120, 134, 148));
+        d.Cylinder({s * 0.755f, 0.375f, mz + 0.03f}, {mx, my - 0.03f, mz + 0.005f}, 0.022f, 0.014f, 8, gloss, false, false);
+        for (float hz : {-0.30f, -0.86f}) {  // door handles, body coloured over a shallow dark recess
+            float hy = 0.205f, hx = SideX(hy, hz);
+            Sphere(d, {s * (hx - 0.004f), hy - 0.004f, hz}, {0.008f, 0.024f, 0.070f}, gap, 6, 14);
+            Sphere(b, {s * (hx + 0.008f), hy + 0.002f, hz}, {0.009f, 0.010f, 0.080f}, L.body, 6, 14);
         }
-        if (s > 0) d.Cylinder({BodyHalfWidth(-0.96f) - 0.005f, 0.25f, -0.96f}, {BodyHalfWidth(-0.96f) + 0.012f, 0.25f, -0.96f}, 0.05f, 0.05f, 16,
-                              chrome, false, true);
-        // side skirt
-        d.Box({s * (BodyHalfWidth(0.0f) - 0.01f), -0.33f, 0.04f}, {0.03f, 0.03f, 0.80f}, Rgb(24, 24, 26));
+        // side skirt blade
+        d.Box({s * (SideX(-0.33f, 0.0f) + 0.012f), -0.365f, 0.02f}, {0.030f, 0.008f, 0.80f}, carbon);
         // door number plates and sponsor stickers (decals: text reads left to right from either side)
         {
             Vector3 n{(float)s, 0, 0};
             float fwdSign = s > 0 ? -1.0f : 1.0f;  // direction of the text along z for a viewer on this side
             auto sideQuad = [&](float zc, float yc, float halfLen, float halfH, Rectangle uv) {
-                float x0 = s * (BodyHalfWidth(zc - halfLen) + 0.006f), x1 = s * (BodyHalfWidth(zc + halfLen) + 0.006f);
-                float za = zc - fwdSign * halfLen, zb = zc + fwdSign * halfLen;
-                float xa = fwdSign > 0 ? x0 : x1, xb = fwdSign > 0 ? x1 : x0;
-                DecalQuad(dec, {xa, yc + halfH, za}, {xb, yc + halfH, zb}, {xb, yc - halfH, zb}, {xa, yc - halfH, za}, n, uv);
+                const int NU = 6, NV = 4;  // laid onto the curved door
+                auto P = [&](int u, int v) {
+                    float z = zc + fwdSign * halfLen * (2.0f * u / NU - 1.0f), y = yc + halfH * (1.0f - 2.0f * v / NV);
+                    return Vector3{s * (SideX(y, z) + 0.004f), y, z};
+                };
+                for (int u = 0; u < NU; ++u)
+                    for (int v = 0; v < NV; ++v)
+                        DecalQuad(dec, P(u, v), P(u + 1, v), P(u + 1, v + 1), P(u, v + 1), n,
+                                  Rectangle{uv.x + uv.width * u / NU, uv.y + uv.height * v / NV, uv.width / NU, uv.height / NV});
             };
-            sideQuad(-0.15f, 0.08f, 0.18f, 0.135f, AtlasNumber(number));
-            sideQuad(0.5f, 0.235f, 0.32f, 0.035f, AtlasSponsor(number));
-            sideQuad(-0.78f, 0.235f, 0.26f, 0.03f, AtlasSponsor(number * 7 + 3));
+            sideQuad(0.12f, 0.0f, 0.155f, 0.118f, AtlasNumber(number));
+            sideQuad(-0.28f, -0.215f, 0.20f, 0.022f, AtlasSponsor(number));
+            sideQuad(1.02f, 0.225f, 0.17f, 0.019f, AtlasSponsor(number * 7 + 3));
         }
         // mud flaps
-        d.Box({s * 0.62f, -0.40f, kWheelZ[0] - 0.47f}, {0.20f, 0.14f, 0.012f}, L.accent);
-        d.Box({s * 0.62f, -0.40f, kWheelZ[1] - 0.47f}, {0.20f, 0.14f, 0.012f}, L.accent);
+        d.Box({s * 0.76f, -0.42f, kWheelZ[0] - 0.42f}, {0.12f, 0.12f, 0.006f}, blk);
+        d.Box({s * 0.76f, -0.42f, kWheelZ[1] - 0.42f}, {0.12f, 0.12f, 0.006f}, blk);
         // exhaust
         if (s > 0) {
-            d.Cylinder({0.48f, -0.32f, kRearZ + 0.05f}, {0.48f, -0.32f, kRearZ - 0.10f}, 0.05f, 0.055f, 10, Rgb(80, 80, 84, kMatSatin), false, false);
-            exhaustTips.push_back({0.48f, -0.32f, kRearZ - 0.105f});
+            d.Cylinder({0.36f, -0.30f, kRearZ + 0.12f}, {0.36f, -0.30f, kRearZ - 0.035f}, 0.046f, 0.050f, 20, Rgb(120, 120, 126, kMatSatin), false, false);
+            d.Cylinder({0.36f, -0.30f, kRearZ + 0.02f}, {0.36f, -0.30f, kRearZ + 0.018f}, 0.045f, 0.045f, 16, gap, false, true);
+            exhaustTips.push_back({0.36f, -0.30f, kRearZ - 0.04f});
         }
-        // door handle line / shut lines
-        d.Box({s * (BodyHalfWidth(0.45f) + 0.002f), 0.05f, 0.45f}, {0.003f, 0.17f, 0.004f}, ColorScale(L.body, 0.5f));
-        d.Box({s * (BodyHalfWidth(-0.75f) + 0.002f), 0.05f, -0.75f}, {0.003f, 0.17f, 0.004f}, ColorScale(L.body, 0.5f));
     }
-    // headlights: a recessed black housing with two chrome reflector bowls, bright lamp cores, a clear cover and an
-    // amber indicator at the outer corner; tail lights: housing, three round lamps on a red lens bar, reversing lamp
+    // headlamp internals: two projector lenses in chrome bezels behind a clear cover; small fog lamps in the ducts
+    auto onNose = [](float x, float y, float out) { return Vector3{x, y, EndWarp(kFrontZ, x, y) + out}; };
     for (int s = -1; s <= 1; s += 2) {
-        float hy = noseY + 0.06f, hz = kFrontZ - 0.01f;
-        d.Box({s * 0.58f, hy, hz - 0.03f}, {0.185f, 0.052f, 0.035f}, Rgb(14, 14, 16));
-        for (float lx : {0.50f, 0.67f}) {
-            b.Cylinder({s * lx, hy, hz}, {s * lx, hy, hz + 0.012f}, 0.05f, 0.044f, 16, chrome, false, false);
-            Sphere(b, {s * lx, hy, hz + 0.004f}, {0.043f, 0.043f, 0.02f}, chrome, 5, 14);
-            lm.Cylinder({s * lx, hy, hz + 0.006f}, {s * lx, hy, hz + 0.02f}, 0.03f, 0.026f, 14, Rgb(255, 250, 235), false, true);
+        for (int k = 0; k < 2; ++k) {
+            float lx = s * (0.555f + k * 0.125f), ly = 0.092f + k * 0.018f;
+            Vector3 c = onNose(lx, ly, -0.008f);
+            d.Cylinder(c, Vector3Add(c, {0, 0, 0.012f}), 0.034f, 0.031f, 24, chrome, false, false);
+            lm.Cylinder(Vector3Add(c, {0, 0, 0.004f}), Vector3Add(c, {0, 0, 0.0075f}), 0.026f, 0.024f, 20, Rgb(255, 250, 238), false, true);
         }
-        g.Box({s * 0.585f, hy, hz + 0.026f}, {0.175f, 0.048f, 0.004f}, Rgb(70, 80, 92));
-        d.Box({s * 0.79f, hy - 0.01f, hz - 0.05f}, {0.03f, 0.032f, 0.03f}, Rgb(236, 128, 18));  // indicator
-        float ty = BodyTop(kRearZ + 0.05f) - 0.10f, tz = kRearZ + 0.01f;
-        d.Box({s * 0.64f, ty, tz + 0.01f}, {0.165f, 0.06f, 0.02f}, Rgb(14, 14, 16));
-        tl.Box({s * 0.64f, ty - 0.032f, tz - 0.012f}, {0.15f, 0.012f, 0.006f}, Rgb(200, 20, 20));
-        for (float lx : {0.53f, 0.66f, 0.77f})
-            tl.Cylinder({s * lx, ty + 0.012f, tz - 0.004f}, {s * lx, ty + 0.012f, tz - 0.016f}, 0.034f, 0.03f, 14, Rgb(210, 22, 20), false, true);
-        d.Box({s * 0.45f, ty + 0.012f, tz - 0.01f}, {0.028f, 0.026f, 0.006f}, Rgb(220, 222, 226));  // reversing lamp
-        // tow hooks
-        d.Cylinder({s * 0.30f, -0.33f, kFrontZ + 0.02f}, {s * 0.30f, -0.33f, kFrontZ + 0.09f}, 0.012f, 0.012f, 6, Rgb(220, 30, 30), false, true);
-        d.Cylinder({s * 0.30f, -0.33f, kRearZ - 0.0f}, {s * 0.30f, -0.33f, kRearZ - 0.08f}, 0.012f, 0.012f, 6, Rgb(220, 30, 30), false, true);
+        Vector3 f = onNose(s * 0.655f, -0.13f, -0.010f);
+        pF.Cylinder(f, Vector3Add(f, {0, 0, 0.016f}), 0.036f, 0.034f, 20, chrome, false, false);
+        pL.Cylinder(Vector3Add(f, {0, 0, 0.004f}), Vector3Add(f, {0, 0, 0.010f}), 0.030f, 0.028f, 18, Rgb(255, 246, 224), false, true);
+        // tow loops
+        d.Cylinder({s * 0.30f, -0.30f, kFrontZ - 0.05f}, {s * 0.30f, -0.30f, kFrontZ + 0.03f}, 0.010f, 0.010f, 8, Rgb(176, 24, 22), false, true);
     }
     // number plates front and back
-    d.Box({0, -0.20f, kFrontZ + 0.035f}, {0.24f, 0.055f, 0.006f}, Rgb(232, 232, 226));
-    d.Box({0, BodyTop(kRearZ + 0.05f) - 0.20f, kRearZ - 0.025f}, {0.24f, 0.055f, 0.006f}, Rgb(232, 232, 226));
+    d.Box({0, -0.075f, kFrontZ + 0.006f}, {0.20f, 0.040f, 0.004f}, Rgb(206, 206, 200));
+    d.Box({0, 0.082f, EndWarp(kRearZ, 0, 0.082f) - 0.004f}, {0.21f, 0.043f, 0.004f}, Rgb(206, 206, 200));
 
-    // wheel arch flares: a black plastic extension following each arch, rolled over at the edge
-    for (int s = -1; s <= 1; s += 2)
-        for (float wz : kWheelZ) {
-            const int K = 22;
-            auto ring = [&](float phi, float rOff, float xOut) {
-                float z = wz + (kArchR + rOff) * std::cos(phi), y = kArchY + (kArchR + rOff) * std::sin(phi);
-                float hw = BodyHalfWidth(z);
-                return Vector3{s * (hw * 0.93f + xOut), y, z};
-            };
-            Color fl = Rgb(30, 30, 33);
-            for (int k = 0; k < K; ++k) {
-                float p0 = -0.08f + (kPi + 0.16f) * k / K, p1 = -0.08f + (kPi + 0.16f) * (k + 1) / K;
-                Vector3 a = ring(p0, -0.005f, 0.0f), bb = ring(p1, -0.005f, 0.0f), c = ring(p1, 0.075f, 0.07f), dd = ring(p0, 0.075f, 0.07f);
-                Vector3 inside{0, kArchY, wz};
-                d.QuadOut(a, bb, c, dd, inside, fl);
-                // underside of the flare
-                Vector3 a2 = ring(p0, 0.0f, 0.03f), b2 = ring(p1, 0.0f, 0.03f);
-                d.QuadOut(a2, b2, bb, a, Vector3{s * 2.0f, kArchY + 0.5f, wz}, Rgb(18, 18, 20));
-                d.Cylinder(c, dd, 0.012f, 0.012f, 6, fl, false, false);  // rolled lip
-            }
-        }
-
-    // front grille: frame, horizontal slats over a black mesh; lower intake with slats; bonnet pins and vent
-    d.Box({0, noseY - 0.03f, kFrontZ + 0.002f}, {0.36f, 0.06f, 0.01f}, Rgb(8, 8, 10));
-    d.Box({0, noseY + 0.034f, kFrontZ + 0.012f}, {0.37f, 0.008f, 0.012f}, chrome);
-    d.Box({0, noseY - 0.094f, kFrontZ + 0.012f}, {0.37f, 0.008f, 0.012f}, Rgb(30, 30, 34));
-    for (int k = 0; k < 4; ++k) d.Box({0, noseY - 0.065f + k * 0.026f, kFrontZ + 0.012f}, {0.35f, 0.004f, 0.01f}, Rgb(36, 36, 40));
-    for (int k = -3; k <= 3; ++k) d.Box({k * 0.1f, noseY - 0.03f, kFrontZ + 0.009f}, {0.004f, 0.058f, 0.006f}, Rgb(28, 28, 32));
-    pF.Box({0, -0.265f, kFrontZ + 0.03f}, {0.42f, 0.032f, 0.01f}, Rgb(6, 6, 8));
-    for (int k = 0; k < 2; ++k) pF.Box({0, -0.28f + k * 0.028f, kFrontZ + 0.04f}, {0.41f, 0.004f, 0.008f}, Rgb(40, 40, 44));
+    // bonnet pins and a small badge
     for (int s = -1; s <= 1; s += 2) {
-        float pz = kFrontZ - 0.30f;
-        pB.Cylinder({s * 0.42f, BodyTopAt(0.42f, pz) + 0.01f, pz}, {s * 0.42f, BodyTopAt(0.42f, pz) + 0.03f, pz}, 0.018f, 0.018f, 10, chrome, false, true);
+        float pz = kFrontZ - 0.27f;
+        pB.Cylinder({s * 0.46f, BodyTopAt(0.46f, pz), pz}, {s * 0.46f, BodyTopAt(0.46f, pz) + 0.008f, pz}, 0.016f, 0.014f, 16, chrome, false, true);
     }
-    for (int k = 0; k < 6; ++k) {
-        float vz = 1.18f + k * 0.045f;
-        pB.Box({0.0f, BodyTopAt(0, vz) + 0.016f, vz}, {0.20f, 0.006f, 0.012f}, Rgb(16, 16, 18));
+    {
+        Vector3 c = onNose(0, 0.078f, 0.0f);
+        d.Cylinder(c, Vector3Add(c, {0, 0, 0.010f}), 0.027f, 0.025f, 24, chrome, false, true);
+        d.Cylinder(Vector3Add(c, {0, 0, 0.010f}), Vector3Add(c, {0, 0, 0.012f}), 0.019f, 0.019f, 24, Rgb(20, 22, 28), false, true);
     }
-    pF.Box({0, noseY - 0.13f, kFrontZ + 0.03f}, {0.56f, 0.06f, 0.03f}, trim);
-    for (float x : {-0.42f, -0.14f, 0.14f, 0.42f})
-        pL.Cylinder({x, noseY - 0.13f, kFrontZ + 0.05f}, {x, noseY - 0.13f, kFrontZ + 0.08f}, 0.08f, 0.08f, 12,
-                    Rgb(255, 236, 170), false, true);
     // roof number and the windscreen sun strip
     {
-        float roofY = BodyTop(-0.45f) + CabinHeight(-0.45f) - 0.03f + 0.014f;
-        DecalQuad(dec, {0.2f, roofY, -0.3f}, {-0.2f, roofY, -0.3f}, {-0.2f, roofY, -0.6f}, {0.2f, roofY, -0.6f}, {0, 1, 0}, AtlasNumber(number));
+        float roofY = roofAt(-0.62f) + 0.008f, roofB = roofAt(-0.92f) + 0.008f;
+        DecalQuad(dec, {0.2f, roofY, -0.62f}, {-0.2f, roofY, -0.62f}, {-0.2f, roofB, -0.92f}, {0.2f, roofB, -0.92f}, {0, 1, 0}, AtlasNumber(number));
         // follow the curved glass near the top of the windscreen
         auto glassPt = [&](float z, float th) {
-            float base = BodyTop(z) - 0.03f, h = std::max(CabinHeight(z), 0.004f), hwBase = BodyHalfWidth(z) - 0.07f;
+            float base = BodyTop(z) - 0.03f, h = std::max(CabinHeight(z), 0.004f), hwBase = CabinBase(z);
             float c = std::cos(th), sn = std::sin(th);
             float yy = std::pow(sn, 2.0f / 3.5f);
             float hw = hwBase - 0.16f * yy;
@@ -660,7 +795,7 @@ void CarModel::Build(const Livery& L, int variant, int number) {
         };
         Rectangle uv = AtlasBanner();
         const int K = 8;
-        float zTop = 0.17f, zBot = 0.33f;
+        float zTop = 0.205f, zBot = 0.315f;
         for (int k = 0; k < K; ++k) {
             // th runs from the right (+x .. viewer's right when seen from the front is +x)
             float th0 = kPi * (0.25f + 0.5f * k / K), th1 = kPi * (0.25f + 0.5f * (k + 1) / K);
@@ -689,7 +824,7 @@ void CarModel::Build(const Livery& L, int variant, int number) {
             for (int k = 0; k < N; ++k) {
                 float a = kTwoPi * (k + (row & 1) * 0.5f) / N;
                 Matrix xf = MatrixRotateX(a);
-                w.Box({bx, 0.341f, 0}, {0.022f, 0.008f, 0.022f}, Rgb(30, 30, 32, kMatTyre), &xf);
+                w.Box({bx, 0.338f, 0}, {0.025f, 0.006f, 0.025f}, Rgb(30, 30, 32, kMatTyre), &xf);
             }
         }
         // rim: outer lip, deep barrel, face with a raised centre and lug nuts
@@ -706,15 +841,28 @@ void CarModel::Build(const Livery& L, int variant, int number) {
         }
         w.Cylinder({0.10f, 0, 0}, {0.12f, 0, 0}, 0.24f, 0.24f, 18, ColorScale(L.rim, 0.25f), false, false);  // shadowed well
         wb = w;  // the blurred wheel shares the tyre and rim, without separate spokes
-        // six split spokes: each a pair of tapered arms from the hub to the lip
-        for (int k = 0; k < 6; ++k) {
-            float a = kTwoPi * k / 6;
-            for (float off : {-0.11f, 0.11f}) {
-                Matrix xf = MatrixMultiply(MatrixRotateX(a + off), MatrixTranslate(0.11f, 0, 0));
-                Vector3 c[8] = {{-0.012f, 0.06f, -0.013f}, {0.012f, 0.06f, -0.013f}, {0.012f, 0.06f, 0.013f}, {-0.012f, 0.06f, 0.013f},
-                                {-0.012f, 0.232f, -0.008f}, {0.006f, 0.232f, -0.008f}, {0.006f, 0.232f, 0.008f}, {-0.012f, 0.232f, 0.008f}};
-                for (Vector3& v : c) v = Vector3Transform(v, xf);
-                w.Hexa(c, rim);
+        // seven twin spokes, dished in towards the hub, rounded on the face
+        for (int k = 0; k < 14; ++k) {
+            float a = kTwoPi * (k / 2) / 7 + ((k & 1) ? 0.115f : -0.115f);
+            float lean = (k & 1) ? 0.045f : -0.045f;
+            const int N = 5;
+            Vector3 pr[4], pn[4];
+            for (int i = 0; i <= N; ++i) {
+                float t = (float)i / N, r = 0.05f + 0.188f * t, an = a + lean * t;
+                float x = 0.094f + 0.026f * std::pow(t, 1.6f), hw = 0.0145f - 0.0035f * t;
+                Vector3 rad{0, std::cos(an), std::sin(an)}, tan{0, -std::sin(an), std::cos(an)};
+                Vector3 c = Vector3Scale(rad, r);
+                c.x = x;
+                Vector3 q[4] = {Vector3Add(c, Vector3Add(Vector3Scale(tan, -hw), {-0.022f, 0, 0})), Vector3Add(c, Vector3Scale(tan, -hw * 0.62f)),
+                                Vector3Add(c, Vector3Scale(tan, hw * 0.62f)), Vector3Add(c, Vector3Add(Vector3Scale(tan, hw), {-0.022f, 0, 0}))};
+                Vector3 n[4] = {Vector3Normalize(Vector3Add(Vector3Scale(tan, -1), {0.25f, 0, 0})), Vector3Normalize(Vector3Add(Vector3Scale(tan, -0.45f), {1, 0, 0})),
+                                Vector3Normalize(Vector3Add(Vector3Scale(tan, 0.45f), {1, 0, 0})), Vector3Normalize(Vector3Add(tan, {0.25f, 0, 0}))};
+                if (i > 0)
+                    for (int e = 0; e < 3; ++e) {
+                        w.TriN(pr[e], pr[e + 1], q[e + 1], pn[e], pn[e + 1], n[e + 1], rim, rim, rim);
+                        w.TriN(pr[e], q[e + 1], q[e], pn[e], n[e + 1], n[e], rim, rim, rim);
+                    }
+                for (int e = 0; e < 4; ++e) { pr[e] = q[e]; pn[e] = n[e]; }
             }
         }
         // spokes smeared into a translucent disc at speed
@@ -731,7 +879,7 @@ void CarModel::Build(const Livery& L, int variant, int number) {
     ext.Cylinder({0, 0, 0.004f}, {0, 0, -0.004f}, 0.046f, 0.046f, 10, WHITE, false, true);
     {
         const int turns = 6, per = 10;
-        Color sc = ColorMix(L.accent, Rgb(250, 210, 40), 0.5f);
+        Color sc = Rgb(120, 24, 22);
         for (int k = 0; k < turns * per; ++k) {
             float a0 = kTwoPi * k / per, a1 = kTwoPi * (k + 1) / per;
             Vector3 p0{std::cos(a0) * 0.075f, (float)k / (turns * per), std::sin(a0) * 0.075f};
@@ -759,14 +907,14 @@ void CarModel::Build(const Livery& L, int variant, int number) {
         {
             // tall enough that the bonnet only shows above it in the distance, as from a real driver's seat
             // its top slopes down under the windscreen so it never pokes up through the scuttle in front of the glass
-            Vector3 c[8] = {{-0.76f, 0.15f, 0.40f}, {0.76f, 0.15f, 0.40f}, {0.76f, 0.15f, 0.80f}, {-0.76f, 0.15f, 0.80f},
-                            {-0.76f, 0.52f, 0.46f}, {0.76f, 0.52f, 0.46f}, {0.76f, 0.29f, 0.80f}, {-0.76f, 0.29f, 0.80f}};
+            Vector3 c[8] = {{-0.72f, 0.15f, 0.40f}, {0.72f, 0.15f, 0.40f}, {0.72f, 0.15f, 0.80f}, {-0.72f, 0.15f, 0.80f},
+                            {-0.60f, 0.50f, 0.46f}, {0.60f, 0.50f, 0.46f}, {0.66f, 0.29f, 0.80f}, {-0.66f, 0.29f, 0.80f}};
             in.Hexa(c, dash);
         }
         // dash top: a softer, lighter-grey lower fascia under the dark anti-glare top
         {
-            Vector3 c[8] = {{-0.77f, 0.15f, 0.39f}, {0.77f, 0.15f, 0.39f}, {0.77f, 0.15f, 0.41f}, {-0.77f, 0.15f, 0.41f},
-                            {-0.77f, 0.40f, 0.44f}, {0.77f, 0.40f, 0.44f}, {0.77f, 0.40f, 0.46f}, {-0.77f, 0.40f, 0.46f}};
+            Vector3 c[8] = {{-0.73f, 0.15f, 0.39f}, {0.73f, 0.15f, 0.39f}, {0.73f, 0.15f, 0.41f}, {-0.73f, 0.15f, 0.41f},
+                            {-0.66f, 0.40f, 0.44f}, {0.66f, 0.40f, 0.44f}, {0.66f, 0.40f, 0.46f}, {-0.66f, 0.40f, 0.46f}};
             in.Hexa(c, Rgb(58, 58, 62));
         }
         // gauge hood: a low cowl over the dials in front of the driver (left-hand drive: +X)
@@ -901,8 +1049,8 @@ void CarModel::Build(const Livery& L, int variant, int number) {
                 Vector3 p1{s * (0.05f + (k + 1) * 0.035f), 0.12f + std::sin(a1) * 0.015f, 0.28f - (k + 1) * 0.05f + std::cos(a1) * 0.015f};
                 in.Cylinder(p0, p1, 0.005f, 0.005f, 4, Rgb(16, 16, 18), false, false);
             }
-        in.Box({-0.5f, 0.535f, 0.53f}, {0.09f, 0.01f, 0.06f}, Rgb(240, 236, 220));   // pace-note book
-        in.Box({-0.5f, 0.547f, 0.53f}, {0.03f, 0.004f, 0.05f}, Rgb(200, 40, 30));    // clip
+        in.Box({-0.44f, 0.49f, 0.50f}, {0.08f, 0.008f, 0.05f}, Rgb(150, 146, 134));   // pace-note book
+        in.Box({-0.44f, 0.50f, 0.50f}, {0.025f, 0.003f, 0.04f}, Rgb(120, 30, 24));    // clip
         // switch panel: lit LED rings beside each toggle, a big rotary for the lights and a fuse-box cover
         for (int k = 0; k < 6; ++k) {
             float x = -0.09f + k * 0.036f;
@@ -922,7 +1070,7 @@ void CarModel::Build(const Livery& L, int variant, int number) {
             auto P = [&](int ii, int jj, Vector3& n) {
                 float z = z0 + (z1 - z0) * ii / S;
                 float th = kPi * (0.16f + 0.68f * jj / C);
-                float base = BodyTop(z) - 0.03f, h = CabinHeight(z) - 0.014f, hwBase = BodyHalfWidth(z) - 0.07f - 0.014f;
+                float base = BodyTop(z) - 0.03f, h = CabinHeight(z) - 0.014f, hwBase = CabinBase(z) - 0.014f;
                 float c = std::cos(th), sn = std::sin(th);
                 float yy = std::pow(sn, 2.0f / 3.5f);
                 float hw = hwBase - 0.16f * yy;
@@ -1119,7 +1267,7 @@ void CarModel::Draw(Renderer& r, const CarPose& pose, Color tint, const CarLook*
             r.Draw(crewC, MatKind::Prop, pose.xf, tint);
             if (!cockpit) r.Draw(crewD, MatKind::Prop, pose.xf, tint);
             for (int k = cockpit ? 1 : 0; k < 2; ++k) {
-                Vector3 hp = k == 0 ? Vector3Add({0.36f, 0.68f, -0.49f}, pose.headDriver) : Vector3Add({-0.36f, 0.68f, -0.49f}, pose.headCo);
+                Vector3 hp = k == 0 ? Vector3Add({0.36f, 0.645f, -0.49f}, pose.headDriver) : Vector3Add({-0.36f, 0.645f, -0.49f}, pose.headCo);
                 Matrix hm = k == 1 ? MatrixRotateX(0.45f * pose.coLook) : MatrixIdentity();
                 hm = MatrixMultiply(hm, MatrixTranslate(hp.x, hp.y, hp.z));
                 r.Draw(helmet, MatKind::Paint, MatrixMultiply(hm, pose.xf), helmetCol[k]);
