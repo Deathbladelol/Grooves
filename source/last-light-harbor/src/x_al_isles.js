@@ -2,13 +2,13 @@
 const ISLEPAL = { // [grass low, high], [sand low, high], [wet low, high]
   frost: [null, ['#b4c6d9', '#eef4fa'], ['#9db3c9', '#c9d8e6']],
   iron: [['#544d5a', '#7a727c'], ['#574e48', '#8f847a'], ['#443d3a', '#655c55']],
-  jungle: [['#3c7836', '#6aa643'], null, null],
-  palm: [['#abcc57', '#cde276'], null, null],
+  jungle: [['#42693a', '#668c45'], null, null],
+  palm: [['#97b44e', '#b4c965'], null, null],
   reef: [['#b3b16a', '#d2d291'], null, null],
   dense: [['#7fae45', '#a3cc58'], null, null], // thick woods on the home island
-  light: [['#6f7f79', '#9aa992'], ['#aaa28a', '#ddd6bd'], null],
+  light: [['#6a7a72', '#8d9c86'], ['#aaa28a', '#ddd6bd'], null],
 };
-const ISLEAUT = { jungle: ['#6f5226', '#b89a48'], palm: ['#ad8f3a', '#dfce6c'], reef: ['#9a8648', '#d8c48a'] };
+const ISLEAUT = { jungle: ['#6a5029', '#a0853f'], palm: ['#9f8639', '#c7b35c'], reef: ['#9a8648', '#d8c48a'] };
 const lumOf = (r, g, b) => r * .3 + g * .59 + b * .11;
 function tintTex(tex, lo, hi) {
   lo = hex(lo); hi = hex(hi); const L = []; for (let i = 0; i < tex.length; i += 4) L.push(lumOf(tex[i], tex[i + 1], tex[i + 2]));

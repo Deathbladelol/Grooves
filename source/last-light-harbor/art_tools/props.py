@@ -269,21 +269,38 @@ def dead(seed):
     for s in (-1, 1): m.limb((0, 0, 2), (s*9, 4, 0), 3, .8, ASH)
     m.ball((0, 2, 0), (9, 5, 1.6), BASALT); return m
 for i, s in enumerate((3, 8, 12)): P('ashtree' + ('' if i == 0 else str(i + 1)), 56, 66, 28, 58)(lambda s=s: dead(s))
-def ghost(seed):
-    R = rng(seed); m = Model(); GH = M('#d3c2ee', '#9581c4', '#5c4b90', '#2a2048'); lean = (R.random() - .5)*10; m.path([(0, 0, 0), (lean*.4, 0, 14), (-lean*.2, 0, 28), (lean*.6, 0, 40)], [4.6, 3.6, 2.8, 1.6], PALEB)
-    for i in range(6): a = i*1.047 + R.random(); r = 13 + R.random()*5; x, y, z = lean*.5 + cos(a)*r, sin(a)*r*.6, 41 + R.random()*7; m.limb((lean*.3, 0, 34), (x*.8, y*.8, z), 1.5, .8, PALEB); m.cloth((x, y, z - 21 - R.random()*5), [(23, 3.6), (18, 6.4), (0, 3.6)], GH, folds=5, amp=.3, ph=a*3, hem=8)
-    m.ball((lean*.5, 0, 48), (13, 9, 7.4), GH); [m.limb((0, 0, 2), (s*9, 4, 0), 3, .8, PALEB) for s in (-1, 1)]; return m
-for i, s in enumerate((2, 6, 11)): P('ghosttree' + ('' if i == 0 else str(i + 1)), 54, 72, 27, 64)(lambda s=s: ghost(s))
-def mang(seed, L):
+def tone(L, i, T=((1, 1, 1), (1.17, 1.09, .98), (.8, .87, .95))): # the three versions of a tree: as drawn, a lighter warmer one, a deeper cooler one
+    q = T[i]; o = []
+    for m in L: n = M('#000000', '#000000', '#000000'); n.c = np.clip(m.c*np.array(q, np.float32), 0, 255); n.line = m.line; o.append(n)
+    return o
+def clumps(m, R, blobs, mats, r=4.6, n=13): # a crown of many small leaf clumps: darker low and at the back, lighter towards the upper left
+    for cx, cy, cz, rx, ry, rz in blobs:
+        m.ball((cx, cy - 1, cz - 1), (rx*.86, ry*.8, rz*.86), mats[2])
+        for i in range(n):
+            t = i*2.4 + R.random()*.5; v = 1 - 1.55*(i + .5)/n; q = (1 - v*v)**.5; x, y, z = cos(t)*q, abs(sin(t))*q, v
+            k = z*.75 - x*.45 + (R.random() - .5)*.5; m.ball((cx + x*rx, cy + y*ry, cz + z*rz), (r + R.random()*.9, r, r*.86), mats[0 if k > .52 else 1 if k > -.12 else 2])
+def ghost(seed, tn=0): # Lighthouse Rock: pale willows, hanging leaves in three depths of violet
+    R = rng(seed); m = Model(); lean = (R.random() - .5)*10; m.path([(0, 0, 0), (lean*.4, 0, 14), (-lean*.2, 0, 28), (lean*.6, 0, 40)], [4.6, 3.6, 2.8, 1.6], PALEB)
+    GH = [M('#b7a2da', '#8069b0', '#564284', '#221a3c'), M('#9280bc', '#67539a', '#443470', '#1e1736'), M('#6d5b98', '#4b3b78', '#33275a', '#181230')]; GH = tone(GH, tn, ((1, 1, 1), (1.09, 1.12, 1.06), (.82, .8, .86)))
+    for i in range(11):
+        a = i*.571 + R.random()*.3; r = 11 + R.random()*6; x, y, z = lean*.5 + cos(a)*r, sin(a)*r*.6, 40 + R.random()*7; l = 17 + R.random()*9; g = GH[2 if y < 0 else (0 if x < lean*.5 and i % 2 else 1)]
+        if i % 2: m.limb((lean*.3, 0, 34), (x*.8, y*.8, z), 1.5, .8, PALEB)
+        m.cloth((x, y, z - l), [(l + 1, 1.6), (l*.7, 4), (0, 2.2)], g, folds=5, amp=.3, ph=R.random()*6, hem=7)
+    clumps(m, R, [(lean*.5, 0, 48, 12, 8, 6)], GH, r=4.2, n=15)
+    [m.limb((0, 0, 2), (s*9, 4, 0), 3, .8, PALEB) for s in (-1, 1)]; return m
+for i, s in enumerate((2, 6, 11)): P('ghosttree' + ('' if i == 0 else str(i + 1)), 54, 72, 27, 64)(lambda s=s, i=i: ghost(s, i))
+def mang(seed, L): # Mangrove Isle: stilt roots, a wide crown of separate leaf clumps, hanging moss
     R = rng(seed); m = Model(); top = 26
     for i in range(7): a = i*.9 + R.random()*.3; r = 11 + R.random()*4; m.path([(cos(a)*r, sin(a)*r*.75, 0), (cos(a)*r*.62, sin(a)*r*.5, 9), (0, 0, 17)], [1.3, 1.6, 2.2], BARK)
     m.limb((0, 0, 14), (0, 0, top + 6), 3.6, 3, BARK)
-    for i in range(7): a = i*.9 + R.random()*.4; r = 13 + R.random()*4; m.ball((cos(a)*r, sin(a)*r*.6, top + 6 + R.random()*6), (9 + R.random()*2, 8, 6.6), L)
-    m.ball((2, 0, top + 18), (13, 10, 9), L); m.ball((-7, 4, top + 14), (9, 7, 6.6), L)
-    for i in range(6): x = -17 + i*6.6 + R.random()*2; z = top + 2 + R.random()*3; m.limb((x, 7, z), (x + R.random()*2 - 1, 8, z - 8 - R.random()*7), 1, .7, MOSS if L is JL else L)
+    clumps(m, R, [(-12, 0, top + 9, 9, 7, 6), (12, -1, top + 8 + R.random()*3, 9.6, 7, 6), (1 + R.random()*4, 3, top + 7, 9, 7, 5), (-1 + R.random()*4, -1, top + 17, 12, 8, 7)], L, r=4.3, n=11)
+    for i in range(7): x = -18 + i*5.8 + R.random()*2; z = top + 3 + R.random()*3; m.limb((x, 7, z), (x + R.random()*2 - 1, 8, z - 7 - R.random()*8), 1, .6, L[1 + i % 2])
     return m
+JL3 = [M('#6aa84a', '#3b7a3c', '#225236', '#10281f'), M('#4a8a42', '#2a6238', '#1a4430', '#0d231c'), M('#2f6a3c', '#1e4c33', '#14382a', '#0a1c18')]
+JA3 = [M('#d9ab48', '#a8772f', '#734c26', '#33211a'), M('#b98236', '#86592a', '#5b3a22', '#2a1a16'), M('#8c5a2c', '#643f24', '#452a1e', '#201412')]
+JW3 = [M('#eef5fb', '#b9cfd6', '#7f9fa0', '#22382f'), M('#cfdfe8', '#8fafae', '#56797a', '#1c302c'), M('#93b2b0', '#577a78', '#355654', '#162826')]
 for i, s in enumerate((2, 5, 9)):
-    for suf, L in (('', JL), ('_autumn', JLA), ('_winter', JLW)): P('jtree' + ('' if i == 0 else str(i + 1)) + suf, 60, 68, 30, 58)(lambda s=s, L=L: mang(s, L))
+    for suf, L in (('', JL3), ('_autumn', JA3), ('_winter', JW3)): P('jtree' + ('' if i == 0 else str(i + 1)) + suf, 60, 68, 30, 58)(lambda s=s, L=L, i=i: mang(s, tone(L, i)))
 @P('choirpole', 32, 58, 16, 48)
 def _():
     m = Model(); rockpile(m, [(-6, 2, 4.4), (5, 3, 5), (0, 6, 4)], DSTONE); m.limb((0, 0, 0), (0, 0, 30), 1.8, 1.5, DWOOD); m.limb((-9, 0, 26), (9, 0, 27), 1.1, 1.1, DWOOD); m.ball((0, 1.6, 34), (6.4, 3.4, 8.4), BLACK); m.ball((0, 3, 34), (5.4, 3.2, 7.4), WHITE)
@@ -296,13 +313,14 @@ def cstone(mask):
     else: m.cyl((0, 0, 14.6), 1.4, 2, WAX)
     return m
 P('choirmask', 20, 28, 10, 23)(lambda: cstone(1)); P('choirwax', 20, 32, 10, 27)(lambda: cstone(0))
-def banana(seed): # Palm Bay: broad-leaved fruit trees
-    R = rng(seed); m = Model(); lean = (R.random() - .5)*6; T = M('#cfd37a', '#9a9a4c', '#66683a', '#2c2c20'); m.path([(0, 0, 0), (lean*.4, 0, 13), (lean, 0, 26)], [4.2, 3.4, 2.8], T)
-    for z in (6, 13, 19): m.ring((lean*z/26, 0, z), 3.6 - z*.03, .7, M('#a9a35c', '#7d7a42', '#565530'))
-    B = M('#b5e05c', '#5fb548', '#2f7d45', '#153a28')
-    for i in range(9):
-        a = i*.698 + R.random()*.3; r = 17 + R.random()*4; h = 38 + (i % 3)*4 + R.random()*3; x, y = cos(a), sin(a)*.7
-        m.path([(lean, 0, 25), (lean + x*r*.5, y*r*.5, h), (lean + x*r*.85, y*r*.85, h - 5), (lean + x*r*1.12, y*r*1.12, h - 17)], [1.4, 4.4, 4.6, .8], B)
+def banana(seed): # Palm Bay: broad-leaved fruit trees, long split leaves with a pale rib
+    R = rng(seed); m = Model(); lean = (R.random() - .5)*6; T = M('#a9a765', '#7c7a42', '#525232', '#26261c'); m.path([(0, 0, 0), (lean*.4, 0, 13), (lean, 0, 26)], [4.2, 3.4, 2.8], T)
+    for z in (6, 13, 19): m.ring((lean*z/26, 0, z), 3.6 - z*.03, .7, M('#8c8648', '#686538', '#47462a'))
+    BL = [M('#94c052', '#569243', '#2f683c', '#143024'), M('#74a648', '#40793d', '#255637', '#112a20'), M('#4c8440', '#2d6038', '#1c4430', '#0d231c')]; RIB = M('#c3d67c', '#93b45a', '#5e8a45', '#143024')
+    for i in range(12):
+        a = i*.5236 + R.random()*.3; r = 16 + R.random()*5; h = 36 + (i % 3)*4.4 + R.random()*3; x, y = cos(a), sin(a)*.7; B = BL[2 if y < -.15 else (0 if i % 3 == 2 or x < -.5 else 1)]
+        P4 = [(lean, 0, 25), (lean + x*r*.5, y*r*.5, h), (lean + x*r*.85, y*r*.85, h - 5), (lean + x*r*1.14, y*r*1.14, h - 18)]; m.path(P4, [1.2, 3.3, 3.5, .6], B)
+        if y > -.15: m.path([(p[0], p[1] + q*.55, p[2] + q*.75) for p, q in zip(P4, (.6, 3.4, 3.5, .8))], [.4, .7, .7, .3], RIB)
     [m.limb((lean + 3 + cos(i*1.26)*2, 6 + sin(i*1.26)*1.6, 22), (lean + 3 + cos(i*1.26)*3, 7 + sin(i*1.26)*2, 17), 1.4, 1, CORY) for i in range(5)]; m.ball((lean + 3, 8, 13.6), (1.8, 1.8, 2.6), M('#c35a7a', '#8a3458', '#5a2344')); return m
 for i, s in enumerate((3, 7, 14)): P('bananatree' + ('' if i == 0 else str(i + 1)), 58, 66, 29, 56)(lambda s=s: banana(s))
 def wind(seed): # Wreckers' Reef: pines bent flat by the wind
