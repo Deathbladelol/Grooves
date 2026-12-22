@@ -35,7 +35,7 @@ bool Overlap(const Obb& a, const Obb& b, float gap) {
 
 Matrix At(Vector3 p, float yaw) { return MatrixMultiply(MatrixRotateY(yaw), MatrixTranslate(p.x, p.y, p.z)); }
 
-const Color kCarPaints[] = {Rgb(196, 198, 202), Rgb(22, 23, 26), Rgb(124, 22, 24), Rgb(28, 52, 104), Rgb(226, 226, 222),
+const Color kCarPaints[] = {Rgb(196, 198, 202), Rgb(34, 35, 38), Rgb(124, 22, 24), Rgb(28, 52, 104), Rgb(226, 226, 222),
                             Rgb(88, 94, 100), Rgb(44, 66, 52), Rgb(128, 118, 100), Rgb(118, 122, 128), Rgb(52, 36, 30)};
 
 // A parked car, lofted from cross-sections so it has shoulders, a raked screen and rounded ends. Paint and glass go into the
@@ -125,6 +125,32 @@ void ParkedCar(MeshBuilder& matt, MeshBuilder& shiny, const Matrix& xf, Color bo
                 matt.Cylinder(V({c.x - e * 0.01f, c.y, c.z}), V(c), R * 0.13f, R * 0.13f, 6, Rgb(28, 29, 31), false, true);
             }
         }
+    // door shut lines, handles and a dark sill
+    for (int e = -1; e <= 1; e += 2) {
+        auto widthAt = [&](float z, float& w, float& belt) {
+            int i = 0;
+            while (i < N - 2 && s[i + 1].z > z) ++i;
+            float t = Clampf((s[i].z - z) / (s[i].z - s[i + 1].z), 0.0f, 1.0f);
+            w = Lerp(s[i].w, s[i + 1].w, t); belt = Lerp(s[i].belt, s[i + 1].belt, t);
+        };
+        const Color seam = Rgb(12, 12, 13);
+        float cuts[3] = {kind == 2 ? 1.05f : 0.78f, kind == 2 ? 0.05f : -0.28f, kind == 0 ? -1.12f : -0.28f};
+        for (float z : cuts) {
+            float w, b;
+            widthAt(z, w, b);
+            float o = 0.004f;
+            quad(matt, {e * (w + o), 0.40f, z - 0.005f}, {e * (w + o), 0.40f, z + 0.005f}, {e * (w * 0.985f + o), b - 0.06f, z + 0.005f}, {e * (w * 0.985f + o), b - 0.06f, z - 0.005f}, {0, 0.6f, z}, seam);
+            quad(matt, {e * (w * 0.985f + o), b - 0.06f, z - 0.005f}, {e * (w * 0.985f + o), b - 0.06f, z + 0.005f}, {e * (w * 0.94f + o), b + 0.004f, z + 0.005f}, {e * (w * 0.94f + o), b + 0.004f, z - 0.005f}, {0, 0.6f, z}, seam);
+        }
+        for (int d = 0; d < (kind == 0 ? 2 : 1); ++d) {
+            float z = (d ? -0.98f : (kind == 2 ? 0.18f : -0.14f)), w, b;
+            widthAt(z, w, b);
+            shiny.Box({e * (w * 0.985f + 0.008f), b - 0.10f, z}, {0.012f, 0.012f, 0.075f}, body, &xf);
+        }
+        float w0, b0_;
+        widthAt(0, w0, b0_);
+        matt.Box({e * (w0 - 0.035f), 0.215f, 0}, {0.03f, 0.03f, wz - R - 0.10f}, Rgb(18, 18, 20), &xf);
+    }
     // lamps, grille, plates, bumper strip
     const St& nf = s[1]; const St& nr = s[N - 2];
     for (int e = -1; e <= 1; e += 2) {
@@ -138,6 +164,39 @@ void ParkedCar(MeshBuilder& matt, MeshBuilder& shiny, const Matrix& xf, Color bo
 }
 
 }  // namespace
+
+void StreetTree(MeshBuilder& fb, Vector3 b, float h, const Theme& t, Rng& rng, bool birch) {
+            // a street tree: tapering trunk, forked limbs, and a crown made of several clumps with sky between them
+            Color bark = ColorMix(Rgb(92, 78, 64), Rgb(112, 104, 92), rng.F()), leaf = ColorMix(t.leafA, t.leafB, rng.F());
+            if (birch) { bark = Rgb(206, 202, 190); leaf = ColorMix(Rgb(74, 104, 44), Rgb(112, 130, 54), rng.F()); }
+    Vector3 lean{rng.Range(-0.12f, 0.12f), 0, rng.Range(-0.12f, 0.12f)};
+            Vector3 fork = Vector3Add(b, {lean.x, h * 0.36f, lean.z});
+            fb.Cylinder(b, Vector3Add(b, {0, 0.25f, 0}), 0.20f, 0.145f, 9, bark, false, false);
+            fb.Cylinder(Vector3Add(b, {0, 0.25f, 0}), fork, 0.145f, 0.11f, 9, bark, false, false);
+            if (birch)
+        for (int k = 0; k < 7; ++k) {  // dark scars on the white bark
+            float a = rng.Range(0.0f, kTwoPi), by = h * rng.Range(0.05f, 0.34f), r = Lerp(0.138f, 0.104f, by / (h * 0.36f));
+            Vector3 c = Vector3Add(Vector3Lerp(b, fork, by / (h * 0.36f)), {std::cos(a) * r, 0, std::sin(a) * r});
+            Matrix m = MatrixMultiply(MatrixRotateY(-a), MatrixTranslate(c.x, c.y, c.z));
+            fb.Box({0, 0, 0}, {0.012f, rng.Range(0.012f, 0.03f), rng.Range(0.03f, 0.06f)}, Rgb(46, 43, 39), &m);
+        }
+    int limbs = 5;
+            float a0 = rng.Range(0.0f, kTwoPi);
+            for (int k = 0; k < limbs; ++k) {
+                float a = a0 + kTwoPi * k / limbs + rng.Range(-0.3f, 0.3f), rr = h * rng.Range(0.15f, 0.24f);
+                Vector3 tip = Vector3Add(fork, {std::cos(a) * rr, h * rng.Range(0.20f, 0.40f), std::sin(a) * rr});
+                Vector3 mid = Vector3Add(Vector3Lerp(fork, tip, 0.5f), {0, h * 0.02f, 0});
+                fb.Cylinder(fork, mid, 0.075f, 0.05f, 6, bark, false, false);
+                fb.Cylinder(mid, tip, 0.05f, 0.02f, 5, bark, false, false);
+                float cr = h * rng.Range(0.13f, 0.18f);
+#if defined(DUSTLINE_LIGHT)
+                fb.LeafCrown(tip, {cr * 1.25f, cr, cr * 1.25f}, 7, rng, ColorScale(leaf, rng.Range(0.86f, 1.1f)), 0.5f);
+#else
+                fb.LeafCrown(tip, {cr * 1.25f, cr, cr * 1.25f}, 13, rng, ColorScale(leaf, rng.Range(0.86f, 1.1f)), 0.5f);
+#endif
+            }
+            fb.LeafCrown(Vector3Add(fork, {0, h * 0.48f, 0}), {h * 0.17f, h * 0.14f, h * 0.17f}, 10, rng, leaf, 0.5f);
+}
 
 void BuildCityCar(MeshBuilder& matt, MeshBuilder& shiny, const Matrix& xf, Color body, int kind) { ParkedCar(matt, shiny, xf, body, kind); }
 
@@ -360,29 +419,7 @@ void World::BuildCity(bool meshes, std::vector<MeshBuilder>& props, std::vector<
         for (int k = -1; k <= 1; ++k) AddSolid(at.x + std::sin(yaw) * k * 1.35f, at.z + std::cos(yaw) * k * 1.35f, 0.92f, 1.5f, ObsKind::Car);
     };
     auto tree = [&](Vector3 b, float h, bool grate) {
-        // a street tree: tapering trunk, forked limbs, and a crown made of several clumps with sky between them
-        MeshBuilder& fb = F(b);
-        Color bark = ColorMix(Rgb(92, 78, 64), Rgb(112, 104, 92), rng.F()), leaf = ColorMix(t.leafA, t.leafB, rng.F());
-        Vector3 lean{rng.Range(-0.12f, 0.12f), 0, rng.Range(-0.12f, 0.12f)};
-        Vector3 fork = Vector3Add(b, {lean.x, h * 0.36f, lean.z});
-        fb.Cylinder(b, Vector3Add(b, {0, 0.25f, 0}), 0.20f, 0.145f, 9, bark, false, false);
-        fb.Cylinder(Vector3Add(b, {0, 0.25f, 0}), fork, 0.145f, 0.11f, 9, bark, false, false);
-        int limbs = 5;
-        float a0 = rng.Range(0.0f, kTwoPi);
-        for (int k = 0; k < limbs; ++k) {
-            float a = a0 + kTwoPi * k / limbs + rng.Range(-0.3f, 0.3f), rr = h * rng.Range(0.15f, 0.24f);
-            Vector3 tip = Vector3Add(fork, {std::cos(a) * rr, h * rng.Range(0.20f, 0.40f), std::sin(a) * rr});
-            Vector3 mid = Vector3Add(Vector3Lerp(fork, tip, 0.5f), {0, h * 0.02f, 0});
-            fb.Cylinder(fork, mid, 0.075f, 0.05f, 6, bark, false, false);
-            fb.Cylinder(mid, tip, 0.05f, 0.02f, 5, bark, false, false);
-            float cr = h * rng.Range(0.13f, 0.18f);
-#if defined(DUSTLINE_LIGHT)
-            fb.LeafCrown(tip, {cr * 1.25f, cr, cr * 1.25f}, 7, rng, ColorScale(leaf, rng.Range(0.86f, 1.1f)), 0.5f);
-#else
-            fb.LeafCrown(tip, {cr * 1.25f, cr, cr * 1.25f}, 13, rng, ColorScale(leaf, rng.Range(0.86f, 1.1f)), 0.5f);
-#endif
-        }
-        fb.LeafCrown(Vector3Add(fork, {0, h * 0.48f, 0}), {h * 0.17f, h * 0.14f, h * 0.17f}, 10, rng, leaf, 0.5f);
+        StreetTree(F(b), b, h, t, rng);
         AddObstacle(b.x, b.z, 0.26f, h, ObsKind::Tree);
         if (grate) {
             Matrix m = MatrixTranslate(b.x, 0, b.z);

@@ -1320,11 +1320,11 @@ void CarModel::Draw(Renderer& r, const CarPose& pose, Color tint, const CarLook*
             }
         }
         // hot tailpipes glow orange after bangs
-        if (pose.exhaustGlow > 0.03f && !ghost)
+        if (pose.exhaustGlow > 0.12f && !ghost)
             for (const Vector3& e : exhaustTips) {
-                float gk = Sat(pose.exhaustGlow);
+                float gk = Sat((pose.exhaustGlow - 0.12f) / 0.88f);
                 Color gc = ColorMix(Rgb(120, 30, 10), Rgb(255, 170, 70), gk);
-                r.Draw(exhaustTip, MatKind::Glow, MatrixMultiply(MatrixTranslate(e.x, e.y, e.z), pose.xf), ColorScale(gc, 0.3f + 0.7f * gk));
+                r.Draw(exhaustTip, MatKind::Glow, MatrixMultiply(MatrixTranslate(e.x, e.y, e.z + 0.052f), pose.xf), ColorScale(gc, 0.05f + 0.5f * gk * gk));
             }
     }
     for (int i = 0; i < 4; ++i) {

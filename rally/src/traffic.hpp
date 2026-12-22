@@ -31,7 +31,7 @@ public:
     }
     void Build(const World& w, uint32_t seed) {
         Unload();
-        static const Color paint[kModels] = {Rgb(196, 198, 202), Rgb(22, 23, 26), Rgb(132, 24, 26), Rgb(30, 58, 112), Rgb(222, 176, 40), Rgb(228, 228, 224), Rgb(92, 98, 104)};
+        static const Color paint[kModels] = {Rgb(196, 198, 202), Rgb(34, 35, 38), Rgb(132, 24, 26), Rgb(30, 58, 112), Rgb(222, 176, 40), Rgb(228, 228, 224), Rgb(92, 98, 104)};
         static const int kind[kModels] = {0, 0, 1, 1, 0, 2, 0};
         for (int i = 0; i < kModels; ++i) {
             MeshBuilder a, b;

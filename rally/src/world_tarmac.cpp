@@ -1,6 +1,7 @@
 // Dustline Rally - scenery for the tarmac maps: city streets, the race circuit and the drift park.
 #include "mesh_builder.hpp"
 #include "world.hpp"
+#include "signtext.hpp"
 #include "facade.hpp"
 
 #include <functional>
@@ -129,28 +130,80 @@ void World::BuildTarmacScenery(Rng& rng, bool meshes, std::vector<MeshBuilder>& 
                     if (!footprintClear(c, yaw, 5.0f, 29.0f, 2.0f)) continue;
                     c.y = ground(c.x, c.z) - 0.3f;
                     MeshBuilder& mb = props[region(c.x, c.z)];
-                    Matrix xf = MatrixMultiply(MatrixRotateY(yaw + kPi * 0.5f), MatrixTranslate(c.x, c.y, c.z));
-                    // stepped seating rising away from the track, a crowd of coloured dots and a roof
-                    for (int r = 0; r < 8; ++r) {
-                        mb.Box({-4.0f + r * 1.0f, 0.5f + r * 0.6f, 0}, {0.5f, 0.5f + r * 0.6f, 28.0f}, Rgb(150, 152, 158), &xf);
-                        for (int k = 0; k < 40; ++k) {
-                            if (!rng.Chance(0.75f)) continue;
-                            static const Color shirts[] = {Rgb(220, 40, 40), Rgb(250, 250, 250), Rgb(30, 80, 200), Rgb(250, 200, 30), Rgb(30, 30, 34), Rgb(40, 160, 70)};
-                            mb.Box({-4.0f + r * 1.0f, 1.25f + r * 1.2f, -27.0f + k * 1.35f}, {0.2f, 0.3f, 0.2f}, shirts[rng.Int(0, 5)], &xf);
+                    // local x runs away from the track, z along it
+                    Matrix xf = MatrixMultiply(MatrixRotateY(yaw + kPi), MatrixTranslate(c.x, c.y, c.z));
+                    const Color conc = Rgb(168, 168, 164), steel = Rgb(74, 78, 84), seat = Rgb(34, 62, 118), seat2 = Rgb(206, 208, 210);
+                    const int rows = 9;
+                    mb.Box({-4.72f, 1.05f, 0}, {0.10f, 1.05f, 28.4f}, Rgb(226, 227, 226), &xf);   // front parapet and its rail
+                    mb.Box({-4.72f, 2.32f, 0}, {0.03f, 0.03f, 28.4f}, steel, &xf);
+                    static const Color shirts[] = {Rgb(178, 44, 40), Rgb(226, 226, 222), Rgb(38, 70, 140), Rgb(206, 170, 66), Rgb(40, 42, 46), Rgb(52, 110, 74), Rgb(120, 132, 146)};
+                    static const Color skins[] = {Rgb(236, 196, 160), Rgb(198, 150, 110), Rgb(140, 96, 64), Rgb(96, 64, 44)};
+                    for (int r = 0; r < rows; ++r) {
+                        float top = 1.2f + r * 0.48f, x = -4.1f + r * 0.92f;
+                        mb.Box({x, top * 0.5f, 0}, {0.46f, top * 0.5f, 28.4f}, conc, &xf);
+                        for (int b = 0; b < 5; ++b) {  // blocks of seats with stairs between them
+                            float z0 = -28.0f + b * 11.4f;
+                            mb.Box({x + 0.30f, top + 0.40f, z0 + 5.0f}, {0.03f, 0.22f, 4.9f}, (b + r / 3) % 3 ? seat : seat2, &xf);
+                            mb.Box({x + 0.12f, top + 0.40f, z0 + 5.0f}, {0.20f, 0.03f, 4.9f}, (b + r / 3) % 3 ? seat : seat2, &xf);
+                        }
+#if defined(DUSTLINE_LIGHT)
+                        const float take = 0.12f;
+#else
+                        const float take = 0.34f;
+#endif
+                        for (int k = 0; k < 62; ++k) {
+                            if (!rng.Chance(take)) continue;
+                            Person pe;
+                            pe.pos = Vector3Transform({x - 0.14f, top, -27.6f + k * 0.9f + rng.Range(-0.12f, 0.12f)}, xf);
+                            pe.yaw = std::atan2(-s.right.x, -s.right.z) + rng.Range(-0.35f, 0.35f);
+                            pe.scale = rng.Range(0.94f, 1.05f);
+                            pe.jacket = shirts[rng.Int(0, 6)];
+                            pe.skin = skins[rng.Int(0, 3)];
+                            pe.hasFlag = rng.Chance(0.05f); pe.camera = rng.Chance(0.1f); pe.flag = shirts[rng.Int(0, 6)];
+                            pe.away = {0, 0, 0};
+                            people.push_back(pe);
                         }
                     }
-                    mb.Box({0, 10.5f, 0}, {5.5f, 0.15f, 29.0f}, Rgb(220, 222, 226), &xf);
-                    for (int k = -2; k <= 2; ++k) mb.Box({4.0f, 5.2f, k * 13.0f}, {0.2f, 5.2f, 0.2f}, Rgb(90, 92, 98), &xf);
+                    // back wall with vertical cladding, end walls, a cantilevered roof on raking beams
+                    mb.Box({4.75f, 4.4f, 0}, {0.10f, 4.4f, 28.4f}, Rgb(214, 216, 218), &xf);
+                    for (int k = -14; k <= 14; ++k) mb.Box({4.88f, 4.4f, k * 2.0f}, {0.03f, 4.4f, 0.05f}, Rgb(176, 179, 183), &xf);
+                    for (int e = -1; e <= 1; e += 2) mb.Box({0.2f, 1.6f, e * 28.5f}, {4.6f, 1.6f, 0.08f}, Rgb(214, 216, 218), &xf);
+                    for (int k = -4; k <= 4; ++k) {
+                        Vector3 foot = Vector3Transform({4.5f, 0, k * 7.0f}, xf), head = Vector3Transform({4.5f, 9.0f, k * 7.0f}, xf), tip = Vector3Transform({-5.6f, 9.7f, k * 7.0f}, xf), low = Vector3Transform({4.5f, 7.2f, k * 7.0f}, xf);
+                        mb.Cylinder(foot, head, 0.15f, 0.15f, 8, steel, false, true);
+                        mb.Cylinder(head, tip, 0.11f, 0.07f, 6, steel, false, true);
+                        mb.Cylinder(low, Vector3Lerp(head, tip, 0.55f), 0.07f, 0.07f, 6, steel, false, true);
+                    }
+                    Vector3 rf[4] = {Vector3Transform({4.95f, 9.12f, -29.0f}, xf), Vector3Transform({4.95f, 9.12f, 29.0f}, xf), Vector3Transform({-5.9f, 9.85f, 29.0f}, xf), Vector3Transform({-5.9f, 9.85f, -29.0f}, xf)};
+                    mb.QuadOut(rf[0], rf[1], rf[2], rf[3], Vector3Transform({0, 0, 0}, xf), Rgb(232, 233, 234));
+                    mb.QuadOut(rf[0], rf[1], rf[2], rf[3], Vector3Transform({0, 40, 0}, xf), Rgb(206, 208, 210));
+                    mb.Box({-5.9f, 9.70f, 0}, {0.06f, 0.30f, 29.0f}, Rgb(200, 58, 34), &xf);
                     wallFootprint(c, yaw, 5.0f, 29.0f, 9.0f, ObsKind::Metal);
                 } else {
                     Vector3 c = Vector3Add(s.pos, Vector3Scale(s.right, -(rhw + 14.0f)));
                     if (!footprintClear(c, yaw, 5.0f, 30.0f, 2.0f)) continue;
                     c.y = ground(c.x, c.z) - 0.3f;
                     MeshBuilder& mb = props[region(c.x, c.z)];
-                    Matrix xf = MatrixMultiply(MatrixRotateY(yaw), MatrixTranslate(c.x, c.y, c.z));
-                    mb.Box({0, 4.0f, 0}, {5.0f, 4.0f, 30.0f}, Rgb(232, 232, 236), &xf);
-                    mb.Box({0, 8.3f, 0}, {5.6f, 0.3f, 30.5f}, Rgb(30, 60, 150), &xf);
-                    for (int k = -5; k <= 5; ++k) mb.Box({5.02f, 2.0f, k * 5.4f}, {0.04f, 1.7f, 2.3f}, Rgb(60, 64, 72), &xf);
+                    Matrix xf = MatrixMultiply(MatrixRotateY(yaw + kPi), MatrixTranslate(c.x, c.y, c.z));
+                    mb.Box({-0.2f, 4.0f, 0}, {4.8f, 4.0f, 30.0f}, Rgb(224, 225, 224), &xf);
+                    mb.Box({0.2f, 8.2f, 0}, {5.8f, 0.18f, 30.6f}, Rgb(58, 62, 68), &xf);
+                    mb.Box({5.94f, 8.2f, 0}, {0.05f, 0.24f, 30.6f}, Rgb(200, 58, 34), &xf);
+                    for (int k = -5; k <= 5; ++k) {
+                        // open garages at ground level, hospitality windows and a balcony above
+                        float z = k * 5.4f;
+                        mb.Box({4.62f, 1.55f, z}, {0.02f, 1.55f, 2.2f}, Rgb(26, 28, 31), &xf);
+                        mb.Box({4.68f, 3.02f, z}, {0.06f, 0.14f, 2.3f}, Rgb(150, 153, 157), &xf);
+                        for (int e = -1; e <= 1; e += 2) mb.Box({4.68f, 1.55f, z + e * 2.26f}, {0.08f, 1.55f, 0.06f}, Rgb(150, 153, 157), &xf);
+                        for (int q = 0; q < 6; ++q) mb.Box({4.66f, 2.86f - q * 0.10f, z}, {0.015f, 0.008f, 2.18f}, Rgb(70, 74, 80), &xf);
+                        mb.Box({4.62f, 5.75f, z}, {0.02f, 1.05f, 2.45f}, Rgb(34, 44, 54), &xf);
+                        for (int q = -1; q <= 1; ++q) mb.Box({4.66f, 5.75f, z + q * 1.6f}, {0.03f, 1.05f, 0.035f}, Rgb(196, 198, 200), &xf);
+                        mb.Box({4.66f, 6.84f, z}, {0.05f, 0.05f, 2.5f}, Rgb(196, 198, 200), &xf);
+                        Matrix sx = MatrixMultiply(MatrixRotateY(kPi * 0.5f), xf);
+                        SignText(mb, sx, std::to_string(k + 6), -z, 3.55f, 4.64f, 0.42f, Rgb(40, 43, 48));
+                    }
+                    mb.Box({5.2f, 4.15f, 0}, {0.62f, 0.09f, 30.0f}, Rgb(186, 187, 186), &xf);
+                    mb.Box({5.78f, 5.2f, 0}, {0.025f, 0.025f, 30.0f}, Rgb(74, 78, 84), &xf);
+                    for (int k = -20; k <= 20; ++k) mb.Box({5.78f, 4.7f, k * 1.5f}, {0.015f, 0.5f, 0.015f}, Rgb(74, 78, 84), &xf);
                     // pit wall
                     Vector3 w = Vector3Add(s.pos, Vector3Scale(s.right, -(rhw + 2.5f)));
                     w.y = ground(w.x, w.z);
@@ -178,16 +231,14 @@ void World::BuildTarmacScenery(Rng& rng, bool meshes, std::vector<MeshBuilder>& 
             }
         }
         if (meshes) {
-            for (int k = 0; k < 900; ++k) {
+            for (int k = 0; k < 620; ++k) {
                 float x = rng.Range(-half + 40, half - 40), z = rng.Range(-half + 40, half - 40);
                 float d = roadD(x, z);
                 if (d < rhw + 24.0f || d > 260.0f || !clear(x, z, 1.5f, 20.0f)) continue;
                 float y = ground(x, z);
                 MeshBuilder& fb = foliage[region(x, z)];
                 float h = rng.Range(6.0f, 11.0f);
-                fb.Cylinder({x, y, z}, {x, y + h * 0.4f, z}, 0.25f, 0.2f, 6, t.trunk, false, false);
-                if (rng.Chance(0.5f)) fb.Cone({x, y + h * 0.25f, z}, {x, y + h, z}, h * 0.28f, 8, t.leafA, t.leafB);
-                else fb.LeafCrown({x, y + h * 0.62f, z}, {h * 0.3f, h * 0.28f, h * 0.3f}, 14, rng, ColorMix(t.leafA, t.leafB, rng.F()));
+                StreetTree(fb, {x, y - 0.1f, z}, h, t, rng);
                 AddObstacle(x, z, 0.4f, h, ObsKind::Tree);
             }
         }

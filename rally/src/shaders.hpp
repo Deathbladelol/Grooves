@@ -1151,6 +1151,9 @@ void main() {
             // clear-coated paint and glass: sky and horizon reflected with Fresnel, a broad sheen and a sharp sun glint
             vec3 R = reflect(-v, n);
             bool isGlass = specular > 0.95;
+            // the paint of street cars shares a mesh with their windows: told apart by how dark it is
+            bool streetPaint = isGlass && cityGround > 0.5 && carMode < 0.5 && fragTexCoord.x < 3.5 && Luma(base) > 0.1;
+            if (streetPaint) isGlass = false;
             vec3 env;
             if (envOk) {
                 // the real surroundings: trees, buildings, the road and the other cars' lamps, blurred a touch for paint
@@ -1172,6 +1175,10 @@ void main() {
                 col += sunColor * flake * sh * 3.0 * flakeFade * gloss;
                 vec3 under = envOk ? EnvRefl(R, 0.5) : env * 0.6;
                 col += base * under * 0.3 * (1.0 - fres) * gloss;
+            }
+            if (streetPaint) {
+                vec3 under = envOk ? EnvRefl(R, 0.6) : env * 0.6;
+                col += base * under * 0.25;
             }
             if (carMode > 0.5 && !isGlass) {
                 // orange peel: the clear coat is not a perfect mirror; its fine waviness breaks up sharp reflections

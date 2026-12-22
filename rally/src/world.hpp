@@ -348,6 +348,8 @@ class MeshBuilder;
 // with the renderer, which renders a few into the impostors that stand in for the distant forest.
 float BuildConifer(MeshBuilder& mb, float x, float y, float z, float h, const Theme& t, Rng& rng);
 
+// a broadleaf tree with forked limbs and a crown of several clumps (world_city.cpp)
+void StreetTree(MeshBuilder& fb, Vector3 b, float h, const Theme& t, Rng& rng, bool birch = false);
 // an everyday road car (world_city.cpp): matt parts and reflective parts. kind: 0 saloon, 1 hatch, 2 van
 void BuildCityCar(MeshBuilder& matt, MeshBuilder& shiny, const Matrix& xf, Color body, int kind);
 

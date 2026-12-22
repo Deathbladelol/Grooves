@@ -1,5 +1,6 @@
 // Dustline Rally - procedural stage generation.
 #include "world.hpp"
+#include "signtext.hpp"
 #include "scans.hpp"
 #include <unordered_map>
 #include "mesh_builder.hpp"
@@ -1516,18 +1517,7 @@ void World::BuildScenery(Rng& rng, bool meshes) {
         float h = rng.Range(7.0f, 15.0f);
         if (birch) {
             h *= 0.8f;
-            mb.Cylinder({x, y - 0.3f, z}, {x, y + h * 0.75f, z}, 0.2f, 0.14f, 6, Rgb(214, 210, 198), false, false);
-            for (int k = 0; k < 5; ++k) {  // dark bark marks
-                float a = rng.Range(0.0f, kTwoPi), by = y + h * rng.Range(0.05f, 0.65f);
-                mb.Box({x + std::cos(a) * 0.17f, by, z + std::sin(a) * 0.17f}, {0.06f, 0.025f, 0.06f}, Rgb(40, 38, 34));
-            }
-            // birch crown: a few overlapping darker clumps rather than one bright blob
-            for (int k = 0; k < 4; ++k) {
-                Color c = ColorScale(ColorMix(Rgb(62, 92, 40), Rgb(90, 112, 46), rng.F()), rng.Range(0.75f, 1.0f));
-                Vector3 o{rng.Range(-0.18f, 0.18f) * h, rng.Range(0.55f, 0.85f) * h, rng.Range(-0.18f, 0.18f) * h};
-                float r = h * rng.Range(0.13f, 0.2f);
-                mb.LeafCrown({x + o.x, y + o.y, z + o.z}, {r, r * 1.2f, r}, 11, rng, c);
-            }
+            StreetTree(mb, {x, y - 0.15f, z}, h, t, rng, true);
         } else {
             h = BuildConifer(mb, x, y, z, h, t, rng);
         }
@@ -1914,36 +1904,41 @@ void World::BuildScenery(Rng& rng, bool meshes) {
                 AddObstacle(q.x, q.z, 0.2f, 3.5f, ObsKind::Wood);
             }
         }
+        // fences and boards lie along the slope instead of climbing it in steps
+        auto alongSlope = [&](Vector3 q, Vector3 tq, float reach) {
+            float up = Height(q.x + tq.x * reach, q.z + tq.z * reach), dn = Height(q.x - tq.x * reach, q.z - tq.z * reach);
+            q.y = (up + dn) * 0.5f;
+            Matrix pitch = MatrixRotateX(-std::atan2(up - dn, 2.0f * reach));
+            return MatrixMultiply(pitch, MatrixMultiply(MatrixRotateY(std::atan2(tq.x, tq.z)), MatrixTranslate(q.x, q.y, q.z)));
+        };
         for (int k = -18; k <= 30; ++k) {
             for (int sd = -1; sd <= 1; sd += 2) {
                 float dd = k * 2.25f;
                 Vector3 q = PointAt(dd, sd * (rhw + 6.6f));
                 q.y = Height(q.x, q.z);
                 Vector3 tq = TangentAt(dd);
-                Matrix bx = MatrixMultiply(MatrixRotateY(std::atan2(tq.x, tq.z)), MatrixTranslate(q.x, q.y, q.z));
+                Matrix bx = alongSlope(q, tq, 1.1f);
                 CrowdBarrier(props[region(q.x, q.z)], bx);
             }
         }
         // advertising boards along the start straight
-        Color boards[] = {Rgb(220, 30, 40), Rgb(250, 250, 250), Rgb(20, 70, 170), Rgb(250, 190, 20)};
+        static const Color boards[] = {Rgb(188, 48, 34), Rgb(232, 232, 228), Rgb(26, 52, 104), Rgb(30, 32, 36)};
+        static const char* const names[] = {"DUSTLINE", "KESTREL", "VARGA", "STAMPEDE", "NORTH PIER", "OLD MILL"};
         for (int k = -10; k <= 14; ++k) {
             if (k == 0) continue;
             for (int sd = -1; sd <= 1; sd += 2) {
                 Vector3 q = PointAt(k * 4.0f, sd * (rhw + 3.2f));
-                q.y = Height(q.x, q.z);
                 Vector3 tq = TangentAt(k * 4.0f);
-                Matrix bx = MatrixMultiply(MatrixRotateY(std::atan2(tq.x, tq.z)), MatrixTranslate(q.x, q.y, q.z));
-                // a framed banner on two legs: printed face with a darker lower band and two logo blocks
+                Matrix bx = alongSlope(q, tq, 1.9f);
+                // a printed banner stretched over a tube frame
                 MeshBuilder& bm = props[region(q.x, q.z)];
-                int v = (k + 20) % 4;
-                Color face = boards[v], accent = boards[(v + 2) % 4];
-                float fx = sd * 0.045f;  // the side that faces the road
-                bm.Box({0, 0.55f, 0}, {0.035f, 0.42f, 1.92f}, Rgb(46, 48, 52), &bx);                   // frame / back
-                bm.Box({fx * 0.5f, 0.6f, 0}, {0.03f, 0.32f, 1.85f}, face, &bx);                        // printed face
-                bm.Box({fx * 0.8f, 0.33f, 0}, {0.02f, 0.06f, 1.85f}, ColorScale(face, 0.62f), &bx);    // lower band
-                bm.Box({fx, 0.66f, -0.55f}, {0.012f, 0.14f, 0.85f}, v == 1 ? Rgb(28, 30, 34) : Rgb(246, 246, 242), &bx);
-                bm.Box({fx, 0.66f, 1.05f}, {0.012f, 0.17f, 0.42f}, accent, &bx);
-                for (int lg = -1; lg <= 1; lg += 2) bm.Box({0, 0.08f, lg * 1.6f}, {0.03f, 0.1f, 0.03f}, Rgb(60, 62, 66), &bx);
+                int v = (k + 20 + (sd > 0 ? 2 : 0)) % 4;
+                Color ink = v == 1 ? Rgb(30, 32, 36) : Rgb(240, 240, 236);
+                bm.Box({0, 0.52f, 0}, {0.016f, 0.42f, 1.92f}, boards[v], &bx);
+                for (int e = -1; e <= 1; e += 2) bm.Box({0, 0.52f + e * 0.43f, 0}, {0.022f, 0.018f, 1.94f}, Rgb(150, 153, 158), &bx);
+                for (int lg = -1; lg <= 1; ++lg) bm.Box({-sd * 0.02f, 0.44f, lg * 1.9f}, {0.02f, 0.52f, 0.02f}, Rgb(150, 153, 158), &bx);
+                Matrix face = MatrixMultiply(MatrixRotateY(sd * kPi * 0.5f), bx);
+                SignText(bm, face, names[(k + 20 + (sd > 0 ? 3 : 0)) % 6], 0, 0.52f, 0.02f, 0.40f, ink);
             }
         }
     }

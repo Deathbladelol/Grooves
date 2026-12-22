@@ -10,6 +10,7 @@
 #include "effects.hpp"
 #include "freeroam.hpp"
 #include "traffic.hpp"
+#include "signtext.hpp"
 #include "haptics.hpp"
 #include "hud.hpp"
 #include "renderer.hpp"
@@ -227,6 +228,9 @@ private:
     void DrawGarage();
     void DrawChampionship();
     void DrawPodium();
+    Matrix PodiumFrame() const;
+    void BuildPodium();
+    void DrawPodiumScene();
     void RenderGarage();
     void BuildStudio();
     void SetupCar(Car& c) const;
@@ -446,6 +450,9 @@ private:
     Mesh studio{}, turntable{}, studioGlow{};
     bool studioReady = false;
     float fireworkTimer = 0;
+    Mesh podiumMesh{}, cupMesh{}, podiumMan[3]{};
+    PosedPerson podiumFig[3];
+    float podiumSeen = -10;
     // race moments
     float airNow = 0;
     int lastShortcut = -1;
@@ -679,6 +686,8 @@ void Game::Shutdown() {
     for (auto& m : bayModel) m.Unload();
     fr.Unload();
     traffic.Unload();
+    for (Mesh* m : {&podiumMesh, &cupMesh, &podiumMan[0], &podiumMan[1], &podiumMan[2]})
+        if (m->vboId) UnloadMesh(*m);
     crowd.Unload();
     if (studioReady) { UnloadMesh(studio); UnloadMesh(turntable); UnloadMesh(studioGlow); }
     if (heliReady) { UnloadMesh(heliBody); UnloadMesh(heliRotor); UnloadMesh(heliTail); }
@@ -1268,7 +1277,7 @@ std::vector<Game::Standing> Game::Standings() const {
 
 void Game::ExhaustFlame(const Car& c, float size, int count) {
     Rng& r = FxRng();
-    Vector3 ex = c.LocalToWorld({0.5f, -0.34f, -2.12f});
+    Vector3 ex = c.LocalToWorld({0.36f, -0.30f, -2.16f});
     for (int k = 0; k < count; ++k) {
         Vector3 v = Vector3Add(Vector3Add(Vector3Scale(c.Fwd(), -r.Range(3, 7) * size), c.vel), {r.Range(-0.6f, 0.6f), r.Range(0, 0.6f), r.Range(-0.6f, 0.6f)});
         fx.Emit(PType::Flame, ex, v, Color{255, (unsigned char)r.Int(110, 190), 40, 255}, 0.55f * size, 0.15f * size, 0.12f + 0.08f * size);
@@ -1560,7 +1569,7 @@ void Game::TvCamera(Vector3 target, float targetProgress, float dt) {
     if (targetProgress > tvAnchor + 28.0f || targetProgress < tvAnchor - 160.0f) {
         // pick a trackside spot that is not inside a tree canopy (wide conifers reach ~5 m from the trunk)
         bool found = false;
-        for (int attempt = 0; attempt < 16; ++attempt) {
+        for (int attempt = 0; attempt < 48; ++attempt) {
             tvAnchor = targetProgress + r.Range(50.0f, 85.0f);
             float side = r.Chance(0.5f) ? -1.0f : 1.0f;
             Vector3 p = world.PointAt(tvAnchor, side * (world.roadHalfWidth + r.Range(4.0f, 11.0f)));
@@ -1571,8 +1580,12 @@ void Game::TvCamera(Vector3 target, float targetProgress, float dt) {
                 if (o.h > 4.0f && dx * dx + dz * dz < 6.0f * 6.0f) blocked = true;
                 else if (dx * dx + dz * dz < (o.r + 1.0f) * (o.r + 1.0f)) blocked = true;
             });
-            // the view to the car must not pass through a tree crown either
-            Vector3 aim = world.PointAt(tvAnchor - 25.0f);
+            // nothing tall right in front of the lens, and no roof or crown on the way to the car
+            Vector3 aim = world.PointAt(tvAnchor - 25.0f), look = FlatNorm(Vector3Subtract(aim, p));
+            world.ForEachObstacleNear(p.x + look.x * 8.0f, p.z + look.z * 8.0f, 11.0f, [&](const Obstacle& o) {
+                float dx = o.x - p.x, dz = o.z - p.z, along = dx * look.x + dz * look.z, off = std::fabs(dx * look.z - dz * look.x);
+                if (o.h > 2.0f && along > 0 && off < along * 0.8f + 2.0f + o.r) blocked = true;
+            });
             for (int k = 1; k <= 5 && !blocked; ++k) {
                 Vector3 q = Vector3Lerp(p, aim, k / 6.0f);
                 world.ForEachObstacleNear(q.x, q.z, 5.0f, [&](const Obstacle& o) {
@@ -2277,7 +2290,7 @@ void Game::UpdateCarVis(const Car& c, int slot, float dt) {
         v.brakeHeat[i] = Sat(v.brakeHeat[i] + heat * dt - v.brakeHeat[i] * 0.28f * dt);
     }
     float rpm01 = c.rpm / std::max(1000.0f, c.redline);
-    v.exhaustGlow = Damp(v.exhaustGlow, 0.12f + 0.45f * c.throttle * rpm01 * rpm01, 1.5f, dt);
+    v.exhaustGlow = Damp(v.exhaustGlow, 0.22f * c.throttle * rpm01 * rpm01, 1.5f, dt);
     // crew heads: pushed against the g-forces, sprung by the neck
     Vector3 acc = Vector3Scale(Vector3Subtract(c.vel, v.prevVel), 1.0f / dt);
     v.prevVel = c.vel;
@@ -2896,6 +2909,7 @@ void Game::RenderScene() {
             if (inFree) traffic.Draw(rend, focus, 70.0f);
         }
         if (showPlayer) model.Draw(rend, pose);
+        if (view == Screen::Podium) DrawPodiumScene();
         for (const OppDraw& od : oppDraws)
             if (Vector3Distance({od.pose.xf.m12, od.pose.xf.m13, od.pose.xf.m14}, focus) < 60.0f) oppModel[od.i].Draw(rend, od.pose);
         DrawExtras(pose, replay);
@@ -2978,6 +2992,7 @@ void Game::RenderScene() {
         if (showWalker) fr.DrawWalker(rend);
         if (inFree) traffic.Draw(rend, cam.position, 320.0f);
     }
+    if (view == Screen::Podium) DrawPodiumScene();
     if (inFree) cockpit = !frOnFoot && set.camMode == 3 && view == Screen::FreeRoam;
     if (showPlayer) model.Draw(rend, pose, WHITE, &look, cockpit);
     for (const OppDraw& od : oppDraws) {
@@ -3369,17 +3384,19 @@ void Game::DrawCountdown() {
 static std::string Sentence(const std::string& in) {
     std::string out;
     size_t i = 0;
-    bool first = true;
+    bool first = true, named = false;
     while (i < in.size()) {
         if (!std::isalpha((unsigned char)in[i])) { out += in[i++]; continue; }
         size_t j = i;
         while (j < in.size() && std::isalnum((unsigned char)in[j])) ++j;
         std::string w = in.substr(i, j - i);
-        bool code = w == "RS" || w == "V8" || w == "MPH" || w == "KM" || w == "CR" || w == "EVO";
+        bool code = w == "RS" || w == "V8" || w == "MPH" || w == "KM" || w == "CR" || w == "EVO" || w == "FWD" || w == "RWD" || w == "WD";
+        bool maker = w == "VARGA" || w == "KESTREL" || w == "STAMPEDE";  // car names keep a capital on each word
         if (!code)
-            for (size_t k = first ? 1 : 0; k < w.size(); ++k) w[k] = (char)std::tolower((unsigned char)w[k]);
+            for (size_t k = first || maker || named ? 1 : 0; k < w.size(); ++k) w[k] = (char)std::tolower((unsigned char)w[k]);
         out += w;
         first = false;
+        named = maker;
         i = j;
     }
     return out;
@@ -3756,6 +3773,21 @@ bool Game::Tick() {
     }
 #endif
     if (quit) return false;
+    if (opts.autotest > 0 && std::getenv("DL_SKIP")) {
+        // captures only: frames well before the next picture are simulated but not drawn
+        static const float at[] = {3.0f, 9.0f, 15.0f, 24.0f, 34.0f, 46.0f};
+        bool need = true;
+        if (screen == Screen::Countdown) need = false;
+        else if (screen == Screen::Race) need = shotIndex < 6 && autotestClock > at[shotIndex] - 0.2f;
+        else if (screen == Screen::Title) need = autotestFrames > 108;
+        else if (opts.screen == "freedrive") need = autotestFrames > 48 + (std::getenv("DL_FRAMES") ? std::atoi(std::getenv("DL_FRAMES")) : 200);
+        else if (!opts.screen.empty()) need = autotestFrames >= 60;
+        if (!need) {
+            if (!opts.screen.empty()) { ++autotestFrames; if (autotestFrames == 60 || autotestFrames == 70) --autotestFrames, need = true; }
+            else if (screen == Screen::Title) ++autotestFrames;
+        }
+        if (!need) return true;
+    }
     Render();
     if (opts.autotest > 0 && !opts.screen.empty() && opts.screen != "photo" && opts.screen != "replay") {
         ++autotestFrames;
@@ -3843,7 +3875,7 @@ bool Game::Tick() {
             fr.fixedFov = q[5];
             return true;
         }
-        if (autotestFrames == 60 + (opts.screen == "freedrive" ? 200 : 30)) {
+        if (autotestFrames == 60 + (opts.screen == "freedrive" ? (std::getenv("DL_FRAMES") ? std::atoi(std::getenv("DL_FRAMES")) : 200) : 30)) {
             Image img = LoadImageFromScreen();
             ExportImage(img, (opts.shots + "_" + opts.screen + ".png").c_str());
             UnloadImage(img);
@@ -3997,51 +4029,47 @@ void Game::UpdateChampionship() {
 void Game::DrawChampionship() {
     float s = hud.Scale();
     float W = (float)GetScreenWidth(), H = (float)GetScreenHeight();
-    DrawRectangleGradientH(0, 0, (int)(980 * s), (int)H, Color{0, 0, 0, 220}, Color{0, 0, 0, 30});
-    hud.Text("CHAMPIONSHIP", 80 * s, 60 * s, 60, WHITE);
+    auto cased = [&](const std::string& t) { return set.retro ? t : Sentence(t); };
+    const Color soft{232, 233, 229, 190};
+    DrawRectangleGradientH(0, 0, (int)(1100 * s), (int)H, Color{8, 11, 13, 240}, Color{8, 11, 13, 0});
     int round = std::min(champRound, kChampRounds - 1);
     const StageDef& next = Stages()[kChampStages[round]];
     char b[128];
-    std::snprintf(b, sizeof(b), "ROUND %d OF %d   -   %s  (%s)", round + 1, kChampRounds, next.name, next.region);
-    hud.Text(b, 80 * s, 136 * s, 26, WHITE);
+    hud.Text(set.retro ? "CHAMPIONSHIP" : "Championship", 80 * s, 48 * s, 84, WHITE);
+    std::snprintf(b, sizeof(b), "Round %d of %d, %s", round + 1, kChampRounds, next.name);
+    hud.Text(b, 84 * s, 140 * s, 30, soft);
     // standings
     std::vector<int> order = ChampOrder();
     int nl = (int)Liveries().size();
-    float y = 200 * s;
-    hud.Text("DRIVER", 150 * s, y, 18, Color{180, 180, 190, 255}, Align::Left, false);
-    hud.Text("PTS", 640 * s, y, 18, Color{180, 180, 190, 255}, Align::Right, false);
-    y += 32 * s;
+    float y = 214 * s;
     for (size_t i = 0; i < order.size(); ++i) {
         int slot = order[i];
         bool me = slot == 0;
-        Rectangle row{80 * s, y - 4 * s, 580 * s, 38 * s};
-        DrawRectangleRec(row, me ? Color{255, 190, 60, 60} : Color{255, 255, 255, (unsigned char)(i % 2 ? 10 : 22)});
+        if (me) hud.Slab(Rectangle{-30 * s, y - 6 * s, 730 * s, 50 * s}, Hud::kSignal);
         std::snprintf(b, sizeof(b), "%d", (int)i + 1);
-        hud.Text(b, 96 * s, y, 24, WHITE, Align::Left, false);
+        hud.Text(b, 84 * s, y + 2 * s, 34, WHITE, Align::Left, false);
         Color lc = me ? Liveries()[set.livery].body : Liveries()[(set.livery + slot) % nl].body;
-        DrawRectangle((int)(130 * s), (int)(y + 2 * s), (int)(8 * s), (int)(24 * s), lc);
-        hud.Text(me ? "YOU" : kRivalNames[slot - 1], 150 * s, y, 24, me ? Color{255, 220, 120, 255} : WHITE, Align::Left, false);
-        if (!me) hud.Text(kPersonality[kRivalPers[slot - 1]], 380 * s, y + 5 * s, 16, Color{170, 170, 180, 255}, Align::Left, false);
-        std::snprintf(b, sizeof(b), "%d", champPts[slot]);
-        hud.Text(b, 640 * s, y, 26, WHITE, Align::Right, false);
+        DrawRectangleRec({130 * s, y + 7 * s, 24 * s, 24 * s}, lc);
+        std::string who = me ? "You" : kRivalNames[slot - 1];
+        hud.Text(who, 172 * s, y + 4 * s, 30, WHITE, Align::Left, false);
+        if (!me) hud.Text(cased(kPersonality[kRivalPers[slot - 1]]), 400 * s, y + 8 * s, 24, soft, Align::Left, false);
         if (champRound > 0 && champLast[slot] > 0) {
             std::snprintf(b, sizeof(b), "+%d", champLast[slot]);
-            hud.Text(b, 700 * s, y + 3 * s, 20, Color{120, 220, 130, 255}, Align::Left, false);
+            hud.Text(b, 590 * s, y + 8 * s, 24, me ? WHITE : soft, Align::Right, false);
         }
-        y += 42 * s;
+        std::snprintf(b, sizeof(b), "%d", champPts[slot]);
+        hud.Text(b, 664 * s, y + 2 * s, 34, WHITE, Align::Right, false);
+        y += 54 * s;
     }
-    // car and upgrades
-    Rectangle card{80 * s, y + 20 * s, 580 * s, 120 * s};
-    hud.Panel(card, Color{10, 12, 16, 200}, 0.1f);
-    hud.Text(std::string("CAR   ") + kClassNames[set.carClass % 3], card.x + 20 * s, card.y + 16 * s, 22, Color{200, 220, 255, 255}, Align::Left, false);
-    std::snprintf(b, sizeof(b), "ENGINE  LV %d  (+%d%% power)", upEngine, upEngine * 4);
-    hud.Text(b, card.x + 20 * s, card.y + 52 * s, 20, WHITE, Align::Left, false);
-    std::snprintf(b, sizeof(b), "TYRES   LV %d  (+%.1f%% grip)", upGrip, upGrip * 2.5f);
-    hud.Text(b, card.x + 20 * s, card.y + 82 * s, 20, WHITE, Align::Left, false);
+    // the car and what has been done to it
+    y += 26 * s;
+    hud.Text(cased(kClassNames[set.carClass % 3]), 84 * s, y, 28, WHITE, Align::Left, false);
+    std::snprintf(b, sizeof(b), "Engine +%d%% power, tyres +%.1f%% grip", upEngine * 4, upGrip * 2.5f);
+    hud.Text(b, 84 * s, y + 38 * s, 24, soft, Align::Left, false);
     bool upgrading = !champUpgraded && champRound > 0;
     if (upgrading) {
-        hud.Text("CHOOSE AN UPGRADE FOR THE NEXT ROUND", 80 * s, H - 300 * s, 22, Color{120, 220, 130, 255});
-        DrawMenuList({"ENGINE  +4% POWER", "TYRES  +2.5% GRIP"}, champSel, 80 * s, H - 260 * s, 560 * s);
+        hud.Text("Pick one upgrade for the next round", 84 * s, H - 306 * s, 26, soft);
+        DrawMenuList({"ENGINE  +4% power", "TYRES  +2.5% grip"}, champSel, 80 * s, H - 260 * s, 560 * s);
     } else {
         std::snprintf(b, sizeof(b), "START ROUND %d", round + 1);
         DrawMenuList({b, "QUIT CHAMPIONSHIP"}, champSel, 80 * s, H - 260 * s, 560 * s);
@@ -4049,24 +4077,140 @@ void Game::DrawChampionship() {
     (void)W;
 }
 
+// The podium stands beside the road next to the player's car, facing back down the stage.
+Matrix Game::PodiumFrame() const {
+    const TrackSample& ts = world.Sample((int)(30.0f / world.SampleSpacing()));
+    Vector3 c = Vector3Add(ts.pos, Vector3Scale(ts.right, 1.9f));
+    c.y = std::max(world.Height(c.x, c.z), ts.pos.y);
+    return MatrixMultiply(MatrixRotateY(std::atan2(ts.tan.x, ts.tan.z)), MatrixTranslate(c.x, c.y, c.z));
+}
+
+void Game::BuildPodium() {
+    MeshBuilder mb, gb;
+    Matrix id = MatrixIdentity();
+    const Color dark = Rgb(26, 28, 32), step = Rgb(214, 215, 213), orange = Rgb(236, 74, 36);
+    const float hs[3] = {0.62f, 0.92f, 0.40f};
+    for (int k = 0; k < 3; ++k) {
+        float x = (k - 1) * -1.42f;  // seen from the front: second on the left, third on the right
+        mb.Box({x, hs[k] * 0.5f - 0.6f, 0}, {0.70f, hs[k] * 0.5f + 0.6f, 0.66f}, dark, &id);
+        mb.Box({x, hs[k] + 0.02f, 0}, {0.72f, 0.025f, 0.69f}, step, &id);
+        mb.Box({x, hs[k] - 0.035f, 0.675f}, {0.70f, 0.03f, 0.012f}, orange, &id);
+        SignText(mb, id, std::to_string(k == 1 ? 1 : k == 0 ? 2 : 3), x, hs[k] * 0.5f - 0.03f, 0.668f, std::min(0.42f, hs[k] * 0.62f), Rgb(238, 238, 234));
+    }
+    // sponsor wall on a tube frame
+    mb.Box({0, 1.75f, -1.35f}, {3.3f, 1.45f, 0.04f}, dark, &id);
+    mb.Box({0, 0.24f, -1.33f}, {3.3f, 0.05f, 0.05f}, orange, &id);
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 4; ++c) {
+            float x = -2.35f + c * 1.6f + (r & 1 ? 0.3f : -0.1f), y = 0.62f + r * 0.72f;
+            SignText(mb, id, (r + c) & 1 ? "DUSTLINE" : "RALLY CHAMPIONSHIP", x, y, -1.305f, (r + c) & 1 ? 0.2f : 0.1f, (r + c) & 1 ? Rgb(236, 236, 232) : Rgb(236, 110, 72));
+        }
+    for (int e = -1; e <= 1; e += 2) {
+        mb.Cylinder({e * 3.36f, -0.8f, -1.35f}, {e * 3.36f, 3.3f, -1.35f}, 0.05f, 0.05f, 10, Rgb(150, 153, 158), false, true);
+        mb.Cylinder({e * 3.36f, 2.6f, -1.35f}, {e * 3.36f, -0.6f, -2.6f}, 0.03f, 0.03f, 8, Rgb(150, 153, 158), false, true);
+    }
+    mb.Cylinder({-3.36f, 3.25f, -1.35f}, {3.36f, 3.25f, -1.35f}, 0.05f, 0.05f, 10, Rgb(150, 153, 158), false, true);
+    podiumMesh = mb.Build();
+    // the cup, turned on a lathe: foot, stem, bowl, two handles
+    static const Vector2 prof[] = {{0.075f, 0.0f}, {0.075f, 0.03f}, {0.03f, 0.05f}, {0.018f, 0.10f}, {0.03f, 0.14f}, {0.075f, 0.18f}, {0.105f, 0.25f}, {0.118f, 0.34f}, {0.122f, 0.36f}};
+    Color gold{232, 176, 74, 254};
+    for (int i = 0; i + 1 < 9; ++i) gb.Cylinder({0, prof[i].y, 0}, {0, prof[i + 1].y, 0}, prof[i].x, prof[i + 1].x, 24, gold, i == 0, false);
+    for (int e = -1; e <= 1; e += 2)
+        for (int k = 0; k < 8; ++k) {
+            float a0 = -1.3f + k * 0.34f, a1 = a0 + 0.34f;
+            gb.Cylinder({e * (0.09f + std::cos(a0) * 0.07f), 0.27f + std::sin(a0) * 0.08f, 0}, {e * (0.09f + std::cos(a1) * 0.07f), 0.27f + std::sin(a1) * 0.08f, 0}, 0.009f, 0.009f, 6, gold, false, true);
+        }
+    cupMesh = gb.Build();
+}
+
+void Game::DrawPodiumScene() {
+    if (!podiumMesh.vboId) BuildPodium();
+    Matrix P = PodiumFrame();
+    rend.SetPhotoProps(false);
+    rend.Draw(podiumMesh, MatKind::Prop, P);
+    std::vector<int> order = ChampOrder();
+    const float hs[3] = {0.92f, 0.62f, 0.40f}, xs[3] = {0.0f, 1.42f, -1.42f};
+    static const Color skins[6] = {Rgb(214, 170, 136), Rgb(236, 196, 160), Rgb(222, 178, 142), Rgb(112, 76, 52), Rgb(228, 186, 150), Rgb(190, 142, 104)};
+    static const Color hairs[6] = {Rgb(40, 30, 24), Rgb(150, 112, 70), Rgb(70, 46, 30), Rgb(20, 17, 16), Rgb(96, 66, 42), Rgb(28, 22, 20)};
+    static const int models[6] = {kManA, kManB, kWomanTail, kManBald, kManA, kWomanLong};
+    int nl = (int)Liveries().size();
+    for (int place = 0; place < 3; ++place) {
+        int slot = order[place];
+        Color suit = slot == 0 ? Liveries()[set.livery].body : Liveries()[(set.livery + slot) % nl].body;
+        HumanLook L;
+        L.skin = skins[slot % 6]; L.hair = hairs[slot % 6]; L.model = models[slot % 6];
+        L.top = L.legs = ColorMix(suit, Rgb(30, 32, 36), 0.18f);  // race overalls
+        L.shoes = Rgb(24, 24, 26); L.trim = Rgb(236, 236, 232);
+        HumanPose q;
+        float t = time + place * 2.1f, bounce = std::max(0.0f, std::sin(t * 5.2f));
+        q.headYaw = std::sin(t * 0.6f) * 0.22f;
+        q.legPitch[0] = 0.03f; q.legPitch[1] = -0.03f;
+        if (place == 0) {          // the cup held high in both hands
+            for (int e = 0; e < 2; ++e) { q.armPitch[e] = 2.72f + 0.10f * std::sin(t * 3.0f); q.armRoll[e] = 0.02f; q.elbow[e] = 0.30f; }
+            q.bob = bounce * 0.03f;
+        } else if (place == 1) {   // waving
+            q.armPitch[1] = 0.25f; q.armRoll[1] = 2.35f + 0.22f * std::sin(t * 6.0f); q.elbow[1] = 0.45f;
+            q.armPitch[0] = 0.06f; q.elbow[0] = 0.25f;
+        } else {                   // clapping
+            float c = 0.5f + 0.5f * std::sin(t * 11.0f);
+            for (int e = 0; e < 2; ++e) { q.armPitch[e] = 0.62f; q.armRoll[e] = -0.02f + 0.14f * c; q.elbow[e] = 1.35f; }
+        }
+        PosedPerson& f = podiumFig[place];
+        if (!PosePerson(f, MatrixIdentity(), L, q, 3)) continue;
+        Mesh& m = podiumMan[place];
+        const int n = (int)f.pos.size();
+        if (m.vboId && m.vertexCount != n) { UnloadMesh(m); m = Mesh{}; }
+        if (!m.vboId) {
+            m.vertexCount = n;
+            m.triangleCount = (int)f.idx->size() / 3;
+            m.vertices = (float*)MemAlloc(sizeof(float) * 3 * n);
+            m.normals = (float*)MemAlloc(sizeof(float) * 3 * n);
+            m.texcoords = (float*)MemAlloc(sizeof(float) * 2 * n);
+            m.colors = (unsigned char*)MemAlloc(4 * n);
+            m.indices = (unsigned short*)MemAlloc((unsigned)(f.idx->size() * 2));
+            std::memcpy(m.indices, f.idx->data(), f.idx->size() * 2);
+            UploadMesh(&m, true);
+        }
+        UpdateMeshBuffer(m, 0, f.pos.data(), n * (int)sizeof(Vector3), 0);
+        UpdateMeshBuffer(m, 2, f.nrm.data(), n * (int)sizeof(Vector3), 0);
+        UpdateMeshBuffer(m, 3, f.col.data(), n * 4, 0);
+        Matrix at = MatrixMultiply(MatrixTranslate(xs[place], hs[place] + 0.045f, 0.05f), P);
+        rend.SetMaterialTags(true);
+        rend.Draw(m, MatKind::Prop, at);
+        if (place == 0) {
+            Vector3 c = Vector3Lerp(f.hands.hand[0], f.hands.hand[1], 0.5f);
+            rend.Draw(cupMesh, MatKind::Prop, MatrixMultiply(MatrixTranslate(c.x, c.y - 0.10f, c.z), at));
+        }
+        rend.SetMaterialTags(false);
+    }
+    rend.SetPhotoProps(true);
+}
+
 void Game::UpdatePodium(float dt) {
+    if (time - podiumSeen > 0.5f) {
+        // the car is parked up beside the podium, nose towards the photographers
+        const TrackSample& ts = world.Sample((int)(30.0f / world.SampleSpacing()));
+        Vector3 p = Vector3Add(Vector3Subtract(ts.pos, Vector3Scale(ts.right, 2.9f)), Vector3Scale(ts.tan, 0.4f));
+        p.y = world.Height(p.x, p.z) + 0.62f;
+        car.Reset(p, FlatNorm(Vector3Add(ts.tan, Vector3Scale(ts.right, 0.35f))));
+        lastIdx = world.FindNearest(car.pos, -1, -1);
+    }
+    podiumSeen = time;
     CarInput in;
-    in.brake = 0.6f;
-    in.steer = ai.Drive(car, world).steer;
+    in.brake = 1.0f;
+    in.handbrake = 1.0f;
     StepCar(in, dt);
-    TrackProgress();
     car.impact = 0;
     {
-        // look up the open road past the car, where the sky has room for the fireworks
-        const TrackSample& ts = world.Sample(lastIdx);
-        Vector3 want = Vector3Add(Vector3Add(Vector3Subtract(car.pos, Vector3Scale(ts.tan, 9.0f)), Vector3Scale(ts.right, 2.5f)), {0, 2.2f, 0});
-        want.y = std::max(want.y, world.Height(want.x, want.z) + 1.5f);
-        cam.position = Vector3Lerp(cam.position, want, Sat(dt * 3.0f));
-        cam.target = Vector3Add(Vector3Add(car.pos, Vector3Scale(ts.tan, 12.0f)), {0, 5.0f, 0});
+        Matrix P = PodiumFrame();
+        float sway = std::sin(time * 0.22f);
+        cam.position = Vector3Transform({0.9f + sway * 0.9f, 1.55f, 7.6f}, P);
+        cam.position.y = std::max(cam.position.y, world.Height(cam.position.x, cam.position.z) + 0.8f);
+        cam.target = Vector3Transform({0.75f, 1.75f, 0}, P);
         cam.up = {0, 1, 0};
-        cam.fovy = 60;
+        cam.fovy = 44;
     }
-    Fireworks(dt, Vector3Add(car.pos, Vector3Scale(world.Sample(lastIdx).tan, 45.0f)));
+    Fireworks(dt, Vector3Add(car.pos, Vector3Scale(world.Sample(lastIdx).tan, -45.0f)));
     float s = hud.Scale();
     int tap = TapIndex(1, 80 * s, GetScreenHeight() - 140 * s, 420 * s);
     if (Confirm() || Back() || tap >= 0) {
@@ -4081,35 +4225,27 @@ void Game::UpdatePodium(float dt) {
 void Game::DrawPodium() {
     float s = hud.Scale();
     float W = (float)GetScreenWidth(), H = (float)GetScreenHeight();
-    DrawRectangleGradientV(0, (int)(H * 0.45f), (int)W, (int)(H * 0.55f), Color{0, 0, 0, 0}, Color{0, 0, 0, 220});
+    DrawRectangleGradientV(0, 0, (int)W, (int)(H * 0.3f), Color{8, 11, 13, 190}, Color{8, 11, 13, 0});
+    DrawRectangleGradientV(0, (int)(H * 0.7f), (int)W, (int)(H * 0.3f) + 1, Color{8, 11, 13, 0}, Color{8, 11, 13, 200});
     std::vector<int> order = ChampOrder();
     bool won = order[0] == 0;
-    float pulse = 0.8f + 0.2f * std::sin(time * 4.0f);
-    hud.Text(won ? "CHAMPION!" : "SEASON COMPLETE", W * 0.5f, 60 * s, 76, WithAlpha(won ? Color{255, 210, 70, 255} : WHITE, pulse), Align::Center);
+    hud.Text(set.retro ? (won ? "CHAMPION" : "SEASON COMPLETE") : (won ? "Champion" : "Season complete"), 80 * s, 40 * s, 84, WHITE);
     int myPos = 1;
     for (size_t i = 0; i < order.size(); ++i) if (order[i] == 0) myPos = (int)i + 1;
     char b[96];
-    std::snprintf(b, sizeof(b), "You finished the championship P%d with %d points", myPos, champPts[0]);
-    hud.Text(b, W * 0.5f, 150 * s, 26, Color{230, 230, 230, 255}, Align::Center);
-    // podium blocks: 2nd, 1st, 3rd
-    const int place[3] = {1, 0, 2};
-    const float heights[3] = {150, 210, 110};
-    float bw = 250 * s, base = H - 190 * s;
-    int nl = (int)Liveries().size();
-    for (int k = 0; k < 3; ++k) {
-        int idx = place[k];
-        int slot = order[idx];
-        float x = W * 0.5f + (k - 1) * (bw + 16 * s) - bw * 0.5f;
-        float h = heights[k] * s;
-        Color top = idx == 0 ? Color{230, 190, 60, 255} : idx == 1 ? Color{200, 205, 215, 255} : Color{200, 130, 70, 255};
-        DrawRectangleGradientV((int)x, (int)(base - h), (int)bw, (int)h, top, ColorScale(top, 0.45f));
-        std::snprintf(b, sizeof(b), "%d", idx + 1);
-        hud.Text(b, x + bw * 0.5f, base - h + 14 * s, 64, Color{30, 26, 20, 255}, Align::Center, false);
-        Color lc = slot == 0 ? Liveries()[set.livery].body : Liveries()[(set.livery + slot) % nl].body;
-        DrawRectangle((int)(x + bw * 0.5f - 40 * s), (int)(base - h - 70 * s), (int)(80 * s), (int)(8 * s), lc);
-        hud.Text(slot == 0 ? "YOU" : kRivalNames[slot - 1], x + bw * 0.5f, base - h - 56 * s, 26, WHITE, Align::Center);
-        std::snprintf(b, sizeof(b), "%d PTS", champPts[slot]);
-        hud.Text(b, x + bw * 0.5f, base - h - 26 * s, 20, Color{255, 220, 140, 255}, Align::Center);
+    static const char* kNth[6] = {"first", "second", "third", "fourth", "fifth", "sixth"};
+    std::snprintf(b, sizeof(b), "You finished %s with %d points", kNth[std::clamp(myPos - 1, 0, 5)], champPts[0]);
+    hud.Text(b, 84 * s, 132 * s, 28, Color{232, 233, 229, 235});
+    // the final table, bottom right
+    float tx = W - 560 * s, ty = H - (56 + 46 * order.size()) * s;
+    for (size_t i = 0; i < order.size(); ++i) {
+        int slot = order[i];
+        float y = ty + i * 46 * s;
+        if (slot == 0) hud.Slab(Rectangle{tx - 14 * s, y - 4 * s, 510 * s, 42 * s}, Hud::kSignal);
+        hud.Text(std::to_string(i + 1), tx + 8 * s, y, 32, WHITE);
+        hud.Text(slot == 0 ? "You" : kRivalNames[slot - 1], tx + 60 * s, y + 3 * s, 28, WHITE);
+        std::snprintf(b, sizeof(b), "%d", champPts[slot]);
+        hud.Text(b, tx + 470 * s, y, 32, WHITE, Align::Right);
     }
     DrawMenuList({"MAIN MENU"}, 0, 80 * s, H - 140 * s, 420 * s);
 }
@@ -4584,6 +4720,7 @@ void Game::UpdateFreeRoam(float dt) {
         }
     } else {
         CarInput in = opts.autotest > 0 ? ai.Drive(car, world) : ReadDriveInput();
+        if (opts.autotest > 0 && fr.InsideGarage(car.pos, 2.5f)) { in = CarInput{}; in.throttle = 0.45f; }  // straight out of the door
         if (touchMode && opts.autotest <= 0) in = ReadTouchInput(in);
         if (touchPressed(6)) pausePressed = true;
         if (IsKeyPressed(KEY_C) || touchPressed(7) || (PadOk() && IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_UP))) {
