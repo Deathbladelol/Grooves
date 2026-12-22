@@ -94,7 +94,9 @@ const QNAME = ['Full', 'High', 'Medium', 'Low'];
 const OFF = k => !!FXOFF[k] || QUAL.tier >= (QT[k] || 9);
 function qualityTick(renderMs) {
   if (SET.qual !== 'auto' && SET.qual != null && QNAME[+SET.qual]) { QUAL.tier = +SET.qual; return; }
-  const now = performance.now(), d = now - QUAL.last; QUAL.last = now; if (!running || paused || d <= 0 || d > 120) return;
+  const now = performance.now(); let d = now - QUAL.last; QUAL.last = now; if (!running || paused || d <= 0) { QUAL.lag = 0; return; }
+  // one very late frame is a hiccup (another tab, a save); several in a row mean the machine cannot keep up
+  if (d > 120) { QUAL.lag = d < 1500 ? (QUAL.lag || 0) + 1 : 0; if (QUAL.lag < 4) return; d = 120; } else QUAL.lag = 0;
   QUAL.ema += (d - QUAL.ema) * .05; QUAL.cost += (renderMs - QUAL.cost) * .05;
   if (QUAL.ema > 21.5 && SET.shadows) { QUAL.bad += d; QUAL.good = 0; if (QUAL.bad > (QUAL.tier ? 2000 : 1200) && QUAL.tier < 3) { QUAL.tier++; QUAL.bad = 0; QUAL.ema = 16.7; } }
   else if (QUAL.ema < 18 && QUAL.cost < 5) { QUAL.good += d; QUAL.bad = 0; if (QUAL.good > 10000 && QUAL.tier > 0) { QUAL.tier--; QUAL.good = 0; } }

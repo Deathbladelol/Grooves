@@ -133,7 +133,7 @@ function* genWorld() {
     if (gy % 300 < 10) yield .8 + gy / WH * .15;
   }
   prop('hut', O.x + 4, O.y + 70, O.y + 104); prop('arcade', ARC.x, ARC.y, ARC.y); prop('casino', CAS.x, CAS.y, CAS.y);
-  stamp('barrel', O.x + 41, O.y + 82); stamp('barrelw', O.x + 41, O.y + 92); stamp('crate', O.x + 49, O.y + 95);
+  prop('barrel', O.x + 51, O.y + 83, O.y + 92); prop('barrelw', O.x + 41, O.y + 91, O.y + 100); prop('crate', O.x + 50, O.y + 96, O.y + 105);
   let dy = O.y + 186; while (dy < WH - 40 && tAt(O.x + 64, dy) >= 3) dy++;
   stamp('dock', O.x + 58, dy - 6); DOCK = { x0: O.x + 58, x1: O.x + 70, y0: dy - 8, y1: dy + 34 };
   // shipwrecks around every island's shore
@@ -1497,6 +1497,9 @@ function darkness(alpha, lights, ox, oy) {
   ctx.globalCompositeOperation = 'lighter';
   for (const L of lights) if (L[3] && vis(L)) glow(ctx, L[0] + ox, L[1] + oy, L[2] * .45, [[0, `rgba(${LCOL[L[3]]},${.16 * alpha / .76})`], [1, `rgba(${LCOL[L[3]]},0)`]]);
   ctx.restore();
+  nightEyes(ox, oy);
+}
+function nightEyes(ox, oy) {
   ctx.save(); ctx.translate(ox, oy);
   for (const z of G.zs) { const e = z._e; if (!e) continue; for (const [x, y] of (e.r && e.r.img && e.r.img.eyes || [])) { if (e.water && y > 6) continue; px(e.r.dx + x, e.r.dy + y + (e.water ? S[z.type].o.h - 7 : 0), '#ff5a5f'); } }
   ctx.restore();
@@ -1590,15 +1593,15 @@ function render() {
     for (const b of G.builds) if (b.layer === 1 && vis(b.x, b.y)) L.push([b.y + 8, () => at('torch', b.x + 4, b.y - 2)]);
     for (const b of G.bags) if (b.layer === 1 && vis(b.x, b.y)) L.push([b.y, () => ctx.drawImage(P.bag, b.x - 4, b.y - 7)]);
     templeCave(L); cavesDraw(L); wkHoldDraw(L); lootDraw(L); hitDraw(L); drawZombies(L, 1); drawPlayer(L);
-    L.sort((a, b) => a[0] - b[0]).forEach(f => f[1]());
+    drawSorted(L);
     for (const q of G.parts) if (q.layer === 1) px(q.x, q.y, q.col);
     bossFx(1);
     const bobY = Math.floor(time * 2) % 2;
     for (const c of G.cchests) if (vis(c.x, c.y)) at('b_ex', c.x, c.y - 12 - bobY);
     drawShots(1); drawFx(1); xDrawTop(1); drawCursor();
     ctx.restore();
-    const lights = [[p.x, p.y - 6, (G.tools.lantern ? 56 : 30) * (G.relics.owl ? 1.5 : 1) * armLight()], ...(G.flare && G.flare.layer === 1 ? [[G.flare.x, G.flare.y, 40]] : []), ...(G.build ? [[G.cur.x, G.cur.y, 26]] : []), ...G.holes.map(h => [h.cx, h.cy - 6, 20]), ...G.builds.filter(b => b.layer === 1).map(b => [b.x + 4, b.y, 34]), ...caveLights()];
-    templeLights(lights); caveMobLights(lights); smCaveLights(lights); lootLights(lights); darkness(.93, lights, ox, oy); caveEyes(ox, oy);
+    const lights = [[p.x, p.y - 6, (G.tools.lantern ? 56 : 30) * (G.relics.owl ? 1.5 : 1) * armLight(), undefined, 8, G.tools.lantern ? 'warm' : 'dim'], ...(G.flare && G.flare.layer === 1 ? [[G.flare.x, G.flare.y, 40, undefined, 6, 'red']] : []), ...(G.build ? [[G.cur.x, G.cur.y, 26, undefined, 10, 'white']] : []), ...G.holes.map(h => [h.cx, h.cy - 6, 20, undefined, 20, 'sky']), ...G.builds.filter(b => b.layer === 1).map(b => [b.x + 4, b.y, 34, undefined, 12, 'fire']), ...caveLights()];
+    templeLights(lights); caveMobLights(lights); smCaveLights(lights); lootLights(lights); mateLight(lights); if (!llNight(1, lights, ox, oy)) darkness(.93, lights, ox, oy); caveEyes(ox, oy);
   } else {
     const c0 = Math.max(0, Math.floor(camX / CHK)), c1 = Math.min(Math.ceil(WW / CHK) - 1, Math.floor((camX + VW) / CHK)), r0 = Math.max(0, Math.floor(camY / CHK)), r1 = Math.min(Math.ceil(WH / CHK) - 1, Math.floor((camY + VH) / CHK));
     for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) ctx.drawImage(chunkCanvas(cx, cy), cx * CHK, cy * CHK, CHK, CHK);
@@ -1616,6 +1619,7 @@ function render() {
       else if (s.kind === 'stone') L.push([s.y + 8, () => wBox('swall' + st, s.x, s.y) || ctx.drawImage(STONEW[st], s.x - 1, s.y - 3)]);
       else if (s.kind === 'gate') L.push([s.y + 8, () => ctx.drawImage(GATEB[st], s.x - 1, s.y - 3)]);
       else if (s.kind === 'stake') L.push([s.y + 8, () => at('f' + st, s.x, s.y - 2)]);
+      else if (s.kind === 'campgate' && campGate(s, st, L)) {} // the front gate opens by itself
       else L.push([s.y + 10, () => drawFence(s, st) || at((s.gate ? 'g' : 'f') + st, s.x + (s.gate ? 3 : 0), s.y)]);
     });
     buildGrid.query(camX - 24, camY - 30, camX + VW + 24, camY + VH + 30, b => { if (b.layer !== 0) return;
@@ -1629,7 +1633,7 @@ function render() {
     });
     for (const g of G.gold) if (vis(g.x, g.y)) L.push([g.y + 6, () => at('goldchest', g.x, g.y)]);
     for (const b of G.bags) if (b.layer === 0 && vis(b.x, b.y)) L.push([b.y, () => ctx.drawImage(P.bag, b.x - 4, b.y - 7)]);
-    for (const f of G.flot) if (vis(f.x, f.y)) { const bob = Math.floor(time * 1.5 + f.ph) % 2; ctx.drawImage(P.barrel, Math.round(f.x - 4), Math.round(f.y - 4 + bob)); px(f.x - 5, f.y + 2, '#eef9fb'); px(f.x + 4, f.y + 2, '#eef9fb'); }
+    for (const f of G.flot) if (vis(f.x, f.y)) { const bob = Math.floor(time * 1.5 + f.ph) % 2; if (wPivot('barrelf', f.x, f.y + 1, Math.floor(time * 3 + f.ph * 4) % 4)) continue; ctx.drawImage(P.barrel, Math.round(f.x - 4), Math.round(f.y - 4 + bob)); px(f.x - 5, f.y + 2, '#eef9fb'); px(f.x + 4, f.y + 2, '#eef9fb'); }
     if (G.boat && vis(G.boat.x, G.boat.y)) L.push([G.boat.y, () => drawBoat(G.boat.x, G.boat.y, G.boat.k, G.boat.face, null)]);
     L.push([O.y + 169, () => at('torch', O.x + 55, O.y + 164)], [O.y + 169, () => at('torch', O.x + 72, O.y + 164)]);
     L.push([FIRE.y + 1, () => { at('fire', O.x + 58, O.y + 128); at('flame' + (Math.floor(time * 6) % 2), O.x + 56, O.y + 123); }]);
@@ -1641,7 +1645,7 @@ function render() {
       else if (n.hp > 0 && (n.k === 'fiber' || n.k === 'berry')) L.push([n.y + 3, () => swayAt(n.k === 'fiber' ? 'fibergrass' : 'berry', n.x + sh - (n.k === 'fiber' ? 3 : 0), n.y, n.k === 'fiber' ? 1.6 : .7)]);
       else if (n.hp > 0) L.push([n.y + 3, () => at(n.k === 'rock' ? 'bigrock' : n.k === 'fiber' ? 'fibergrass' : n.k, n.x + sh - (n.k === 'rock' ? 5 : n.k === 'fiber' ? 3 : n.k === 'pebble' ? 2 : 0), n.y - (n.k === 'rock' ? 3 : 0))]);
     });
-    for (const c of G.crates) if (vis(c.x, c.y)) L.push([c.y + 8, () => at('crate', c.x, c.y)]);
+    for (const c of G.crates) if (vis(c.x, c.y)) L.push([c.y + 8, () => c.chest && wBox('wchest', c.x, c.y) || at('crate', c.x, c.y)]);
     for (const n of G.npcs) if (vis(n.x, n.y)) L.push([n.y, () => { if (OUTFIT[n.spr]) drawPerson(n, n.spr, n.x, n.y); else if (!(n.spr === 'elder' && drawElder(n)) && !castDraw(n, n.spr, n.x, n.y)) feet8(n.spr, n.x, n.y, heading(n)); }]);
     for (const m of G.members) if (!m.aboard && vis(m.x, m.y)) L.push([m.y, () => { if (m.inv > 0 && Math.floor(time * 20) % 2) return; if (crDraw(m)) return; feet8(ROLES[m.role].spr, m.x, m.y - (m.moving ? Math.floor(m.moving * 8) % 2 : 0), heading(m)); }]);
     xDrawWorld(L); drawZombies(L, 0); drawPlayer(L);
@@ -1661,17 +1665,17 @@ function render() {
     if (!night && Math.hypot(p.x - HUTDOOR.x, p.y - HUTDOOR.y) < 22) at('coin', HUTDOOR.x - 2, HUTDOOR.y + 1 - bobY);
     drawCursor();
     ctx.restore();
-    { const t0 = performance.now(); atmosphere(ox, oy); PROF.atm += performance.now() - t0; }
+    { const t0 = performance.now(); atmosphere(ox, oy); llDay(); PROF.atm += performance.now() - t0; }
     if (G.dark > 0) {
       const fl = Math.sin(time * 9) * 1.2;
-      const lights = [[FIRE.x, FIRE.y - 4, 44 + fl * 1.5, 'fire'], [O.x + 55, O.y + 162, 20 + fl, 'fire'], [O.x + 72, O.y + 162, 20 - fl, 'fire'], [p.x, p.y - 6, (G.tools.lantern ? 50 : 20) * (G.relics.owl ? 1.6 : 1) * armLight(), G.tools.lantern ? 'warm' : null]];
-      for (const b of G.builds) if (b.layer === 0 && (b.kind === 'torch' || b.kind === 'tower' || b.kind === 'bonfire')) lights.push([b.x + (b.kind === 'bonfire' ? 8 : 4), b.y + (b.kind === 'bonfire' ? 6 : 0), b.kind === 'torch' ? 30 + fl : b.kind === 'bonfire' ? 58 + fl * 1.5 : 18, b.kind === 'tower' ? 'warm' : 'fire']);
-      for (const s of ISLES) if (s.lh) lights.push([s.lh.x, s.lh.y - 43, 54 + fl, 'warm'], [s.lh.x + Math.cos(time) * 60, s.lh.y - 30 + Math.sin(time) * 30, 24, 'white']);
-      lights.push([ARC.x, ARC.y - 12, 22 + fl, 'arc'], [CAS.x, CAS.y - 12, 22 - fl, 'cas']);
+      const lights = [[FIRE.x, FIRE.y - 4, 44 + fl * 1.5, 'fire'], [O.x + 55, O.y + 162, 20 + fl, 'fire', 15], [O.x + 72, O.y + 162, 20 - fl, 'fire', 15], [p.x, p.y - 6, (G.tools.lantern ? 50 : 20) * (G.relics.owl ? 1.6 : 1) * armLight(), G.tools.lantern ? 'warm' : null]];
+      for (const b of G.builds) if (b.layer === 0 && (b.kind === 'torch' || b.kind === 'tower' || b.kind === 'bonfire')) lights.push([b.x + (b.kind === 'bonfire' ? 8 : 4), b.y + (b.kind === 'bonfire' ? 6 : 0), b.kind === 'torch' ? 30 + fl : b.kind === 'bonfire' ? 58 + fl * 1.5 : 18, b.kind === 'tower' ? 'warm' : 'fire', b.kind === 'bonfire' ? 6 : b.kind === 'torch' ? 12 : 18]);
+      for (const s of ISLES) if (s.lh) lights.push([s.lh.x, s.lh.y - 43, 54 + fl, 'warm', 43], [s.lh.x + Math.cos(time) * 60, s.lh.y - 30 + Math.sin(time) * 30, 24, 'white']);
+      lights.push([ARC.x, ARC.y - 12, 22 + fl, 'arc', 14], [CAS.x, CAS.y - 12, 22 - fl, 'cas', 14]);
       if (G.flare && G.flare.layer === 0) lights.push([G.flare.x, G.flare.y, 48 + fl * 2, 'red']);
       if (G.build) lights.push([G.cur.x, G.cur.y, 32, 'white']);
       xLights(lights, fl);
-      darkness(nightAlpha() * G.dark, lights, ox, oy);
+      if (llNight(G.dark, lights, ox, oy)) nightEyes(ox, oy); else darkness(nightAlpha() * G.dark, lights, ox, oy);
       ctx.save(); ctx.translate(ox, oy); at('flame' + (Math.floor(time * 6) % 2), O.x + 56, O.y + 123); ctx.restore();
     }
   }
@@ -2518,10 +2522,11 @@ Object.assign(WSPEC, {"farm_trough":[1,36,16,0,18,12,"t"],"farm_troughf":[1,36,1
 // shipwrecks and their holds
 Object.assign(WSPEC, {"hd_sloop":[1,227,85,0,105,53,"t"],"hd_sloop_rail":[1,208,49,0,104,16,"t"],"hd_sloop_mast":[1,53,52,0,21,48,"t"],"hd_hauler":[1,294,117,0,147,81,"t"],"hd_hauler_rail":[1,292,53,0,146,16,"t"],"hd_hauler_mast":[1,65,62,0,8,58,"t"],"hd_galleon":[1,387,123,0,179,83,"t"],"hd_galleon_rail":[1,356,69,0,178,27,"t"],"hd_galleon_mast":[1,85,88,0,42,83,"t"],"hd_crate":[1,16,21,0,8,17,"t"],"hd_stack":[1,35,31,0,15,26,"t"],"hd_barrels":[1,23,21,0,11,15,"t"],"hd_loot":[1,16,21,0,8,17,"t"],"hd_looto":[1,27,18,0,8,11,"t"],"hd_chest":[1,24,22,0,12,17,"t"],"hd_chesto":[1,24,29,0,12,24,"t"],"hd_lamp":[1,10,20,0,5,35,"t"],"hd_ladder":[1,14,49,0,7,47,"t"],"hd_bunk":[1,30,32,0,15,27,"t"],"hd_cannon":[1,27,23,0,8,16,"t"],"hd_table":[1,30,25,0,15,20,"t"],"hd_bones":[1,23,12,0,10,7,"t"],"hd_hold0":[1,416,208,0,0,0,"t"],"hd_hold1":[1,512,240,0,0,0,"t"],"hd_hold2":[1,576,272,0,0,0,"t"]});
 Object.assign(WSPEC, {"bush_frost":[1,30,20,0,15,16,"b",[-7,-5,15,11]],"bush_iron":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"bush_light":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"bush_jungle":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"bush_palm":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"bush_reef":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"beacon_palm":[1,26,45,0,13,39,"p"],"beacon_frost":[1,30,47,0,15,39,"p"],"beacon_iron":[1,28,50,0,14,43,"p"],"beacon_jungle":[1,25,44,0,12,39,"p"],"beacon_reef":[1,32,45,0,16,39,"p"],"lighthouse":[1,52,116,0,26,107,"p"],"lighthouseon":[1,52,116,0,26,107,"p"],"tiki":[1,20,38,0,10,35,"p"],"spire":[1,21,35,0,10,29,"p"],"pillar":[1,17,35,0,8,32,"p"],"pillarOn":[1,17,35,0,8,32,"p"],"pillarHi":[1,17,35,0,8,32,"p"],"grave":[1,20,27,0,10,22,"p"],"clam":[1,50,41,0,25,30,"p"],"idol":[1,46,64,0,23,55,"p"],"ribs":[1,89,39,0,46,29,"p"],"iceberg":[1,56,60,0,28,49,"p"],"vent":[1,51,35,0,26,25,"p"],"columns":[1,45,50,0,22,39,"p"],"shrooms":[1,53,55,0,27,47,"p"],"serpent":[1,49,52,0,26,46,"p"],"anchor":[1,48,57,0,23,48,"p"],"coral":[1,52,38,0,27,28,"p"],"figure":[1,54,48,0,27,39,"p"],"lamptree":[1,50,57,0,25,50,"p"],"keeper":[1,32,56,0,16,50,"p"],"gp_palm":[1,19,8,0,10,5,"p"],"gp_palm2":[1,18,10,0,9,8,"p"],"gp_frost":[1,23,11,0,12,6,"p"],"gp_frost2":[1,12,12,0,6,8,"p"],"gp_iron":[1,20,11,0,10,7,"p"],"gp_iron2":[1,18,14,0,9,11,"p"],"gp_jungle":[1,20,13,0,10,11,"p"],"gp_jungle2":[1,18,16,0,10,13,"p"],"gp_reef":[1,19,13,0,10,10,"p"],"gp_reef2":[1,20,9,0,10,5,"p"],"gp_light":[1,16,14,0,8,10,"p"],"gp_light2":[1,14,18,0,7,14,"p"],"n_coconut":[1,24,18,0,12,14,"p"],"n_ice":[1,18,23,0,9,18,"p"],"n_obsidian":[1,22,21,0,11,16,"p"],"n_glyph":[1,20,22,0,10,18,"p"],"n_salvage":[1,24,16,0,12,13,"p"],"n_lily":[1,21,20,0,11,17,"p"],"snowtree":[1,40,59,0,19,55,"t"],"snowtree2":[1,40,54,0,20,50,"t"],"snowtree3":[1,40,64,0,20,60,"t"],"ashtree":[1,48,47,0,28,41,"t"],"ashtree2":[1,55,46,0,28,40,"t"],"ashtree3":[1,50,47,0,28,41,"t"],"ghosttree":[1,41,58,0,21,52,"t"],"ghosttree2":[1,41,57,0,21,51,"t"],"ghosttree3":[1,41,58,0,23,52,"t"],"jtree":[1,53,55,0,26,48,"t"],"jtree_autumn":[1,53,55,0,26,48,"t"],"jtree_winter":[1,53,55,0,26,48,"t"],"jtree2":[1,53,55,0,26,48,"t"],"jtree2_autumn":[1,53,55,0,26,48,"t"],"jtree2_winter":[1,53,55,0,26,48,"t"],"jtree3":[1,52,55,0,26,48,"t"],"jtree3_autumn":[1,52,55,0,26,48,"t"],"jtree3_winter":[1,52,55,0,26,48,"t"],"choirpole":[1,22,44,0,11,38,"p"],"choirmask":[1,13,16,0,7,13,"p"],"choirwax":[1,13,19,0,7,16,"p"],"bananatree":[1,46,54,0,24,49,"t"],"bananatree2":[1,47,54,0,23,49,"t"],"bananatree3":[1,46,53,0,20,48,"t"],"windtree":[1,48,42,0,17,37,"t"],"windtree2":[1,50,42,0,18,37,"t"],"windtree3":[1,49,44,0,18,39,"t"],"berry_frost":[1,30,20,0,15,16,"b",[-7,-5,15,11]],"fibergrass_frost":[1,26,17,0,13,15,"b",[-1,-8,9,10]],"berry_iron":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"fibergrass_iron":[1,26,17,0,13,15,"b",[-1,-8,9,10]],"berry_light":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"fibergrass_light":[1,26,15,0,13,13,"b",[-1,-8,9,10]],"berry_jungle":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"fibergrass_jungle":[1,26,17,0,13,15,"b",[-1,-8,9,10]],"berry_palm":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"fibergrass_palm":[1,26,17,0,13,15,"b",[-1,-8,9,10]],"berry_reef":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"fibergrass_reef":[1,26,17,0,13,15,"b",[-1,-8,9,10]],"templeopen":[1,68,59,0,34,50,"p"],"templeshut":[1,68,59,0,34,50,"p"],"altar":[1,38,28,0,19,19,"p"],"moonstone":[1,14,17,0,7,13,"p"],"crop_corn1":[1,22,9,0,11,6,"p"],"crop_corn2":[1,22,15,0,11,12,"p"],"crop_corn3":[1,22,22,0,11,19,"p"],"crop_pumpkin1":[1,20,7,0,10,5,"p"],"crop_pumpkin2":[1,24,9,0,12,6,"p"],"crop_pumpkin3":[1,26,12,0,13,9,"p"],"crop_herb1":[1,18,8,0,9,5,"p"],"crop_herb2":[1,20,11,0,10,8,"p"],"crop_herb3":[1,22,13,0,11,10,"p"]}); // landmarks, beacons, shrines, resources, crops and island trees
+Object.assign(WSPEC, {"barrel":[1,18,26,0,9,22,"b",[-1,-1,9,10]],"barrel2":[1,18,25,0,9,21,"b",[-1,-1,9,10]],"barrel3":[1,25,25,0,12,17,"b",[-1,-1,10,10]],"barrelf":[4,30,20,3,15,14,"p"],"barrelw":[4,18,25,3,9,21,"b",[-1,-1,9,10]],"crate":[1,24,27,0,12,19,"b",[-1,-1,10,10]],"crate2":[1,26,26,0,13,19,"b",[-1,-1,10,10]],"crate3":[1,34,26,0,13,18,"b",[1,-1,10,10]],"gate0":[1,43,30,0,22,21,"p"],"gate1i":[7,42,32,0,21,30,"p"],"gate1o":[7,42,32,0,21,24,"p"],"gate2i":[7,42,32,0,21,30,"p"],"gate2o":[7,42,32,0,21,24,"p"],"wchest":[1,26,23,0,13,17,"b",[-1,-1,10,10]]}); // handoff v15
 var WART = null, WTV = null, TEXR = null, TEX = {}, WCH = new Map();
 var WMAP = { x_board: 'board', x_stash: 'stash', x_stash2: 'stash2', x_workshop: 'workshop', x_ship: 'ship', x_pyre: 'pyre', flame0: 'flame', flame1: 'flame', x_tiki: 'tiki', x_spire: 'spire', x_grave: 'grave', x_pillar: 'pillar', x_pillarOn: 'pillarOn', x_pillarHi: 'pillarHi' };
 var WSEAS = { tree: 1, tree2: 1, tree3: 1, bigtree: 1 };
-var WNOSH = { fire: 1, flame: 1, bigflame: 1, spikes: 1, hole: 1, wire: 1, cell0: 1, cell1: 1, cell2: 1, cell3: 1, dock: 1, wreck: 1, plank: 1, penfront: 0 };
+var WNOSH = { barrelf: 1, fire: 1, flame: 1, bigflame: 1, spikes: 1, hole: 1, wire: 1, cell0: 1, cell1: 1, cell2: 1, cell3: 1, dock: 1, wreck: 1, plank: 1, penfront: 0 };
 function wLoad() {
   const A = {}; let left = Object.keys(WSPEC).length;
   for (const k in WSPEC) { const [n, fw, fh] = WSPEC[k], im = new Image();
@@ -2538,6 +2543,8 @@ function wName(k, x, y) {
   if (k === 'tree') { const t = WTV || { x, y }; n = ['tree', 'tree2', 'tree3'][Math.floor(hash(Math.round(t.x) * 3 + 17, Math.round(t.y) * 5 + 3) * 2.999)]; }
   else if (ISLETREE[k]) { const t = WTV || { x, y }, v = ['tree', 'tree2', 'tree3'][Math.floor(hash(Math.round(t.x) * 3 + 17, Math.round(t.y) * 5 + 3) * 2.999)], sn = k === 'jtree' ? seasonK() : ''; n = ISLETREE[k] + v + (sn === 'winter' || sn === 'autumn' ? '_' + sn : ''); }
   else if (k === 'berry' || k === 'fibergrass') { const q = k + '_' + kindAt(x, y); if (WART[q]) return q; }
+  else if (k === 'crate' && (x || y)) { const h = hash(Math.round(x) * 3 + 5, Math.round(y) * 7 + 1), q = h < .5 ? 'crate' : h < .78 ? 'crate2' : 'crate3'; if (WART[q]) return q; }
+  else if (k === 'barrel' && (x || y)) { const q = ['barrel', 'barrel2', 'barrel3'][Math.floor(hash(Math.round(x) * 5 + 3, Math.round(y) * 3 + 11) * 2.999)]; if (WART[q]) return q; }
   else if (k === 'lighthouse') n = lit('light') ? 'lighthouseon' : k;
   else if (k === 'hut') { const h = G && G.x ? G.x.hut || 1 : 1; n = h >= 3 ? 'hut3' : h === 2 ? 'hut2' : 'hut'; }
   if (WSEAS[n]) { const s = seasonK(); if (s !== 'summer') n += '_' + s; }
@@ -2546,7 +2553,7 @@ function wName(k, x, y) {
 // draw a world sprite with image point (ix, iy) on world point (wx, wy); 3-argument drawImage so castShadows sees it
 function wDraw(n, wx, wy, ix, iy, fi = 0, flip = false) {
   const a = WART && WART[n]; if (!a) return false; const sp = WSPEC[n]; let im;
-  if (flip) { a.ff = a.ff || a.f.map(c => { const d = flipped(c); d.nosh = c.nosh; return d; }); im = a.ff[fi % sp[0]]; ix = sp[1] - ix; } else im = a.f[fi % sp[0]];
+  if (flip) { a.ff = a.ff || a.f.map(c => { const d = flipped(c); d.nosh = c.nosh; d._llf = c; return d; }); im = a.ff[fi % sp[0]]; ix = sp[1] - ix; } else im = a.f[fi % sp[0]];
   const x = Math.round((wx - ix * .5) * RS) / RS, y = Math.round((wy - iy * .5) * RS) / RS;
   ctx.save(); ctx.translate(x, y); ctx.scale(.5, .5); ctx.drawImage(im, 0, 0); ctx.restore(); return true;
 }
@@ -2913,7 +2920,7 @@ function postsDraw(L) {
   for (const o of POSTS) { if (!vis(o.x, o.y, 70)) continue; const done = postDone(o);
     for (let k = 0; k < 16; k++) { if (k === 4 || k === 5) continue; const a = k / 16 * 6.283, x = Math.round(o.x + Math.cos(a) * 34), y = Math.round(o.y + Math.sin(a) * 25); L.push([y + 8, () => at(done ? 'f1' : 'f2', x - 4, y - 8)]); }
     postDecor(o, L, done); L.push([o.y - 6, () => at('tent', o.x - 14, o.y - 12)]);
-    L.push([o.y + 14, () => { at('crate', o.x + 14, o.y + 6); at('crate', o.x + 20, o.y + 10); }]);
+    L.push([o.y + 14, () => { at('crate', o.x + 14, o.y + 6); at('barrel', o.x + 21, o.y + 11); }]);
     L.push([o.y + 18, () => { if (!wPivot('bonfire', o.x - 12, o.y + 14, 0)) at('fire', o.x - 20, o.y + 10); else if (!done) wBottom('bigflame', o.x - 12, o.y + 12.5); }]);
     L.push([o.y + 2, () => flagAt(postKind(o) === 'camp' ? o.x + 6 : o.x - 2, o.y - 2, done, G.x.posts && G.x.posts[o.id] === 2)]);
   }
@@ -3224,7 +3231,7 @@ function camHero(p, draw) {
   const h = camHC; if (h.canvas.width !== S2) h.canvas.width = h.canvas.height = S2; h.setTransform(1, 0, 0, 1, 0, 0); h.clearRect(0, 0, S2, S2); h.imageSmoothingEnabled = false;
   const own = Object.prototype.hasOwnProperty.call(ctx, 'drawImage') ? ctx.drawImage : null, M0 = ctx.getTransform(), hx = Math.round(M0.a * ix + M0.e) - S2 / 2, hy = Math.round(M0.d * iy + M0.f) - S2 * .6 | 0, dx = (x - ix) * M0.a, dy = (y - iy) * M0.d;
   ctx.save(); ctx.translate(x - ix, y - iy); p.x = ix; p.y = iy;
-  ctx.drawImage = function () { const m = ctx.getTransform(); h.setTransform(m.a, m.b, m.c, m.d, m.e - dx - hx, m.f - dy - hy); h.globalAlpha = ctx.globalAlpha; h.globalCompositeOperation = ctx.globalCompositeOperation; h.drawImage.apply(h, arguments); };
+  ctx.drawImage = function () { const m = ctx.getTransform(); h.setTransform(m.a, m.b, m.c, m.d, m.e - dx - hx, m.f - dy - hy); h.globalAlpha = ctx.globalAlpha; h.globalCompositeOperation = ctx.globalCompositeOperation; h.drawImage.apply(h, arguments); llAdd(arguments[0], arguments); };
   try { draw(); } finally { p.x = x; p.y = y; if (own) ctx.drawImage = own; else delete ctx.drawImage; ctx.restore(); }
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = true; CanvasRenderingContext2D.prototype.drawImage.call(ctx, h.canvas, hx + dx, hy + dy); ctx.restore();
 }
@@ -3297,6 +3304,202 @@ setTimeout(() => { // Settings: on or off
   const b = $('s_cam'); b.checked = SET.smoothcam !== false; b.onchange = e => camSet(e.target.checked);
 }, 0);
 XT.cam = { CAM, set: camSet, w2s: camW2S, s2w: camS2W };
+
+// ---- x_ar_yard.js ----
+// ================= the front gate opens by itself (handoff v15) =================
+// Look only: people have always been able to walk through the gate and zombies never could. Now it swings open when somebody comes
+// close, away from whoever is coming, and shuts behind them. Zombies do not open it. Every player sees their own gate move.
+var GATE = { o: 0, out: true, hold: 0, last: 0, moving: 0 };
+function gateSomeone(s) {
+  const gx = s.x + 10, gy = s.y + 6, near = q => q && !q.layer && !q.boat && !(q.hp <= 0) && Math.abs(q.x - gx) < 13 && q.y > gy - 17 && q.y < gy + 15;
+  if (near(G.p)) return G.p; const m = typeof REM !== 'undefined' && COOP.mate && REM; if (m && near(m)) return m;
+  return G.members.find(near) || G.npcs.find(near) || null;
+}
+function campGate(s, st, L) {
+  if (!WART || !WART.gate2o || !WART.gate1o || !WART.gate2i || !WART.gate1i || !WART.gate0) return false;
+  const g = GATE, dt = Math.max(0, Math.min(.05, time - g.last)); g.last = time;
+  if (!st) { g.o = 0; L.push([s.y + 10, () => wPivot('gate0', s.x + 10, s.y + 10, 0)]); return true; }
+  const q = gateSomeone(s), loud = !G.p.layer && Math.hypot(G.p.x - s.x - 10, G.p.y - s.y) < 110;
+  if (q) { if (g.o === 0) { g.out = q.y < s.y + 6; if (loud) sfx(150, .22, 'sawtooth', .014, 70); } g.hold = .4; g.moving = 1; } else if ((g.hold -= dt) <= 0) g.moving = -1;
+  const was = g.o; g.o = Math.max(0, Math.min(1, g.o + (g.moving > 0 ? dt / .42 : g.moving < 0 ? -dt / .55 : 0)));
+  if (was > 0 && g.o === 0) { g.moving = 0; if (loud) { sfx(105, .09, 'triangle', .07, -45); sfx(420, .03, 'square', .012, -120); } }
+  // 7 pictures: shut, four on the way, a little too far, settled. It shuts without the "too far" one
+  const f = g.moving > 0 ? Math.min(6, Math.floor(g.o * 6.99)) : [0, 1, 2, 3, 4, 6][Math.min(5, Math.ceil(g.o * 5))], n = 'gate' + st + (g.out ? 'o' : 'i');
+  L.push([s.y + 10, () => wPivot(n, s.x + 10, s.y + 10, f)]); return true;
+}
+XT.gate = GATE;
+
+// ---- x_as_reallight.js ----
+// ================= real light: lamps light things from their side, and things block light (handoff v16) =================
+// While the world is drawn, two small pictures are filled at 2 pixels per world unit: which way every pixel faces and how high it is
+// (LL.n), and what stands on the ground and how tall it is (LL.o). WebGL then works out each lamp on its own, with shadows, and lays
+// the light over the finished picture. Home sprites use surface maps rendered from their Blender models (world_lightmaps.png), the
+// rest get a rounded guess. Look only: who sees whom, zombies and lamps work as before.
+// Settings > Real light turns it off (SET.reallight). Without WebGL, on Medium or Low quality, or with shadows off: the old darkness().
+// A lamp is [x, y, reach, old colour, height above the ground, new colour]; the last two may be left out.
+var LL = { gl: null, cv: null, n: null, o: null, on: false, pass: false, w: 0, h: 0, lut: new WeakMap(), named: null, art: null, atlas: null, budget: 0, lights: 0, fill: .5, own: 1, ownT: 0 };
+var LLAT = {"ship":[0,0],"dock":[135,0],"hut3":[173,0],"hut":[255,0],"hut2":[337,0],"watchtower":[419,0],"bigtree_spring":[461,0],"bigtree":[534,0],"bigtree_autumn":[607,0],"bigtree_winter":[680,0],"workshop":[753,0],"palm2":[815,0],"palm":[869,0],"palm3":[919,0],"arcade":[0,100],"tree3_winter":[248,100],"tree3":[288,100],"tree3_spring":[328,100],"tree3_autumn":[368,100],"tree_winter":[408,100],"tree2_winter":[454,100],"casino":[495,100],"tree":[727,100],"tree2":[773,100],"tree_spring":[814,100],"tree2_spring":[860,100],"tree_autumn":[901,100],"tree2_autumn":[947,100],"henhouse":[988,100],"tent":[0,158],"pyre":[46,158],"sail":[84,158],"gate1i":[105,158],"gate1o":[399,158],"gate2i":[693,158],"gate2o":[0,196],"vpost2":[294,196],"penback":[306,196],"flood":[358,196],"floodOn":[374,196],"torch":[390,196],"board":[414,196],"gate0":[444,196],"bigflame":[487,196],"crate":[559,196],"cannon":[583,196],"f1":[618,196],"barrel":[636,196],"ladder":[654,196],"turret":[682,196],"crate2":[714,196],"crate3":[740,196],"f2":[774,196],"barrelw":[792,196],"barrel2":[864,196],"barrel3":[882,196],"bonfire":[907,196],"wchest":[943,196],"berry":[969,196],"stash":[0,228],"stash2":[28,228],"raft":[56,228],"bush":[94,228],"swall2":[125,228],"goldchest":[143,228],"vpost1":[172,228],"g1":[184,228],"bush_frost":[212,228],"berry_frost":[242,228],"barrelf":[272,228],"fibergrass":[392,228],"g2":[411,228],"swall1":[439,228],"wreck":[459,228],"bush_iron":[509,228],"bush_light":[539,228],"bush_jungle":[569,228],"bush_palm":[599,228],"bush_reef":[629,228],"berry_iron":[659,228],"berry_light":[689,228],"berry_jungle":[719,228],"berry_palm":[749,228],"berry_reef":[779,228],"cell3":[809,228],"bigrock":[835,228],"g0":[858,228],"flame":[886,228],"fibergrass_frost":[926,228],"fibergrass_iron":[952,228],"fibergrass_jungle":[978,228],"fibergrass_palm":[0,250],"fibergrass_reef":[26,250],"f0":[52,250],"cell2":[74,250],"swall0":[100,250],"fire":[119,250],"cell1":[143,250],"penfront":[169,250],"fibergrass_light":[221,250],"vpost0":[247,250],"cell0":[259,250],"hole":[285,250],"spikes":[313,250],"hull":[335,250],"stump":[371,250],"rock":[383,250],"wire":[399,250],"plank":[421,250],"pebble":[445,250]};
+var LLCOL = { fire: [1, .46, .19, 3.1], warm: [1, .63, .33, 2.0], white: [.80, .90, 1.1, 1.8], arc: [.72, .38, 1, 1.2], cas: [.36, .95, .62, .8], red: [1, .26, .22, 2.3], ghost: [.45, .78, 1, 1.4], acid: [.68, 1, .28, 1.4], algae: [.30, 1, .80, 1.5], sky: [.80, .92, 1.05, 1.5], dim: [.78, .74, .72, 1.0] };
+// a slow machine drops to Medium quality and the old light by itself. After the second time it stays with the old light, so the look does not flip back and forth
+function llOn() {
+  if (!LL.gl || SET.reallight === false || !SET.shadows || !WART || G && G.home) return false; const own = SET.qual !== 'auto' && SET.qual != null;
+  if (QUAL.tier >= 2) { if (LL.was && !own) LL.slow = (LL.slow || 0) + 1; LL.was = false; return false; }
+  if (!own && LL.slow >= 2) return false; return LL.was = true;
+}
+const LLME = 15; // your own lantern: how far from it nothing blocks light, and how the drawing knows it is yours
+const LLC35 = Math.cos(35 * Math.PI / 180), LLS35 = Math.sin(35 * Math.PI / 180);
+const LLGROUND = `rgb(128,${Math.round((LLC35 * .5 + .5) * 253 + 1)},0)`;
+const llCanvas = (w, h, read) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', read ? { willReadFrequently: true } : undefined); g.imageSmoothingEnabled = false; return g; };
+// ---- what a sprite looks like to the light: { n: surface, m: the same mirrored, f: footprint, fy: where the footprint starts } ----
+function llFoot(D, w, h, base, soft) { // walk up every column from the ground: that is what stands in the way of light
+  const run = [], deep = Math.max(6, Math.min(26, (h - base) * 2)), low = Math.max(0, base - 3); let any = 0;
+  for (let x = 0; x < w; x++) { let y = Math.min(h - 1, base + Math.floor((h - base) * .6)); while (y > low && !D[(y * w + x) * 4 + 3]) y--; let t = y; while (t >= 0 && D[(t * w + x) * 4 + 3]) t--; const H = y > low ? Math.max(0, base - t - 1) : 0; run.push(H); if (H > any) any = H; }
+  if (any < 7 || soft) return null; const g = llCanvas(w, deep); for (let x = 0; x < w; x++) if (run[x] > 5) { g.fillStyle = `rgb(${Math.min(250, run[x])},0,0)`; g.fillRect(x, 0, 1, deep); } g.canvas.fy = base - deep + 3; return g.canvas;
+}
+function llGuess(D, w, h, rock) { // no model: round the shape off from its outline, and let light pixels stand out a little
+  const N = w * h, d = new Float32Array(N), L = new Float32Array(N); let base = 0;
+  for (let i = 0; i < N; i++) { d[i] = D[i * 4 + 3] > 100 ? 99 : 0; L[i] = (D[i * 4] * .3 + D[i * 4 + 1] * .55 + D[i * 4 + 2] * .15) / 255; if (d[i]) base = Math.floor(i / w); }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (d[i]) d[i] = Math.min(d[i], (x ? d[i - 1] : 0) + 1, (y ? d[i - w] : 0) + 1, (x && y ? d[i - w - 1] : 0) + 1.4, (y && x < w - 1 ? d[i - w + 1] : 0) + 1.4); }
+  for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) { const i = y * w + x; if (d[i]) d[i] = Math.min(d[i], (x < w - 1 ? d[i + 1] : 0) + 1, (y < h - 1 ? d[i + w] : 0) + 1, (x < w - 1 && y < h - 1 ? d[i + w + 1] : 0) + 1.4, (x && y < h - 1 ? d[i + w - 1] : 0) + 1.4); }
+  const g = llCanvas(w, h), im = g.createImageData(w, h), O = im.data, R = 7, H = i => { const q = Math.min(1, d[i] / R); return Math.sqrt(q * (2 - q)) * R * .9 + L[i] * 1.3; };
+  base = Math.max(0, base - 1);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (!d[i]) continue;
+    const sx = (x < w - 1 ? H(i + 1) : 0) - (x ? H(i - 1) : 0), sy = (y < h - 1 ? H(i + w) : 0) - (y ? H(i - w) : 0); let a = -sx * .5, b = sy * .5, c = 1, z = base - y;
+    if (rock) { const s = rock(x, y); if (s) { a = -sx * .15; b = s[0] + sy * .15; c = s[1]; z = s[2]; } }
+    const l = Math.hypot(a, b, c); O[i * 4] = 1 + Math.round((a / l * .5 + .5) * 253); O[i * 4 + 1] = 1 + Math.round((b / l * .5 + .5) * 253); O[i * 4 + 2] = Math.max(0, Math.min(250, z)); O[i * 4 + 3] = 255; }
+  g.putImageData(im, 0, 0); return [g.canvas, base];
+}
+function llMirror(c) { const w = c.width, h = c.height, s = llCanvas(w, h, 1), im = (s.drawImage(c, 0, 0), s.getImageData(0, 0, w, h)), o = s.createImageData(w, h), A = im.data, B = o.data; // turned round: right becomes left
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4, j = (y * w + w - 1 - x) * 4; B[j] = A[i] ? 255 - A[i] : 0; B[j + 1] = A[i + 1]; B[j + 2] = A[i + 2]; B[j + 3] = A[i + 3]; } s.putImageData(o, 0, 0); return s.canvas; }
+const LLSOFT = /bush|berry|fiber|gp_|lily|crop|cell|flag|flame|^fire|shrooms/;
+function llNames() { // which picture is which sprite; the art loads (and is recoloured) after the start
+  if (LL.art === WART) return; LL.art = WART; LL.named = new WeakMap(); LL.lut = new WeakMap(); for (const k in WART) WART[k].f.forEach((c, i) => LL.named.set(c, [k, i, 0]));
+}
+function llRec(img, sx, sy, w, h, whole) {
+  let m = LL.lut.get(img); if (!m) LL.lut.set(img, m = {}); const key = whole ? 'a' : sx + ',' + sy + ',' + w; if (key in m) return m[key];
+  if (LL.budget <= 0) return null; LL.budget--; let r = null;
+  try {
+    if (!LL.tmp || LL.tmp.canvas.width < w || LL.tmp.canvas.height < h) LL.tmp = llCanvas(Math.max(w, 128), Math.max(h, 128), 1); const t = LL.tmp; t.clearRect(0, 0, w, h); t.drawImage(img, sx, sy, w, h, 0, 0, w, h); const D = t.getImageData(0, 0, w, h).data;
+    let nm = whole && LL.named.get(img); if (!nm && whole && img._llf) nm = [...LL.named.get(img._llf) || [], 1]; const k = nm && nm[0], sp = k && WSPEC[k], q = k && (LLAT[k] || LLAT[k.replace(/^(snow|ash|ghost|j|banana|wind)(?=tree)/, '').replace(/_(winter|autumn|spring)$/, '')] || LLAT[k.replace(/^metal/, 'swall')]);
+    let n, base = h - 2;
+    if (q && LL.atlas) { let c = llCanvas(w, h); c.drawImage(LL.atlas, q[0] + nm[1] * sp[1], q[1], w, h, 0, 0, w, h); n = c.canvas; base = Math.min(h - 2, sp[5]); if (nm[2]) n = llMirror(n); c = n.getContext('2d'); c.globalCompositeOperation = 'destination-in'; c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(img, 0, 0); }
+    else if (w === 264 && h === 42) [n, base] = llGuess(D, w, h, (x, y) => y < 30 ? [LLC35, LLS35, 14] : [0, 1, Math.max(0, 41 - y)]); // a row of cave rock: flat top, wall in front
+    else [n, base] = llGuess(D, w, h);
+    r = { n, m: null, w, h, f: w === 264 && h === 42 ? null : llFoot(D, w, h, base, k && LLSOFT.test(k)) };
+  } catch (e) { r = null; }
+  return m[key] = r;
+}
+// called for every sprite of the sorted world pass, right after it is drawn
+function llAdd(img, a) {
+  const n = a.length; if (!LL.pass || n !== 3 && n !== 9 || ctx.globalAlpha < .6 || ctx.globalCompositeOperation !== 'source-over') return; const whole = n === 3, sw = whole ? img.width : a[3], sh = whole ? img.height : a[4]; if (sh < 6 || sw > 300 || sh > 260 || !sw) return;
+  const r = llRec(img, whole ? 0 : a[1], whole ? 0 : a[2], sw, sh, whole); if (!r) return;
+  const M = ctx.getTransform(), K = 2 / RS, dx = whole ? a[1] : a[5], dy = whole ? a[2] : a[6], kx = whole ? 1 : a[7] / sw, ky = whole ? 1 : a[8] / sh, g = LL.n; let pic = r.n; if (M.a < 0) pic = r.m || (r.m = llMirrorFlat(llMirror(r.n)));
+  const A = M.a * K * kx, D = M.d * K * ky, C = M.c * K * ky, B = M.b * K * kx, E = (M.a * dx + M.c * dy + M.e) * K, F = (M.b * dx + M.d * dy + M.f) * K;
+  g.setTransform(A, B, C, D, C ? E : Math.round(E), Math.round(F)); g.drawImage(pic, 0, 0);
+  if (r.f && Math.abs(B) < .01) { const o = LL.o; o.setTransform(A, 0, 0, 1, Math.round(E + C * r.f.fy), Math.round(F + D * (r.f.fy + r.f.height / 2) - r.f.height / 2)); o.drawImage(r.f, 0, 0); }
+}
+function llMirrorFlat(c) { const g = llCanvas(c.width, c.height); g.setTransform(-1, 0, 0, 1, c.width, 0); g.drawImage(c, 0, 0); return g.canvas; }
+// start of the sorted pass: is there anything to light in this frame?
+function llBegin() {
+  LL.on = LL.pass = false; if (!llOn()) return false; const cave = G.p.layer === 1, sun = !cave && QUAL.tier === 0 ? sunState() : null; LL.sun = sun && sun.low > .25 && sun.clear > .2 ? sun : null;
+  if (!cave && G.dark <= 0 && !LL.sun) return false; llNames(); LL.budget = 10; const w = VW * 2, h = VH * 2;
+  if (!LL.n || LL.w !== w || LL.h !== h) { LL.w = w; LL.h = h; LL.n = llCanvas(w, h); LL.o = llCanvas(w, h); LL.o.globalCompositeOperation = 'lighten'; }
+  LL.n.setTransform(1, 0, 0, 1, 0, 0); LL.n.fillStyle = LLGROUND; LL.n.fillRect(0, 0, w, h);
+  const o = LL.o; o.setTransform(1, 0, 0, 1, 0, 0); o.globalCompositeOperation = 'source-over'; o.fillStyle = '#000'; o.fillRect(0, 0, w, h); o.globalCompositeOperation = 'lighten';
+  if (cave) { o.fillStyle = 'rgb(250,0,0)'; const a = Math.floor(camX / CT) - 1, b = Math.ceil((camX + VW) / CT) + 1, c = Math.floor(camY / CT) - 1, d = Math.ceil((camY + VH) / CT) + 1; // solid rock lets nothing through
+    for (let ty = c; ty <= d; ty++) for (let tx = a, s = null; tx <= b + 1; tx++) { const q = tx <= b && cAt(tx, ty); if (q && s == null) s = tx; else if (!q && s != null) { o.fillRect((s * CT - camX) * 2, (ty * CT - camY) * 2, (tx - s) * CT * 2, CT * 2); s = null; } } }
+  return LL.on = LL.pass = true;
+}
+// after the world is drawn: true when the light was laid over the picture, false when the old darkness should do it
+function llNight(k, lights, ox, oy) {
+  LL.pass = false; if (!LL.on || !LL.gl) return false; LL.on = false;
+  const cave = G.p.layer === 1, x = G.x, ev = !cave && x.night, fl = cave ? 0 : wxFlashI(), oc = cave ? 0 : wxNow().oc, out = [];
+  // moonlight: blue and clear; red on a blood moon, grey in fog; the cave has none
+  const S = cave ? { a: holdGlow() || [.12, .14, .205], m: [.03, .035, .05] } : ev === 'blood' ? { a: [.27, .085, .13], m: [.34, .08, .10] } : ev === 'final' ? { a: [.22, .12, .24], m: [.34, .16, .26] } : ev === 'fog' ? { a: [.17, .205, .27], m: [.07, .085, .11] } : { a: [.155, .215, .40], m: [.13, .20, .38] };
+  const d = 1 - .3 * oc, amb = S.a.map(v => v * d + fl * .5), moon = S.m.map(v => v * (1 - .7 * oc) + fl * .9);
+  const all = cave || typeof POSTS === 'undefined' ? lights : lights.concat(POSTS.filter(o => vis(o.x, o.y, 160) && !postDone(o)).map(o => [o.x - 12, o.y + 8, 34 + Math.sin(time * 9) * 1.2, 'fire', 6])); // camp fires of the dead
+  for (const L of all) { const R = L[2] * 2 * 2.4, z = (L[4] ?? 6), X = (L[0] + ox) * 2, Y = (L[1] + oy + z) * 2; if (R < 4 || X < -R || Y < -R || X > LL.w + R || Y > LL.h + R) continue; const me = Math.hypot(L[0] - G.p.x, L[1] + 6 - G.p.y) < 1.5;
+    out.push([X, me ? Y + 9 : Y, z * 2, R, LLCOL[L[5] || L[3]] || LLCOL.dim, me ? LLME : z > 11 ? 12 : (L[5] || L[3]) === 'fire' ? 19 : 9]); }
+  const max = QUAL.tier ? 10 : 22; if (out.length > max) { const px2 = (G.p.x + ox) * 2, py2 = (G.p.y + oy) * 2; out.sort((a, b) => Math.hypot(a[0] - px2, a[1] - py2) - a[3] - Math.hypot(b[0] - px2, b[1] - py2) + b[3]); out.length = max; }
+  // your own lantern turns itself down in other light (LL.own, eased so it never jumps), comes last, and blends instead of adding up:
+  // lamp + lantern - lamp * lantern / 2, which is never darker than the brighter of the two
+  const mine = out.find(q => q[5] === LLME); if (mine) { let near = 0; for (const q of out) if (q !== mine) near += q[4][3] * Math.pow(Math.max(0, 1 - Math.hypot(q[0] - mine[0], (q[1] - mine[1]) * 1.22, q[2]) / q[3]), 2.3);
+    const want = 1 - .7 * Math.min(1, near / 1.1), dt = Math.max(0, Math.min(.1, time - LL.ownT)); LL.ownT = time; LL.own += (want - LL.own) * (1 - Math.exp(-dt * 5)); const c = mine[4]; mine[4] = [c[0], c[1], c[2], c[3] * (LL.fill ? LL.own : 1)]; }
+  out.sort((a, b) => (a[5] === LLME) - (b[5] === LLME));
+  return llDraw(out, Math.max(0, Math.min(1, k)), amb, moon);
+}
+// low sun: warm on the side that faces it, cool on the other. Called after atmosphere() by day
+function llDay() { if (!LL.on || !LL.sun) { LL.pass = false; return; } if (G.dark > 0) return; LL.pass = LL.on = false; llDraw([], 0, [1, 1, 1], [0, 0, 0]); }
+function llDraw(lamps, k, amb, moon) {
+  const gl = LL.gl, u = LL.u, s = ctx.canvas, W = s.width, H = s.height, w = LL.w, h = LL.h; if (gl.isContextLost()) { LL.gl = null; return false; } LL.lights = lamps.length;
+  if (LL.cv.width !== W || LL.cv.height !== H) { LL.cv.width = W; LL.cv.height = H; }
+  if (LL.fw !== w || LL.fh !== h) { LL.fw = w; LL.fh = h; gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, LL.t[3]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); }
+  // every copy to the graphics card costs the same whatever its size, so all three pictures travel on one sheet: the frame on top, below it LL.n and LL.o
+  const SW = Math.max(W, w * 2), SH = H + h; let S = LL.s; if (!S || S.canvas.width !== SW || S.canvas.height !== SH) S = LL.s = llCanvas(SW, SH); S.globalCompositeOperation = 'copy'; S.drawImage(s, 0, 0); S.globalCompositeOperation = 'source-over'; S.drawImage(LL.n.canvas, 0, H); if (lamps.length) S.drawImage(LL.o.canvas, w, H);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, LL.t[0]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, S.canvas);
+  if (lamps.length) { gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, LL.fb); gl.viewport(0, 0, w, h); gl.disable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.useProgram(LL.pl); gl.uniform4f(LL.pl.sh, SW, SH, H, W); gl.uniform2f(LL.pl.pt, w, h); gl.uniform2f(u.size, w, h); gl.uniform1f(u.cave, G.p.layer); gl.uniform1f(u.steps, QUAL.tier ? 38 : 48); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.enable(gl.SCISSOR_TEST);
+    for (const [X, Y, z, R, c, skip] of lamps) { const x0 = Math.max(0, Math.floor(X - R)), x1 = Math.min(w, Math.ceil(X + R)), y0 = Math.max(0, Math.floor(Y - R - z)), y1 = Math.min(h, Math.ceil(Y + R)); if (x1 <= x0 || y1 <= y0) continue; // only the part this lamp can reach
+      gl.scissor(x0, y0, x1 - x0, y1 - y0); gl.uniform4f(u.lamp, X, Y, z, R); gl.uniform3f(u.col, c[0] * c[3], c[1] * c[3], c[2] * c[3]); gl.uniform1f(u.skip, skip); const mine = skip === LLME; gl.uniform1f(u.fill, mine ? 0 : LL.fill); if (mine) gl.blendFunc(gl.ONE_MINUS_DST_ALPHA, gl.ONE); else gl.blendFunc(gl.ONE, gl.ONE); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND); }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.useProgram(LL.pc); gl.uniform4f(LL.pc.sh, SW, SH, H, W); gl.uniform2f(LL.pc.pt, w, h); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, LL.t[3]);
+  gl.uniform2f(u.csize, w, h); gl.uniform2f(u.res, W, H); gl.uniform1f(u.dark, k); gl.uniform1f(u.cool, G.p.layer === 1 ? .25 : G.x.night === 'fog' ? .85 : .45); gl.uniform1f(u.any, lamps.length ? 1 : 0); gl.uniform3fv(u.amb, amb); gl.uniform3fv(u.moon, moon);
+  const q = LL.sun; if (q) { const sp = 1 / Math.hypot(q.dx, q.dy, .45); gl.uniform4f(u.sun, -q.dx * sp, -q.dy * sp, .45 * sp, Math.min(1, (q.low - .25) / .45) * q.clear * .9); } else gl.uniform4f(u.sun, 0, 0, 1, 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'copy'; ctx.imageSmoothingEnabled = false; ctx.drawImage(LL.cv, 0, 0); ctx.restore(); return true;
+}
+{
+  const cv2 = document.createElement('canvas'), gl = cv2.getContext('webgl', { alpha: false, antialias: false, depth: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
+  if (gl) try {
+    const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+    const prog = f => { const P = gl.createProgram(); gl.attachShader(P, sh(gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}')); gl.attachShader(P, sh(gl.FRAGMENT_SHADER, f)); gl.bindAttribLocation(P, 0, 'a'); gl.linkProgram(P); if (!gl.getProgramParameter(P, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P)); return P; };
+    // x right, y down the screen (south), z up; everything in art pixels. n.xy = right / up on the screen, n.b = height
+    const COMMON = `precision highp float; uniform sampler2D tc,tl; uniform vec4 sheet; uniform vec2 part; // sheet: its width and height, where the lower pictures start, frame width
+vec4 frame(vec2 u){ return texture2D(tc,vec2(u.x*sheet.w,u.y*sheet.z)/sheet.xy); }
+vec4 lower(vec2 u,float k){ return texture2D(tc,(clamp(u*part,vec2(.5),part-.5)+vec2(k*part.x,sheet.z))/sheet.xy); }
+vec3 face(vec4 t){ vec2 v=(t.rg*255.-1.)/253.*2.-1.; float f=sqrt(max(0.,1.-dot(v,v))); return vec3(v.x,-(v.y*${LLS35.toFixed(4)}-f*${LLC35.toFixed(4)}),v.y*${LLC35.toFixed(4)}+f*${LLS35.toFixed(4)}); }
+float lum(vec3 c){ return dot(c,vec3(.35,.5,.15)); }
+`;
+    LL.pl = prog(COMMON + `uniform vec2 size; uniform vec4 lamp; uniform vec3 col; uniform float skip,steps,cave,fill;
+void main(){
+  vec2 p=gl_FragCoord.xy, uv=p/size; vec4 t=lower(uv,0.); float h=t.b*255.; bool ground=h<.5&&abs(t.r-.5)<.01; vec3 n=face(t);
+  vec2 g=vec2(p.x,p.y+h); vec3 d=vec3(lamp.xy-g,lamp.z-h*1.15); float len=length(vec3(d.x,d.y*1.22,d.z));
+  float fall=clamp(1.-len/lamp.w,0.,1.); if(fall<=0.) discard; fall=pow(fall,2.3);
+  // the ground gets its own small bumps from the colours painted on it
+  if(ground){ vec2 e=1./size; n=normalize(n+vec3(lum(frame(uv-vec2(e.x,0.)).rgb)-lum(frame(uv+vec2(e.x,0.)).rgb),lum(frame(uv-vec2(0.,e.y)).rgb)-lum(frame(uv+vec2(0.,e.y)).rgb),0.)*1.6); }
+  float a=max(0.,dot(n,d/max(length(d),.001))); a=ground?.42+.62*pow(a,.5):.33+1.0*a;
+  // walk from the lamp to this pixel: something tall enough on the way keeps the light out
+  vec2 way=g-lamp.xy; float L=length(way), stop=ground?L-1.:L-7., vis=1.;
+  if(stop>skip){ float n2=min(steps,ceil((stop-skip)/2.5)); for(float i=0.;i<48.;i++){ if(i>=n2) break; float s=skip+(stop-skip)*(i+.5)/n2; float top=lower((lamp.xy+way*(s/L))/size,1.).r*255.; float ray=mix(lamp.z,h,s/L); vis=min(vis,1.-smoothstep(-1.,3.,top-ray)); if(vis<.02) break; } }
+  if(cave>.5&&lower(g/size,1.).r>.95) vis*=.3; // the top of solid rock only catches a little
+  float e=fall*a*(.07+.93*vis); { vec2 k=mod(floor(p),2.); e=floor(e*34.+(k.x*2.+k.y*3.-4.*k.x*k.y)*.25+.12)/34.; }
+  gl_FragColor=vec4(col*e*.4,e*max(col.r,max(col.g,col.b))*fill);
+}`);
+    LL.pc = prog(COMMON + `uniform vec2 csize,res; uniform float dark,any; uniform vec3 amb,moon; uniform vec4 sun; uniform float cool;
+void main(){
+  vec2 uv=gl_FragCoord.xy/res; uv.y=1.-uv.y; vec3 c=frame(uv).rgb; vec2 q=(floor(uv*csize)+.5)/csize; vec4 t=lower(q,0.); bool glow=t.r<.002, ground=t.b<.002&&abs(t.r-.5)<.01; vec3 n=face(t);
+  vec3 day=c; if(sun.w>0.&&!glow&&!ground){ float s=dot(n,sun.xyz); day=c*mix(vec3(1.),s>0.?mix(vec3(.86,.87,.96),vec3(1.30,1.10,.84),smoothstep(0.,.75,s)):vec3(.80,.82,.97),sun.w); }
+  if(dark<=0.){ gl_FragColor=vec4(day,1.); return; }
+  vec3 lamps=any>.5?texture2D(tl,q).rgb*2.5:vec3(0.), l=amb+moon*max(0.,dot(n,vec3(-.42,-.30,.85)))+lamps, o;
+  if(glow) o=t.g<.5?c*1.12:mix(c,vec3(1.,.74,.34)*(.55+.75*lum(c)),.9);
+  else { float w=clamp((l.r-l.b)*.42,0.,.62); float g=lum(c); vec3 sky=l-lamps; sky=mix(sky,vec3(lum(sky))*vec3(.84,.97,1.3),smoothstep(.55,.95,g)*.75)*(1.-.12*g); vec3 b=mix(c,vec3(dot(c,vec3(.42,.43,.15)))*vec3(1.20,.95,.74),w); o=b*lamps+mix(c,vec3(g)*vec3(.86,.96,1.12),cool)*sky; o=o/(1.+max(vec3(0.),o-.72)*.85); }
+  gl_FragColor=vec4(mix(day,o,dark),1.);
+}`);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    LL.t = [0, 1, 2, 3].map(i => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; });
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 4, 4, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); LL.fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, LL.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, LL.t[3], 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('no light buffer');
+    const U = (P, k) => gl.getUniformLocation(P, k); LL.u = { size: U(LL.pl, 'size'), lamp: U(LL.pl, 'lamp'), col: U(LL.pl, 'col'), skip: U(LL.pl, 'skip'), steps: U(LL.pl, 'steps'), cave: U(LL.pl, 'cave'), fill: U(LL.pl, 'fill'), csize: U(LL.pc, 'csize'), res: U(LL.pc, 'res'), dark: U(LL.pc, 'dark'), any: U(LL.pc, 'any'), amb: U(LL.pc, 'amb'), moon: U(LL.pc, 'moon'), sun: U(LL.pc, 'sun'), cool: U(LL.pc, 'cool') };
+    for (const P of [LL.pl, LL.pc]) { gl.useProgram(P); gl.uniform1i(U(P, 'tc'), 0); gl.uniform1i(U(P, 'tl'), 3); P.sh = U(P, 'sheet'); P.pt = U(P, 'part'); } LL.gl = gl; LL.cv = cv2;
+    cv2.addEventListener('webglcontextlost', () => { LL.gl = null; }); // back to the old darkness
+  } catch (e) { console.warn('real light: old lighting used,', e.message); }
+  const im = new Image(); im.onload = () => { LL.atlas = im; LL.lut = new WeakMap(); }; im.src = artURL('sprites/world_lightmaps.png');
+}
+setTimeout(() => { // Settings: on or off
+  const f = $('s_shake'); if (!f) return; f.closest('label').before(el('label', { class: 'chk', html: '<input type="checkbox" id="s_llt"> Real light and shadows' }));
+  const b = $('s_llt'); b.checked = SET.reallight !== false; b.onchange = e => { SET.reallight = e.target.checked; LL.slow = 0; saveSet(); };
+}, 0);
+XT.light = { LL, on: llOn, set: v => { SET.reallight = v; } };
 
 // ---- x_b_world.js ----
 // ================= islands: biomes, beacons, landmarks, the signal fire =================
@@ -4033,7 +4236,7 @@ function xDrawTop(layer) {
   for (const n of x.nums) { if (n.t > .6 && Math.floor(n.t * 20) % 2) continue; drawNum(n.v, n.x, n.y, n.col); if (n.pre === '+') { ctx.fillStyle = n.col; const w = String(n.v).length * 4; ctx.fillRect(Math.round(n.x - w / 2) - 4, Math.round(n.y) + 2, 3, 1); ctx.fillRect(Math.round(n.x - w / 2) - 3, Math.round(n.y) + 1, 1, 3); } }
 }
 function xLights(lights, fl) {
-  wxLights(lights); defLights(lights, fl); dogLights(lights); lootLights(lights);
+  wxLights(lights); defLights(lights, fl); dogLights(lights); lootLights(lights); mateLight(lights);
   const x = G.x, p = G.p;
   if (lit('light') && lights[3]) lights[3][2] *= 1.4;
   for (let i = 1; i < ISLES.length; i++) { const B = ISLES[i].bc; if (B && x.beacons[i] && !ISLES[i].lh) lights.push([B.x, B.y - 16, 64 + fl, 'fire']); if (ISLES[i].lh && x.beacons[i]) lights.push([B.x, B.y - 44, 90 + fl, 'warm']); }
@@ -4307,6 +4510,7 @@ function coverAt(X, Y) {
 function shadowLights() {
   if (G.p.layer !== 0) return [];
   const p = G.p, out = [], fl = Math.sin(time * 9), k = G.dark, bl = wxBoltLight();
+  if (llOn()) return out;
   if (bl) out.push(bl);
   if (G.dark <= 0) return out;
   const add = (x, y, r, a) => { if (vis(x, y, r)) out.push([x, y, r, a * k, fl]); };
@@ -4941,8 +5145,8 @@ function rimDraw(img, x, y) {
 // the sorted world pass, with rim light added to each sprite as it is drawn
 function drawSorted(L) {
   L.sort((a, b) => a[0] - b[0]);
-  RIMS = OFF('rim') ? null : rimState(); if (!RIMS || !NOSH) { for (const f of L) f[1](); return; }
-  ctx.drawImage = function (img, x, y) { PDI.apply(ctx, arguments); if (arguments.length === 3) rimDraw(img, x, y); };
+  const ll = llBegin(); RIMS = OFF('rim') ? null : rimState(); const rim = RIMS && NOSH; if (!rim && !ll) { for (const f of L) f[1](); return; }
+  ctx.drawImage = function (img, x, y) { PDI.apply(ctx, arguments); if (ll) llAdd(img, arguments); if (rim && arguments.length === 3) rimDraw(img, x, y); };
   try { for (const f of L) f[1](); } finally { delete ctx.drawImage; }
 }
 // dappled tree shadows: sunlight leaks through gaps in the leaves
@@ -5000,7 +5204,9 @@ const QNAME = ['Full', 'High', 'Medium', 'Low'];
 const OFF = k => !!FXOFF[k] || QUAL.tier >= (QT[k] || 9);
 function qualityTick(renderMs) {
   if (SET.qual !== 'auto' && SET.qual != null && QNAME[+SET.qual]) { QUAL.tier = +SET.qual; return; }
-  const now = performance.now(), d = now - QUAL.last; QUAL.last = now; if (!running || paused || d <= 0 || d > 120) return;
+  const now = performance.now(); let d = now - QUAL.last; QUAL.last = now; if (!running || paused || d <= 0) { QUAL.lag = 0; return; }
+  // one very late frame is a hiccup (another tab, a save); several in a row mean the machine cannot keep up
+  if (d > 120) { QUAL.lag = d < 1500 ? (QUAL.lag || 0) + 1 : 0; if (QUAL.lag < 4) return; d = 120; } else QUAL.lag = 0;
   QUAL.ema += (d - QUAL.ema) * .05; QUAL.cost += (renderMs - QUAL.cost) * .05;
   if (QUAL.ema > 21.5 && SET.shadows) { QUAL.bad += d; QUAL.good = 0; if (QUAL.bad > (QUAL.tier ? 2000 : 1200) && QUAL.tier < 3) { QUAL.tier++; QUAL.bad = 0; QUAL.ema = 16.7; } }
   else if (QUAL.ema < 18 && QUAL.cost < 5) { QUAL.good += d; QUAL.bad = 0; if (QUAL.good > 10000 && QUAL.tier > 0) { QUAL.tier--; QUAL.good = 0; } }
@@ -5791,7 +5997,7 @@ function evPush(...a) { if (!COOP.mate && COOP.role !== 'guest') return; COOP.ev
 const r1 = v => Math.round(v * 10) / 10;
 function coopSend(force) {
   const n = COOP.named; if (!n) return;
-  const p = G.p, me = [Math.round(p.x), Math.round(p.y), p.face, p.moving > 0 ? 1 : 0, p.layer, shBoat(p), p.atk > 0 ? 1 : 0, G.weapon || 'spear', Math.ceil(p.hp), p.max, shWear(), shRide(p)];
+  const p = G.p, me = [Math.round(p.x), Math.round(p.y), p.face, p.moving > 0 ? 1 : 0, p.layer, shBoat(p), p.atk > 0 ? 1 : 0, G.weapon || 'spear', Math.ceil(p.hp), p.max, shWear(), shRide(p), G.tools.lantern ? 2 : 1];
   if (COOP.role === 'host') {
     const o = { r: 'h', c: COOP.code, n: myName(), a: window.Account?.id || null, rdy: COOP.rdyFor, p: me, ev: COOP.ev };
     o.t = [G.phase === 'day' ? 0 : G.phase === 'night' ? 1 : 2, Math.round(G.phase === 'day' ? G.t : G.phase === 'night' ? G.nightT : G.dawn * 10), G.day, Math.round(G.dark * 100), G.x.night || 'normal']; o.z = o.m = o.wl = []; o.d = null; storySend(o); herdSend(o); wkSend(o); shareSend(o);
@@ -7427,7 +7633,7 @@ function templeDraw(L) { if (!TEMP || !vis(TEMP.x, TEMP.y, 40)) return; const op
 function templeCave(L) { if (!TEMP || !vis(TEMP.cx, TEMP.cy, 130)) return; const { cx, cy } = TEMP; L.push([-1e6, () => { for (let r = 3; r > 0; r--) { ctx.strokeStyle = `rgba(190,220,255,${.12 * r})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(cx, cy, r * 17, r * 13, 0, 0, 6.29); ctx.stroke(); } for (let i = 0; i < 4; i++) { ctx.fillStyle = ['#8d8a99', '#75717f', '#5d5868', '#454050'][i]; ctx.fillRect(TEMP.ex - 8, TEMP.ey + 6 - i * 3, 16, 3); } }]);
   L.push([cy - 1, () => wPivot('altar', cx, cy)]);
   if (G.x.templeDone !== 2) L.push([cy, () => { if (WART && WART.moonstone) { const b = Math.sin(time * 2); ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(ctx, cx, cy - 13, 26 + b * 2, [[0, 'rgba(190,225,255,.8)'], [.35, 'rgba(120,180,255,.35)'], [1, 'rgba(90,140,255,0)']]); ctx.restore(); wPivot('moonstone', cx, cy - 9 + b * .8); return; } ctx.fillStyle = '#1a1224'; ctx.fillRect(cx - 5, cy - 5, 10, 7); ctx.fillStyle = '#8d8a99'; ctx.fillRect(cx - 4, cy - 4, 8, 5); ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(ctx, cx, cy - 11, 24 + Math.sin(time * 2) * 2, [[0, 'rgba(210,235,255,.95)'], [.3, 'rgba(130,190,255,.45)'], [1, 'rgba(90,140,255,0)']]); ctx.restore(); ctx.fillStyle = '#1a1224'; ctx.fillRect(cx - 4, cy - 16, 8, 11); ctx.fillStyle = '#eaf6ff'; ctx.fillRect(cx - 3, cy - 14, 6, 8); }]); }
-function templeLights(l) { if (TEMP && Math.hypot(G.p.x - TEMP.cx, G.p.y - TEMP.cy) < 160) { l.push([TEMP.cx, TEMP.cy - 8, G.x.templeDone === 2 ? 30 : 105], [TEMP.ex, TEMP.ey, 34]); } for (const o of ORBS) if (o.layer === 1) l.push([o.x, o.y, 16]); }
+function templeLights(l) { if (TEMP && Math.hypot(G.p.x - TEMP.cx, G.p.y - TEMP.cy) < 160) { l.push([TEMP.cx, TEMP.cy - 8 - (llOn() ? 34 : 0), G.x.templeDone === 2 ? 30 : 105, undefined, 46, 'frost'], [TEMP.ex, TEMP.ey, 34, undefined, 20, 'sky']); } for (const o of ORBS) if (o.layer === 1) l.push([o.x, o.y, 16, undefined, 8, 'ghost']); }
 // ---- moonstone: cave crystals and the temple; a fourth weapon level ----
 { const c = pat(['..ww..', '.wccw.', 'wcWWcw', 'wcWccw', '.wccw.', '..ww..'].map(r => r.replace(/W/g, 'w'))); ITEMDEF.moon = { n: 'Moonstone', d: 'Cold and faintly singing. The workshop sets it into a weapon for its fourth level', ic: c.toDataURL() }; IC.moon = ITEMDEF.moon.ic; RNAME.moon = 'moonstone'; WUP[4] = { coins: 200, moon: 3 }; }
 // ---- winter: the sea freezes and you can walk to the islands ----
@@ -9341,7 +9547,7 @@ function hdDrawHold(l, tx, ty, L, st) {
   for (const [a, b] of l.lamps) { put('lamp', a, b, -8); if (Math.random() < .02) G.parts.push({ x: X + a * CT, y: Y + b * CT - 12, vx: (Math.random() - .5) * 5, vy: -6, life: .6, col: '#ffd98a', layer: 1 }); }
 }
 // lights for the dark: [x, y, radius]
-function hdLights(l, tx, ty, out) { l = hdL(l); const X = tx * CT, Y = ty * CT; for (const [a, b] of l.lamps) { const f = Math.sin(time * 5 + a) * 1.5; out.push([X + a * CT, Y + b * CT + 4, 52 + f], [X + a * CT, Y + b * CT + 34, 46 + f]); } out.push([X + (l.exit[0] + .5) * CT, Y + l.exit[1] * CT, 26]); }
+function hdLights(l, tx, ty, out) { l = hdL(l); const X = tx * CT, Y = ty * CT; for (const [a, b] of l.lamps) { const f = Math.sin(time * 5 + a) * 1.5; const n = llOn(); out.push([X + a * CT, Y + b * CT + (n ? -6 : 4), 52 + f, undefined, 24, 'warm'], [X + a * CT, Y + b * CT + (n ? 22 : 34), 46 + f, undefined, 40, 'warm']); } out.push([X + (l.exit[0] + .5) * CT, Y + l.exit[1] * CT, 26, undefined, 20, 'sky']); }
 XT.hold = { W: HDW, L: HDL, deck: hdDeck, hull: hdHull, carve: hdCarve };
 
 // ---- x_zs_sea.js ----
@@ -9595,7 +9801,7 @@ function wkDraw(L) {
 }
 function wkHoldDraw(L) { const w = wkHold(G.p.x, G.p.y); if (!w) return; const s = wkSt(w); hdDrawHold(w.l, w.tx, w.ty, L, { chest: s.o ? 1 : 0, crates: s.c || 0 }); const bob = Math.floor(time * 2) % 2; w.H.crates.forEach((t, k) => { if (!wkBit(s.c, k)) { const [x, y] = wkPt(w, t); L.push([y + 60, () => at('b_ex', x - 4, y - 22 - bob)]); } }); if (!s.o && wkKey(w)) { const [x, y] = wkPt(w, w.H.chest); L.push([y + 60, () => at('b_coin', x - 5, y - 26 - bob)]); } }
 function wkHoldBg() { ctx.fillStyle = '#0a0810'; ctx.fillRect(camX - 4, camY - 4, VW + 8, VH + 8); return true; }
-function smCaveLights(l) { const w = wkHold(G.p.x, G.p.y); if (!w) return; hdLights(w.l, w.tx, w.ty, l); const [u, v] = wkPt(w, w.H.chest); l.push([u, v - 4, 22, 'warm']); }
+function smCaveLights(l) { const w = wkHold(G.p.x, G.p.y); if (!w) return; hdLights(w.l, w.tx, w.ty, l); const [u, v] = wkPt(w, w.H.chest); l.push(llOn() ? [u, v + 10, 26, 'warm', 14] : [u, v - 4, 22, 'warm']); }
 function smLights(l, fl) { if (SMLAIR && smBossUp() && !G.zs.some(z => z.type === 'falselight') && vis(SMLAIR[0], SMLAIR[1], 90)) l.push([SMLAIR[0], SMLAIR[1] - 20, 60 + fl, 'warm']); for (const z of G.zs) { if (z.layer || !SEAM[z.type] || !vis(z.x, z.y, 90)) continue; if (z.type === 'stinger') l.push([z.x, z.y - 6, z.chg > 0 ? 28 : 17, 'algae']); if (z.type === 'falselight') l.push([z.x + Math.cos(z.ha || 0) * 18, z.y - 20 + Math.sin(z.ha || 0) * 12, z.under > 0 ? 26 : 62 + fl, 'warm']); } for (const w of WKS) if (vis(w.x, w.y, 90)) l.push([w.x + w.D.hatch[0], w.y + w.D.hatch[1], 24 + fl * .6, 'warm'], [w.x + w.D.up[0], w.y + w.D.up[1], 16, 'warm']); }
 function wkMini(g) { const s = G.x.wks || {}; for (const w of WKS) { const q = s[w.i]; if (!q || !q.s) continue; const x = w.x / MMS | 0, y = w.y / MMS | 0; g.fillStyle = '#2b1a12'; g.fillRect(x - 3, y, 7, 3); g.fillRect(x - 1, y - 4, 3, 5); g.fillStyle = q.o ? '#8d7a6a' : '#e8a865'; g.fillRect(x - 2, y, 5, 2); g.fillRect(x, y - 3, 1, 4); }
   if (G.x.flSeen && smBossUp() && SMLAIR) { const x = SMLAIR[0] / MMS | 0, y = SMLAIR[1] / MMS | 0; g.fillStyle = '#1a1224'; g.fillRect(x - 2, y - 2, 5, 5); g.fillStyle = Math.floor(time * 2) % 2 ? '#fff2b0' : '#ffc23e'; g.fillRect(x - 1, y - 1, 3, 3); } }
@@ -10414,7 +10620,7 @@ const shRide = p => p.ride ? (BKEYS.indexOf(p.ride.k) + 1) * 2 + (p.ride.v ? 1 :
 const shBoat = p => p.boat ? p.boat === 'raft' ? 1 : 2 : 0;
 function shMate(R, q) {
   const c = typeof q[10] === 'string' ? q[10] : '', set = i => SHSET[parseInt(c[i], 36) - 1] || null, l = { head: set(0), body: set(1), feet: set(2) };
-  R.look = l.head || l.body || l.feet ? l : null; R.boat = i16(q[5], 2);
+  R.look = l.head || l.body || l.feet ? l : null; R.boat = i16(q[5], 2); R.lamp = i16(q[12], 2);
   const r = i16(q[11], 99), k = BKEYS[(r >> 1) - 1]; R.ride = k === 'pony' && !R.boat && !R.layer ? { k, v: r & 1 && RAN[k].col.length > 1 ? 1 : 0 } : null;
 }
 function shRider(R, fx, fy) {
@@ -10474,6 +10680,15 @@ function shareApply(e) {
   return ['ho', 'cm', 'tr', 'bd', 'bp', 'bi', 'gg', 'lt', 'wb'].includes(t);
 }
 XT.share = { wear: shWear, wx: () => ({ ...wxState() }), bags: () => G.bags, drop: items => dropBag(items), pick: () => { const b = nearest(G.bags, G.p.x, G.p.y, 14, o => [o.x, o.y], o => o.layer === G.p.layer); if (b) pickBag(b); return !!b; }, apply: e => shareApply(e), mirror: shareMirror, mine: (tx, ty) => mineTile(tx, ty), cave: i => CAVE[i], cw: CW, strike: () => strike(), bolt: () => BOLT && { ...BOLT }, webs: () => WEBS, mateKey: () => SHAL.key, code: () => { const p = G.p; return [shWear(), shRide(p), shBoat(p)]; }, dig: () => { DIGNOW = 1; try { dig(); } finally { DIGNOW = 0; } } };
+
+// ---- x_zy_lightfit.js ----
+// ================= the real light (handoff v16) and what the game has added since =================
+// colours of the glow under loot, by tier: red, green, blue, strength
+Object.assign(LLCOL, { lt1: [.45, 1, .38, 1.1], lt2: [.35, .68, 1, 1.3], lt3: [.76, .46, 1, 1.5], lt4: [1, .66, .20, 1.9], frost: [.62, .82, 1.05, 1.5] });
+// inside a wreck the light comes back off the planks, so chests and crates in a corner can still be made out
+function holdGlow() { return wkHold(G.p.x, G.p.y) ? [.42, .36, .34] : null; }
+// co-op: a friend carries a light too
+function mateLight(l) { const R = REM; if (!R || !COOP.mate || R.layer !== G.p.layer || !vis(R.x, R.y, 70)) return; const cave = R.layer === 1; l.push([R.x, R.y - 6, R.lamp === 2 ? cave ? 56 : 50 : cave ? 30 : 20, R.lamp === 2 ? 'warm' : null, 8, R.lamp === 2 ? 'warm' : 'dim']); }
 
 // ================= boot =================
 let CAVE0;
