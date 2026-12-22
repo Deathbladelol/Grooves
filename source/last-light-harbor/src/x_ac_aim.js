@@ -22,7 +22,7 @@ function aimFace(p) {
 // with manual aim, ranged shots go where you point, nudged onto a zombie that is almost in line
 function aimAssist(W, cone) {
   const p = G.p; let best = null, bd = 1e9;
-  for (const z of G.zs) { if (z.layer !== p.layer || z.hp <= 0) continue; const dx = z.x - p.x, dy = z.y - 5 - (p.y - 6), d = Math.hypot(dx, dy); if (d > W.range || d < 1) continue;
+  for (const z of prey(W.range)) { if (z.layer !== p.layer || z.hp <= 0) continue; const dx = z.x - p.x, dy = z.y - 5 - (p.y - 6), d = Math.hypot(dx, dy); if (d > W.range || d < 1) continue;
     if (p.layer === 1 && cSolidPx((z.x + p.x) / 2, (z.y + p.y) / 2 - 3)) continue;
     const ang = Math.acos(Math.max(-1, Math.min(1, (dx * p.fx + dy * p.fy) / d))); if (ang > cone) continue;
     const sc = d * (1 + ang * 3); if (sc < bd) { bd = sc; best = z; } }
@@ -31,7 +31,7 @@ function aimAssist(W, cone) {
 // with keys or touch, a swing turns you toward the closest zombie in reach if none is in front of you
 function meleeTurn(W) {
   const p = G.p; let near = null, nd = 1e9;
-  for (const z of G.zs) { if (z.layer !== p.layer || z.hp <= 0) continue; const dx = z.x - p.x, dy = z.y - p.y, d = Math.hypot(dx, dy); if (d > W.range) continue;
+  for (const z of prey(W.range)) { if (z.layer !== p.layer || z.hp <= 0) continue; const dx = z.x - p.x, dy = z.y - p.y, d = Math.hypot(dx, dy); if (d > W.range) continue;
     if (d < 7 || (dx * p.fx + dy * p.fy) / d > W.arc) return; if (d < nd) { nd = d; near = z; } }
   if (near) { const dx = near.x - p.x, dy = near.y - p.y, d = Math.hypot(dx, dy) || 1; p.fx = dx / d; p.fy = dy / d; if (Math.abs(p.fx) > .2) p.face = p.fx > 0 ? 1 : -1; }
 }

@@ -94,20 +94,20 @@ function choirTake() {
   choirPend = 1; setTimeout(() => { choirPend = 0; choirScene(); }, 900);
 }
 function maskPortrait() {
-  const g = $('portrait').getContext('2d'); g.clearRect(0, 0, 14, 16);
+  faceOld(); const g = $('portrait').getContext('2d'); g.clearRect(0, 0, 14, 16);
   g.fillStyle = '#3a2a55'; g.fillRect(2, 1, 10, 15); g.fillStyle = '#eeeae0'; g.fillRect(4, 3, 6, 9); g.fillRect(3, 4, 8, 6);
   g.fillStyle = '#c9c2b2'; g.fillRect(4, 11, 6, 1); g.fillStyle = '#1a1324'; g.fillRect(4, 6, 2, 2); g.fillRect(8, 6, 2, 2); g.fillRect(6, 9, 2, 1);
   g.fillStyle = '#a77bff'; g.fillRect(6, 1, 2, 1);
 }
 function choirScene(asked) {
   const c = choirState(), p = G.p; $('talk').hidden = false; paused = true; maskPortrait();
-  $('tname').textContent = 'The Mother of Lanterns'; $('trole').textContent = 'Voice of the Pale Choir';
+  const ash = after() && G.x.ending !== 'join'; $('tname').textContent = ash ? 'Brother Ash' : 'The Mother of Lanterns'; $('trole').textContent = ash ? 'One of those who kept the mask' : 'Voice of the Pale Choir';
   const lines = [
     '"Hush, captain. You build fires, and fires call ships, and ships take everyone away. Stay with us. Put on the mask, and the dead will walk right past you."',
     '"You again. The stones remember you. The mask still fits, captain. It always will."',
     '"Three times you have said no. Brother Ash said no three times. Do you know where he is now? Right behind you, humming."'
   ];
-  $('ttext').textContent = asked ? '"We were the lighthouse families. The ships stopped coming, so we learned to live with the dead instead of waiting to be saved. Now we keep the island company. Every captain who leaves takes a little more of it away."' : lines[Math.min(2, c.refused)];
+  $('ttext').textContent = asked ? '"We were the lighthouse families. The ships stopped coming, so we learned to live with the dead instead of waiting to be saved. Now we keep the island company. Every captain who leaves takes a little more of it away."' : ash ? '"Maren put her lantern down. Some of us could not. It is still quiet in here, captain. Put on the mask, and the dead will walk right past you."' : lines[Math.min(2, c.refused)];
   const opts = [];
   if (!asked) opts.push(['Who are you?', () => choirScene(true)]);
   opts.push(['Put on the mask (join the Choir for 3 nights)', () => choirJoin()]);

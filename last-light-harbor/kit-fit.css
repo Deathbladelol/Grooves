@@ -78,3 +78,14 @@ body:is([data-text=l],[data-text=xl]) #menu .card{zoom:1} /* #menu is already en
   #login #lform input:not([type=checkbox]){min-height:40px}
   #login .ltabs .btn{min-height:38px}
 }
+
+/* the goal card: its two buttons are always as wide as their words */
+#coach .cbtns .btn,#coach #coachhelp{flex:0 0 auto!important;width:auto!important;min-width:max-content!important}
+/* the two longest tab names */
+@media(max-height:480px){#tabs .btn[data-t="camp"] span,#tabs .btn[data-t="treasure"] span{letter-spacing:-.6px}}
+
+/* boss bar on phones: between the hearts and the map, and the big message above the fight instead of over it */
+@media (pointer:coarse) and (max-height:480px),(max-height:430px){
+  #bossbar{left:auto;right:108px;transform:none;min-width:0;width:min(290px,calc(100vw - 430px));font-size:12px}
+  #banner{top:52px;padding:.2em .8em}
+}

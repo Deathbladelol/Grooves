@@ -58,6 +58,7 @@ function ranchInit() {
   for (let i = 0; i < 3; i++) wildAdd('goat', 320, 900);
   rs = save;
   for (const k of x.flock || []) if (RAN[k]) WILD.push(animal(k, G.p.x - 10 - rand() * 10, G.p.y + 6, 'follow'));
+  farmInit();
 }
 function animal(k, ax, ay, mode) { return { k, x: ax, y: ay, hx: ax, hy: ay, tx: ax, ty: ay, face: 1, mode, t: rand() * 5, moving: 0, peck: 0 }; }
 function wildAdd(k, a, b) { let q = null; for (let i = 0; i < 40 && !q; i++) { const c = randomLand(5, a, b); if (c && isleAt(c[0], c[1]) === 0) q = c; } if (q) WILD.push(animal(k, q[0], q[1], 'wild')); }
@@ -65,27 +66,6 @@ const followers = () => WILD.filter(a => a.mode === 'follow');
 function penAt(x, y, r, kind) { let best = null, bd = r; for (const b of G.builds) { if (b.layer || !penKind(b) || (kind && penKind(b) !== kind)) continue; const d = Math.hypot(b.x + b.w / 2 - x, b.y + b.h / 2 - y); if (d < bd) { bd = d; best = b; } } return best; }
 function updateRanch(dt) {
   if (G.visit || coopGuest()) return; const p = G.p, x = G.x, night = G.phase !== 'day';
-  // animals following you, or wandering
-  const fl = followers(); let i = 0;
-  for (const a of WILD) {
-    a.t += dt; a.peck = Math.max(0, a.peck - dt);
-    if (a.mode === 'follow') {
-      if (p.layer !== 0 || p.boat) { a.moving = 0; continue; }
-      const k = fl.indexOf(a), tx = p.x - p.face * (12 + k * 9), ty = p.y + 6 + (k % 2) * 4;
-      const home = penAt(a.x, a.y, 50, a.k);
-      if (home && penOf(home).n < RAN[a.k].cap) { penOf(home).n++; a.gone = 1; x.animals = (x.animals || 0) + 1; burst(a.x, a.y - 4, '#ff8fb1', 6, 14); sfx(a.k === 'hen' ? 1200 : 300, .1, 'triangle', .04, a.k === 'hen' ? -400 : 80); toast(`The ${RAN[a.k].n} moved into the ${a.k === 'hen' ? 'henhouse' : 'goat pen'} (${penOf(home).n}/${RAN[a.k].cap})`); continue; }
-      moveTo(a, tx, ty, dt, Math.hypot(tx - a.x, ty - a.y) > 50 ? RAN[a.k].spd * 2 : RAN[a.k].spd * 1.3);
-      if (Math.hypot(p.x - a.x, p.y - a.y) > 320) { a.x = p.x - 12; a.y = p.y + 6; }
-    } else {
-      if (Math.abs(a.x - p.x) > 700 || Math.abs(a.y - p.y) > 600) continue;
-      if (a.t > 2.5 + (a.k === 'goat' ? 2 : 0)) { a.t = rand(); const r = rand() * 30; a.tx = a.hx + (rand() - .5) * 2 * r; a.ty = a.hy + (rand() - .5) * r; if (rand() < .4) a.peck = 1.2; }
-      if (a.peck > 0) a.moving = 0; else moveTo(a, a.tx, a.ty, dt, RAN[a.k].spd * .45);
-      if (Math.hypot(p.x - a.x, p.y - a.y) < 70 && rand() < dt * .08) animalSound(a.k);
-    }
-    i++;
-  }
-  WILD = WILD.filter(a => !a.gone);
-  x.flock = followers().map(a => a.k);
   // the dead go for penned animals at night
   for (const b of G.builds) { const k = penKind(b); if (!k || b.layer) continue; const pn = penOf(b); if (!pn.n) { pn.raid = 0; continue; }
     const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
@@ -112,15 +92,11 @@ function ranchSunrise(msgs) {
     if (pn.feed > 0) pn.feed--;
     const add = Math.min(R.max - pn.out, n); pn.out += Math.max(0, add); if (k === 'hen') eggs += Math.max(0, add); else milk += Math.max(0, add); }
   if (eggs) msgs.push(`your hens laid ${eggs} egg${eggs > 1 ? 's' : ''}`); if (milk) msgs.push(`${milk} milk from the goats`);
-  if (WILD.filter(a => a.mode === 'wild').length < 4) { x.wildGen = (x.wildGen || 0) + 1; wildAdd(rand() < .6 ? 'hen' : 'goat', 200, 800); }
+  if (WILD.filter(a => a.mode === 'wild' && (a.k === 'hen' || a.k === 'goat')).length < 5) { x.wildGen = (x.wildGen || 0) + 1; wildPut(rand() < .6 ? 'hen' : 'goat', 0, 200, 800); }
 }
 // pressing act at a pen or an animal
 function ranchContext() {
   const p = G.p; if (p.layer !== 0 || p.boat) return null;
-  const a = nearest(WILD, p.x, p.y, 13, o => [o.x, o.y], o => o.mode === 'wild');
-  if (a) { const R = RAN[a.k], f = R.food.find(([k, n]) => invCount(k) >= n);
-    if (followers().length >= 5) return { t: 'You can only lead 5 animals at once', fn: () => {} };
-    return f ? { t: `Feed the ${R.n} (${f[1]} ${RNAME[f[0]] || f[0]}) so it follows you`, fn: () => tame(a, f) } : { t: a.k === 'hen' ? 'A wild hen. Bring corn, seeds or food' : 'A wild goat. Bring 2 fiber or a herb', fn: () => animalSound(a.k) }; }
   const b = penAt(p.x, p.y + 4, 20); if (!b) return null;
   const k = penKind(b), R = RAN[k], pn = penOf(b), item = R.make, nm = k === 'hen' ? 'Henhouse' : 'Goat pen';
   if (pn.out > 0) return { t: `Collect ${pn.out} ${item === 'egg' ? 'egg' + (pn.out > 1 ? 's' : '') : 'milk'}`, fn: () => { const n = pn.out; pn.out = 0; give(item, n); x2(k === 'hen' ? 'eggsGot' : 'milkGot', n); toast(`+${n} ${RNAME[item]}`); sfx(700, .08, 'triangle', .05, 200); burst(b.x + b.w / 2, b.y + 4, '#f4f1d8', 6, 16); } };
@@ -130,7 +106,7 @@ function ranchContext() {
 }
 function x2(k, n) { G.x[k] = (G.x[k] || 0) + n; }
 function tame(a, f) {
-  if (invCount(f[0]) < f[1]) return; invRemove(f[0], f[1]); a.mode = 'follow'; G.x.tamed = (G.x.tamed || 0) + 1;
+  if (a.an) return tameBeast(a, f); if (invCount(f[0]) < f[1]) return; invRemove(f[0], f[1]); a.mode = 'follow'; G.x.tamed = (G.x.tamed || 0) + 1;
   for (let k = 0; k < 4; k++) G.parts.push({ x: a.x + (rand() - .5) * 8, y: a.y - 8, vx: (rand() - .5) * 10, vy: -18, life: .7, col: '#ff8fb1', layer: 0 });
   animalSound(a.k); toast(`The ${RAN[a.k].n} follows you. Lead it to a ${a.k === 'hen' ? 'henhouse' : 'goat pen'} (Build menu)`); tip('animals');
 }
@@ -147,7 +123,6 @@ function penSpot(b, a, i, snap) {
 }
 function drawRanch(L) {
   if (G.p.layer !== 0 || G.visit) return; const night = G.phase !== 'day';
-  for (const a of WILD) if (vis(a.x, a.y, 20)) L.push([a.y, () => drawAnimal(a)]);
   for (const b of G.builds) { const k = penKind(b); if (!k || b.layer || !vis(b.x + 12, b.y + 8, 40)) continue;
     if (k === 'hen' && night) continue; // asleep inside
     for (const [i, a] of penAnimals(b).entries()) { a.t += .016; if (a.t > 2 + i) { a.t = rand(); if (rand() < .5) penSpot(b, a, i); else a.peck = 1; }
@@ -170,6 +145,6 @@ function ranchDrawBuild(b, L) {
 }
 function ranchMini(g) { g.fillStyle = '#ffffff'; for (const a of WILD) if (a.mode === 'wild' && G.x.mapAnimals) g.fillRect(a.x / MMS | 0, a.y / MMS | 0, 1, 1); }
 XT.ranch = () => ({ wild: WILD.map(a => [a.k, a.mode, a.x | 0, a.y | 0]), pens: JSON.parse(JSON.stringify(G.x.pens || {})), flock: G.x.flock });
-XT.tame = i => { const a = WILD.filter(q => q.mode === 'wild')[i]; if (a) { a.mode = 'follow'; } return !!a; };
+XT.tame = i => { const a = WILD.filter(q => q.mode === 'wild')[i]; if (a) { a.mode = 'follow'; a.nm = newName(); } return !!a; };
 XT.ranchSunrise = () => { const m = []; ranchSunrise(m); return m; };
 XT.ranchCtx = () => ranchContext();

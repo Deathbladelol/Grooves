@@ -17,10 +17,10 @@ const LOOKR = 58;
 function shyAI(z, dt) { // stands guard, turning slowly; sees a cone in front and very little behind
   if (!z.shy || z.alert) return false; const p = G.p; z.lookA += Math.sin(time * .5 + (z.wob || 0)) * dt * .8; z.wob += 0; z.face = Math.cos(z.lookA) > 0 ? 1 : -1; if (p.layer !== z.layer) return true;
   const dx = p.x - z.x, dy = p.y - z.y, d = Math.hypot(dx, dy), q = Math.abs(((Math.atan2(dy, dx) - z.lookA + 9.42478) % 6.28318) - 3.14159);
-  if (d < 11 || (d < LOOKR * (G.phase !== 'day' ? .7 : 1) && q < .6)) { for (const o of G.zs) if (o.shy && o.post === z.post) o.alert = 1; sfx(700, .15, 'square', .05, 300); dmgNum(z.x, z.y - 24, 1, '#ff5a4a'); toast('They\'ve seen you!'); G.x.sneakFail = z.post; return false; }
+  if (d < 11 || (d < LOOKR * armHush() * (G.phase !== 'day' ? .7 : 1) && q < .6)) { for (const o of G.zs) if (o.shy && o.post === z.post) o.alert = 1; sfx(700, .15, 'square', .05, 300); dmgNum(z.x, z.y - 24, 1, '#ff5a4a'); toast('They\'ve seen you!'); G.x.sneakFail = z.post; return false; }
   return true;
 }
-function shyDraw(L) { for (const z of G.zs) if (z.shy && !z.alert && z.layer === G.p.layer && vis(z.x, z.y, 60)) L.push([-1e6, () => { const r = LOOKR * (G.phase !== 'day' ? .7 : 1); ctx.fillStyle = 'rgba(255,220,110,.16)'; ctx.beginPath(); ctx.moveTo(z.x, z.y); ctx.arc(z.x, z.y, r, z.lookA - .6, z.lookA + .6); ctx.closePath(); ctx.fill(); }]); }
+function shyDraw(L) { for (const z of G.zs) if (z.shy && !z.alert && z.layer === G.p.layer && vis(z.x, z.y, 60)) L.push([-1e6, () => { const r = LOOKR * armHush() * (G.phase !== 'day' ? .7 : 1); ctx.fillStyle = 'rgba(255,220,110,.16)'; ctx.beginPath(); ctx.moveTo(z.x, z.y); ctx.arc(z.x, z.y, r, z.lookA - .6, z.lookA + .6); ctx.closePath(); ctx.fill(); }]); }
 function postExtras(o) { // what else you get for clearing one; returns text for the banner
   const k = postKind(o); let t = ''; const first = POSTS.filter(q => q.i === o.i && postDone(q)).length === 1; if (first) t += ` You also found: ${postGear(o)}.`;
   if (k === 'prison') { const id = prisoner(o); if (id && !inCampP(id)) t += ` ${PPL[id].n} steps out of the cage.`; } if (k === 'watch' && G.x.sneakFail !== o.id) { G.res.coins += 40; gainXP(30); t += ' Nobody saw you coming: +40 coins.'; } return t;
@@ -63,7 +63,7 @@ function templeContext() {
   const p = G.p; if (!TEMP) return null;
   if (!p.layer && !p.boat && Math.hypot(p.x - TEMP.x, p.y - TEMP.y) < 14) return templeReady() ? { t: 'Go down the old stair', fn: () => { p.layer = 1; p.x = TEMP.ex; p.y = TEMP.ey - 4; for (const m of G.members) if (m.follow) m.aboard = 1; reveal(); sfx(120, .8, 'sine', .06, -40); if (!G.x.templeDone) banner('The Temple of the Lamp', 'A cold light burns in the middle of the room. Something is standing next to it.'); } } : { t: 'A sealed stone door', fn: () => toast('Carved into the stone: when enough beacons burn. Three might do it') };
   if (p.layer === 1 && Math.hypot(p.x - TEMP.ex, p.y - TEMP.ey - 2) < 9) return { t: 'Climb the stair', fn: () => { p.layer = 0; p.x = TEMP.x; p.y = TEMP.y + 14; } };
-  if (p.layer === 1 && G.x.templeDone === 1 && Math.hypot(p.x - TEMP.cx, p.y - TEMP.cy) < 15) return { t: 'Break the cold lamp', fn: () => { G.x.templeDone = 2; G.shake = .6; burst(TEMP.cx, TEMP.cy - 8, '#cfe8ff', 40, 70); gain({ moon: 3, coins: 80 }); gainXP(80); jingle(); banner('The cold lamp goes out', 'Far away, the Mother of Lanterns stumbles. You take three moonstones from the ashes. The workshop can use them.'); autosave(); } };
+  if (p.layer === 1 && G.x.templeDone === 1 && Math.hypot(p.x - TEMP.cx, p.y - TEMP.cy) < 15) return { t: 'Break the cold lamp', fn: () => { G.x.templeDone = 2; if (coopGuest()) evPush('lp'); G.shake = .6; burst(TEMP.cx, TEMP.cy - 8, '#cfe8ff', 40, 70); gain({ moon: 3, coins: 80 }); gainXP(80); jingle(); banner('The cold lamp goes out', 'Far away, the Mother of Lanterns stumbles. You take three moonstones from the ashes. The workshop can use them.'); autosave(); } };
   return null;
 }
 function templeTick() { const p = G.p; if (!TEMP || p.layer !== 1 || G.x.templeDone || coopGuest()) { if (WARD && p.layer !== 1) { G.zs = G.zs.filter(z => z !== WARD); if (G.x.boss === WARD) G.x.boss = null; WARD = null; } return; }

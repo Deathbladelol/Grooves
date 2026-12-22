@@ -28,7 +28,7 @@ const TRIAL = { palm: ['Tide Trial', 'Crab-walkers swarm up the beach. Keep the 
   iron: ['Eruption', 'The volcano wakes! Dodge the lava bombs and survive 45 seconds!'], jungle: ['Glyph Puzzle', 'Watch the glyph stones light up, then touch them in the same order. Three rounds.'],
   reef: ['The Drowned Captain', 'The captain of the ghost fleet rises from the reef. Defeat him!'], light: ['Haunted Lamp', 'The ghosts come for the lamp. Keep it burning for 60 seconds!'] };
 const SIGNAL_COST = { wood: 60, stone: 30, scrap: 15, coins: 100 };
-const costTxt = c => Object.entries(c).map(([k, n]) => `${n} ${iname(k).toLowerCase()}`).join(', ');
+const costTxt = c => Object.entries(c).map(([k, n]) => k === 'token' ? `${n} Lucky Tide token${n > 1 ? 's' : ''}` : `${n} ${iname(k).toLowerCase()}`).join(', ');
 function worldReady() {
   RS0 = rs; const R = seeded(4242), outer = ISLES.slice(1);
   const land = (x, y) => tAt(x, y) >= 4;
@@ -154,7 +154,7 @@ function signalContext() {
   const n = litCount();
   if (n < 6) return { t: `Signal fire site: light all 6 beacons first (${n}/6)`, fn: () => toast('Light a beacon on each outer island. Each one has a landmark trial.') };
   if (!G.x.signal) return { t: `Build the signal fire (${costTxt(SIGNAL_COST)})`, fn: () => { if (!has(SIGNAL_COST)) return toast(`You need ${costTxt(SIGNAL_COST)}`); pay(SIGNAL_COST); G.x.signal = 1; burst(PYRE.x, PYRE.y - 6, '#e8a865', 16, 40); jingle(); toast('The signal fire is built. Light it in daylight to call for rescue, then survive the last night'); autosave(); } };
-  if (G.x.won) return { t: 'The rescue ship came. You stayed', fn: () => toast('You can sail home any time. For now, the island needs you') };
+  if (G.x.won) return relight();
   if (G.x.final) return { t: 'The signal fire roars', fn: () => toast('Hold out until dawn!') };
   if (G.phase !== 'day') return { t: 'Light the signal fire in daylight', fn: () => toast('Wait for morning') };
   return { t: 'Light the signal fire (starts the last night!)', fn: () => { G.x.final = 1; G.x.nightPick = 'final'; G.t = Math.max(G.t, G.dayLen - 8); banner('The signal fire burns!', 'Every dead thing on the sea saw that. Survive the last night and the rescue ship will come at dawn.'); sfx(90, .8, 'sawtooth', .06, -30); G.shake = .4; autosave(); } };
@@ -166,7 +166,7 @@ function updateShip(dt) {
 }
 const shipPos = sh => { const k = Math.min(1, sh.t / 8), e = 1 - (1 - k) * (1 - k); return { x: DOCK.x1 + 40 + (1 - e) * 160, y: DOCK.y1 + 18 + (1 - e) * 220 }; };
 function showVictory() {
-  const x = G.x; x.won = x.won || G.day; paused = true;
+  const x = G.x; x.won = x.won || x.wonWas || G.day; endSeen(x.ending || 'stay'); paused = true;
   const st = [['Days survived', G.day - 1], ['Zombies defeated', G.kills], ['Bosses beaten', x.bossKills || 0], ['Survivors in camp', G.members.length], ['Beacons lit', litCount() + ' / 6'], ['Times you fell', x.deaths || 0]];
   $('winstats').innerHTML = st.map(([a, b]) => `<li><span>${esc(a)}</span><b>${esc(b)}</b></li>`).join('');
   $('win').hidden = false; $('wincont').focus(); autosave();
@@ -174,7 +174,7 @@ function showVictory() {
 
 // ---- drawing ----
 function xDrawWorld(L) {
-  drawDog(L); drawMate(L); drawRanch(L); choirDraw(L); spearDraw(L); postsDraw(L); hitDraw(L); storyDraw(L); templeDraw(L); shyDraw(L); if (flagged().length && vis(HFLAG.x, HFLAG.y)) L.push([HFLAG.y, () => flagAt(HFLAG.x, HFLAG.y, true)]);
+  dayDraw(L); questDraw(L); meetDraw(L); harborDraw(L); luckyDraw(L); afterDraw(L); friendsDraw(L); drawDog(L); drawMate(L); drawRanch(L); drawHerd(L); wkDraw(L); lootDraw(L); choirDraw(L); spearDraw(L); postsDraw(L); hitDraw(L); storyDraw(L); templeDraw(L); shyDraw(L); if (flagged().length && vis(HFLAG.x, HFLAG.y)) L.push([HFLAG.y, () => flagAt(HFLAG.x, HFLAG.y, true)]);
   const p = G.p, f = Math.floor(time * 6) % 2, bob = Math.floor(time * 2) % 2, night = G.phase !== 'day';
   for (let i = 1; i < ISLES.length; i++) { const s = ISLES[i], B = s.bc; if (!B || !vis(B.x, B.y, 80)) continue;
     for (const [spr, x, y] of s.deco) L.push([y, () => at(spr, x, y)]);

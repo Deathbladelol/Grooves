@@ -24,7 +24,7 @@ function xDrawBuild(b, L) {
     const am = b.ammo ?? TAMMO; ctx.fillStyle = '#2b2a33'; ctx.fillRect(b.x + 2, b.y + 15, 12, 3); ctx.fillStyle = am > 8 ? '#9cc47f' : '#e5484d'; ctx.fillRect(b.x + 3, b.y + 16, Math.round(10 * am / TAMMO), 1);
     if (am <= 0 && Math.floor(time * 2) % 2) at('b_ex', b.x + 3, b.y - 14);
   }]);
-  else ranchDrawBuild(b, L);
+  else if (!farmDrawBuild(b, L)) ranchDrawBuild(b, L);
 }
 function defLights(lights, fl) {
   for (const b of G.builds) if (b.layer === 0 && b.kind === 'flood' && Math.abs(b.x - G.p.x) < 320 && Math.abs(b.y - G.p.y) < 260) lights.push([b.x + 4, b.y + 2, FLOODR + 6 + fl * .5, 'white']);

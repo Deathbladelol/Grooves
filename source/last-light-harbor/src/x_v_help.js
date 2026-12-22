@@ -59,6 +59,7 @@ function findT(f) {
     return n ? [n.x, n.y, k === 'tree' ? 'a tree' : k === 'berry' ? 'a berry bush' : k === 'fiber' ? 'tall grass' : iname(r)] : null;
   }
   if (f === 'fence') { const w = campWalls().filter(w => w.hp < w.max).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0]; return w ? [...wallMid(w), 'a broken fence'] : null; }
+  if (f.startsWith('hb:')) { const b = HB.find(q => q.id === f.slice(3)); return b ? [b.x, b.y, b.n] : null; }
   if (f === 'fire') return [FIRE.x, FIRE.y, 'the camp fire'];
   if (f === 'board') return [BOARD.x, BOARD.y, 'the job board'];
   if (f === 'crops') { const c = G.cells.find(c => c.st === 3) || G.cells.find(c => c.st > 0 && !(c.wet > 0)) || G.cells[0]; return c ? [c.x + 6, c.y + 6, 'the farm beds'] : null; }

@@ -138,7 +138,7 @@ function updateWater(dt) {
   if (printD > 6 && !p.boat) { printD = 0; const o = wxNow(), sand = t === 4 || t === 3, mud = t === 5 && o.wet > .3;
     if (sand || o.snow && t >= 4 || mud) { const side = (PRINTS.length % 2) ? 1 : -1, nx = -p.fy, ny = p.fx; PRINTS.push({ x: Math.round(p.x + nx * side * 1.5), y: Math.round(p.y + ny * side * 1.5), t: time, c: o.snow ? 's' : mud ? 'm' : 'd' }); if (PRINTS.length > 180) PRINTS.shift(); } }
   // footsteps: a short burst of filtered noise that sounds different on each surface
-  if (!p.boat && p.moving > 0 && (stepT -= dt) <= 0) { stepT = .3; stepSnd(p.layer === 1 ? 'stone' : dockAt(p.x, p.y) ? 'wood' : t <= 2 ? 'water' : wxNow().snow && t >= 4 ? 'snow' : t >= 3 && t <= 4 ? 'sand' : kindAt(p.x, p.y) === 'iron' ? 'stone' : seasonK() === 'autumn' && t === 5 ? 'leaf' : 'grass'); }
+  if (!p.boat && p.moving > 0 && (stepT -= dt) <= 0) { stepT = .3; stepSnd(p.layer === 1 ? (wkHold(p.x, p.y) ? 'wood' : 'stone') : dockAt(p.x, p.y) ? 'wood' : t <= 2 ? 'water' : wxNow().snow && t >= 4 ? 'snow' : t >= 3 && t <= 4 ? 'sand' : kindAt(p.x, p.y) === 'iron' ? 'stone' : seasonK() === 'autumn' && t === 5 ? 'leaf' : 'grass'); }
 }
 function stepSnd(kind) {
   if (!ac || muted || !SET.sfx || !running || paused) return;

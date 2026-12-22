@@ -25,7 +25,7 @@ function updateDog(dt) {
   let tx = p.x - p.face * 12, ty = p.y + 5;
   if (p.layer !== 0) { d.moving = 0; d.mode = 'wait'; return; }
   if (d.mode === 'wait') { d.mode = 'follow'; d.x = p.x - 10; d.y = p.y + 4; }
-  if (p.boat) { d.x = p.x - p.face * 4; d.y = p.y; d.moving = 0; return; }
+  if (p.boat || wkDeck(p.x, p.y)) { d.x = p.x - p.face * (p.boat ? 4 : 7); d.y = p.y; d.moving = 0; return; }
   const night = G.phase !== 'day';
   // a zombie close by: bark, then go for it
   const z = nearest(G.zs, d.x, d.y, night ? 120 : 70, o => [o.x, o.y], o => o.layer === 0 && o.hp > 0 && !o.under && !(o.type === 'creeper' && !o.awake));

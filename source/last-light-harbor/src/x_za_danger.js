@@ -11,7 +11,7 @@ function drawFence(s, st) { const lv = G.x.fence || 0; if (!lv || s.kind === 'ca
 Object.assign(ZT, { hound: { hp: 2, spd: 42, dmg: 1, coin: 2 }, runner: { hp: 2, spd: 34, dmg: 1, coin: 3 }, shield: { hp: 4, spd: 13, dmg: 1, coin: 4 }, bomber: { hp: 3, spd: 17, dmg: 2, coin: 4 }, breaker: { hp: 16, spd: 11, dmg: 2, coin: 8 } });
 Object.assign(ZNAME, { hound: 'dead hounds', runner: 'runners', shield: 'shield-dead', bomber: 'bombers', breaker: 'wall-breakers' });
 for (const k of ['walker', 'drowned', 'bloater', 'climber', 'spitter', 'frost', 'magma', 'creeper', 'sailor', 'crab', 'burrower']) ZT[k].spd = Math.round(ZT[k].spd * 1.45);
-const ZSCALE = {};
+const ZSCALE = { brood: 2.1 };
 // after a zombie is drawn: shield, fuse, bleeding
 function zExtras(z) {
   if (z.type === 'shield' && z.shT > 0 && z.sh > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(ctx, z.x + (z.face || 1) * 4, z.y - 7, 8, [[0, 'rgba(255,250,220,.9)'], [1, 'rgba(255,220,150,0)']]); ctx.restore(); }
@@ -24,7 +24,7 @@ var WTRAIT = { spear: 'First strike: +1 damage to anything unhurt', machete: 'Bl
 for (const w of WEAPONS) if (WTRAIT[w.id]) w.d += '. ' + WTRAIT[w.id];
 var HITW = null;
 function weaponFx(z, dmg, dx, dy) {
-  const w = HITW; if (z.shy && !z.alert) { dmg *= w === 'knife' ? 4 : 3; if (w) toast('Sneak attack!'); } z.alert = 1;
+  const w = HITW; dmg = armHit(z, w, dmg, dx, dy); if (z.shy && !z.alert) { dmg *= w === 'knife' ? 4 : 3; if (w) toast('Sneak attack!'); } z.alert = 1;
   if (w) {
     if (w === 'spear' && z.hp >= z.max) dmg += 1; if (w === 'baxe' && bigDead(z)) dmg += 2; if (w === 'katana' && rand() < .25) { dmg *= 2; sfx(1500, .06, 'square', .04, -500); }
     if (w === 'bow' && Math.hypot(z.x - G.p.x, z.y - G.p.y) > 75) dmg += 2;
@@ -46,7 +46,7 @@ function dangerAI(z, dt, humans) {
   if (z.type === 'bomber') { let near = p.layer === z.layer && Math.hypot(p.x - z.x, p.y - z.y) < 13; if (!near) { const w = wallAt(z.x + (G.p.x > z.x ? 7 : -7), z.y, false, 0) || wallAt(z.x, z.y + (G.p.y > z.y ? 7 : -7), false, 0); near = !!w; } if (near) { z.fuse = .9; sfx(1200, .3, 'square', .04, 600); return true; } }
   // packs circle you, then take turns to dash in
   if ((z.type === 'hound' || z.type === 'runner') && !z.hop && p.layer === z.layer && !(z.stun > 0)) {
-    const dx = p.x - z.x, dy = p.y - z.y, d = Math.hypot(dx, dy) || 1; if (d > 150) return false;
+    const dx = p.x - z.x, dy = p.y - z.y, d = Math.hypot(dx, dy) || 1; if (d > 150 * armHush()) return false;
     if (z.type === 'hound' && z.wander && d > 110) return false;
     z.ring = (z.ring ?? rand() * 6.28) + dt * (z.type === 'hound' ? .9 : .3); z.dashT = (z.dashT ?? 1 + rand() * 2) - dt;
     if (z.dashT > 0 && d < 70) { const gx = p.x + Math.cos(z.ring) * 30, gy = p.y + Math.sin(z.ring) * 24, ex = gx - z.x, ey = gy - z.y, e = Math.hypot(ex, ey) || 1, sp = Math.min(e, z.spd * dt * (z.slowF || 1)), kx = z.kx * Math.min(1, dt * 10), ky = z.ky * Math.min(1, dt * 10); z.kx -= kx; z.ky -= ky;

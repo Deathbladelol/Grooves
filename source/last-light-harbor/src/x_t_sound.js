@@ -68,7 +68,7 @@ setInterval(() => {
   } catch (e) {}
 }, 150);
 // ---- groans from the dead nearby ----
-const GROAN = { stalker: [60, 1.5, 'breath'], walker: [105, 1], drowned: [92, 1.1], bloater: [70, 1.4], climber: [130, .8], burrower: [85, 1], spitter: [150, .9], frost: [100, 1, 'breath'], magma: [80, 1.2], creeper: [120, .9], sailor: [95, 1.1], ghost: [330, 1.5, 'wail'], crab: [160, .6] };
+const GROAN = { lurker: [420, .4], gloombat: [900, .3], glowslime: [240, .5], miner: [88, 1.3], geode: [48, 1.6], brood: [60, 1.6], stalker: [60, 1.5, 'breath'], walker: [105, 1], drowned: [92, 1.1], bloater: [70, 1.4], climber: [130, .8], burrower: [85, 1], spitter: [150, .9], frost: [100, 1, 'breath'], magma: [80, 1.2], creeper: [120, .9], sailor: [95, 1.1], ghost: [330, 1.5, 'wail'], crab: [160, .6] };
 let groanT = 0, groanN = 0;
 function updateGroans(dt) {
   if (!ambOn() || !AMB || G.visit) return; groanT -= dt; if (groanT > 0) return; groanT = .35;

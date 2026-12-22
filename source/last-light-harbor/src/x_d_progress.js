@@ -13,7 +13,7 @@ const STEPS = [
   { t: 'Light all six beacons', h: 'Palm Cay, Frostfang, Ironback, Mangrove, the Reef and Lighthouse Rock.', p: () => `${litCount()}/6`, done: () => litCount() >= 6, r: { coins: 60 } },
   { t: 'Build the signal fire by the dock', h: 'The stone ring on the beach next to the dock at Harbor Isle.', done: () => G.x.signal, r: {} },
   { t: 'Light the signal fire and survive the last night', h: 'Light it in daylight. Both great dead will come. Hold on until dawn.', done: () => G.x.won, r: {} },
-  { t: 'Rescued! Keep playing: jobs, bosses, records', h: 'The island is yours. Beat your records on the leaderboard.', done: () => false, r: {} },
+  { get t() { return harborN() < HB.length ? 'Rebuild the harbor' : 'Keep the harbor safe'; }, h: 'Ships come to the dock by day. The ruins next to it can be rebuilt with coins. Every third night something comes out of the sea for them. Jobs, bosses and records go on as before.', p: () => harborN() < HB.length ? `${harborN()}/${HB.length}` : '', done: () => false, r: {} },
 ];
 function checkGoal() {
   const s = STEPS[G.x.q]; if (!s || !s.done()) return;
@@ -24,13 +24,14 @@ function checkGoal() {
 const JOBRES = [['wood', 25], ['stone', 18], ['fiber', 16], ['food', 8], ['scrap', 6]];
 function makeOffers() {
   const R = seeded(G.day * 7919 + (G.x.jobSalt || 0)), d = G.day, o = [], pick = a => a[R() * a.length | 0];
-  const types = ['kill', 'deliver', 'hunt', 'unique', 'scout', 'deliver', 'kill'];
+  const types = ['kill', 'deliver', 'hunt', 'unique', 'scout', 'deliver', 'kill', ...(G.tools.raft || G.tools.sail ? ['wreck'] : [])];
   const seen = new Set();
   for (let k = 0; o.length < 3 && k < 20; k++) { const t = pick(types); if (seen.has(t)) continue; seen.add(t);
     if (t === 'kill') { const n = 8 + d * 2; o.push({ t, n, txt: `Clear the dead: defeat ${n} zombies`, r: { coins: 10 + d * 2 } }); }
     if (t === 'deliver') { const [k2, b] = pick(JOBRES), n = b + d * 2; o.push({ t, k: k2, n, txt: `Supply run: bring ${n} ${iname(k2).toLowerCase()} to the board`, r: { coins: Math.round(n * .9) + 4, ...(R() < .4 ? { bandage: 2 } : {}) } }); }
-    if (t === 'hunt') { const pool = ['walker', 'drowned', ...(d >= 3 ? ['bloater', 'climber'] : []), ...(d >= 5 ? ['spitter'] : [])], ty = pick(pool), n = 4 + (d / 2 | 0); o.push({ t, k: ty, n, txt: `Hunt ${n} ${ZNAME[ty]}`, r: { coins: 14 + d * 2, scrap: 2 } }); }
+    if (t === 'hunt') { const pool = ['walker', 'drowned', ...(d >= 3 ? ['bloater', 'climber'] : []), ...(d >= 5 ? ['spitter'] : []), ...(d >= 2 && G.tools.pick ? ['lurker', 'gloombat', 'glowslime'] : []), ...(d >= 4 && G.tools.pick ? ['miner'] : [])], ty = pick(pool), n = 4 + (d / 2 | 0); o.push({ t, k: ty, n, txt: `Hunt ${n} ${ZNAME[ty]}${CAVEM[ty] ? ', down in the caves' : ''}`, r: { coins: 14 + d * 2, scrap: 2 } }); }
     if (t === 'unique') { const s = pick(ISLES.slice(1)), k2 = Object.keys(NODEX).find(q => NODEX[q].isle === s.kind), n = 4 + (R() * 4 | 0); o.push({ t, k: k2, n, txt: `Bring ${n} ${iname(k2).toLowerCase()} from ${s.name}`, r: { coins: 35 + n * 4, ...pick([{ whetstone: 1 }, { mapfrag: 1 }, { gapple: 1 }, { heartfruit: 1 }]) } }); }
+    if (t === 'wreck') o.push({ t, n: 1, txt: 'Salvage: open a captain\'s chest on a shipwreck out at sea', r: { coins: 40 + d * 2, scrap: 5 } });
     if (t === 'scout') { const i = 1 + (R() * 6 | 0); o.push({ t, i, txt: `Scout ${ISLES[i].name}: set foot there, then report back`, r: { coins: 22, food: 3 } }); }
   }
   return o;
@@ -39,6 +40,7 @@ function jobProg(j) {
   if (j.t === 'kill') return Math.min(j.n, G.kills - j.base);
   if (j.t === 'hunt') return Math.min(j.n, (G.x.kt[j.k] || 0) - j.base);
   if (j.t === 'deliver' || j.t === 'unique') return Math.min(j.n, G.res[j.k]);
+  if (j.t === 'wreck') return Math.min(j.n, (G.x.wkOpened || 0) - j.base);
   if (j.t === 'scout') return G.x.scouted && G.x.scouted.includes(j.id) ? 1 : 0;
   return 0;
 }
@@ -48,9 +50,11 @@ function openJobs() {
   openPanel('Job board', () => {
     const act = x.jobs.map((j, k) => { const pr = jobProg(j), done = pr >= jobGoal(j); return `<div class="rec"><div class="pic"><img src="${url(S.x_board)}" alt=""></div><div><b>${esc(j.txt)}</b><small>${j.t === 'scout' ? (done ? 'Scouted! Claim your pay' : 'Not there yet') : `${pr} / ${j.n}`} · Pay: ${esc(costTxt(j.r))}</small></div><div class="row">${done ? `<button class="btn" data-claim="${k}">Claim</button>` : ''}<button class="btn small" data-drop="${k}">Drop</button></div></div>`; }).join('');
     const off = x.offers.map((j, k) => `<div class="rec"><div class="pic"><img src="${PIU.mapfrag}" alt=""></div><div><b>${esc(j.txt)}</b><small>Pay: ${esc(costTxt(j.r))}</small></div><button class="btn" data-take="${k}" ${x.jobs.length >= 3 ? 'disabled' : ''}>Take</button></div>`).join('');
-    return `<p>Take up to 3 jobs. New ones are pinned up every morning. Supply jobs take the items from your bag when you claim.</p><p><b>Your jobs (${x.jobs.length}/3)</b></p>${act || '<p>None yet.</p>'}<p><b>Today's notices</b></p>${off || '<p>All taken. Come back tomorrow.</p>'}<p class="fine">Jobs done: ${x.jobsDone || 0}</p>`;
+    const Q = x.qst ? `<div class="rec"><div class="pic"><img src="${url(S.x_board)}" alt=""></div><div><b>${esc(questLine())}</b><small>You promised. Follow the pink arrow. Pay: ${esc(costTxt(x.qst.pay))}</small></div><button class="btn small" data-qd="1">Give up</button></div>` : '';
+    return `<div class="rec"><div class="pic"><img src="${artURL('sprites/world_hb_light.png')}" alt="" style="object-fit:contain"></div><div><b>Harbor: ${harborN()} of ${HB.length} rebuilt</b><small>Spend coins on the ruins by the dock. Each one helps the camp for good.</small></div><button class="btn" data-hv="1">Look</button></div>${Q}${meetRow()}<p>Take up to 3 jobs. New ones are pinned up every morning. Supply jobs take the items from your bag when you claim.</p><p><b>Your jobs (${x.jobs.length}/3)</b></p>${act || '<p>None yet.</p>'}<p><b>Today's notices</b></p>${off || '<p>All taken. Come back tomorrow.</p>'}<p class="fine">Jobs done: ${x.jobsDone || 0}</p>`;
   }, B => {
-    B.querySelectorAll('[data-take]').forEach(b => b.onclick = () => { const j = x.offers.splice(+b.dataset.take, 1)[0]; j.id = Date.now() % 1e8 + '' + (rand() * 99 | 0); j.base = j.t === 'kill' ? G.kills : j.t === 'hunt' ? (G.x.kt[j.k] || 0) : 0; x.jobs.push(j); sfx(600, .08, 'square', .04); refreshPanel(); });
+    B.querySelector('[data-hv]').onclick = () => openHarbor(true); meetBind(B); const qd = B.querySelector('[data-qd]'); if (qd) qd.onclick = () => { questDrop(); refreshPanel(); };
+    B.querySelectorAll('[data-take]').forEach(b => b.onclick = () => { const j = x.offers.splice(+b.dataset.take, 1)[0]; j.id = Date.now() % 1e8 + '' + (rand() * 99 | 0); j.base = j.t === 'kill' ? G.kills : j.t === 'hunt' ? (G.x.kt[j.k] || 0) : j.t === 'wreck' ? (G.x.wkOpened || 0) : 0; x.jobs.push(j); sfx(600, .08, 'square', .04); refreshPanel(); });
     B.querySelectorAll('[data-drop]').forEach(b => b.onclick = () => { x.jobs.splice(+b.dataset.drop, 1); refreshPanel(); });
     B.querySelectorAll('[data-claim]').forEach(b => b.onclick = () => { const j = x.jobs[+b.dataset.claim]; if (jobProg(j) < jobGoal(j)) return;
       if (j.t === 'deliver' || j.t === 'unique') G.res[j.k] -= j.n; x.jobs.splice(+b.dataset.claim, 1); x.jobsDone = (x.jobsDone || 0) + 1; toast('Job done! ' + gain(j.r)); jingle(); refreshPanel(); });
@@ -128,12 +132,12 @@ function traderRare(npc, opts) {
   opts.push([`Rare: ${iname(k)} for ${c} coins`, G.coins >= c, () => { G.coins -= c; give(k, 1); if (WBY[k]?.ammo) give(WBY[k].ammo, 12); npc.rareSold = 1; if (npc.id) G.x.rare.push(npc.id); jingle(); talk(npc); toast(`Bought ${iname(k)}!`); }]);
 }
 // ---- casino limits ----
-const casMax = () => 10 + G.day * 8, casRounds = () => 12 + G.day * 2;
+const casMax = () => Math.round((10 + G.day * 8) * (prize('dice') ? 1.5 : 1)), casRounds = () => Math.round((12 + G.day * 2) * (prize('dice') ? 1.5 : 1));
 function casinoLimits() {
   const x = G.x; if (x.casDay !== G.day) { x.casDay = G.day; x.casN = 0; }
   return {
     check: (id, n, extra) => { if (!extra && x.casN >= casRounds()) return 'The dealer is tired. Come back tomorrow (island time).'; if (!extra && n > casMax()) return `The table limit today is ${casMax()}. It goes up every day.`; return null; },
-    round: (id, n, extra) => { if (!extra) x.casN++; },
+    round: (id, n, extra) => { if (!extra) { x.casN++; casTokens(); } },
     info: () => `Table limit ${casMax()} per bet · ${Math.max(0, casRounds() - x.casN)} rounds left today`,
   };
 }

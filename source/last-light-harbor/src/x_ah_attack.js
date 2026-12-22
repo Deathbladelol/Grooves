@@ -24,7 +24,7 @@ var SPEAR = { fly: null, out: null, tip: 0 };
 const SPM = ['hero_thrust', 'hero_sweep', 'hero_spin'];
 function spearAttack(p, W, bonus) {
   if (SPEAR.fly || SPEAR.out) { // empty-handed: a shove
-    p.atk = .22; p.cd = .45; for (const z of G.zs) { if (z.layer !== p.layer) continue; const dx = z.x - p.x, dy = z.y - p.y, d = Math.hypot(dx, dy); if (d < 10) hurtZombie(z, 1, dx, dy, d, 6); }
+    p.atk = .22; p.cd = .45; for (const z of foes()) { if (z.layer !== p.layer) continue; const dx = z.x - p.x, dy = z.y - p.y, d = Math.hypot(dx, dy); if (d < 10) hurtZombie(z, 1, dx, dy, d, 6); }
     G.zs = G.zs.filter(z => z.hp > 0); if (!SPEAR.tip) { SPEAR.tip = 1; toast('Your spear is on the ground. Walk over it to pick it up'); } return; }
   const prev = p._wa; let m = 0;
   if (prev && prev.id === 'spear') { const i = SPM.indexOf(prev.k), s = V2[prev.k], f = Math.floor((time - prev.t0) * s.fps); if (i >= 0 && i < 2 && (f >= s.n - 2 || time - prev.end < .25)) m = i + 1; }
@@ -33,7 +33,7 @@ function spearAttack(p, W, bonus) {
   const af = s.combat.active_frames, fx = p.fx, fy = p.fy, dmg = W.dmg + bonus + (m === 2 ? 1 : 0);
   later((af[0] - 1) / s.fps, () => {
     if (G.p !== p) return; HITW = 'spear'; const R = (s.combat.reach_px || s.combat.radius_px) * V2PX;
-    for (const z of G.zs) { if (z.layer !== p.layer || z.hp <= 0) continue;
+    for (const z of foes()) { if (z.layer !== p.layer || z.hp <= 0) continue;
       const dx = z.x - p.x, dy = (z.y - p.y) / .6, d = Math.hypot(dx, dy); let hit = false; // N/S reach is 0.6x (the camera tilt)
       if (m === 0) { const along = dx * fx + dy * fy, side = Math.abs(dx * fy - dy * fx); hit = (along > -2 && along < R && side < s.combat.width_px * V2PX * .5 + 3) || d < 6; }
       else if (m === 1) hit = d < R && (dx * fx + dy * fy) > -3;
@@ -53,7 +53,7 @@ function spearTick(dt) {
   const f = SPEAR.fly, p = G.p;
   if (f) { f.t += dt; const nx = f.x + f.vx * dt, ny = f.y + f.vy * dt;
     const solid = f.layer === 1 ? cSolidPx(nx, ny) : (wallAt(nx, ny, false, 0) || tAt(nx, ny) < 1);
-    let hitZ = null; for (const z of G.zs) if (z.layer === f.layer && z.hp > 0 && Math.abs(z.x - nx) < 6 && Math.abs(z.y - ny) < 6) { hitZ = z; break; }
+    let hitZ = null; for (const z of foes()) if (z.layer === f.layer && z.hp > 0 && Math.abs(z.x - nx) < 6 && Math.abs(z.y - ny) < 6) { hitZ = z; break; }
     if (hitZ) { FXSRC = 'spear'; hurtZombie(hitZ, f.dmg, f.vx, f.vy, Math.hypot(f.vx, f.vy), 10); FXSRC = ''; G.zs = G.zs.filter(z => z.hp > 0); }
     if (hitZ || solid || f.t >= f.life) { SPEAR.out = { x: hitZ ? hitZ.x : f.x, y: hitZ ? hitZ.y + 2 : f.y, layer: f.layer, a: f.a, t: time }; SPEAR.fly = null; if (!hitZ) sfx(140, .05, 'square', .03); }
     else { f.x = nx; f.y = ny; } }

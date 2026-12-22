@@ -262,7 +262,7 @@ const BUILDS = [
   { id: 'cannon', name: 'Cannon', d: 'Heavy shots that hit groups of zombies', cost: { wood: 6, stone: 10, scrap: 6 }, w: 16, h: 16, spr: 'cannon', bp: 1 },
   { id: 'bonfire', name: 'Bonfire', d: 'Big light. Slowly heals people standing near it', cost: { wood: 10, stone: 6 }, w: 16, h: 16, spr: 'fire', bp: 1 },
 ];
-const NAMES = ['Mira', 'Tomas', 'Juno', 'Ade', 'Kaito', 'Rosa', 'Bram', 'Lina', 'Otis', 'Priya', 'Sol', 'Wren', 'Iker', 'Nell', 'Femi', 'Hugo', 'Yara', 'Pip', 'Dax', 'Ines', 'Zeke', 'Maren', 'Ozzy', 'Tala', 'Arlo', 'Bea', 'Cato', 'Dina', 'Eli', 'Fern', 'Gus', 'Hana', 'Ivo', 'Jade', 'Kip', 'Lou', 'Mako', 'Nia', 'Omar', 'Pia', 'Quin', 'Rafe', 'Sana', 'Teo', 'Uma', 'Vito', 'Wes', 'Xia', 'Yuri', 'Zola', 'Abe', 'Coral', 'Drew', 'Esme'];
+const NAMES = ['Mira', 'Tomas', 'Juno', 'Ade', 'Kaito', 'Rosa', 'Bram', 'Lina', 'Otis', 'Priya', 'Sol', 'Wren', 'Iker', 'Nell', 'Femi', 'Hugo', 'Yara', 'Pip', 'Dax', 'Ines', 'Zeke', 'Marek', 'Ozzy', 'Tala', 'Arlo', 'Bea', 'Cato', 'Dina', 'Eli', 'Fern', 'Gus', 'Hana', 'Ivo', 'Jade', 'Kip', 'Lou', 'Mako', 'Nia', 'Omar', 'Pia', 'Quin', 'Rafe', 'Sana', 'Teo', 'Uma', 'Vito', 'Wes', 'Xia', 'Yuri', 'Zola', 'Abe', 'Coral', 'Drew', 'Esme'];
 const ROLES = { farmer: { spr: 'farmer', d: 'Farmer: tends the carrot beds' }, builder: { spr: 'builder', d: 'Builder: repairs walls with camp wood and stone, even at night' }, guard: { spr: 'guard', d: 'Guard: fights zombies near camp' }, scav: { spr: 'scav', d: 'Scavenger: brings supplies each morning' }, medic: { spr: 'medic', d: 'Medic: heals you and other members in camp, day and night' } };
 const RECRUIT_LINES = [
   'I\'ve been hiding in a hollow tree for a week. Is there room at your camp?',
@@ -428,7 +428,7 @@ function selSlot(i) { G.sel = i; const q = G.inv[i]; if (q && WBY[q.id]) { if (G
 const ammoLeft = W => W.ammo ? invCount(W.ammo) : Infinity;
 function aimTarget(W) {
   const p = G.p; let best = null, bs = 1e9;
-  for (const z of G.zs) { if (z.layer !== p.layer || z.hp <= 0) continue; const dx = z.x - p.x, dy = z.y - p.y, d = Math.hypot(dx, dy); if (d > W.range) continue;
+  for (const z of prey(W.range)) { if (z.layer !== p.layer || z.hp <= 0) continue; const dx = z.x - p.x, dy = z.y - p.y, d = Math.hypot(dx, dy); if (d > W.range) continue;
     if (p.layer === 1 && cSolidPx((z.x + p.x) / 2, (z.y + p.y) / 2 - 3)) continue;
     const dot = d ? (dx * p.fx + dy * p.fy) / d : 1, sc = d - dot * 40; if (sc < bs) { bs = sc; best = z; } }
   return best;
@@ -438,7 +438,7 @@ function attack() {
   if (W.type === 'Melee') {
     if (isSpear(W) && V2READY) return spearAttack(p, W, bonus);
     p.atk = .22; p.cd = W.cd * wSpeed(W); heroAtkStart(p, W); sfx(W.swing ? 200 : 260, .05, 'square', .03, -100); if (!aimOn()) meleeTurn(W);
-    HITW = W.id; for (const z of G.zs) {
+    HITW = W.id; for (const z of foes()) {
       if (z.layer !== p.layer) continue;
       const dx = z.x - p.x, dy = z.y - p.y, d = Math.hypot(dx, dy), dot = d ? (dx * p.fx + dy * p.fy) / d : 1;
       if (d < 7 || (d < W.range && dot > W.arc) || (G.relics.storm && d < Math.max(21, W.range))) { hurtZombie(z, W.dmg + bonus, dx, dy, d, W.kb); if (W.stun) z.stun = W.stun; }
@@ -469,16 +469,17 @@ function attack() {
 }
 function boom(x, y, r, dmg, layer) {
   HITW = 'bomb';
-  for (const z of G.zs) if (z.layer === layer && Math.hypot(z.x - x, z.y - 4 - y) < r) hurtZombie(z, dmg, z.x - x, z.y - y, 4, 12);
+  for (const z of foes()) if (z.layer === layer && Math.hypot(z.x - x, z.y - 4 - y) < r) hurtZombie(z, dmg, z.x - x, z.y - y, 4, 12);
   if (layer === G.p.layer) { if (!fxAdd('boom', x, y + 4, { layer })) { burst(x, y, '#ff9a2e', 16, 45); burst(x, y, '#ffd24a', 8, 30); burst(x, y, '#6a6778', 8, 20); } G.shake = .15; }
   if (G.p.layer === layer && Math.hypot(G.p.x - x, G.p.y - 4 - y) < 160) sfx(60, .35, 'sawtooth', .08, -30);
 }
 function updateShots(dt) {
+  if (!G.shots.length && !G.bolts.length) return; const FO = foes();
   for (const s of G.shots) {
     s.t += dt; const nx = s.x + s.vx * dt, ny = s.y + s.vy * dt;
     if (s.layer === 1 && cSolidPx(nx, ny + 6)) { s.life = 0; if (s.aoe) boom(s.x, s.y, s.aoe, s.dmg, s.layer); continue; }
     s.x = nx; s.y = ny; s.life -= dt;
-    for (const z of G.zs) { if (z.layer !== s.layer || z.hp <= 0 || s.hit.has(z)) continue;
+    for (const z of FO) { if (z.layer !== s.layer || z.hp <= 0 || s.hit.has(z)) continue;
       if (Math.abs(z.x - s.x) < 6 && Math.abs(z.y - 6 - s.y) < 8) {
         if (s.aoe) { boom(s.x, s.y, s.aoe, s.dmg, s.layer); s.life = 0; break; }
         s.hit.add(z); HITW = s.wid; hurtZombie(z, s.dmg, s.vx, s.vy, Math.hypot(s.vx, s.vy), s.kind === 'pistol' ? 12 : 6); if (--s.pierce <= 0) { s.life = 0; break; } } }
@@ -565,7 +566,8 @@ function newGame(day = 1, carry) {
   spawnCrates(260);
   rand = seeded(777); populateIsles(); rand = Math.random; spawnFlot(90);
   for (let i = 0; i < 60; i++) { let tx, ty, k = 0; do { tx = 2 + rnd() * (CW - 4) | 0; ty = 2 + rnd() * (CH - 4) | 0; } while (cAt(tx, ty) !== 0 && ++k < 200); G.cchests.push({ x: tx * CT + 1, y: ty * CT, }); }
-  for (let i = 0; i < 80; i++) { let tx, ty, k = 0; do { tx = 2 + rnd() * (CW - 4) | 0; ty = 2 + rnd() * (CH - 4) | 0; } while (cAt(tx, ty) !== 0 && ++k < 200); addZombie('drowned', tx * CT + 4, ty * CT + 6, true, 1); }
+  for (let i = 0; i < 60; i++) { let tx, ty, k = 0; do { tx = 2 + rnd() * (CW - 4) | 0; ty = 2 + rnd() * (CH - 4) | 0; } while (cAt(tx, ty) !== 0 && ++k < 200); addZombie('drowned', tx * CT + 4, ty * CT + 6, true, 1); }
+  geodeGen(rnd);
   spawnNPCs(4);
   if (day > 1) spawnWanderers();
   xNewGame(carry);
@@ -631,13 +633,14 @@ function rollLoot(tier, x, y) {
   if (tier === 'gold') { toast(gain({ coins: 40, scrap: 4, heartfruit: 1 })); return jingle(); }
   const r2 = rand();
   if (tier !== 'cave' && r2 < (tier === 'spot' ? .45 : .12)) { const k = pickOne(['heartfruit', 'whetstone', 'gapple', 'mapfrag']); give(k, 1); toast(`Found something rare: ${iname(k)}!`); return jingle(); }
+  if (lootChest(tier)) return;
   const g = tier === 'flot' ? pickOne([{ wood: 5, fiber: 2 }, { scrap: 2, coins: 4 }, { food: 3 }, { bandage: 1, fiber: 3 }, { coins: 10 }]) : tier === 'cave' ? { coins: 6 + (rand() * 10 | 0), scrap: 1 + (rand() * 3 | 0) } : pickOne([{ coins: 12, scrap: 2 }, { stone: 6, fiber: 4 }, { food: 3, bandage: 1 }, { wood: 8, coins: 5 }]);
   toast(gain(g)); sfx(520, .12, 'square', .05, 200);
 }
 let finding = false;
 function showFind(cv0, title, role, text, icUrl) {
   talking = { find: true }; finding = true; paused = true; $('talk').hidden = false;
-  const pg = $('portrait').getContext('2d'); pg.clearRect(0, 0, 14, 16);
+  faceOld(); const pg = $('portrait').getContext('2d'); pg.clearRect(0, 0, 14, 16);
   const draw = c => pg.drawImage(c, Math.round((14 - c.width) / 2), Math.round((16 - c.height) / 2));
   if (cv0) draw(cv0); else if (icUrl) { const im = new Image(); im.onload = () => draw(im); im.src = icUrl; }
   $('tname').textContent = title; $('trole').textContent = role; $('ttext').textContent = text;
@@ -676,7 +679,7 @@ function spawnWanderers() { const n = Math.min(40, G.day * 3 + 8, 230 - G.zs.fil
 function spawnNPCs(n) {
   for (let i = 0; i < n; i++) {
     const q = randomLand(-1, 120, 820); if (!q) continue;
-    const r = rand(), kind = r < .5 ? 'recruit' : r < .7 ? 'trader' : r < .85 ? 'hurt' : 'quest';
+    const r = rand(), kind = r < .4 ? 'recruit' : r < .55 ? 'trader' : r < .65 ? 'hurt' : 'quest';
     const used = new Set([...G.members, ...G.npcs].map(m => m.name)); const free = NAMES.filter(n => !used.has(n)), name = free[rand() * free.length | 0] || 'Stranger';
     const roleK = Object.keys(ROLES)[rand() * 5 | 0];
     const npc = { kind, name, x: q[0], y: q[1], face: 1, wa: 0, wt: 0, role: roleK,
@@ -770,7 +773,7 @@ function hudUpdate() {
   $('phase').classList.toggle('night', night && !cave); $('phase').classList.toggle('cave', cave);
   const w2 = night ? 'moon' : 'sun';
   if ($('i-phase').dataset.k !== w2) { $('i-phase').dataset.k = w2; $('i-phase').src = night ? MOON : SUN; }
-  $('ptext').textContent = (cave ? 'CAVE · ' : '') + (night ? 'NIGHT ' : 'DAY ') + G.day;
+  $('ptext').textContent = (cave ? (wkHold(G.p.x, G.p.y) ? 'HOLD · ' : 'CAVE · ') : '') + (night ? 'NIGHT ' : 'DAY ') + G.day;
   const left = G.queue + G.zs.filter(z => z.night).length;
   if ($('pbar')) $('pbar').style.width = (night ? 100 * Math.min(1, left / (G.waveTotal || 1)) : 100 * (1 - G.t / G.dayLen)) + '%'; hudV2(night, cave, left);
   $('crewn').textContent = `${G.members.length}/${beds()}`;
@@ -802,7 +805,7 @@ function hudUpdate() {
 }
 const buildIcon = b => b.id === 'metal' ? url(wIcon('metal2') || STONEW[2]) : b.id === 'stone' ? url(wIcon('swall2') || STONEW[2]) : b.id === 'gate' ? url(GATEB[2]) : b.id === 'bonfire' && wIcon('bonfire') ? url(wIcon('bonfire')) : url(wIcon(b.spr) || S[b.spr] || VPOST[2]);
 const TOOLIMG = {}; for (const t of TOOLS) TOOLIMG[t.id] = PIU[t.spr] || url(S[t.spr]);
-const beds = () => G.builds.filter(b => b.kind === 'tent').length + hutBeds();
+const beds = () => G.builds.filter(b => b.kind === 'tent').length + hutBeds() + harborBeds();
 function togglePause(force) { if (!$('menu').hidden || !$('talk').hidden || G.visit || G.x?.dead) return; paused = force ?? !paused; $('paused').hidden = !paused; if (paused) autosave(); }
 $('pause').onclick = () => running && togglePause();
 $('resume').onclick = () => togglePause(false);
@@ -836,10 +839,10 @@ function closeMenu() { $('menu').hidden = true; paused = false; }
 $('menuclose').onclick = closeMenu;
 function renderMenu() {
   const atHut = Math.hypot(G.p.x - HUTDOOR.x, G.p.y - HUTDOOR.y) < 14 && G.p.layer === 0;
-  const tabs = [['bag', 'Bag'], ['tools', 'Tools'], ['weapons', 'Weapons'], ['items', 'Items'], ['build', 'Build'], ['treasure', 'Treasures'], ['camp', 'Community'], ['goals', 'Goals']].concat(atHut ? [['shop', 'Hut shop']] : []);
+  const tabs = [['bag', 'Bag'], ['tools', 'Tools'], ['weapons', 'Weapons'], ['armour', 'Armour'], ['items', 'Items'], ['build', 'Build'], ['treasure', 'Treasures'], ['camp', 'Community'], ['goals', 'Goals']].concat(atHut ? [['shop', 'Hut shop']] : []);
   if (!tabs.some(t => t[0] === tab)) tab = 'tools';
   $('menu').classList.remove('panel1');
-  const TI = { bag: 'bag', tools: 'pick', weapons: 'machete', items: 'bandage', build: 'hammer', treasure: 'shovel', camp: 'crew', goals: 'lantern', shop: 'coins' };
+  const TI = { bag: 'bag', tools: 'pick', weapons: 'machete', armour: 'bag', items: 'bandage', build: 'hammer', treasure: 'shovel', camp: 'crew', goals: 'lantern', shop: 'coins' };
   $('tabs').innerHTML = tabs.map(([k, n]) => `<button class="btn" role="tab" aria-selected="${k === tab}" data-t="${k}"><img src="img/ic_${TI[k]}_32.png" alt=""><span>${n}</span></button>`).join('');
   $('menuh').textContent = tabs.find(t => t[0] === tab)[1];
   $('menures').innerHTML = RES.filter(k => k === 'coins' || G.res[k] > 0).map(k => `<span title="${RNAME[k]}">${img(IC[k], RNAME[k])}${fmtN(G.res[k])}</span>`).join('');
@@ -866,25 +869,26 @@ function renderMenu() {
       }).join('')).join('')
       + `<p><b>Ammo</b></p>` + AMMO.filter(a => a.id === 'arrow' || a.id === 'shot').map(a => { const locked = a.req && !invCount(a.req); return row(a.ic, `${a.n} (${invCount(a.id)})`, a.d, costHTML(a.cost), `<button class="btn" data-am="${a.id}" ${has(a.cost) && !locked ? '' : 'disabled'}>${locked ? 'Need pistol' : 'Make ' + a.make}</button>`); }).join('');
   }
+  if (tab === 'armour') h = armHTML(row);
   if (tab === 'treasure') {
     h = `<p><b>Relics ${Object.keys(G.relics).length}/${RELICS.length}.</b> Hidden in golden chests, sparkles on the ground, floating barrels and caves.</p>` + RELICS.map(r => G.relics[r.id] ? row(r.id, r.name, r.d, '', '') : row('data:', '???', 'Not found yet', '', '')).join('')
-      + `<p><b>Abilities</b> (Q or ★ to use)</p>` + (ABILS.filter(a => G.abil[a.id]).map(a => row(a.id, a.name, `${a.d}. Recharge ${a.cd}s`, '', G.equip === a.id ? '<button class="btn" disabled>Equipped</button>' : `<button class="btn" data-eq="${a.id}">Equip</button>`)).join('') || '<p>None yet. Look for scrolls.</p>')
+      + lootTable() + `<p><b>Abilities</b> (Q or ★ to use)</p>` + (ABILS.filter(a => G.abil[a.id]).map(a => row(a.id, a.name, `${a.d}. Recharge ${a.cd}s`, '', G.equip === a.id ? '<button class="btn" disabled>Equipped</button>' : `<button class="btn" data-eq="${a.id}">Equip</button>`)).join('') || '<p>None yet. Look for scrolls.</p>')
       + `<p><b>Blueprints</b></p>` + (BPS.filter(b => G.bps[b.id]).map(b => row(ITEMDEF['bp_' + b.id].ic, b.name, b.d, '', '')).join('') || '<p>None yet.</p>');
   }
   if (tab === 'items') h = ITEMS.map(t => row(t.spr, t.name, t.d, costHTML(t.cost), `<button class="btn" data-i="${t.id}" ${has(t.cost) ? '' : 'disabled'}>${t.id === 'stew' ? 'Cook & eat' : 'Craft'}</button>`)).join('')
     + row('i_band', `Use a bandage (${G.res.bandage})`, 'Heal 2 hearts now. Key: H', '', `<button class="btn" data-u="1" ${G.res.bandage > 0 && G.p.hp < G.p.max ? '' : 'disabled'}>Use</button>`)
-    + row('i_food', `Eat food (${G.res.food})`, 'Heal 1 heart. Key: F', '', `<button class="btn" data-e="1" ${G.res.food > 0 && G.p.hp < G.p.max ? '' : 'disabled'}>Eat</button>`);
+    + row('i_food', `Eat food (${G.res.food})`, 'Heal 1 heart. Key: F', '', `<button class="btn" data-e="1" ${G.res.food > 0 && G.p.hp < G.p.max ? '' : 'disabled'}>Eat</button>`) + fcraftHTML(row);
   if (tab === 'build') h = fenceRow(row) + `<p>Builder mode hides you and gives you a cursor: move it with WASD, the mouse or by dragging, and place with Space, a click or A. Build right up against anything. Keys 1-9 switch pieces, 0 demolishes, B or Esc to exit. ${G.p.layer ? 'Underground you can only place torches.' : ''}</p>` + BUILDS.map(b => { const lock = b.bp && !G.bps[b.id]; return row(buildIcon(b), b.name, lock ? 'Find its blueprint as secret loot' : b.d, costHTML(b.cost), `<button class="btn" data-b="${b.id}" ${!lock && (!G.p.layer || b.cave) ? '' : 'disabled'}>${lock ? 'Locked' : 'Build'}</button>`); }).join('');
   if (tab === 'camp') {
     const fed = G.members.length;
     h = `<p>${G.members.length} of ${beds()} tent beds used. Each member eats 1 food every morning (you have ${G.res.food}). Build tents to take in more survivors.</p>`
-      + (G.members.length ? G.members.map(m => row(ROLES[m.role].spr, m.name, ROLES[m.role].d, `<small>Health ${m.hp}/${m.max}</small>`, `<button class="btn" data-x="${G.members.indexOf(m)}">Send away</button>`)).join('') : '<p><b>No one has joined yet.</b> Look for people with a speech bubble out on the island.</p>')
+      + ppHTML(row)
       + (G.x.dog ? row(PIU.dog, esc(dogName()), 'Your dog: barks at zombies in the dark, bites the close ones and digs up finds in the daytime', `<small>Pets ${G.x.dog.pets || 0} · finds ${G.x.dog.dug || 0}</small>`, '<button class="btn" data-dogname="1">Rename</button>') : '');
   }
   if (tab === 'goals') h = goalsHTML();
   if (tab === 'shop') h = `<p>Coins: <b>${G.res.coins}</b></p>` + hutUpHTML() + SHOPUP.map(([k, n, d]) => row('coin', n, d, `<span class="cost"><span class="${G.res.coins >= G.prices[k] ? '' : 'no'}">${img(IC.coins)}${G.prices[k]}</span></span>`, `<button class="btn" data-s="${k}" ${G.res.coins >= G.prices[k] ? '' : 'disabled'}>Buy</button>`)).join('');
   $('menubody').innerHTML = `<div class="recipes">${h}</div>`; $('menubody').querySelector('[data-fence]')?.addEventListener('click', fenceUp);
-  const B = $('menubody');
+  const B = $('menubody'); ppBind(B); fcraftBind(B); armBind(B);
   B.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { const t = TOOLS.find(x => x.id === b.dataset.c); if (!has(t.cost)) return; pay(t.cost); G.tools[t.id] = 1; sfx(660, .15, 'square', .05, 300); toast(`Crafted: ${t.name}`); renderMenu(); });
   B.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const t = ITEMS.find(x => x.id === b.dataset.i); if (!has(t.cost)) return; pay(t.cost);
     if (t.id === 'stew') { G.p.hp = G.p.max; toast('Warm stew. Fully healed!'); } else { G.res.bandage++; toast('Crafted a bandage'); } sfx(660, .15, 'triangle', .05, 300); renderMenu(); });
@@ -916,8 +920,9 @@ function useBandage() { if (G.res.bandage <= 0) return toast('No bandages. Craft
 // ---- talking to people ----
 let talking = null;
 function talk(npc) {
+  if (npc.kind === 'friend') return friendTalk(npc); if (npc.kind === 'thanks') return say(npc.name, 'Someone you helped', '"They told me everything. I told them to stop, twice."', [['Take care of each other', null]], npc.spr);
   talking = npc; paused = true; $('talk').hidden = false;
-  const pg = $('portrait').getContext('2d'); pg.clearRect(0, 0, 14, 16); const s = S[npc.spr]; pg.drawImage(s.img, Math.round((14 - s.o.w) / 2), 16 - s.o.h);
+  facePic(npc.spr);
   $('tname').textContent = npc.name;
   const opts = [];
   const close = () => { $('talk').hidden = true; paused = false; talking = null; };
@@ -954,12 +959,7 @@ function talk(npc) {
     opts.push(['Buy a map piece (15 coins)', G.res.coins >= 15, () => { G.res.coins -= 15; give('mapfrag', 1); talk(npc); toast('Got a map piece. Use it to mark treasure'); }]);
     opts.push(['Goodbye', true, close]);
   } else if (npc.kind === 'quest') {
-    const q = npc.quest; $('trole').textContent = 'Old islander';
-    $('ttext').textContent = `"I need ${q.n} ${RNAME[q.k]} to patch up my shack before the next storm. I'll pay ${q.coins} coins and share a trick or two."`;
-    opts.push([`Give ${q.n} ${RNAME[q.k]}`, G.res[q.k] >= q.n, () => {
-      G.res[q.k] -= q.n; G.res.coins += q.coins; const bonus = rand() < .5 ? { scrap: 2 } : { bandage: 1 }; const b = gain(bonus);
-      leave(`+${q.coins} coins, ${b}. "Bless you, captain."`); jingle(); }]);
-    opts.push(['I\'ll come back', true, close]);
+    questTalk(npc, opts, close, leave);
   }
   $('topts').innerHTML = opts.map(([t, ok], i) => `<button class="btn" data-o="${i}" ${ok ? '' : 'disabled'}>${t}</button>`).join('');
   $('topts').querySelectorAll('button').forEach(b => b.onclick = () => opts[+b.dataset.o][2]());
@@ -979,10 +979,11 @@ function solidNode(x, y) {
   nodeGrid.query(x - 8, y - 16, x + 8, y + 8, n => { const b = NODE[n.k].block; if (!hit && b && n.hp > 0 && Math.abs(n.x - x) < b[0] && Math.abs(n.y + b[2] - y) < b[1]) hit = n; });
   return hit;
 }
-const dockAt = (x, y) => DOCK && x >= DOCK.x0 && x < DOCK.x1 && y >= DOCK.y0 && y < DOCK.y1;
+const dockAt = (x, y) => DOCK && x >= DOCK.x0 && x < DOCK.x1 && y >= DOCK.y0 && y < DOCK.y1 || wkDeck(x, y);
 function blockedSurface(x, y, who) {
   if (who.boat) return boatBlocked(x, y);
   if (x < 3 || y < 8 || x > WW - 3 || y > WH - 3) return true;
+  if (WKS.length && wkStop(x, y, who)) return true;
   if (tAt(x, y) < 3 && !dockAt(x, y) && !iced()) return true;
   if (x > O.x + 5 && x < O.x + 38 && y > O.y + 84 && y < O.y + 105) return true;
   if (x > O.x + 39 && x < O.x + 58 && y > O.y + 84 && y < O.y + 105) return true;
@@ -1059,7 +1060,7 @@ function demoTarget() {
   return t;
 }
 function removeThing(t) {
-  coopRemoved(t);
+  coopRemoved(t); farmRemoved(t);
   if (G.walls.includes(t)) {
     G.walls.splice(G.walls.indexOf(t), 1); wallGrid.remove(t);
     toast(gain(t.kind === 'metal' ? { scrap: 1 } : t.kind === 'stone' ? { stone: 2 } : t.kind === 'gate' ? { wood: 2 } : { wood: 1 }));
@@ -1077,11 +1078,12 @@ function placeBuild(silent) {
   const r = placeSpot();
   if (!has(b.cost)) { if (!silent) { toast('Not enough materials'); sfx(120, .08); } return; }
   if (!spotOK(r)) { if (!silent) { toast('Can\'t build there'); sfx(120, .08); } return; }
-  pay(b.cost); const L = G.p.layer; G.lastSpot = r.x + ',' + r.y;
+  pay(b.cost); const L = G.p.layer; if (!L) stumpClear(r); G.lastSpot = r.x + ',' + r.y;
   if (b.id === 'stake') addWall(r.x, r.y, 8, 8, 'stake', WALLHP.stake + G.wallBonus);
   else if (b.id === 'metal') addWall(r.x, r.y, 8, 8, 'metal', WALLHP.metal + G.wallBonus);
   else if (b.id === 'stone') addWall(r.x, r.y, 8, 8, 'stone', WALLHP.stone + G.wallBonus);
   else if (b.id === 'gate') addWall(r.x, r.y, 8, 8, 'gate', WALLHP.gate + G.wallBonus, 0, { gate: true });
+  else if (WALLHP[b.id]) addWall(r.x, r.y, 8, 8, b.id, WALLHP[b.id], 0, b.id.endsWith('gate') ? { gate: true } : {});
   if (WALLHP[b.id]) coopBuilt(b.id, r, true); else coopBuilt(b.id, r, false);
   if (WALLHP[b.id]) {} else {
     const o = { kind: b.id, ...r, layer: L, hp: buildHP(b.id), cd: 0, ht: 0 };
@@ -1104,7 +1106,7 @@ function updateBuild(dt, mx, my) {
 }
 
 // --- boats ---
-const boatBlocked = (x, y) => x < 4 || y < 8 || x > WW - 4 || y > WH - 4 || tAt(x, y) >= 3 || dockAt(x, y);
+const boatBlocked = (x, y) => x < 4 || y < 8 || x > WW - 4 || y > WH - 4 || tAt(x, y) >= 3 || dockAt(x, y) || wkZone(x, y) > 0;
 function waterNear() {
   const p = G.p; for (const d of [8, 12, 16, 20, 26, 32]) for (let a = 0; a < 16; a++) { const x = p.x + Math.cos(a / 16 * 6.283) * d, y = p.y + Math.sin(a / 16 * 6.283) * d; if (tAt(x, y) <= 2 && !boatBlocked(x, y) && !boatBlocked(x, y - 3)) return [x, y]; }
   return null;
@@ -1144,7 +1146,7 @@ function dig() { if (G.home) return;
   if (p.boat) return toast('You can\'t dig from a boat');
   if (tAt(p.x, p.y) < 4) return toast('Too wet to dig here');
   if (p.x > CAMP.x0 && p.x < CAMP.x1 && p.y > CAMP.y0 && p.y < CAMP.y1) return toast('Not inside camp');
-  const tr = G.treasures.find(t => Math.hypot(t.x - p.x, t.y - p.y) < 14); if (toolDig(p, !!tr)) return;
+  const tr = G.treasures.find(t => Math.hypot(t.x - p.x, t.y - p.y) < 14), stp = !tr && !DIGNOW && stumpNear(p.x, p.y, 14); if (stp) return digStump(stp); if (toolDig(p, !!tr)) return;
   if (tr) { G.treasures.splice(G.treasures.indexOf(tr), 1); const c = 25 + (rand() * 25 | 0), s = 2 + (rand() * 3 | 0); G.res.coins += c; G.res.scrap += s; burst(p.x, p.y, '#ffd24a', 16, 40); jingle(); return toast(`Buried treasure! +${c} coins, +${s} scrap`); }
   const near = G.holes.find(h => Math.hypot(h.x - p.x, h.y - p.y) < 30);
   if (near) return toast('There is already a hole close by');
@@ -1170,11 +1172,13 @@ function context() {
   const W = curWeapon(), wr = W.type === 'Melee' ? 16 : Math.min(W.range, 70);
   if (nearest(G.zs, p.x, p.y, wr, o => [o.x, o.y], o => o.layer === L && (L === 0 || !cSolidPx((o.x + p.x) / 2, (o.y + p.y) / 2 - 3)))) return { t: W.type === 'Melee' ? 'Attack' : W.type === 'Thrown' ? 'Throw' : W.type === 'Magic' ? 'Cast lightning' : 'Shoot', fn: attack };
   if (p.boat) {
+    const wb = wkContext(); if (wb) return wb;
     for (const d of [6, 10, 14]) { const x = p.x + p.fx * d, y = p.y + p.fy * d; if (tAt(x, y) >= 3 && !dockAt(x, y) && !blockedSurface(x, y, { x, y })) return { t: 'Go ashore', fn: () => goAshore(x, y) }; }
     if (G.tools.rod) return { t: p.fish > 0 ? 'Fishing…' : 'Fish (deep sea)', fn: () => { if (p.fish <= 0) { p.fish = 1.4 + rand() * 1.4; sfx(500, .08, 'triangle', .04); } } };
     return { t: 'Attack', fn: attack };
   }
   if (L === 1) {
+    const wc = wkContext(); if (wc) return wc;
     const tc = templeContext(); if (tc) return tc;
     const bg = nearest(G.bags, p.x, p.y, 11, o => [o.x, o.y], o => o.layer === 1);
     if (bg) return { t: 'Pick up bag', fn: () => pickBag(bg) };
@@ -1187,7 +1191,7 @@ function context() {
     if (t === 4) return { t: 'Bedrock: too hard', fn: attack };
     return { t: 'Attack', fn: attack };
   }
-  const sc = storyContext() || postContext() || templeContext(); if (sc) return sc;
+  const sc = wkContext() || meetContext() || storyContext() || dayContext() || harborContext() || luckyContext() || postContext() || templeContext(); if (sc) return sc;
   const xc = choirGate(xContext()); if (xc) return xc;
   const cc = choirContext(); if (cc) return cc;
   const npc = nearest(G.npcs, p.x, p.y, 14, o => [o.x, o.y]);
@@ -1214,14 +1218,18 @@ function context() {
   const cell = nearest(G.cells, p.x, p.y, 10, o => [o.x + 6, o.y + 6]);
   if (cell) { const cc = cellContext(cell, night); if (cc) return cc; }
   let nd = null; nodeGrid.query(p.x - 14, p.y - 20, p.x + 14, p.y + 10, n => { if (n.hp <= 0) return; const by = n.k === 'tree' ? n.y + 12 : n.y + 2, d = Math.hypot(n.x - p.x, (by - p.y) * 1.2); if (d < 13 && (!nd || d < nd.d)) nd = { n, d }; });
+  const hu = huntContext(p, nd ? nd.d : 99); if (hu) return hu;
   if (nd) { const n = nd.n, N = NODE[n.k];
     if (N.need && !G.tools[N.need]) return { t: 'Need a pickaxe', fn: attack };
     return { t: N.label, gather: 1, fn: () => toolJob(p, n.k === 'tree' && G.tools.axe ? 'hero_axe-chop' : n.k === 'rock' && G.tools.pick ? 'hero_pick-mine' : null, () => { if (n.hp <= 0) return; n.shake = .2; n.hp -= (n.k === 'tree' && G.tools.axe) || (n.k === 'rock' && G.relics.miner) ? 3 : 1; sfx(n.k === 'tree' ? 180 : 240, .06); coopNode(n);
       const drawn = fxNode(n); if (!drawn) burst(n.x, n.y + (n.k === 'tree' ? 6 : 0), n.k === 'tree' ? '#8a4e2b' : n.k === 'rock' ? '#9095a8' : '#4fa04a', 4, 20);
       if (n.hp <= 0) { const g = { ...N.give }; if (rand() < perkN('forage') * .35) for (const k in g) { g[k]++; break; } if (n.k === 'rock' && (n.rich || rand() < .25)) g.scrap = n.rich ? 1 + (rand() * 2 | 0) : 1; toast(gain(g)); if (n.k === 'tree' && !drawn) burst(n.x, n.y, '#3d8a43', 10, 35); } }) }; }
+  const su = stumpContext(p); if (su) return su;
   if (G.tools.rod) { const wx = p.x + p.fx * 8, wy = p.y + p.fy * 8; if (tAt(wx, wy) <= 2 || (dockAt(p.x, p.y) && tAt(p.x + 7, p.y) <= 1)) return { t: p.fish > 0 ? 'Fishing…' : 'Fish', fn: () => { if (p.fish <= 0) { toolStart(p, 'hero_rod-cast'); fxAdd('plop', ...fxBob(p), { wait: .3 }); p.fish = 1.6 + rand() * 1.6; sfx(500, .08, 'triangle', .04); } } }; }
   if (!night && Math.hypot(p.x - HUTDOOR.x, p.y - HUTDOOR.y) < 9) return { t: 'Hut shop', fn: () => openMenu('shop') };
   if (!night && Math.hypot(p.x - FIRE.x, p.y - FIRE.y) < 13) return { t: 'Rest until dark', fn: () => { G.t = Math.max(G.t, G.dayLen - 4); toast('Night is coming...'); } };
+  const bc = beastContext(); if (bc) return bc;
+  if (p.ride && !G.zs.some(z => !z.layer && z.hp > 0 && Math.hypot(z.x - p.x, z.y - p.y) < 70)) return { t: `Get off ${p.ride.nm}`, fn: () => getOff() };
   return { t: 'Attack', fn: attack };
 }
 function openArcade() {
@@ -1229,9 +1237,9 @@ function openArcade() {
   paused = true; stopBuild(); for (const k in keys) keys[k] = false; stick.on = false; stick.dx = stick.dy = 0; $('stick').style.display = 'none';
   sfx(660, .08, 'square', .04); sfx(990, .12, 'square', .04);
   Rally.open({ muted, onPrize: place => {
-    if (place > 3) return 'No prize for 4th. Top 3 win coins.';
-    if (G.arcadeDay === G.day) return 'You already won a prize today. Come back tomorrow (island time).';
-    const c = [15, 8, 4][place - 1]; G.arcadeDay = G.day; G.res.coins += c; return `Prize: +${c} coins added to your camp purse!`; },
+    if (place > 3) return 'No prize for 4th. Top 3 win coins.'; const tk = raceTokens(place);
+    if (G.arcadeDay === G.day) return tk ? tk.trim() : 'You already won a prize today. Come back tomorrow (island time).';
+    const c = [15, 8, 4][place - 1]; G.arcadeDay = G.day; G.res.coins += c; return `Prize: +${c} coins added to your camp purse!${tk}`; },
     onExit: () => { paused = false; last = performance.now(); hudUpdate(); } });
 }
 const CASINO_RES = ['wood', 'stone', 'fiber', 'scrap', 'food', 'bandage', 'coins'];
@@ -1259,10 +1267,11 @@ function mineTile(tx, ty) {
   toast(gain(g)); if (t === 3) jingle(); reveal();
 }
 function hurtZombie(z, dmg, dx, dy, d, kb = 7) {
-  if (z.hp <= 0 || z.under > 0) return; if (coopGuest()) { coopHit(z, dmg, dx, dy); return; } dmg = weaponFx(z, dmg, dx, dy); if (dmg <= 0) { z.kx += dx * 2 / (d || 1); return; } dmg = xHit(z, dmg); if (dmg <= 0) return;
+  if (z.pz) return smProxyHit(z, dmg, dx, dy, d, kb); if (z.an) return hurtBeast(z, dmg, dx, dy, d, kb);
+  if (z.hp <= 0 || z.under > 0) return; if (coopGuest()) { coopHit(z, armHit(z, HITW, dmg, dx, dy), dx, dy); return; } dmg = weaponFx(z, dmg, dx, dy); if (dmg <= 0) { z.kx += dx * 2 / (d || 1); return; } dmg = xHit(z, dmg); dmg = smHit(z, dmg); if (dmg <= 0) return;
   z.hp -= dmg; z.flash = .12; hitFx(z, z.hp <= 0, dx, dy); const k = kb * (z.kbm ?? 1.35) / (d || 1); z.kx += dx * k; z.ky += dy * k; sfx(150, .08, 'square', .06, -60);
   if (z.layer === G.p.layer) burst(z.x, z.y - 6, fxTint(z), 4, 25);
-  if (z.hp <= 0) { if (!G.noReward) { G.res.coins += Math.ceil(z.coin * (G.relics.lucky ? 1.5 : 1) * (1 + perkN('greed') * .25)); G.kills++; gainXP(xpOf(z), z.x, z.y - 22); } xKill(z);
+  if (z.hp <= 0) { if (!G.noReward) { G.res.coins += Math.ceil(z.coin * (G.relics.lucky ? 1.5 : 1) * (1 + perkN('greed') * .25)) + (prize('magnet') ? 1 : 0); G.kills++; gainXP(xpOf(z), z.x, z.y - 22); } xKill(z);
     if (G.relics.fang && ++G.fangN % 5 === 0 && G.p.hp < G.p.max) { G.p.hp++; burst(G.p.x, G.p.y - 8, '#e5484d', 5, 15); } if (z.layer === G.p.layer) { if (!FXI.d_goo) burst(z.x, z.y - 5, '#9cc47f', 10, 40); burst(z.x, z.y - 5, '#ffd24a', 3, 25); } }
 }
 
@@ -1277,11 +1286,11 @@ function sunrise() {
   spawnWanderers(); if (G.npcs.filter(n => !n.isl).length < 7) spawnNPCs(2 + (rand() * 2 | 0));
   if (G.flot.length < 90) spawnFlot(90 - G.flot.length); if (G.spots.length < 150) spawnSpots(12);
   // community morning
-  const msgs = [];
+  const msgs = []; crBreakfast(msgs);
   for (const m of G.members.slice()) {
     if (G.res.food > 0) G.res.food--; else { G.members.splice(G.members.indexOf(m), 1); msgs.push(`${m.name} left: no food`); continue; }
     m.hp = Math.min(m.max, m.hp + 1);
-    if (m.role === 'scav') { const pick = [{ wood: 3 }, { stone: 3 }, { fiber: 3 }, { scrap: 1 }, { food: 2 }, { coins: 6 }][rand() * 6 | 0]; msgs.push(`${m.name} found ${gain(pick).slice(1)}`); }
+    if (m.role === 'scav' && crScavDawn(m, msgs)) { const pick = [{ wood: 3 }, { stone: 3 }, { fiber: 3 }, { scrap: 1 }, { food: 2 }, { coins: 6 }][rand() * 6 | 0]; msgs.push(`${m.name} found ${gain(pick).slice(1)}`); }
   }
   xSunrise(msgs);
   toast(msgs.length ? msgs.join(' · ') : `Sunrise! Day ${G.day}  +5 coins` + (burnt ? ' · the sun burns the rest' : ''));
@@ -1297,12 +1306,12 @@ function update(dt) {
       G.phase = 'night'; G.nightT = 0; G.queue = Math.round((waveSize(G.day)) * (G.relics.ghost ? .75 : 1)); G.waveTotal = G.queue; G.spawnT = 1; xNightStart();
       toast(p.layer ? 'Night falls above. Your camp is on its own!' : `Night ${G.day}: they are coming!`); sfx(110, .6, 'sawtooth', .05, -50);
       for (const m of G.members.slice()) if (m.infected) { G.members.splice(G.members.indexOf(m), 1); addZombie('walker', m.x, m.y, false, 0, true); toast(`${m.name} was bitten... and turned!`); }
-      for (const n of G.npcs.slice()) if (!n.isl && rand() < .4) { G.npcs.splice(G.npcs.indexOf(n), 1); addZombie('walker', n.x, n.y, true, 0, false); }
+      for (const n of G.npcs.slice()) if (!n.isl && !n.keep && rand() < .4) { G.npcs.splice(G.npcs.indexOf(n), 1); addZombie('walker', n.x, n.y, true, 0, false); }
     }
   } else if (G.phase === 'night') {
     G.dark = 1; G.spawnT -= dt; G.nightT += dt;
     if (G.queue > 0 && G.spawnT <= 0) { spawnNight(); G.queue--; G.spawnT = Math.max(.7, 3 - G.day * .25) * (.6 + rand() * .8); }
-    if (p.layer === 1 && rand() < dt / 9) { for (let i = 0; i < 20; i++) { const a = rand() * 6.28, x = p.x + Math.cos(a) * 70, y = p.y + Math.sin(a) * 70; if (!cSolidPx(x, y)) { addZombie('drowned', x, y, false, 1, true); break; } } }
+    if (p.layer === 1 && !wkHold(p.x, p.y) && rand() < dt / 9) { for (let i = 0; i < 20; i++) { const a = rand() * 6.28, x = p.x + Math.cos(a) * 70, y = p.y + Math.sin(a) * 70; if (!cSolidPx(x, y)) { addZombie('drowned', x, y, false, 1, true); break; } } }
     if (((G.queue === 0 && !G.zs.some(z => z.night)) || G.nightT > (G.x.nightMax || 150)) && !xNightBusy()) { G.phase = 'dawn'; G.dawn = 0; G.day++; xDawn(); setTimeout(autosave, 0); if (G.day - 1 > best) { best = G.day - 1; try { localStorage.setItem('llh-best', best); } catch (e) {} } }
   } else if (G.phase === 'dawn') { G.dawn += dt; G.dark = Math.max(0, 1 - G.dawn / 3); if (G.dawn >= 3) sunrise(); }
 
@@ -1310,7 +1319,7 @@ function update(dt) {
   let mx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0) + stick.dx + PAD.dx;
   let my = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0) + stick.dy + PAD.dy;
   const m = Math.hypot(mx, my);
-  G.acd = Math.max(0, G.acd - dt); pendTick(); spearTick(dt); postsTick(); dangerTick(dt); storyTick(dt); logTick(dt); worldTick(dt);
+  G.acd = Math.max(0, G.acd - dt); pendTick(); spearTick(dt); postsTick(); dangerTick(dt); storyTick(dt); logTick(dt); worldTick(dt); dayTick(dt); questTick(dt); meetTick(dt); luckyTick(dt); afterTick(dt); caveTick(dt); websTick(dt); smTick(dt);
   if (G.flare) { G.flare.t -= dt; if (G.flare.t <= 0) G.flare = null; }
   if (G.ring) { G.ring.t -= dt; if (G.ring.t <= 0) G.ring = null; }
   if (G.home) { homeMove(dt, mx, my, m); p.moving = 0; }
@@ -1322,7 +1331,7 @@ function update(dt) {
   } else if (heroLocked(p)) p.moving = 0;
   else if (m > .15) {
     mx /= Math.max(1, m); my /= Math.max(1, m);
-    const sp = (p.boat ? (p.boat === 'sail' ? 115 : 72) * boatSpeed(p) * (G.relics.hat ? 1.4 : 1) : 50 * (G.relics.swift ? 1.25 : 1) * (p.slow > 0 ? .55 : 1) * (p.lava ? .7 : 1) * hungerSpeed() * (1 + perkN('swift') * .07)) * dt, nx = p.x + mx * sp, ny = p.y + my * sp;
+    const sp = (p.boat ? (p.boat === 'sail' ? 115 : 72) * boatSpeed(p) * smDrag(p) * armBoat() * (harborHas('yard') ? 1.3 : 1) * (G.relics.hat ? 1.4 : 1) : 50 * (prize('boots') ? 1.08 : 1) * rideMul(p) * (G.relics.swift ? 1.25 : 1) * (p.slow > 0 ? .55 : 1) * (p.lava ? .7 : 1) * hungerSpeed() * (1 + perkN('swift') * .07)) * dt, nx = p.x + mx * sp, ny = p.y + my * sp;
     if (!blocked(nx, p.y, p)) p.x = nx;
     if (!blocked(p.x, ny, p)) p.y = ny;
     if (!aimOn()) { const n = Math.hypot(mx, my); p.fx = mx / n; p.fy = my / n; if (Math.abs(mx) > .2) p.face = mx > 0 ? 1 : -1; }
@@ -1334,12 +1343,12 @@ function update(dt) {
   p.inv = Math.max(0, p.inv - dt); p.atk = Math.max(0, p.atk - dt); p.cd = Math.max(0, p.cd - dt);
   if (p.boat) for (const f of G.flot) if (Math.abs(f.x - p.x) < 12 && Math.abs(f.y - p.y) < 12) { G.flot.splice(G.flot.indexOf(f), 1); burst(f.x, f.y, '#e8a865', 8, 20); rollLoot('flot'); break; }
   if (!p.boat && p.layer === 0 && tAt(p.x, p.y) >= 3) { const i = isleAt(p.x, p.y); if (i >= 0 && i !== G.isle) { G.isle = i; xIsle(i); toast(i ? `${ISLES[i].name} · danger ${TIER[ISLES[i].kind]} of 6` : 'Home: Harbor Isle'); if (i) sfx(523, .15, 'triangle', .05, 260); } }
-  if (p.fish > 0 && p.boat) { p.fish -= dt; if (p.fish <= 0) { if (rand() < .12) rollLoot('flot'); else { const n = rand() < .4 ? 2 : 1; toast(gain({ food: n }) + ' (deep sea fish)'); sfx(800, .1, 'triangle', .05, 300); } } }
-  else if (p.fish > 0) { p.fish -= dt; if (p.fish <= 0) { toolStart(p, 'hero_rod-reel'); fxAdd('splash', ...fxBob(p)); if (rand() < .75) { G.res.food++; toast('Caught a fish! +1 food'); sfx(800, .1, 'triangle', .05, 300); } else if (rand() < .5) { G.res.scrap++; toast('Fished up some scrap'); } else toast('It got away…'); } }
+  if (p.fish > 0 && p.boat) { p.fish -= dt; if (p.fish <= 0) { if (rand() < .12) rollLoot('flot'); else { const n = (rand() < .4 ? 2 : 1) * (harborHas('net') ? 2 : 1); toast(gain({ food: n }) + ' (deep sea fish)'); sfx(800, .1, 'triangle', .05, 300); } } }
+  else if (p.fish > 0) { p.fish -= dt; if (p.fish <= 0) { toolStart(p, 'hero_rod-reel'); fxAdd('splash', ...fxBob(p)); if (rand() < .75) { const n = harborHas('net') ? 2 : 1; G.res.food += n; toast(`Caught a fish! +${n} food`); sfx(800, .1, 'triangle', .05, 300); } else if (rand() < .5) { G.res.scrap++; toast('Fished up some scrap'); } else toast('It got away…'); } }
   G.ctx = context(); if (actPressed) G.ctx.fn(); actPressed = false;
 
   // people
-  const humans = [p, ...G.members, ...coopHumans()];
+  const humans = [p, ...G.members, ...coopHumans(), ...questHumans(), ...farmTargets()];
   for (const mb of coopGuest() ? [] : G.members) {
     mb.cd = Math.max(0, mb.cd - dt); mb.inv = Math.max(0, (mb.inv || 0) - dt);
     let tx = mb.tx, ty = mb.ty, act = null;
@@ -1368,10 +1377,14 @@ function update(dt) {
     if (z.type === 'mother' || z.type === 'warden') { z.x += kxs; z.y += kys; lampBoss(z, dt); continue; }
     if (shyAI(z, dt)) continue;
     if (dangerAI(z, dt, humans)) continue;
+    if (z.scout && scoutAI(z, dt, humans)) continue;
+    if (smHook(z, dt, humans)) continue;
+    if (z.mt && meetAI(z, dt, humans)) continue;
+    if (CAVEM[z.type] && caveAI(z, dt, humans)) continue;
     if (z.ai && zAI(z, dt, humans, far)) continue;
     if (z.stun > 0) { z.stun -= dt; z.x += kxs; z.y += kys; if (z.layer === G.p.layer && rand() < dt * 8) G.parts.push({ x: z.x + (rand() - .5) * 6, y: z.y - 13, vx: 0, vy: -8, life: .3, col: '#ffd24a', layer: z.layer }); continue; }
     let tgt = null, td = z.wander && G.phase === 'day' ? 70 : 230;
-    for (const h of humans) { if ((h === p ? p.layer : h.layer || 0) !== z.layer) continue; const d = Math.hypot(h.x - z.x, h.y - z.y); if (d < td) { td = d; tgt = h; } }
+    for (const h of humans) { if ((h === p ? p.layer : h.layer || 0) !== z.layer) continue; const d = Math.hypot(h.x - z.x, h.y - z.y); if (d < (h === p ? td * armHush() : td)) { td = d; tgt = h; } }
     let gx, gy;
     if (tgt) { gx = tgt.x; gy = tgt.y; } else if (z.night && z.layer === 0) { gx = FIRE.x; gy = FIRE.y; }
     if (z.home) { const h = postLeash(z, tgt); if (h === 'stay') continue; if (h) { gx = h[0]; gy = h[1]; tgt = null; } }
@@ -1397,7 +1410,7 @@ function update(dt) {
     if (tgt && td < 7 && z.cd <= 0) {
       if (tgt === p) { if (p.inv <= 0) { z.cd = 1.1; zAttack(z, p, () => { if (G.relics.thorns) hurtZombie(z, 2, z.x - p.x, z.y - p.y, 5); hurtPlayer(z.dmg, z); }); } }
       else if (tgt.remote) { z.cd = 1.1; coopBite(z); }
-      else if (!(tgt.inv > 0)) { if (V2[z.type + '_attack']) { z._adx = tgt.x - z.x; z._ady = tgt.y - z.y; v2play(z, z.type + '_attack'); } tgt.hp -= z.dmg; tgt.inv = 1; z.cd = 1.2; dmgNum(tgt.x, tgt.y - 14, z.dmg, '#ff8a8a'); if (tgt.hp <= 0) { G.members.splice(G.members.indexOf(tgt), 1); toast(`${tgt.name} was killed by the horde`); } }
+      else if (!(tgt.inv > 0)) { if (V2[z.type + '_attack']) { z._adx = tgt.x - z.x; z._ady = tgt.y - z.y; v2play(z, z.type + '_attack'); } tgt.hp -= z.dmg; tgt.inv = 1; z.cd = 1.2; dmgNum(tgt.x, tgt.y - 14, z.dmg, '#ff8a8a'); if (tgt.hp <= 0) humanLost(tgt); }
     }
   }
   G.zs = G.zs.filter(z => z.hp > 0);
@@ -1458,6 +1471,7 @@ function drawPlayer(L) {
   const p = G.p;
   if (G.build) return;
   if (p.boat) { L.push([p.y, () => camHero(p, () => drawBoat(p.x, p.y, p.boat, p.face, yy => { if (p.inv > 0 && Math.floor(time * 20) % 2) return; const d = pdir(p), bx = p.x - (p.boat === 'sail' ? p.face * 3 : 0); if (backDir(d)) drawWeapon(p, p.y - yy); if (!drawHero(p, yy, { x: bx, moving: 0, noShadow: true })) feet8('survivor', bx, yy, d); if (!backDir(d)) drawWeapon(p, p.y - yy); }))]); return; }
+  if (p.ride && drawRider(L)) return;
   L.push([p.y, () => camHero(p, () => { if (p.inv > 0 && Math.floor(time * 20) % 2) return; const bob = p.moving > 0 ? Math.floor(p.moving * 8) % 2 : 0; const d = pdir(p), v2 = V2READY; if (backDir(d)) drawWeapon(p, v2 ? 0 : bob); if (!drawHero(p, p.y)) feet8('survivor', p.x, p.y - bob, d); if (!backDir(d)) drawWeapon(p, v2 ? 0 : bob); drawAimMark(p); })]);
 }
 function drawZombies0(L, layer) {
@@ -1575,7 +1589,7 @@ function render() {
     for (const c of G.cchests) if (vis(c.x, c.y)) L.push([c.y + 8, () => { caveChest(c) || at('crate', c.x, c.y); }]);
     for (const b of G.builds) if (b.layer === 1 && vis(b.x, b.y)) L.push([b.y + 8, () => at('torch', b.x + 4, b.y - 2)]);
     for (const b of G.bags) if (b.layer === 1 && vis(b.x, b.y)) L.push([b.y, () => ctx.drawImage(P.bag, b.x - 4, b.y - 7)]);
-    templeCave(L); hitDraw(L); drawZombies(L, 1); drawPlayer(L);
+    templeCave(L); cavesDraw(L); wkHoldDraw(L); lootDraw(L); hitDraw(L); drawZombies(L, 1); drawPlayer(L);
     L.sort((a, b) => a[0] - b[0]).forEach(f => f[1]());
     for (const q of G.parts) if (q.layer === 1) px(q.x, q.y, q.col);
     bossFx(1);
@@ -1583,8 +1597,8 @@ function render() {
     for (const c of G.cchests) if (vis(c.x, c.y)) at('b_ex', c.x, c.y - 12 - bobY);
     drawShots(1); drawFx(1); xDrawTop(1); drawCursor();
     ctx.restore();
-    const lights = [[p.x, p.y - 6, (G.tools.lantern ? 56 : 30) * (G.relics.owl ? 1.5 : 1)], ...(G.flare && G.flare.layer === 1 ? [[G.flare.x, G.flare.y, 40]] : []), ...(G.build ? [[G.cur.x, G.cur.y, 26]] : []), ...G.holes.map(h => [h.cx, h.cy - 6, 20]), ...G.builds.filter(b => b.layer === 1).map(b => [b.x + 4, b.y, 34]), ...caveLights()];
-    templeLights(lights); darkness(.93, lights, ox, oy);
+    const lights = [[p.x, p.y - 6, (G.tools.lantern ? 56 : 30) * (G.relics.owl ? 1.5 : 1) * armLight()], ...(G.flare && G.flare.layer === 1 ? [[G.flare.x, G.flare.y, 40]] : []), ...(G.build ? [[G.cur.x, G.cur.y, 26]] : []), ...G.holes.map(h => [h.cx, h.cy - 6, 20]), ...G.builds.filter(b => b.layer === 1).map(b => [b.x + 4, b.y, 34]), ...caveLights()];
+    templeLights(lights); caveMobLights(lights); smCaveLights(lights); lootLights(lights); darkness(.93, lights, ox, oy); caveEyes(ox, oy);
   } else {
     const c0 = Math.max(0, Math.floor(camX / CHK)), c1 = Math.min(Math.ceil(WW / CHK) - 1, Math.floor((camX + VW) / CHK)), r0 = Math.max(0, Math.floor(camY / CHK)), r1 = Math.min(Math.ceil(WH / CHK) - 1, Math.floor((camY + VH) / CHK));
     for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) ctx.drawImage(chunkCanvas(cx, cy), cx * CHK, cy * CHK, CHK, CHK);
@@ -1596,7 +1610,8 @@ function render() {
     for (const t of G.treasures) if (vis(t.x, t.y) && Math.hypot(t.x - p.x, t.y - p.y) < 60) at('x_mark', t.x - 2, t.y - 2);
     wallGrid.query(camX - 16, camY - 16, camX + VW + 16, camY + VH + 24, s => {
       const st = s.hp <= 0 ? 0 : s.hp / s.max > .55 ? 2 : 1;
-      if (s.kind === 'vpost') L.push([s.y + 8, () => drawFence(s, st) || wBox('vpost' + st, s.x, s.y) || ctx.drawImage(VPOST[st], s.x - 1, s.y - 3)]);
+      if (s.kind === 'paddock' || s.kind === 'pgate') L.push([s.y + 7, () => drawPaddock(s)]);
+      else if (s.kind === 'vpost') L.push([s.y + 8, () => drawFence(s, st) || wBox('vpost' + st, s.x, s.y) || ctx.drawImage(VPOST[st], s.x - 1, s.y - 3)]);
       else if (s.kind === 'metal') L.push([s.y + 8, () => wBox('metal' + st, s.x, s.y) || ctx.drawImage(STONEW[st], s.x - 1, s.y - 3)]);
       else if (s.kind === 'stone') L.push([s.y + 8, () => wBox('swall' + st, s.x, s.y) || ctx.drawImage(STONEW[st], s.x - 1, s.y - 3)]);
       else if (s.kind === 'gate') L.push([s.y + 8, () => ctx.drawImage(GATEB[st], s.x - 1, s.y - 3)]);
@@ -1621,14 +1636,14 @@ function render() {
     propGrid.query(camX - 30, camY - 30, camX + VW + 30, camY + VH + 60, o => L.push([o.b, () => { if (o.k.startsWith('palm')) swayAt(o.k, o.x, o.y, 1.25); else at(o.k, o.x, o.y); if (o.k === 'arcade') arcScreen(); else if (o.k === 'casino') casScreen(); }]));
     nodeGrid.query(camX - 20, camY - 20, camX + VW + 20, camY + VH + 30, n => {
       const sh = n.shake > 0 ? (Math.floor(time * 40) % 2 ? 1 : -1) : 0;
-      if (n.k === 'tree') L.push([n.y + 12, () => { WTV = n; n.hp > 0 ? swayAt(n.sk || 'tree', n.x + sh, n.y, 1) : at('stump', n.x, n.y + 9); WTV = null; }]);
+      if (n.k === 'tree') L.push([n.y + 12, () => { WTV = n; n.hp > 0 ? swayAt(n.sk || 'tree', n.x + sh, n.y, 1) : drawStump(n); WTV = null; }]);
       else if (n.hp > 0 && NODE[n.k].spr) L.push([n.y + 3, () => n.k === 'coconut' ? swayAt(NODE[n.k].spr, n.x + sh, n.y, 1.25) : at(NODE[n.k].spr, n.x + sh, n.y)]);
       else if (n.hp > 0 && (n.k === 'fiber' || n.k === 'berry')) L.push([n.y + 3, () => swayAt(n.k === 'fiber' ? 'fibergrass' : 'berry', n.x + sh - (n.k === 'fiber' ? 3 : 0), n.y, n.k === 'fiber' ? 1.6 : .7)]);
       else if (n.hp > 0) L.push([n.y + 3, () => at(n.k === 'rock' ? 'bigrock' : n.k === 'fiber' ? 'fibergrass' : n.k, n.x + sh - (n.k === 'rock' ? 5 : n.k === 'fiber' ? 3 : n.k === 'pebble' ? 2 : 0), n.y - (n.k === 'rock' ? 3 : 0))]);
     });
     for (const c of G.crates) if (vis(c.x, c.y)) L.push([c.y + 8, () => at('crate', c.x, c.y)]);
-    for (const n of G.npcs) if (vis(n.x, n.y)) L.push([n.y, () => { if (!(n.spr === 'elder' && drawElder(n)) && !castDraw(n, n.spr, n.x, n.y)) feet8(n.spr, n.x, n.y, heading(n)); }]);
-    for (const m of G.members) if (!m.aboard && vis(m.x, m.y)) L.push([m.y, () => { if (m.inv > 0 && Math.floor(time * 20) % 2) return; if (castDraw(m, ROLES[m.role].spr, m.x, m.y)) return; feet8(ROLES[m.role].spr, m.x, m.y - (m.moving ? Math.floor(m.moving * 8) % 2 : 0), heading(m)); }]);
+    for (const n of G.npcs) if (vis(n.x, n.y)) L.push([n.y, () => { if (OUTFIT[n.spr]) drawPerson(n, n.spr, n.x, n.y); else if (!(n.spr === 'elder' && drawElder(n)) && !castDraw(n, n.spr, n.x, n.y)) feet8(n.spr, n.x, n.y, heading(n)); }]);
+    for (const m of G.members) if (!m.aboard && vis(m.x, m.y)) L.push([m.y, () => { if (m.inv > 0 && Math.floor(time * 20) % 2) return; if (crDraw(m)) return; feet8(ROLES[m.role].spr, m.x, m.y - (m.moving ? Math.floor(m.moving * 8) % 2 : 0), heading(m)); }]);
     xDrawWorld(L); drawZombies(L, 0); drawPlayer(L);
     { const t0 = performance.now(); castShadows(L, ox, oy); const t1 = performance.now(); drawSorted(L); const t2 = performance.now(); PROF.sh += t1 - t0; PROF.draw += t2 - t1; }
     for (const a of G.arrows) { ctx.fillStyle = a.bullet ? '#ffd24a' : '#8f522b'; ctx.fillRect(Math.round(a.x), Math.round(a.y), 2, 1); }
@@ -1642,14 +1657,14 @@ function render() {
     for (const c of G.cells) if (c.st === 3 && vis(c.x, c.y)) at('b_ex', c.x + 2, c.y - 12 - bobY);
     if (!night) wallGrid.query(camX - 16, camY - 16, camX + VW + 16, camY + VH + 16, s => { if (s.hp < s.max * .55) at('b_ham', s.x + s.w / 2 - 4, s.y - 14 - bobY); });
     for (const c of G.crates) if (vis(c.x, c.y)) at(c.chest ? 'b_heart' : 'b_ex', c.x, c.y - 12 - bobY);
-    for (const n of G.npcs) if (vis(n.x, n.y)) at(n.kind === 'hurt' ? 'b_heart' : 'b_ex', n.x - 4, n.y - 26 - bobY);
+    for (const n of G.npcs) if (vis(n.x, n.y)) at(n.kind === 'hurt' || n.kind === 'thanks' ? 'b_heart' : 'b_ex', n.x - 4, n.y - 26 - bobY);
     if (!night && Math.hypot(p.x - HUTDOOR.x, p.y - HUTDOOR.y) < 22) at('coin', HUTDOOR.x - 2, HUTDOOR.y + 1 - bobY);
     drawCursor();
     ctx.restore();
     { const t0 = performance.now(); atmosphere(ox, oy); PROF.atm += performance.now() - t0; }
     if (G.dark > 0) {
       const fl = Math.sin(time * 9) * 1.2;
-      const lights = [[FIRE.x, FIRE.y - 4, 44 + fl * 1.5, 'fire'], [O.x + 55, O.y + 162, 20 + fl, 'fire'], [O.x + 72, O.y + 162, 20 - fl, 'fire'], [p.x, p.y - 6, (G.tools.lantern ? 50 : 20) * (G.relics.owl ? 1.6 : 1), G.tools.lantern ? 'warm' : null]];
+      const lights = [[FIRE.x, FIRE.y - 4, 44 + fl * 1.5, 'fire'], [O.x + 55, O.y + 162, 20 + fl, 'fire'], [O.x + 72, O.y + 162, 20 - fl, 'fire'], [p.x, p.y - 6, (G.tools.lantern ? 50 : 20) * (G.relics.owl ? 1.6 : 1) * armLight(), G.tools.lantern ? 'warm' : null]];
       for (const b of G.builds) if (b.layer === 0 && (b.kind === 'torch' || b.kind === 'tower' || b.kind === 'bonfire')) lights.push([b.x + (b.kind === 'bonfire' ? 8 : 4), b.y + (b.kind === 'bonfire' ? 6 : 0), b.kind === 'torch' ? 30 + fl : b.kind === 'bonfire' ? 58 + fl * 1.5 : 18, b.kind === 'tower' ? 'warm' : 'fire']);
       for (const s of ISLES) if (s.lh) lights.push([s.lh.x, s.lh.y - 43, 54 + fl, 'warm'], [s.lh.x + Math.cos(time) * 60, s.lh.y - 30 + Math.sin(time) * 30, 24, 'white']);
       lights.push([ARC.x, ARC.y - 12, 22 + fl, 'arc'], [CAS.x, CAS.y - 12, 22 - fl, 'cas']);
@@ -1754,16 +1769,16 @@ function snapshotSave() {
     carry: { inv: G.inv, coins: G.coins, weapon: G.weapon, relics: G.relics, abil: G.abil, equip: G.equip, bps: G.bps, bonusDmg: G.bonusDmg, hp: Math.max(1, Math.ceil(G.p.hp)), max: G.p.max, wallBonus: G.wallBonus, shopDmg: G.shopDmg, prices: G.prices, prog: G.prog },
     walls: G.walls.filter(w => WALLHP[w.kind]).map(w => [w.kind, w.x, w.y, w.layer || 0, w.hp]),
     builds: G.builds.map(b => [b.kind, b.x, b.y, b.w, b.h, b.layer || 0]),
-    members: G.members.map(m => [m.name, m.role, m.infected ? 1 : 0, m.hp, { cid: m.cid, lv: m.lv, xp: Math.round(m.xp || 0), post: m.post, follow: m.follow }]), rally: rallyRecs(), x: xSave() };
+    members: G.members.map(m => [m.name, m.role, m.infected ? 1 : 0, m.hp, { cid: m.cid, lv: m.lv, xp: Math.round(m.xp || 0), post: m.post, follow: m.follow, ...crSave(m) }]), rally: rallyRecs(), x: xSave() };
 }
 function autosave() { if (G && running && !G.visit && window.Account?.online) { const sv = homeSave(); if (sv) { Account.save(sv); if (!coopGuest()) postScore(sv); } } else if (window.LLH_STANDALONE) localSave(); }
 function applySave(sv) {
   start(sv.day || 1, sv.carry);
   G.kills = sv.kills || 0; G.arcadeDay = sv.arcadeDay || 0;
-  for (const [kind, x, y, layer, hp] of sv.walls || []) if (WALLHP[kind]) { const w = addWall(x, y, 8, 8, kind, WALLHP[kind] + G.wallBonus, layer || 0, kind === 'gate' ? { gate: true } : {}); if (hp != null) w.hp = Math.max(0, Math.min(w.max, hp)); }
+  for (const [kind, x, y, layer, hp] of sv.walls || []) if (WALLHP[kind]) { const w = addWall(x, y, 8, 8, kind, WALLHP[kind] + G.wallBonus, layer || 0, kind.endsWith('gate') ? { gate: true } : {}); if (hp != null) w.hp = Math.max(0, Math.min(w.max, hp)); }
   for (const [kind, x, y, w, h, layer] of sv.builds || []) { const o = { kind, x, y, w, h, layer: layer || 0, hp: buildHP(kind), cd: 0, ht: 0 }; G.builds.push(o); buildGrid.add(o, x, y, x + w - 1, y + h - 1);
     if (kind === 'plot') for (const [dx, dy] of [[0, 2], [12, 2], [0, 13], [12, 13]]) G.cells.push({ x: x + dx, y: y + dy, st: 0, g: 0 }); }
-  for (const [name, role, inf, mhp, ex] of sv.members || []) if (ROLES[role]) G.members.push({ cid: ex && PPL[ex.cid] ? ex.cid : undefined, lv: ex?.lv || 1, xp: ex?.xp || 0, post: ex?.post || null, follow: ex?.follow || 0, name, role, x: FIRE.x + (Math.random() - .5) * 30, y: FIRE.y + 8 + Math.random() * 8, hp: Math.max(1, mhp || 4), max: 4, cd: 0, face: 1, infected: !!inf, tx: FIRE.x, ty: FIRE.y, wt: 0 });
+  for (const [name, role, inf, mhp, ex] of sv.members || []) if (ROLES[role]) G.members.push({ cid: ex && PPL[ex.cid] ? ex.cid : undefined, lv: ex?.lv || 1, xp: ex?.xp || 0, post: ex?.post || null, follow: ex?.follow || 0, ...crLoad(ex, role), name, role, x: FIRE.x + (Math.random() - .5) * 30, y: FIRE.y + 8 + Math.random() * 8, hp: Math.max(1, mhp || 4), max: 4, cd: 0, face: 1, infected: !!inf, tx: FIRE.x, ty: FIRE.y, wt: 0 });
   xLoad(sv.x || {}, sv);
   hudUpdate(); if (!G.visit) toast(`Welcome back! Day ${G.day} at camp.`);
 }
@@ -1986,7 +2001,7 @@ function aimFace(p) {
 // with manual aim, ranged shots go where you point, nudged onto a zombie that is almost in line
 function aimAssist(W, cone) {
   const p = G.p; let best = null, bd = 1e9;
-  for (const z of G.zs) { if (z.layer !== p.layer || z.hp <= 0) continue; const dx = z.x - p.x, dy = z.y - 5 - (p.y - 6), d = Math.hypot(dx, dy); if (d > W.range || d < 1) continue;
+  for (const z of prey(W.range)) { if (z.layer !== p.layer || z.hp <= 0) continue; const dx = z.x - p.x, dy = z.y - 5 - (p.y - 6), d = Math.hypot(dx, dy); if (d > W.range || d < 1) continue;
     if (p.layer === 1 && cSolidPx((z.x + p.x) / 2, (z.y + p.y) / 2 - 3)) continue;
     const ang = Math.acos(Math.max(-1, Math.min(1, (dx * p.fx + dy * p.fy) / d))); if (ang > cone) continue;
     const sc = d * (1 + ang * 3); if (sc < bd) { bd = sc; best = z; } }
@@ -1995,7 +2010,7 @@ function aimAssist(W, cone) {
 // with keys or touch, a swing turns you toward the closest zombie in reach if none is in front of you
 function meleeTurn(W) {
   const p = G.p; let near = null, nd = 1e9;
-  for (const z of G.zs) { if (z.layer !== p.layer || z.hp <= 0) continue; const dx = z.x - p.x, dy = z.y - p.y, d = Math.hypot(dx, dy); if (d > W.range) continue;
+  for (const z of prey(W.range)) { if (z.layer !== p.layer || z.hp <= 0) continue; const dx = z.x - p.x, dy = z.y - p.y, d = Math.hypot(dx, dy); if (d > W.range) continue;
     if (d < 7 || (dx * p.fx + dy * p.fy) / d > W.arc) return; if (d < nd) { nd = d; near = z; } }
   if (near) { const dx = near.x - p.x, dy = near.y - p.y, d = Math.hypot(dx, dy) || 1; p.fx = dx / d; p.fy = dy / d; if (Math.abs(p.fx) > .2) p.face = p.fx > 0 ? 1 : -1; }
 }
@@ -2046,6 +2061,50 @@ const V2META = { // every sheet from the sprite handoff (v1-v9), then the bosses
   'warden_idle': { file: 'warden_idle_sheet.png', fw: 96, fh: 96, n: 2, fps: 2, once: false, px: 48, py: 80 },
   'warden_walk': { file: 'warden_walk_sheet.png', fw: 96, fh: 96, n: 4, fps: 6, once: false, px: 48, py: 80 },
   'warden_attack': { file: 'warden_attack_sheet.png', fw: 96, fh: 96, n: 6, fps: 10, once: true, px: 48, py: 80 },
+'lurker_idle': { file: 'lurker_idle_sheet.png', fw: 48, fh: 40, n: 2, fps: 2, once: false, px: 24, py: 27 },
+  'lurker_walk': { file: 'lurker_walk_sheet.png', fw: 48, fh: 40, n: 4, fps: 14, once: false, px: 24, py: 27 },
+  'lurker_attack': { file: 'lurker_attack_sheet.png', fw: 48, fh: 40, n: 4, fps: 12, once: true, px: 24, py: 27, combat: {"active_frames": [3], "reach_px": 22} },
+  'geode_idle': { file: 'geode_idle_sheet.png', fw: 72, fh: 72, n: 2, fps: 2, once: false, px: 36, py: 58 },
+  'geode_walk': { file: 'geode_walk_sheet.png', fw: 72, fh: 72, n: 4, fps: 5, once: false, px: 36, py: 58 },
+  'geode_attack': { file: 'geode_attack_sheet.png', fw: 72, fh: 72, n: 6, fps: 13, once: true, px: 36, py: 58, combat: {"active_frames": [4], "reach_px": 30} },
+  'glowslime_idle': { file: 'glowslime_idle_sheet.png', fw: 40, fh: 40, n: 2, fps: 2, once: false, px: 20, py: 31 },
+  'glowslime_walk': { file: 'glowslime_walk_sheet.png', fw: 40, fh: 40, n: 4, fps: 6, once: false, px: 20, py: 31 },
+  'glowslime_attack': { file: 'glowslime_attack_sheet.png', fw: 40, fh: 40, n: 4, fps: 12, once: true, px: 20, py: 31, combat: {"active_frames": [3], "reach_px": 22} },
+  'miner_idle': { file: 'miner_idle_sheet.png', fw: 56, fh: 56, n: 2, fps: 2, once: false, px: 28, py: 46 },
+  'miner_walk': { file: 'miner_walk_sheet.png', fw: 56, fh: 56, n: 4, fps: 7, once: false, px: 28, py: 46 },
+  'miner_attack': { file: 'miner_attack_sheet.png', fw: 56, fh: 56, n: 6, fps: 13, once: true, px: 28, py: 46, combat: {"active_frames": [4], "reach_px": 22} },
+  'geode_rest': { file: 'geode_rest_sheet.png', fw: 72, fh: 72, n: 1, fps: 1, once: false, px: 36, py: 58 },
+  'gloombat_idle': { file: 'gloombat_idle_sheet.png', fw: 48, fh: 56, n: 4, fps: 11, once: false, px: 24, py: 46 },
+  'gloombat_attack': { file: 'gloombat_attack_sheet.png', fw: 48, fh: 56, n: 4, fps: 14, once: true, px: 24, py: 46, combat: {"active_frames": [3], "reach_px": 20} },
+'an_cow': { file: 'an_cow_sheet.png', fw: 64, fh: 60, n: 13, fps: 1, once: false, px: 32, py: 42 },
+  'an_cow2': { file: 'an_cow2_sheet.png', fw: 64, fh: 60, n: 13, fps: 1, once: false, px: 32, py: 42 },
+  'an_sheep': { file: 'an_sheep_sheet.png', fw: 52, fh: 48, n: 13, fps: 1, once: false, px: 26, py: 34 },
+  'an_sheep2': { file: 'an_sheep2_sheet.png', fw: 52, fh: 48, n: 13, fps: 1, once: false, px: 26, py: 34 },
+  'an_shorn': { file: 'an_shorn_sheet.png', fw: 52, fh: 48, n: 8, fps: 1, once: false, px: 26, py: 34 },
+  'an_pig': { file: 'an_pig_sheet.png', fw: 52, fh: 48, n: 13, fps: 1, once: false, px: 26, py: 34 },
+  'an_pig2': { file: 'an_pig2_sheet.png', fw: 52, fh: 48, n: 13, fps: 1, once: false, px: 26, py: 34 },
+  'an_boar': { file: 'an_boar_sheet.png', fw: 52, fh: 48, n: 13, fps: 1, once: false, px: 26, py: 34 },
+  'an_deer': { file: 'an_deer_sheet.png', fw: 56, fh: 64, n: 13, fps: 1, once: false, px: 28, py: 46 },
+  'an_rabbit': { file: 'an_rabbit_sheet.png', fw: 32, fh: 32, n: 13, fps: 1, once: false, px: 16, py: 22 },
+  'an_rabbit2': { file: 'an_rabbit2_sheet.png', fw: 32, fh: 32, n: 13, fps: 1, once: false, px: 16, py: 22 },
+  'an_pony': { file: 'an_pony_sheet.png', fw: 72, fh: 72, n: 13, fps: 1, once: false, px: 36, py: 50 },
+  'an_pony2': { file: 'an_pony2_sheet.png', fw: 72, fh: 72, n: 13, fps: 1, once: false, px: 36, py: 50 },
+  'an_goat': { file: 'an_goat_sheet.png', fw: 52, fh: 48, n: 5, fps: 1, once: false, px: 26, py: 34 },
+  'an_duck': { file: 'an_duck_sheet.png', fw: 32, fh: 36, n: 13, fps: 1, once: false, px: 16, py: 26 },
+  'an_duck2': { file: 'an_duck2_sheet.png', fw: 32, fh: 36, n: 13, fps: 1, once: false, px: 16, py: 26 },
+  'an_hen': { file: 'an_hen_sheet.png', fw: 24, fh: 24, n: 5, fps: 1, once: false, px: 12, py: 17 },
+  'finback_idle': { file: 'finback_idle_sheet.png', fw: 72, fh: 72, n: 4, fps: 6, once: false, px: 36, py: 42 },
+  'finback_attack': { file: 'finback_attack_sheet.png', fw: 72, fh: 72, n: 4, fps: 5, once: true, px: 36, py: 42, combat: {"active_frames": [3], "reach_px": 40} },
+  'stinger_idle': { file: 'stinger_idle_sheet.png', fw: 44, fh: 48, n: 4, fps: 4, once: false, px: 22, py: 26 },
+  'stinger_attack': { file: 'stinger_attack_sheet.png', fw: 44, fh: 48, n: 4, fps: 3.4, once: true, px: 22, py: 26, combat: {"active_frames": [3], "reach_px": 40} },
+  'shellback_idle': { file: 'shellback_idle_sheet.png', fw: 72, fh: 68, n: 4, fps: 3, once: false, px: 36, py: 42 },
+  'shellback_walk': { file: 'shellback_walk_sheet.png', fw: 72, fh: 68, n: 4, fps: 7, once: false, px: 36, py: 42 },
+  'shellback_attack': { file: 'shellback_attack_sheet.png', fw: 72, fh: 68, n: 4, fps: 7, once: true, px: 36, py: 42, combat: {"active_frames": [3], "reach_px": 40} },
+  'shellback_rest': { file: 'shellback_rest_sheet.png', fw: 72, fh: 68, n: 1, fps: 1, once: false, px: 36, py: 42 },
+  'reacher_idle': { file: 'reacher_idle_sheet.png', fw: 148, fh: 148, n: 4, fps: 4, once: false, px: 74, py: 90 },
+  'reacher_attack': { file: 'reacher_attack_sheet.png', fw: 148, fh: 148, n: 5, fps: 2.6, once: true, px: 74, py: 90, combat: {"active_frames": [3], "reach_px": 68} },
+  'falselight_idle': { file: 'falselight_idle_sheet.png', fw: 156, fh: 156, n: 4, fps: 4, once: false, px: 78, py: 96 },
+  'falselight_attack': { file: 'falselight_attack_sheet.png', fw: 156, fh: 156, n: 4, fps: 6, once: true, px: 78, py: 96, combat: {"active_frames": [3], "reach_px": 60} },
   'hound_idle': { file: 'hound_idle_sheet.png', fw: 56, fh: 48, n: 2, fps: 2, once: false, px: 28, py: 36 },
   'hound_walk': { file: 'hound_walk_sheet.png', fw: 56, fh: 48, n: 4, fps: 11, once: false, px: 28, py: 36 },
   'hound_attack': { file: 'hound_attack_sheet.png', fw: 56, fh: 48, n: 4, fps: 14, once: true, px: 28, py: 36, combat: {"active_frames": [3], "reach_px": 20} },
@@ -2176,6 +2235,7 @@ const V2PX = .5; // world units per sprite pixel
 }
 // white copies for hit flashes, and a recoloured hero for the co-op friend (blue jacket to red, like before)
 function v2Derived() {
+  V2.gloombat_walk = V2.gloombat_idle; for (const k of ['idle', 'walk', 'attack']) V2['brood_' + k] = V2['lurker_' + k];
   for (const k of ['stalker_float', 'stalker_lunge']) { const s = V2[k]; s.white = whiteOf(s.img); }
   for (const k of ['hero_idle', 'hero_walk']) try { const s = V2[k], c = mk(s.img.width, s.img.height, g => g.drawImage(s.img, 0, 0)), g = c.getContext('2d'), im = g.getImageData(0, 0, c.width, c.height), d = im.data;
     for (let i = 0; i < d.length; i += 4) { const r = d[i], gg = d[i + 1], b = d[i + 2]; if (d[i + 3] && b > r + 30 && b > gg) { d[i] = b; d[i + 1] = Math.round(gg * .75); d[i + 2] = Math.round(r * .7); } }
@@ -2205,6 +2265,7 @@ function v2draw(k, f, row, x, y, white) {
   const s = V2[k]; if (!s || !V2READY) return false;
   const w = s.fw * V2PX, h = s.fh * V2PX, dx = Math.round((x - s.px * V2PX) * RS) / RS, dy = Math.round((y - s.py * V2PX) * RS) / RS;
   ctx.drawImage(white ? (s.white || (s.white = whiteOf(s.img))) : s.img, f * s.fw, row * s.fh, s.fw, s.fh, dx, dy, w, h);
+  if (!white && ALH[k]) alDraw(k, f, row, dx, dy);
   return true;
 }
 // soft dark ellipse on the ground at the pivot (the sheets have no shadow of their own)
@@ -2344,20 +2405,20 @@ function choirTake() {
   choirPend = 1; setTimeout(() => { choirPend = 0; choirScene(); }, 900);
 }
 function maskPortrait() {
-  const g = $('portrait').getContext('2d'); g.clearRect(0, 0, 14, 16);
+  faceOld(); const g = $('portrait').getContext('2d'); g.clearRect(0, 0, 14, 16);
   g.fillStyle = '#3a2a55'; g.fillRect(2, 1, 10, 15); g.fillStyle = '#eeeae0'; g.fillRect(4, 3, 6, 9); g.fillRect(3, 4, 8, 6);
   g.fillStyle = '#c9c2b2'; g.fillRect(4, 11, 6, 1); g.fillStyle = '#1a1324'; g.fillRect(4, 6, 2, 2); g.fillRect(8, 6, 2, 2); g.fillRect(6, 9, 2, 1);
   g.fillStyle = '#a77bff'; g.fillRect(6, 1, 2, 1);
 }
 function choirScene(asked) {
   const c = choirState(), p = G.p; $('talk').hidden = false; paused = true; maskPortrait();
-  $('tname').textContent = 'The Mother of Lanterns'; $('trole').textContent = 'Voice of the Pale Choir';
+  const ash = after() && G.x.ending !== 'join'; $('tname').textContent = ash ? 'Brother Ash' : 'The Mother of Lanterns'; $('trole').textContent = ash ? 'One of those who kept the mask' : 'Voice of the Pale Choir';
   const lines = [
     '"Hush, captain. You build fires, and fires call ships, and ships take everyone away. Stay with us. Put on the mask, and the dead will walk right past you."',
     '"You again. The stones remember you. The mask still fits, captain. It always will."',
     '"Three times you have said no. Brother Ash said no three times. Do you know where he is now? Right behind you, humming."'
   ];
-  $('ttext').textContent = asked ? '"We were the lighthouse families. The ships stopped coming, so we learned to live with the dead instead of waiting to be saved. Now we keep the island company. Every captain who leaves takes a little more of it away."' : lines[Math.min(2, c.refused)];
+  $('ttext').textContent = asked ? '"We were the lighthouse families. The ships stopped coming, so we learned to live with the dead instead of waiting to be saved. Now we keep the island company. Every captain who leaves takes a little more of it away."' : ash ? '"Maren put her lantern down. Some of us could not. It is still quiet in here, captain. Put on the mask, and the dead will walk right past you."' : lines[Math.min(2, c.refused)];
   const opts = [];
   if (!asked) opts.push(['Who are you?', () => choirScene(true)]);
   opts.push(['Put on the mask (join the Choir for 3 nights)', () => choirJoin()]);
@@ -2452,6 +2513,10 @@ XT.choir = { state: choirState, shrines: choirShrines, seize: choirSeize, take: 
 // New environment sprites at 1 sprite pixel = 0.5 world units. at() and swayAt() look here first,
 // so every old atlas key keeps its place, y-sort and shadow; anything not loaded yet falls back to the old art.
 var WSPEC = {"tree":[1,46,49,0,23,46,"b",[-9,-9,19,23]],"tree2":[1,41,49,0,20,47,"b",[-9,-9,19,23]],"tree3":[1,40,53,0,20,50,"b",[-9,-9,19,23]],"bigtree":[1,73,74,0,35,69,"b",[-13,-13,27,31]],"tree_spring":[1,46,49,0,23,46,"b",[-9,-9,19,23]],"tree2_spring":[1,41,49,0,20,47,"b",[-9,-9,19,23]],"tree3_spring":[1,40,53,0,20,50,"b",[-9,-9,19,23]],"bigtree_spring":[1,73,75,0,35,70,"b",[-13,-13,27,31]],"tree_autumn":[1,46,49,0,23,46,"b",[-9,-9,19,23]],"tree2_autumn":[1,41,49,0,20,47,"b",[-9,-9,19,23]],"tree3_autumn":[1,40,53,0,20,50,"b",[-9,-9,19,23]],"bigtree_autumn":[1,73,74,0,35,69,"b",[-13,-13,27,31]],"tree_winter":[1,46,50,0,23,47,"b",[-9,-9,19,23]],"tree2_winter":[1,41,50,0,20,48,"b",[-9,-9,19,23]],"tree3_winter":[1,40,54,0,20,51,"b",[-9,-9,19,23]],"bigtree_winter":[1,73,74,0,35,69,"b",[-13,-13,27,31]],"stump":[1,12,12,0,6,8,"b",[-3,-1,7,5]],"bush":[1,31,21,0,15,17,"b",[-7,-5,15,11]],"berry":[1,31,22,0,15,17,"b",[-7,-5,15,11]],"fibergrass":[1,19,19,0,9,14,"b",[-1,-8,9,10]],"rock":[1,16,12,0,9,9,"b",[-1,-1,9,7]],"bigrock":[1,23,17,0,12,13,"b",[-1,-1,12,9]],"pebble":[1,9,6,0,5,4,"b",[-1,-1,6,5]],"palm":[1,50,63,0,14,59,"p",null],"palm2":[1,54,64,0,36,60,"p",null],"palm3":[1,56,63,0,23,59,"p",null],"f2":[1,18,25,0,9,23,"b",[-1,-1,9,12]],"vpost2":[1,12,31,0,6,26,"b",[-1,-3,7,12]],"g2":[1,28,19,0,14,19,"b",[-1,2,16,8]],"swall2":[1,18,21,0,9,18,"b",[-1,-3,10,12]],"f1":[1,18,26,0,9,24,"b",[-1,-1,9,12]],"vpost1":[1,12,20,0,6,15,"b",[-1,-3,7,12]],"g1":[1,28,20,0,14,19,"b",[-1,2,16,8]],"swall1":[1,20,19,0,11,13,"b",[-1,-3,10,12]],"f0":[1,22,16,0,10,9,"b",[-1,5,9,6]],"vpost0":[1,12,14,0,6,9,"b",[-1,-3,7,12]],"g0":[1,28,17,0,14,8,"b",[-1,6,16,4]],"swall0":[1,19,15,0,9,8,"b",[-1,-3,10,12]],"hut":[1,82,84,0,41,61,"b",[-2,-1,38,35]],"hut2":[1,82,84,0,41,61,"b",[-2,-1,38,35]],"hut3":[1,82,97,0,41,61,"b",[-2,-1,38,35]],"fire":[1,24,15,0,12,9,"b",[-6,-2,15,9]],"flame":[4,10,17,8,5,16,"b",[0,0,7,6]],"torch":[4,6,30,8,3,29,"b",[-2,-2,5,15]],"barrel":[1,18,26,0,9,21,"b",[-1,-1,9,10]],"barrelw":[1,18,28,0,9,23,"b",[-1,-1,9,10]],"crate":[1,20,27,0,10,20,"b",[-1,-1,10,10]],"cell0":[1,26,14,0,13,8,"c",[0,0,12,9]],"cell1":[1,26,15,0,13,9,"c",[0,0,12,9]],"cell2":[1,26,16,0,13,10,"c",[0,0,12,9]],"cell3":[1,26,18,0,13,12,"c",[0,0,12,9]],"tent":[1,46,38,0,23,28,"b",[-11,-1,23,12]],"board":[1,30,30,0,15,29,"p",null],"stash":[1,28,22,0,14,17,"p",null],"stash2":[1,28,22,0,14,17,"p",null],"workshop":[1,62,71,0,28,58,"p",null],"goldchest":[1,29,21,0,10,13,"b",[-1,-1,11,8]],"arcade":[8,31,58,8,15,52,"b",[-7,-18,14,19]],"casino":[8,29,50,8,14,44,"b",[-7,-18,14,19]],"henhouse":[1,32,39,0,16,27,"b",[0,-1,18,17]],"penback":[1,52,31,0,26,24,"b",null],"penfront":[1,52,15,0,26,6,"b",null],"hole":[1,28,14,0,14,8,"c",[-6,-4,13,9]],"ladder":[1,28,26,0,14,18,"b",[-1,-1,8,16]],"watchtower":[1,42,77,0,21,63,"b",[-2,-5,19,32]],"spikes":[1,22,14,0,11,10,"c",[-1,-1,11,7]],"cannon":[1,35,27,0,18,21,"b",[0,0,14,11]],"turret":[1,32,26,0,16,19,"b",[1,2,16,13]],"flood":[1,16,31,0,8,28,"b",[-3,-11,9,14]],"floodOn":[1,16,31,0,8,28,"b",[-3,-11,9,14]],"wire":[1,22,11,0,11,10,"c",null],"bonfire":[1,36,23,0,18,15,"p",null],"bigflame":[4,18,29,8,9,26,"b",null],"dock":[1,38,99,0,19,51,"c",[-2,-1,16,42]],"wreck":[1,50,19,0,25,13,"b",[-1,-1,20,11]],"plank":[1,24,11,0,12,8,"b",[-1,1,13,9]],"raft":[1,38,22,0,18,12,"b",null],"hull":[1,36,14,0,18,9,"b",null],"sail":[1,21,32,0,9,31,"b",null],"ship":[1,135,100,0,59,95,"b",[-33,-44,66,46]],"pyre":[1,38,35,0,19,27,"p",null]}; // name: [frames, fw, fh, fps, pivotX, pivotY, align b|c|p, oldBox]
+Object.assign(WSPEC, {"hb_ruin":[1,46,24,0,23,17,"t"],"hb_supply":[1,47,36,0,21,30,"t"],"hb_net":[1,68,38,0,32,32,"t"],"hb_stall":[1,58,38,0,25,32,"t"],"hb_inn":[1,74,83,0,37,76,"t"],"hb_yard":[1,95,32,0,47,25,"t"],"hb_bell":[1,34,56,0,17,49,"t"],"hb_light":[1,43,91,0,21,82,"t"],"hb_lamp":[1,14,33,0,4,31,"t"],"hb_skiff":[1,61,24,0,29,14,"t"],"hb_juke":[1,18,34,0,9,31,"t"]});
+Object.assign(WSPEC, {"farm_trough":[1,36,16,0,18,12,"t"],"farm_troughf":[1,36,16,0,18,12,"t"],"farm_water":[1,24,30,0,12,25,"t"],"farm_waterf":[1,24,30,0,12,25,"t"],"farm_hay":[1,30,24,0,16,17,"t"],"farm_barn":[1,90,83,0,45,73,"t"],"farm_nest":[1,28,26,0,14,25,"t"],"farm_nestf":[1,28,26,0,14,25,"t"],"farm_scare":[1,36,42,0,18,40,"t"],"farm_hive":[1,23,33,0,11,29,"t"],"farm_salt":[1,15,21,0,7,18,"t"],"farm_smoker":[1,32,48,0,18,42,"t"],"farm_post":[1,6,20,0,3,18,"t"],"farm_gate":[1,22,20,0,11,18,"t"]});
+// shipwrecks and their holds
+Object.assign(WSPEC, {"hd_sloop":[1,227,85,0,105,53,"t"],"hd_sloop_rail":[1,208,49,0,104,16,"t"],"hd_sloop_mast":[1,53,52,0,21,48,"t"],"hd_hauler":[1,294,117,0,147,81,"t"],"hd_hauler_rail":[1,292,53,0,146,16,"t"],"hd_hauler_mast":[1,65,62,0,8,58,"t"],"hd_galleon":[1,387,123,0,179,83,"t"],"hd_galleon_rail":[1,356,69,0,178,27,"t"],"hd_galleon_mast":[1,85,88,0,42,83,"t"],"hd_crate":[1,16,21,0,8,17,"t"],"hd_stack":[1,35,31,0,15,26,"t"],"hd_barrels":[1,23,21,0,11,15,"t"],"hd_loot":[1,16,21,0,8,17,"t"],"hd_looto":[1,27,18,0,8,11,"t"],"hd_chest":[1,24,22,0,12,17,"t"],"hd_chesto":[1,24,29,0,12,24,"t"],"hd_lamp":[1,10,20,0,5,35,"t"],"hd_ladder":[1,14,49,0,7,47,"t"],"hd_bunk":[1,30,32,0,15,27,"t"],"hd_cannon":[1,27,23,0,8,16,"t"],"hd_table":[1,30,25,0,15,20,"t"],"hd_bones":[1,23,12,0,10,7,"t"],"hd_hold0":[1,416,208,0,0,0,"t"],"hd_hold1":[1,512,240,0,0,0,"t"],"hd_hold2":[1,576,272,0,0,0,"t"]});
 Object.assign(WSPEC, {"bush_frost":[1,30,20,0,15,16,"b",[-7,-5,15,11]],"bush_iron":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"bush_light":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"bush_jungle":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"bush_palm":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"bush_reef":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"beacon_palm":[1,26,45,0,13,39,"p"],"beacon_frost":[1,30,47,0,15,39,"p"],"beacon_iron":[1,28,50,0,14,43,"p"],"beacon_jungle":[1,25,44,0,12,39,"p"],"beacon_reef":[1,32,45,0,16,39,"p"],"lighthouse":[1,52,116,0,26,107,"p"],"lighthouseon":[1,52,116,0,26,107,"p"],"tiki":[1,20,38,0,10,35,"p"],"spire":[1,21,35,0,10,29,"p"],"pillar":[1,17,35,0,8,32,"p"],"pillarOn":[1,17,35,0,8,32,"p"],"pillarHi":[1,17,35,0,8,32,"p"],"grave":[1,20,27,0,10,22,"p"],"clam":[1,50,41,0,25,30,"p"],"idol":[1,46,64,0,23,55,"p"],"ribs":[1,89,39,0,46,29,"p"],"iceberg":[1,56,60,0,28,49,"p"],"vent":[1,51,35,0,26,25,"p"],"columns":[1,45,50,0,22,39,"p"],"shrooms":[1,53,55,0,27,47,"p"],"serpent":[1,49,52,0,26,46,"p"],"anchor":[1,48,57,0,23,48,"p"],"coral":[1,52,38,0,27,28,"p"],"figure":[1,54,48,0,27,39,"p"],"lamptree":[1,50,57,0,25,50,"p"],"keeper":[1,32,56,0,16,50,"p"],"gp_palm":[1,19,8,0,10,5,"p"],"gp_palm2":[1,18,10,0,9,8,"p"],"gp_frost":[1,23,11,0,12,6,"p"],"gp_frost2":[1,12,12,0,6,8,"p"],"gp_iron":[1,20,11,0,10,7,"p"],"gp_iron2":[1,18,14,0,9,11,"p"],"gp_jungle":[1,20,13,0,10,11,"p"],"gp_jungle2":[1,18,16,0,10,13,"p"],"gp_reef":[1,19,13,0,10,10,"p"],"gp_reef2":[1,20,9,0,10,5,"p"],"gp_light":[1,16,14,0,8,10,"p"],"gp_light2":[1,14,18,0,7,14,"p"],"n_coconut":[1,24,18,0,12,14,"p"],"n_ice":[1,18,23,0,9,18,"p"],"n_obsidian":[1,22,21,0,11,16,"p"],"n_glyph":[1,20,22,0,10,18,"p"],"n_salvage":[1,24,16,0,12,13,"p"],"n_lily":[1,21,20,0,11,17,"p"],"snowtree":[1,40,59,0,19,55,"t"],"snowtree2":[1,40,54,0,20,50,"t"],"snowtree3":[1,40,64,0,20,60,"t"],"ashtree":[1,48,47,0,28,41,"t"],"ashtree2":[1,55,46,0,28,40,"t"],"ashtree3":[1,50,47,0,28,41,"t"],"ghosttree":[1,41,58,0,21,52,"t"],"ghosttree2":[1,41,57,0,21,51,"t"],"ghosttree3":[1,41,58,0,23,52,"t"],"jtree":[1,53,55,0,26,48,"t"],"jtree_autumn":[1,53,55,0,26,48,"t"],"jtree_winter":[1,53,55,0,26,48,"t"],"jtree2":[1,53,55,0,26,48,"t"],"jtree2_autumn":[1,53,55,0,26,48,"t"],"jtree2_winter":[1,53,55,0,26,48,"t"],"jtree3":[1,52,55,0,26,48,"t"],"jtree3_autumn":[1,52,55,0,26,48,"t"],"jtree3_winter":[1,52,55,0,26,48,"t"],"choirpole":[1,22,44,0,11,38,"p"],"choirmask":[1,13,16,0,7,13,"p"],"choirwax":[1,13,19,0,7,16,"p"],"bananatree":[1,46,54,0,24,49,"t"],"bananatree2":[1,47,54,0,23,49,"t"],"bananatree3":[1,46,53,0,20,48,"t"],"windtree":[1,48,42,0,17,37,"t"],"windtree2":[1,50,42,0,18,37,"t"],"windtree3":[1,49,44,0,18,39,"t"],"berry_frost":[1,30,20,0,15,16,"b",[-7,-5,15,11]],"fibergrass_frost":[1,26,17,0,13,15,"b",[-1,-8,9,10]],"berry_iron":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"fibergrass_iron":[1,26,17,0,13,15,"b",[-1,-8,9,10]],"berry_light":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"fibergrass_light":[1,26,15,0,13,13,"b",[-1,-8,9,10]],"berry_jungle":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"fibergrass_jungle":[1,26,17,0,13,15,"b",[-1,-8,9,10]],"berry_palm":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"fibergrass_palm":[1,26,17,0,13,15,"b",[-1,-8,9,10]],"berry_reef":[1,30,19,0,15,15,"b",[-7,-5,15,11]],"fibergrass_reef":[1,26,17,0,13,15,"b",[-1,-8,9,10]],"templeopen":[1,68,59,0,34,50,"p"],"templeshut":[1,68,59,0,34,50,"p"],"altar":[1,38,28,0,19,19,"p"],"moonstone":[1,14,17,0,7,13,"p"],"crop_corn1":[1,22,9,0,11,6,"p"],"crop_corn2":[1,22,15,0,11,12,"p"],"crop_corn3":[1,22,22,0,11,19,"p"],"crop_pumpkin1":[1,20,7,0,10,5,"p"],"crop_pumpkin2":[1,24,9,0,12,6,"p"],"crop_pumpkin3":[1,26,12,0,13,9,"p"],"crop_herb1":[1,18,8,0,9,5,"p"],"crop_herb2":[1,20,11,0,10,8,"p"],"crop_herb3":[1,22,13,0,11,10,"p"]}); // landmarks, beacons, shrines, resources, crops and island trees
 var WART = null, WTV = null, TEXR = null, TEX = {}, WCH = new Map();
 var WMAP = { x_board: 'board', x_stash: 'stash', x_stash2: 'stash2', x_workshop: 'workshop', x_ship: 'ship', x_pyre: 'pyre', flame0: 'flame', flame1: 'flame', x_tiki: 'tiki', x_spire: 'spire', x_grave: 'grave', x_pillar: 'pillar', x_pillarOn: 'pillarOn', x_pillarHi: 'pillarHi' };
@@ -2563,7 +2628,7 @@ const chunkReady = (cx, cy) => TEXR ? WCH.has(cx * 4096 + cy) : chunks.has(cx * 
 XT.world = { ready: () => !!WART && !!TEXR, names: () => Object.keys(WART || {}), tex: () => Object.keys(TEX) };
 // test hook: put a build or wall down without builder mode
 XT.world.add = (kind, x, y) => { const B = BUILDS.find(b => b.id === kind); const w = B ? B.w : 8, h = B ? B.h : 8;
-  if (WALLHP[kind]) return addWall(x, y, 8, 8, kind, WALLHP[kind], 0, kind === 'gate' ? { gate: true } : {});
+  if (WALLHP[kind]) return addWall(x, y, 8, 8, kind, WALLHP[kind], 0, kind.endsWith('gate') ? { gate: true } : {});
   const o = { kind, x, y, w, h, layer: 0, hp: buildHP(kind), cd: 0, ht: 0 }; G.builds.push(o); buildGrid.add(o, x, y, x + w - 1, y + h - 1); return 1; };
 
 // ---- x_ag_hud.js ----
@@ -2655,7 +2720,7 @@ var SPEAR = { fly: null, out: null, tip: 0 };
 const SPM = ['hero_thrust', 'hero_sweep', 'hero_spin'];
 function spearAttack(p, W, bonus) {
   if (SPEAR.fly || SPEAR.out) { // empty-handed: a shove
-    p.atk = .22; p.cd = .45; for (const z of G.zs) { if (z.layer !== p.layer) continue; const dx = z.x - p.x, dy = z.y - p.y, d = Math.hypot(dx, dy); if (d < 10) hurtZombie(z, 1, dx, dy, d, 6); }
+    p.atk = .22; p.cd = .45; for (const z of foes()) { if (z.layer !== p.layer) continue; const dx = z.x - p.x, dy = z.y - p.y, d = Math.hypot(dx, dy); if (d < 10) hurtZombie(z, 1, dx, dy, d, 6); }
     G.zs = G.zs.filter(z => z.hp > 0); if (!SPEAR.tip) { SPEAR.tip = 1; toast('Your spear is on the ground. Walk over it to pick it up'); } return; }
   const prev = p._wa; let m = 0;
   if (prev && prev.id === 'spear') { const i = SPM.indexOf(prev.k), s = V2[prev.k], f = Math.floor((time - prev.t0) * s.fps); if (i >= 0 && i < 2 && (f >= s.n - 2 || time - prev.end < .25)) m = i + 1; }
@@ -2664,7 +2729,7 @@ function spearAttack(p, W, bonus) {
   const af = s.combat.active_frames, fx = p.fx, fy = p.fy, dmg = W.dmg + bonus + (m === 2 ? 1 : 0);
   later((af[0] - 1) / s.fps, () => {
     if (G.p !== p) return; HITW = 'spear'; const R = (s.combat.reach_px || s.combat.radius_px) * V2PX;
-    for (const z of G.zs) { if (z.layer !== p.layer || z.hp <= 0) continue;
+    for (const z of foes()) { if (z.layer !== p.layer || z.hp <= 0) continue;
       const dx = z.x - p.x, dy = (z.y - p.y) / .6, d = Math.hypot(dx, dy); let hit = false; // N/S reach is 0.6x (the camera tilt)
       if (m === 0) { const along = dx * fx + dy * fy, side = Math.abs(dx * fy - dy * fx); hit = (along > -2 && along < R && side < s.combat.width_px * V2PX * .5 + 3) || d < 6; }
       else if (m === 1) hit = d < R && (dx * fx + dy * fy) > -3;
@@ -2684,7 +2749,7 @@ function spearTick(dt) {
   const f = SPEAR.fly, p = G.p;
   if (f) { f.t += dt; const nx = f.x + f.vx * dt, ny = f.y + f.vy * dt;
     const solid = f.layer === 1 ? cSolidPx(nx, ny) : (wallAt(nx, ny, false, 0) || tAt(nx, ny) < 1);
-    let hitZ = null; for (const z of G.zs) if (z.layer === f.layer && z.hp > 0 && Math.abs(z.x - nx) < 6 && Math.abs(z.y - ny) < 6) { hitZ = z; break; }
+    let hitZ = null; for (const z of foes()) if (z.layer === f.layer && z.hp > 0 && Math.abs(z.x - nx) < 6 && Math.abs(z.y - ny) < 6) { hitZ = z; break; }
     if (hitZ) { FXSRC = 'spear'; hurtZombie(hitZ, f.dmg, f.vx, f.vy, Math.hypot(f.vx, f.vy), 10); FXSRC = ''; G.zs = G.zs.filter(z => z.hp > 0); }
     if (hitZ || solid || f.t >= f.life) { SPEAR.out = { x: hitZ ? hitZ.x : f.x, y: hitZ ? hitZ.y + 2 : f.y, layer: f.layer, a: f.a, t: time }; SPEAR.fly = null; if (!hitZ) sfx(140, .05, 'square', .03); }
     else { f.x = nx; f.y = ny; } }
@@ -2753,7 +2818,7 @@ function drawGlob(a, xx, yy, k) {
   return v2draw('spit_fly', Math.floor(a.t * s.fps) % s.n, row, xx, yy);
 }
 XT.cast = { ready: () => V2READY, has: k => !!V2[k] };
-function castScaled(z, hy, water) { const spr = z.type === 'shield' && !(z.sh > 0) ? 'shieldless' : z.crew != null ? 'sailor' : z.type, k = ZSCALE[z.type] || (z.elite ? 1.25 : 1); if (k === 1) return castDraw(z, spr, z.x, z.y - hy, z.flash > 0, water ? 7 : 0); ctx.save(); ctx.translate(z.x, z.y - hy); ctx.scale(k, k); ctx.translate(-z.x, -(z.y - hy)); const r = castDraw(z, spr, z.x, z.y - hy, z.flash > 0, water ? 7 : 0); ctx.restore(); return r; }
+function castScaled(z, hy, water) { const spr = z.type === 'shield' && !(z.sh > 0) ? 'shieldless' : z.crew != null ? 'sailor' : z.type, k = z.sc || ZSCALE[z.type] || (z.elite ? 1.25 : 1); if (caveRest(z)) { v2shadow(z.x, z.y, 7, 2.4, .3); return v2draw('geode_rest', 0, z.wob > 3 ? 1 : 0, z.x, z.y, z.flash > 0); } if (k === 1) return castDraw(z, spr, z.x, z.y - hy, z.flash > 0, water ? 7 : 0); ctx.save(); ctx.translate(z.x, z.y - hy); ctx.scale(k, k); ctx.translate(-z.x, -(z.y - hy)); const r = castDraw(z, spr, z.x, z.y - hy, z.flash > 0, water ? 7 : 0); ctx.restore(); return r; }
 
 // ---- x_aj_level.js ----
 // ================= experience and levels: XP from fights, nights and goals; a perk to pick on every level =================
@@ -3007,6 +3072,7 @@ function cvRock(cx, ty) {
 }
 // floor, walls and decorations on screen. Walls go into the y-sorted list L, so they cover what stands behind them.
 function caveGround(L, t0, t1, u0, u1) {
+  if (wkHold(G.p.x, G.p.y)) return wkHoldBg();
   if (!CVOK) return false;
   const mined = G.x.mined || []; if (CVMN !== mined.length || !CVMINED) { CVMINED = new Set(mined); CVMN = mined.length; }
   if (CVA.seed !== SEED) { CVA.seed = SEED; CVG.clear(); CVR.clear(); }
@@ -3263,7 +3329,7 @@ const TRIAL = { palm: ['Tide Trial', 'Crab-walkers swarm up the beach. Keep the 
   iron: ['Eruption', 'The volcano wakes! Dodge the lava bombs and survive 45 seconds!'], jungle: ['Glyph Puzzle', 'Watch the glyph stones light up, then touch them in the same order. Three rounds.'],
   reef: ['The Drowned Captain', 'The captain of the ghost fleet rises from the reef. Defeat him!'], light: ['Haunted Lamp', 'The ghosts come for the lamp. Keep it burning for 60 seconds!'] };
 const SIGNAL_COST = { wood: 60, stone: 30, scrap: 15, coins: 100 };
-const costTxt = c => Object.entries(c).map(([k, n]) => `${n} ${iname(k).toLowerCase()}`).join(', ');
+const costTxt = c => Object.entries(c).map(([k, n]) => k === 'token' ? `${n} Lucky Tide token${n > 1 ? 's' : ''}` : `${n} ${iname(k).toLowerCase()}`).join(', ');
 function worldReady() {
   RS0 = rs; const R = seeded(4242), outer = ISLES.slice(1);
   const land = (x, y) => tAt(x, y) >= 4;
@@ -3389,7 +3455,7 @@ function signalContext() {
   const n = litCount();
   if (n < 6) return { t: `Signal fire site: light all 6 beacons first (${n}/6)`, fn: () => toast('Light a beacon on each outer island. Each one has a landmark trial.') };
   if (!G.x.signal) return { t: `Build the signal fire (${costTxt(SIGNAL_COST)})`, fn: () => { if (!has(SIGNAL_COST)) return toast(`You need ${costTxt(SIGNAL_COST)}`); pay(SIGNAL_COST); G.x.signal = 1; burst(PYRE.x, PYRE.y - 6, '#e8a865', 16, 40); jingle(); toast('The signal fire is built. Light it in daylight to call for rescue, then survive the last night'); autosave(); } };
-  if (G.x.won) return { t: 'The rescue ship came. You stayed', fn: () => toast('You can sail home any time. For now, the island needs you') };
+  if (G.x.won) return relight();
   if (G.x.final) return { t: 'The signal fire roars', fn: () => toast('Hold out until dawn!') };
   if (G.phase !== 'day') return { t: 'Light the signal fire in daylight', fn: () => toast('Wait for morning') };
   return { t: 'Light the signal fire (starts the last night!)', fn: () => { G.x.final = 1; G.x.nightPick = 'final'; G.t = Math.max(G.t, G.dayLen - 8); banner('The signal fire burns!', 'Every dead thing on the sea saw that. Survive the last night and the rescue ship will come at dawn.'); sfx(90, .8, 'sawtooth', .06, -30); G.shake = .4; autosave(); } };
@@ -3401,7 +3467,7 @@ function updateShip(dt) {
 }
 const shipPos = sh => { const k = Math.min(1, sh.t / 8), e = 1 - (1 - k) * (1 - k); return { x: DOCK.x1 + 40 + (1 - e) * 160, y: DOCK.y1 + 18 + (1 - e) * 220 }; };
 function showVictory() {
-  const x = G.x; x.won = x.won || G.day; paused = true;
+  const x = G.x; x.won = x.won || x.wonWas || G.day; endSeen(x.ending || 'stay'); paused = true;
   const st = [['Days survived', G.day - 1], ['Zombies defeated', G.kills], ['Bosses beaten', x.bossKills || 0], ['Survivors in camp', G.members.length], ['Beacons lit', litCount() + ' / 6'], ['Times you fell', x.deaths || 0]];
   $('winstats').innerHTML = st.map(([a, b]) => `<li><span>${esc(a)}</span><b>${esc(b)}</b></li>`).join('');
   $('win').hidden = false; $('wincont').focus(); autosave();
@@ -3409,7 +3475,7 @@ function showVictory() {
 
 // ---- drawing ----
 function xDrawWorld(L) {
-  drawDog(L); drawMate(L); drawRanch(L); choirDraw(L); spearDraw(L); postsDraw(L); hitDraw(L); storyDraw(L); templeDraw(L); shyDraw(L); if (flagged().length && vis(HFLAG.x, HFLAG.y)) L.push([HFLAG.y, () => flagAt(HFLAG.x, HFLAG.y, true)]);
+  dayDraw(L); questDraw(L); meetDraw(L); harborDraw(L); luckyDraw(L); afterDraw(L); friendsDraw(L); drawDog(L); drawMate(L); drawRanch(L); drawHerd(L); wkDraw(L); lootDraw(L); choirDraw(L); spearDraw(L); postsDraw(L); hitDraw(L); storyDraw(L); templeDraw(L); shyDraw(L); if (flagged().length && vis(HFLAG.x, HFLAG.y)) L.push([HFLAG.y, () => flagAt(HFLAG.x, HFLAG.y, true)]);
   const p = G.p, f = Math.floor(time * 6) % 2, bob = Math.floor(time * 2) % 2, night = G.phase !== 'day';
   for (let i = 1; i < ISLES.length; i++) { const s = ISLES[i], B = s.bc; if (!B || !vis(B.x, B.y, 80)) continue;
     for (const [spr, x, y] of s.deco) L.push([y, () => at(spr, x, y)]);
@@ -3469,7 +3535,7 @@ function nightType(type) {
 }
 function pickNight() {
   const d = G.day, r = rand();
-  if (G.x.final || G.x.nightPick === 'final') return 'final';
+  if ((G.x.final || G.x.nightPick === 'final') && !G.x.won && !G.x.fin) return 'final';
   if (d >= 4 && r < .14) return 'siege';
   if (d >= 3 && r < .3) return 'blood';
   if (d >= 2 && r < .52) return 'fog';
@@ -3489,10 +3555,10 @@ function xNightStart() {
   if (x.night === 'siege') G.queue = Math.round(G.queue * 1.25);
   if (x.night === 'final') { G.queue = Math.round(G.queue * 1.6) + 16; x.nightMax = 300; }
   if (bossTonight()) x.nightMax = Math.max(x.nightMax, 240);
-  G.waveTotal = G.queue; choirNight(); raidNight();
+  repNight(); G.queue = Math.round(G.queue * harborWave()); G.waveTotal = G.queue; choirNight(); raidNight(); dayNight(); breakNight();
   if (x.night !== 'normal' && !G.p.layer) toast(NIGHTS[x.night][0] + '!');
 }
-const xNightBusy = () => !!(G.x.boss && G.x.boss.hp > 0 && !G.x.boss.trial) || (G.x.night === 'final' && G.x.bossSpawned < 2);
+const xNightBusy = () => !!(G.x.boss && G.x.boss.hp > 0 && !G.x.boss.trial) || (G.x.night === 'final' && G.x.bossSpawned < 2) || (bossTonight() && !G.x.bossSpawned && G.nightT < 30);
 function xDawn() {
   const x = G.x; x.nightsOk = (x.nightsOk || 0) + 1; const wasFinal = x.night === 'final'; x.night = 'normal'; choirDawn(); postDawn(); setTimeout(() => gainXP(Math.min(40, 10 + G.day * 2)), 1800);
   for (const z of G.zs) if (z.boss && !z.trial) z.hp = 0;
@@ -3589,6 +3655,7 @@ function updateAcid(dt) {
 }
 function updateNight(dt) {
   const x = G.x;
+  if (G.phase === 'night' && x.night === 'final' && G.p.layer && x.bossSpawned < 2 && G.nightT > 25 && x.upTold !== G.day) { x.upTold = G.day; toast('Something is waiting above. This night will not end down here'); }
   if (G.phase === 'night' && bossTonight() && !G.p.layer) {
     if (x.night === 'final') { if (x.bossSpawned === 0 && G.nightT > 20) spawnBoss('king'); if (x.bossSpawned === 1 && G.nightT > 90 && !(x.boss && x.boss.hp > 0)) spawnBoss('hive'); }
     else if (!x.bossSpawned && G.nightT > 25) spawnBoss(G.day % 10 === 0 ? 'hive' : 'king');
@@ -3599,7 +3666,7 @@ function updateNight(dt) {
 // ---- camp members' jobs ----
 function xMember(mb, dt, tx, ty, act) {
   const night = G.phase !== 'day', p = G.p, hut = G.x.hut || 1;
-  mb.max = hut >= 3 ? 6 : 4; const mp = memberPlan(mb, dt); if (mp) return mp;
+  mb.max = hut >= 3 ? 6 : 4; const mp = memberPlan(mb, dt); if (mp) return mp; const cp = crPlan(mb, dt); if (cp) return cp;
   if (mb.role === 'medic') {
     mb.ht = (mb.ht || 0) - dt;
     const hurt = [p, ...G.members].filter(h => h.hp < h.max && (h !== p || p.layer === 0) && Math.hypot(h.x - FIRE.x, h.y - FIRE.y) < 170);
@@ -3628,10 +3695,11 @@ function xMember(mb, dt, tx, ty, act) {
 // ---- getting hurt, falling ----
 function hurtPlayer(d, z) {
   const p = G.p; if (p.inv > 0 || G.visit || G.x.dead) return false; if (G.x.grab && z === G.x.grab.z) return false;
+  d = armSoak(d, z); if (d <= 0) return false;
   p.hp -= d; p.inv = 1 + perkN('tough') * .35; G.x.hurtT = .4; G.x.lastHurt = time;
   if (G.build) { stopBuild(); toast('You are under attack!'); }
   G.shake = .22; sfx(120, .2, 'sawtooth', .07, -60); burst(p.x, p.y - 6, '#e5484d', 6, 30); dmgNum(p.x, p.y - 18, d, '#ff5a5f');
-  const warm = G.x.buffs?.warm > 0;
+  const warm = G.x.buffs?.warm > 0 || armSet('frost');
   if (z && z.type === 'frost' && !warm) { p.slow = 1.8; toast('Frozen! You slow down'); }
   if (z && z.type === 'spitter' && !warm) p.slow = Math.max(p.slow || 0, .6);
   if (p.hp <= 0) { gameOver(); return true; }
@@ -3702,7 +3770,7 @@ const STEPS = [
   { t: 'Light all six beacons', h: 'Palm Cay, Frostfang, Ironback, Mangrove, the Reef and Lighthouse Rock.', p: () => `${litCount()}/6`, done: () => litCount() >= 6, r: { coins: 60 } },
   { t: 'Build the signal fire by the dock', h: 'The stone ring on the beach next to the dock at Harbor Isle.', done: () => G.x.signal, r: {} },
   { t: 'Light the signal fire and survive the last night', h: 'Light it in daylight. Both great dead will come. Hold on until dawn.', done: () => G.x.won, r: {} },
-  { t: 'Rescued! Keep playing: jobs, bosses, records', h: 'The island is yours. Beat your records on the leaderboard.', done: () => false, r: {} },
+  { get t() { return harborN() < HB.length ? 'Rebuild the harbor' : 'Keep the harbor safe'; }, h: 'Ships come to the dock by day. The ruins next to it can be rebuilt with coins. Every third night something comes out of the sea for them. Jobs, bosses and records go on as before.', p: () => harborN() < HB.length ? `${harborN()}/${HB.length}` : '', done: () => false, r: {} },
 ];
 function checkGoal() {
   const s = STEPS[G.x.q]; if (!s || !s.done()) return;
@@ -3713,13 +3781,14 @@ function checkGoal() {
 const JOBRES = [['wood', 25], ['stone', 18], ['fiber', 16], ['food', 8], ['scrap', 6]];
 function makeOffers() {
   const R = seeded(G.day * 7919 + (G.x.jobSalt || 0)), d = G.day, o = [], pick = a => a[R() * a.length | 0];
-  const types = ['kill', 'deliver', 'hunt', 'unique', 'scout', 'deliver', 'kill'];
+  const types = ['kill', 'deliver', 'hunt', 'unique', 'scout', 'deliver', 'kill', ...(G.tools.raft || G.tools.sail ? ['wreck'] : [])];
   const seen = new Set();
   for (let k = 0; o.length < 3 && k < 20; k++) { const t = pick(types); if (seen.has(t)) continue; seen.add(t);
     if (t === 'kill') { const n = 8 + d * 2; o.push({ t, n, txt: `Clear the dead: defeat ${n} zombies`, r: { coins: 10 + d * 2 } }); }
     if (t === 'deliver') { const [k2, b] = pick(JOBRES), n = b + d * 2; o.push({ t, k: k2, n, txt: `Supply run: bring ${n} ${iname(k2).toLowerCase()} to the board`, r: { coins: Math.round(n * .9) + 4, ...(R() < .4 ? { bandage: 2 } : {}) } }); }
-    if (t === 'hunt') { const pool = ['walker', 'drowned', ...(d >= 3 ? ['bloater', 'climber'] : []), ...(d >= 5 ? ['spitter'] : [])], ty = pick(pool), n = 4 + (d / 2 | 0); o.push({ t, k: ty, n, txt: `Hunt ${n} ${ZNAME[ty]}`, r: { coins: 14 + d * 2, scrap: 2 } }); }
+    if (t === 'hunt') { const pool = ['walker', 'drowned', ...(d >= 3 ? ['bloater', 'climber'] : []), ...(d >= 5 ? ['spitter'] : []), ...(d >= 2 && G.tools.pick ? ['lurker', 'gloombat', 'glowslime'] : []), ...(d >= 4 && G.tools.pick ? ['miner'] : [])], ty = pick(pool), n = 4 + (d / 2 | 0); o.push({ t, k: ty, n, txt: `Hunt ${n} ${ZNAME[ty]}${CAVEM[ty] ? ', down in the caves' : ''}`, r: { coins: 14 + d * 2, scrap: 2 } }); }
     if (t === 'unique') { const s = pick(ISLES.slice(1)), k2 = Object.keys(NODEX).find(q => NODEX[q].isle === s.kind), n = 4 + (R() * 4 | 0); o.push({ t, k: k2, n, txt: `Bring ${n} ${iname(k2).toLowerCase()} from ${s.name}`, r: { coins: 35 + n * 4, ...pick([{ whetstone: 1 }, { mapfrag: 1 }, { gapple: 1 }, { heartfruit: 1 }]) } }); }
+    if (t === 'wreck') o.push({ t, n: 1, txt: 'Salvage: open a captain\'s chest on a shipwreck out at sea', r: { coins: 40 + d * 2, scrap: 5 } });
     if (t === 'scout') { const i = 1 + (R() * 6 | 0); o.push({ t, i, txt: `Scout ${ISLES[i].name}: set foot there, then report back`, r: { coins: 22, food: 3 } }); }
   }
   return o;
@@ -3728,6 +3797,7 @@ function jobProg(j) {
   if (j.t === 'kill') return Math.min(j.n, G.kills - j.base);
   if (j.t === 'hunt') return Math.min(j.n, (G.x.kt[j.k] || 0) - j.base);
   if (j.t === 'deliver' || j.t === 'unique') return Math.min(j.n, G.res[j.k]);
+  if (j.t === 'wreck') return Math.min(j.n, (G.x.wkOpened || 0) - j.base);
   if (j.t === 'scout') return G.x.scouted && G.x.scouted.includes(j.id) ? 1 : 0;
   return 0;
 }
@@ -3737,9 +3807,11 @@ function openJobs() {
   openPanel('Job board', () => {
     const act = x.jobs.map((j, k) => { const pr = jobProg(j), done = pr >= jobGoal(j); return `<div class="rec"><div class="pic"><img src="${url(S.x_board)}" alt=""></div><div><b>${esc(j.txt)}</b><small>${j.t === 'scout' ? (done ? 'Scouted! Claim your pay' : 'Not there yet') : `${pr} / ${j.n}`} · Pay: ${esc(costTxt(j.r))}</small></div><div class="row">${done ? `<button class="btn" data-claim="${k}">Claim</button>` : ''}<button class="btn small" data-drop="${k}">Drop</button></div></div>`; }).join('');
     const off = x.offers.map((j, k) => `<div class="rec"><div class="pic"><img src="${PIU.mapfrag}" alt=""></div><div><b>${esc(j.txt)}</b><small>Pay: ${esc(costTxt(j.r))}</small></div><button class="btn" data-take="${k}" ${x.jobs.length >= 3 ? 'disabled' : ''}>Take</button></div>`).join('');
-    return `<p>Take up to 3 jobs. New ones are pinned up every morning. Supply jobs take the items from your bag when you claim.</p><p><b>Your jobs (${x.jobs.length}/3)</b></p>${act || '<p>None yet.</p>'}<p><b>Today's notices</b></p>${off || '<p>All taken. Come back tomorrow.</p>'}<p class="fine">Jobs done: ${x.jobsDone || 0}</p>`;
+    const Q = x.qst ? `<div class="rec"><div class="pic"><img src="${url(S.x_board)}" alt=""></div><div><b>${esc(questLine())}</b><small>You promised. Follow the pink arrow. Pay: ${esc(costTxt(x.qst.pay))}</small></div><button class="btn small" data-qd="1">Give up</button></div>` : '';
+    return `<div class="rec"><div class="pic"><img src="${artURL('sprites/world_hb_light.png')}" alt="" style="object-fit:contain"></div><div><b>Harbor: ${harborN()} of ${HB.length} rebuilt</b><small>Spend coins on the ruins by the dock. Each one helps the camp for good.</small></div><button class="btn" data-hv="1">Look</button></div>${Q}${meetRow()}<p>Take up to 3 jobs. New ones are pinned up every morning. Supply jobs take the items from your bag when you claim.</p><p><b>Your jobs (${x.jobs.length}/3)</b></p>${act || '<p>None yet.</p>'}<p><b>Today's notices</b></p>${off || '<p>All taken. Come back tomorrow.</p>'}<p class="fine">Jobs done: ${x.jobsDone || 0}</p>`;
   }, B => {
-    B.querySelectorAll('[data-take]').forEach(b => b.onclick = () => { const j = x.offers.splice(+b.dataset.take, 1)[0]; j.id = Date.now() % 1e8 + '' + (rand() * 99 | 0); j.base = j.t === 'kill' ? G.kills : j.t === 'hunt' ? (G.x.kt[j.k] || 0) : 0; x.jobs.push(j); sfx(600, .08, 'square', .04); refreshPanel(); });
+    B.querySelector('[data-hv]').onclick = () => openHarbor(true); meetBind(B); const qd = B.querySelector('[data-qd]'); if (qd) qd.onclick = () => { questDrop(); refreshPanel(); };
+    B.querySelectorAll('[data-take]').forEach(b => b.onclick = () => { const j = x.offers.splice(+b.dataset.take, 1)[0]; j.id = Date.now() % 1e8 + '' + (rand() * 99 | 0); j.base = j.t === 'kill' ? G.kills : j.t === 'hunt' ? (G.x.kt[j.k] || 0) : j.t === 'wreck' ? (G.x.wkOpened || 0) : 0; x.jobs.push(j); sfx(600, .08, 'square', .04); refreshPanel(); });
     B.querySelectorAll('[data-drop]').forEach(b => b.onclick = () => { x.jobs.splice(+b.dataset.drop, 1); refreshPanel(); });
     B.querySelectorAll('[data-claim]').forEach(b => b.onclick = () => { const j = x.jobs[+b.dataset.claim]; if (jobProg(j) < jobGoal(j)) return;
       if (j.t === 'deliver' || j.t === 'unique') G.res[j.k] -= j.n; x.jobs.splice(+b.dataset.claim, 1); x.jobsDone = (x.jobsDone || 0) + 1; toast('Job done! ' + gain(j.r)); jingle(); refreshPanel(); });
@@ -3817,12 +3889,12 @@ function traderRare(npc, opts) {
   opts.push([`Rare: ${iname(k)} for ${c} coins`, G.coins >= c, () => { G.coins -= c; give(k, 1); if (WBY[k]?.ammo) give(WBY[k].ammo, 12); npc.rareSold = 1; if (npc.id) G.x.rare.push(npc.id); jingle(); talk(npc); toast(`Bought ${iname(k)}!`); }]);
 }
 // ---- casino limits ----
-const casMax = () => 10 + G.day * 8, casRounds = () => 12 + G.day * 2;
+const casMax = () => Math.round((10 + G.day * 8) * (prize('dice') ? 1.5 : 1)), casRounds = () => Math.round((12 + G.day * 2) * (prize('dice') ? 1.5 : 1));
 function casinoLimits() {
   const x = G.x; if (x.casDay !== G.day) { x.casDay = G.day; x.casN = 0; }
   return {
     check: (id, n, extra) => { if (!extra && x.casN >= casRounds()) return 'The dealer is tired. Come back tomorrow (island time).'; if (!extra && n > casMax()) return `The table limit today is ${casMax()}. It goes up every day.`; return null; },
-    round: (id, n, extra) => { if (!extra) x.casN++; },
+    round: (id, n, extra) => { if (!extra) { x.casN++; casTokens(); } },
     info: () => `Table limit ${casMax()} per bet · ${Math.max(0, casRounds() - x.casN)} rounds left today`,
   };
 }
@@ -3846,10 +3918,10 @@ function xUpdate(dt) {
   p.slow = Math.max(0, (p.slow || 0) - dt); x.hurtT = Math.max(0, (x.hurtT || 0) - dt);
   for (const n of x.nums) { n.t += dt; n.y -= dt * 14; } x.nums = x.nums.filter(n => n.t < .9);
   applySeason(); if (G.dayLen !== SE().day && G.phase === 'day' && G.t < SE().day - 1) G.dayLen = SE().day; seasonHud();
-  updateWeather(dt); updateHunger(dt); updateDefence(dt); updateTips(dt); updateAch(dt); updateDog(dt); updateRanch(dt); updateGroans(dt); updateBackup(dt); coopFrame(dt); updateAcid(dt); updateTele(dt); updateTrial(dt); updateNight(dt); updateShip(dt);
+  updateWeather(dt); updateHunger(dt); updateDefence(dt); updateTips(dt); updateAch(dt); updateDog(dt); updateRanch(dt); herdTick(dt); lootTick(dt); armTick(dt); stumpTick(); updateGroans(dt); updateBackup(dt); coopFrame(dt); updateAcid(dt); updateTele(dt); updateTrial(dt); updateNight(dt); updateShip(dt);
   // lava
   p.lava = false;
-  if (LAVA.length && p.layer === 0 && !p.boat && G.isle > 0 && ISLES[G.isle].kind === 'iron' && lavaAt(p.x, p.y) >= 0) { p.lava = true; if (p.inv <= 0) { toast('Lava! Get out!'); hurtPlayer(1, null); } }
+  if (LAVA.length && !armSet('ember') && p.layer === 0 && !p.boat && G.isle > 0 && ISLES[G.isle].kind === 'iron' && lavaAt(p.x, p.y) >= 0) { p.lava = true; if (p.inv <= 0) { toast('Lava! Get out!'); hurtPlayer(1, null); } }
   if (lit('jungle') && G.phase === 'day') for (const c of G.cells) if (c.st > 0 && c.st < 3) c.g += dt * .5;
   if ((goalT -= dt) <= 0) { goalT = .5; if (!G.visit && !coopGuest()) checkGoal(); }
   if (x.bannerT > 0 && (x.bannerT -= dt) <= 0) $('banner').classList.remove('on');
@@ -3861,14 +3933,16 @@ function xSunrise(msgs) {
   if ((x.hut || 1) >= 2 && G.p.hp < G.p.max) G.p.hp++;
   if (lit('palm') || lit('reef')) msgs.push('the beacons bring gifts');
   if (x.offerDay !== G.day) { x.offerDay = G.day; x.offers = makeOffers(); }
-  wxSunrise(); seasonSunrise(msgs); ranchSunrise(msgs); setTimeout(() => backupNow('morning'), 50);
+  dayDawn(msgs); harborDawn(msgs); luckyDawn(); wxSunrise(); seasonSunrise(msgs); ranchSunrise(msgs); crDawn(msgs); farmDawn(msgs); setTimeout(() => backupNow('morning'), 50);
 }
 function xIsle(i) {
   G.x.visited[i] = 1;
   for (const j of G.x.jobs) if (j.t === 'scout' && j.i === i && !G.x.scouted.includes(j.id)) { G.x.scouted.push(j.id); toast(`Scouted ${ISLES[i].name}! Report to the job board`); }
 }
 function xKill(z) {
-  const x = G.x; x.kt[z.type] = (x.kt[z.type] || 0) + 1; choirKill(z); crewKill(z);
+  if (!G.noReward && armSet('watch')) G.res.coins += Math.ceil(z.coin * .5);
+  const x = G.x; x.kt[z.type] = (x.kt[z.type] || 0) + 1; choirKill(z); meetKill(z); crewKill(z); if (z.type !== 'falselight') lootKill(z); if (smKill(z)) return;
+  if (CAVEM[z.type]) { caveKill(z); if (z.type === 'brood') { x.bossKills = (x.bossKills || 0) + 1; if (x.boss === z) x.boss = null; for (let k = 0; k < 4; k++) burst(z.x, z.y - 10, ['#cfc6e6', '#f0708a', '#ffffff', '#b6f05a'][k], 16, 60); G.shake = .5; G.hs = .25; setTimeout(jingle, 300); } return; }
   if (z.type === 'magma') { tele(z.x, z.y - 2, 16, .35, 'lava', 1, z); }
   if (z.type === 'mother' || z.type === 'warden') { x.bossKills = (x.bossKills || 0) + 1; if (x.boss === z) x.boss = null; for (let k = 0; k < 5; k++) burst(z.x, z.y - 14, ['#fff3c4', '#ffd24a', '#ffffff', '#cfe8ff', '#ff9a2e'][k], 18, 65); G.shake = .5; G.hs = .3; setTimeout(jingle, 300); return z.type === 'mother' ? motherDown() : wardenDown(); }
   if (z.boss) {
@@ -3888,11 +3962,12 @@ function xHit(z, dmg) {
 function dmgNum(x, y, v, col, pre) { if (!SET.nums || !G.x) return; G.x.nums.push({ x: x + (rand() - .5) * 6, y, v, col, t: 0, pre }); }
 function xUse(k) {
   if (FOODS[k] && k !== 'food') return eatThing(k);
+  if (luckyUse(k) || armUse(k)) return true;
   if (XRES[k]) { toast(`${iname(k)}: ${XRES[k][1]}`); return true; }
   return false;
 }
 function xContext() {
-  const hc = hutContext(); if (hc) return hc;
+  if (coopGuest()) return guestHere(); const hc = hutContext(); if (hc) return hc;
   const p = G.p; if (p.layer !== 0 || p.boat) return null;
   for (let i = 1; i < ISLES.length; i++) { const s = ISLES[i], B = s.bc; if (!B || Math.abs(p.x - B.x) > 60 || Math.abs(p.y - B.y) > 60) continue;
     const tr = G.x.trial;
@@ -3903,7 +3978,7 @@ function xContext() {
       const c = BEACON_COST[s.kind]; return { t: `${has(c) ? 'Light the beacon' : 'Beacon needs'}: ${costTxt(c)}`, fn: () => startTrial(i) }; }
   }
   const dg = dogContext(); if (dg) return dg;
-  const rc = ranchContext(); if (rc) return rc;
+  const rc = farmContext() || (p.ride ? null : ranchContext()); if (rc) return rc;
   const dc = defContext(); if (dc) return dc;
   const ck = cookContext(); if (ck) return ck;
   if (Math.abs(p.x - FIRE.x) < 200 && Math.abs(p.y - FIRE.y) < 200) {
@@ -3920,10 +3995,11 @@ function banner(t, d) { const b = $('banner'); b.querySelector('b').textContent 
 // ---- drawing ----
 function drawZombies(L, layer) {
   for (const z of G.zs) { z._e = null; if (z.layer !== layer || !vis(z.x, z.y, z.boss ? 60 : 40)) continue;
+    if (smDraw(z, L, layer)) continue;
     if (z.under > 0) { L.push([z.y, () => { ctx.fillStyle = '#8a4e2b'; ctx.fillRect(Math.round(z.x) - 4, Math.round(z.y) - 1, 8, 2); ctx.fillStyle = '#6b3a22'; ctx.fillRect(Math.round(z.x) - 2, Math.round(z.y) - 2 - Math.floor(time * 8) % 2, 4, 1); }]); continue; }
     if (z.type === 'creeper' && !z.awake) { L.push([z.y, () => at('bush', z.x - 6, z.y - 8)]); continue; }
     L.push([z.y, () => {
-      const water = layer === 0 && tAt(z.x, z.y) <= 1 && !z.boss && !iced(), hy = Math.round(z.hy || 0);
+      const water = layer === 0 && tAt(z.x, z.y) <= 1 && !wkDeck(z.x, z.y) && !z.boss && !iced(), hy = Math.round(z.hy || 0);
       if (z.type === 'ghost') ctx.globalAlpha = .45 + Math.sin(time * 5 + z.wob) * .15;
       if (z.boss) { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(z.x, z.y, 14, 4, 0, 0, 6.29); ctx.fill(); }
       if (hy) { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(Math.round(z.x) - 4, Math.round(z.y) - 1, 8, 2); }
@@ -3939,6 +4015,7 @@ function drawZombies(L, layer) {
     }]); }
 }
 function xDrawTop(layer) {
+  armTop();
   const x = G.x, p = G.p, bob = Math.floor(time * 2) % 2;
   if (layer === 0) {
     for (const o of x.tele) { const k = Math.min(1, o.t / o.dur); if (o.kind === 'slam' || o.kind === 'lava' && o.dur < .5) continue;
@@ -3952,15 +4029,15 @@ function xDrawTop(layer) {
     if (vis(BOARD.x, BOARD.y) && x.jobs.some(j => jobProg(j) >= jobGoal(j))) at('b_coin', BOARD.x - 5, BOARD.y - 26 - bob); else if (vis(BOARD.x, BOARD.y) && x.offerDay !== G.day && G.phase === 'day') at('b_ex', BOARD.x - 5, BOARD.y - 26 - bob);
     const tr = x.trial; if (tr && tr.hp != null && tr.kind !== 'jungle' && tr.kind !== 'reef') { const B = ISLES[tr.i].bc, w = 24; ctx.fillStyle = '#2b2a33'; ctx.fillRect(B.x - w / 2 - 1, B.y - 41, w + 2, 4); ctx.fillStyle = '#ffd24a'; ctx.fillRect(B.x - w / 2, B.y - 40, Math.max(0, Math.round(w * tr.hp / tr.max)), 2); }
   }
-  if (layer === 0) drawGuides();
+  if (layer === 0) { dayTop(); questTop(); meetTop(); harborTop(); friendsTop(); drawGuides(); } else cavesTop();
   for (const n of x.nums) { if (n.t > .6 && Math.floor(n.t * 20) % 2) continue; drawNum(n.v, n.x, n.y, n.col); if (n.pre === '+') { ctx.fillStyle = n.col; const w = String(n.v).length * 4; ctx.fillRect(Math.round(n.x - w / 2) - 4, Math.round(n.y) + 2, 3, 1); ctx.fillRect(Math.round(n.x - w / 2) - 3, Math.round(n.y) + 1, 1, 3); } }
 }
 function xLights(lights, fl) {
-  wxLights(lights); defLights(lights, fl); dogLights(lights);
+  wxLights(lights); defLights(lights, fl); dogLights(lights); lootLights(lights);
   const x = G.x, p = G.p;
   if (lit('light') && lights[3]) lights[3][2] *= 1.4;
   for (let i = 1; i < ISLES.length; i++) { const B = ISLES[i].bc; if (B && x.beacons[i] && !ISLES[i].lh) lights.push([B.x, B.y - 16, 64 + fl, 'fire']); if (ISLES[i].lh && x.beacons[i]) lights.push([B.x, B.y - 44, 90 + fl, 'warm']); }
-  markLights(lights, fl);
+  markLights(lights, fl); dayLights(lights); harborLights(lights, fl); afterLights(lights, fl); smLights(lights, fl);
   for (const l of LAVA) if (Math.abs(l.x - p.x) < 300 && Math.abs(l.y - p.y) < 300) lights.push([l.x, l.y, l.r * 2.2 + fl, 'fire']);
   if (x.work) lights.push([WORK.x - 8, WORK.y - 8, 20 + fl, 'fire']);
   if ((x.hut || 1) >= 3) lights.push([O.x + 43, O.y + 101, 22 + fl, 'fire']);
@@ -3989,7 +4066,7 @@ function xAtmos() {
 function hurtFlash() { postFx(); wxFlash(); const t = G.x && G.x.hurtT; if (!t) return; ctx.save(); ctx.globalAlpha = Math.min(1, t * 2.2) * .45; ctx.drawImage(redVig(), 0, 0); ctx.restore(); }
 let rv = null; function redVig() { if (!rv || rv.width !== VW || rv.height !== VH) { rv = mk(VW, VH, g => { const m = Math.max(VW, VH), gr = g.createRadialGradient(VW / 2, VH / 2, m * .25, VW / 2, VH / 2, m * .7); gr.addColorStop(0, 'rgba(229,72,77,0)'); gr.addColorStop(1, 'rgba(229,72,77,1)'); g.fillStyle = gr; g.fillRect(0, 0, VW, VH); }); } return rv; }
 function xMini(g) {
-  const x = G.x; dogMini(g); miniPins(g); coopMini(g); choirMini(g); postsMini(g); storyMini(g); if (TEMP && x.templeOpen && x.templeDone !== 2) { g.fillStyle = '#1a1224'; g.fillRect((TEMP.x / MMS | 0) - 2, (TEMP.y / MMS | 0) - 2, 5, 5); g.fillStyle = '#cfe8ff'; g.fillRect((TEMP.x / MMS | 0) - 1, (TEMP.y / MMS | 0) - 1, 3, 3); }
+  const x = G.x; harborMini(g); herdMini(g); wkMini(g); dayMini(g); questMini(g); meetMini(g); dogMini(g); miniPins(g); coopMini(g); choirMini(g); postsMini(g); storyMini(g); if (TEMP && x.templeOpen && x.templeDone !== 2) { g.fillStyle = '#1a1224'; g.fillRect((TEMP.x / MMS | 0) - 2, (TEMP.y / MMS | 0) - 2, 5, 5); g.fillStyle = '#cfe8ff'; g.fillRect((TEMP.x / MMS | 0) - 1, (TEMP.y / MMS | 0) - 1, 3, 3); }
   for (let i = 1; i < ISLES.length; i++) { const B = ISLES[i].bc; if (!B) continue; g.fillStyle = '#2b2a33'; g.fillRect((B.x / MMS | 0) - 2, (B.y / MMS | 0) - 2, 5, 5); g.fillStyle = x.beacons[i] ? (Math.floor(time * 3) % 2 ? '#ffd24a' : '#ff9a2e') : '#b0adbb'; g.fillRect((B.x / MMS | 0) - 1, (B.y / MMS | 0) - 1, 3, 3); }
   if (litCount() > 0) { g.fillStyle = x.signal ? '#ff9a2e' : '#8d8a99'; g.fillRect((PYRE.x / MMS | 0) - 1, (PYRE.y / MMS | 0) - 1, 2, 2); }
   if (x.grave) { g.fillStyle = '#ffffff'; g.fillRect((x.grave.x / MMS | 0) - 1, (x.grave.y / MMS | 0), 3, 1); g.fillRect((x.grave.x / MMS | 0), (x.grave.y / MMS | 0) - 1, 1, 3); }
@@ -4008,6 +4085,7 @@ function xHud() {
   if (G.visit) { g.hidden = true; } else { const s = STEPS[x.q] || STEPS[STEPS.length - 1], tr = x.trial; let t;
     if (tr) t = tr.dur ? `${TRIAL[tr.kind][0]}: ${Math.max(0, Math.ceil(tr.dur - tr.t))}s` : tr.kind === 'jungle' ? `${TRIAL[tr.kind][0]}: round ${tr.round}/3` : TRIAL[tr.kind][0];
     else t = `★ ${s.t}${s.p ? ' ' + s.p() : ''}`;
+    const ml = !tr && meetLine(); if (ml) t = ml;
     const jd = x.jobs.filter(j => jobProg(j) >= jobGoal(j)).length; if (!tr && jd) t += ` · ${jd} job${jd > 1 ? 's' : ''} to claim`;
     g.hidden = false; if (g.textContent !== t) g.textContent = t; g.classList.toggle('trial', !!tr); }
   const b = x.boss, bb = $('bossbar');
@@ -4059,8 +4137,8 @@ function xHud() {
   $('again').onclick = () => { const b = $('again'); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Erase your save? Tap again'; return; } delete b.dataset.sure; b.textContent = 'Start over'; start(); autosave(); };
   const ov = el('div', { class: 'over', id: 'win', hidden: '' }, $('frame'));
   ov.innerHTML = `<div class="card win"><h2>Rescued!</h2><p>The ship drops anchor by your dock. Your people climb aboard, singing. Last Light Harbor kept its light.</p><ul id="winstats" class="stats"></ul>
-    <div class="row"><button class="btn" id="wincont">Keep playing</button><button class="btn" id="wintitle">Back to title</button></div><p class="fine">Keep playing to take on jobs, bosses and the leaderboard. Your camp stays as it is.</p></div>`;
-  $('wincont').onclick = () => { ov.hidden = true; paused = false; G.x.ship = null; toast('The ship will wait in the harbor of your heart. Back to work!'); autosave(); };
+    <div class="row"><button class="btn" id="wincont">Keep playing</button><button class="btn" id="wintitle">Back to title</button></div><p class="fine">The game goes on after this: ships come to your dock, the harbor can be rebuilt, and the nights stay dangerous.</p></div>`;
+  $('wincont').onclick = () => { ov.hidden = true; paused = false; G.x.ship = null; G.x.aftSeen = 0; autosave(); };
   $('wintitle').onclick = () => { ov.hidden = true; G.x.ship = null; autosave(); running = false; paused = false; pendingSave = homeSave(); showTitle(pendingSave); };
 }
 XT.startTrial = startTrial; XT.trialWin = () => trialWin(); XT.spawnBoss = t => spawnBoss(t); XT.openJobs = () => openJobs(); XT.openStash = () => openStash(); XT.openWorkshop = () => openWorkshop();
@@ -4069,17 +4147,18 @@ XT.addZombie = (t, x, y, n) => addZombie(t, x, y, false, 0, !!n); XT.touchPillar
 
 // ---- x_f_social.js ----
 // ================= saving the world, leaderboard, visiting friends =================
-const keepX = ['tags', 'woke', 'crewDay', 'toured', 'beacons', 'visited', 'q', 'jobs', 'offers', 'offerDay', 'kt', 'hut', 'stash', 'box', 'work', 'wlv', 'rare', 'scouted', 'casDay', 'casN', 'deaths', 'signal', 'final', 'won', 'bossKills', 'nightsOk', 'frostHeart', 'jobsDone', 'grave', 'wx', 'food', 'buffs', 'plantPref', 'harvests', 'waters', 'cooked', 'meals', 'stepV', 'tips', 'guideOff', 'pins', 'pinN', 'pinsMade', 'ach', 'caved', 'dog', 'feasts', 'cooped', 'loads', 'dogSpot', 'barks', 'seasons', 'years', 'pens', 'flock', 'animals', 'eggsGot', 'milkGot', 'tamed', 'lostAnimals', 'wildGen', 'choir', 'mined', 'posts', 'postSeen', 'fence', 'wallv', 'ppl', 'logs', 'raid', 'captive', 'fin', 'finPick', 'ending', 'templeOpen', 'templeDone', 'templeHint', 'adaTold', 'drill', 'once', 'dustDay'];
+const keepX = ['meet', 'meetD', 'tags', 'woke', 'crewDay', 'toured', 'beacons', 'visited', 'q', 'jobs', 'offers', 'offerDay', 'kt', 'hut', 'stash', 'box', 'work', 'wlv', 'rare', 'scouted', 'casDay', 'casN', 'deaths', 'signal', 'final', 'won', 'bossKills', 'nightsOk', 'frostHeart', 'jobsDone', 'grave', 'wx', 'food', 'buffs', 'plantPref', 'harvests', 'waters', 'cooked', 'meals', 'stepV', 'tips', 'guideOff', 'pins', 'pinN', 'pinsMade', 'ach', 'caved', 'dog', 'feasts', 'cooped', 'loads', 'dogSpot', 'barks', 'seasons', 'years', 'pens', 'flock', 'animals', 'eggsGot', 'milkGot', 'tamed', 'lostAnimals', 'wildGen', 'choir', 'mined', 'posts', 'postSeen', 'fence', 'wallv', 'ppl', 'logs', 'raid', 'captive', 'fin', 'finPick', 'ending', 'templeOpen', 'templeDone', 'templeHint', 'adaTold', 'drill', 'once', 'dustDay', 'dustPlays', 'dev', 'qst', 'due', 'rep', 'picked', 'helped', 'lost', 'mail', 'spied', 'harb', 'harbDone', 'harbTold', 'mkt', 'mktDay', 'mktCoins', 'podium', 'first', 'tokDay', 'tokN', 'casAll', 'vtale', 'prize', 'wonWas', 'aftSeen', 'ends', 'shipDay', 'duesDay', 'passDay', 'dens', 'geoSeen', 'denHint', 'geos', 'minnow', 'herd', 'farmB', 'born', 'hunted', 'tkinds', 'ldrops', 'lootN', 'lootL', 'blocked', 'armSets', 'armWore', 'armMade', 'rode', 'wks', 'wkOpened', 'smk', 'flDay', 'flWon', 'flSeen', 'shSeen'];
 function xSave() {
-  const x = G.x, o = {}; for (const k of keepX) if (x[k] !== undefined) o[k] = x[k];
+  const x = G.x, o = {}; if (!G.visit && !G.coop?.guest) x.herd = herdSave(); for (const k of keepX) if (x[k] !== undefined) o[k] = x[k];
   const now = { crates: new Set(G.crates.map(c => c.id)), gold: new Set(G.gold.map(c => c.id)), spots: new Set(G.spots.map(c => c.id)), cchests: new Set(G.cchests.map(c => c.id)), npcs: new Set(G.npcs.map(c => c.id)) };
   o.gone = []; for (const k in x.ids0) for (const id of x.ids0[k]) if (!now[k].has(id)) o.gone.push(id);
-  o.nodes = G.nodes.filter(n => n.hp < n.max).map(n => [Math.round(n.x), Math.round(n.y), Math.max(0, n.hp)]); // chopped, broken and half-chopped
+  o.nodes = G.nodes.filter(n => n.hp < n.max).map(n => { const a = [Math.round(n.x), Math.round(n.y), n.hp <= -9 ? -9 : Math.max(0, n.hp)]; if (isStump(n)) a.push(n.fd || G.day + 1); return a; }); // chopped, broken and half-chopped
   o.holes = G.holes.map(h => [h.x, h.y]); o.treasures = G.treasures.map(t => [t.x, t.y]);
   o.bags = G.bags.filter(b => b.items.length).slice(-30).map(b => [b.x | 0, b.y | 0, b.layer, b.items.map(i => [i.id, i.n]), b.grave ? 1 : 0]);
   o.cells = G.cells.map(c => [c.st, Math.round(c.g), c.crop || 0, Math.round(c.wet || 0)]); o.camp = campWalls().map(w => w.hp);
   o.tam = G.builds.filter(b => b.kind === 'turret').map(b => b.ammo ?? 40);
   if (G.boat) o.boat = [G.boat.x | 0, G.boat.y | 0, G.boat.k]; o.t = Math.round(G.phase === 'day' ? G.t : 0);
+  if (o.dev) o.dev = { d: o.dev.d, plan: o.dev.plan, ev: o.dev.ev.map(({ live, ...e }) => e) }; if (o.qst) { const { _an, _at, _r, _adx, _ady, ...q } = o.qst; o.qst = q; }
   if (o.captive) o.captive = { m: o.captive.m, s: o.captive.s }; return o;
 }
 function xLoad(s, sv) {
@@ -4093,7 +4172,7 @@ function xLoad(s, sv) {
   for (const [hx, hy] of s.holes || []) { const tx = Math.max(2, Math.min(CW - 3, Math.floor(hx / CS / CT))), ty = Math.max(2, Math.min(CH - 3, Math.floor(hy / CS / CT)));
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) CAVE[(ty + j) * CW + tx + i] = 0; G.holes.push({ x: hx, y: hy, cx: tx * CT + 4, cy: ty * CT + 6 }); }
   for (const [tx, ty] of s.treasures || []) G.treasures.push({ x: tx, y: ty });
-  if (s.nodes && s.nodes.length) { const hp = new Map(s.nodes.map(([x, y, h]) => [x + ',' + y, h])); for (const n of G.nodes) { const h = hp.get(Math.round(n.x) + ',' + Math.round(n.y)); if (h != null) n.hp = Math.min(n.max, h); } }
+  if (s.nodes && s.nodes.length) { const hp = new Map(s.nodes.map(([x, y, h, f]) => [x + ',' + y, [h, f]])); for (const n of G.nodes) { const h = hp.get(Math.round(n.x) + ',' + Math.round(n.y)); if (h) { n.hp = Math.min(n.max, h[0]); n.fd = +h[1] || 0; } } } STDAY = 0;
   for (const i of x.mined || []) if (i >= 0 && i < CAVE.length) CAVE[i] = 0;
   for (const [bx, by, layer, items, grave] of s.bags || []) G.bags.push({ x: bx, y: by, layer, items: items.map(([id, n]) => ({ id, n })), grave: !!grave });
   (s.cells || []).forEach(([st, g, cr, wet], i) => { if (G.cells[i]) { G.cells[i].st = st; G.cells[i].g = g; G.cells[i].crop = cr && CROPS[cr] ? cr : null; G.cells[i].wet = wet || 0; } });
@@ -4104,7 +4183,7 @@ function xLoad(s, sv) {
   if (s.boat) G.boat = { x: s.boat[0], y: s.boat[1], k: s.boat[2], face: 1 };
   if (s.t) G.t = Math.min(G.dayLen - 20, s.t);
   if (x.frostHeart && G.p.max < 6) {} // the heart is already part of the saved max
-  if (x.final && !x.won) x.nightPick = 'final';
+  if (x.final && !x.won && !x.fin) x.nightPick = 'final';
   dogInit(); ranchInit();
 }
 // ---- leaderboard ----
@@ -4235,7 +4314,7 @@ function shadowLights() {
   add(O.x + 55, O.y + 163, 38, .38); add(O.x + 72, O.y + 163, 38, .38);
   for (const b of G.builds) if (b.layer === 0 && (b.kind === 'bonfire' || b.kind === 'torch')) add(b.x + (b.kind === 'bonfire' ? 8 : 4), b.y + (b.kind === 'bonfire' ? 8 : 3), b.kind === 'torch' ? 44 : 70, b.kind === 'torch' ? .38 : .5);
   if (G.x && (G.x.final || G.x.won)) add(PYRE.x, PYRE.y - 2, 90, .55);
-  if (G.tools.lantern) add(p.x, p.y - 1, 64 * (G.relics.owl ? 1.4 : 1), .42);
+  if (G.tools.lantern) add(p.x, p.y - 1, 64 * (G.relics.owl ? 1.4 : 1) * armLight(), .42);
   out.sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y));
   return (bl ? [bl, ...out.filter(q => q !== bl)] : out).slice(0, 6);
 }
@@ -4787,7 +4866,7 @@ function updateWater(dt) {
   if (printD > 6 && !p.boat) { printD = 0; const o = wxNow(), sand = t === 4 || t === 3, mud = t === 5 && o.wet > .3;
     if (sand || o.snow && t >= 4 || mud) { const side = (PRINTS.length % 2) ? 1 : -1, nx = -p.fy, ny = p.fx; PRINTS.push({ x: Math.round(p.x + nx * side * 1.5), y: Math.round(p.y + ny * side * 1.5), t: time, c: o.snow ? 's' : mud ? 'm' : 'd' }); if (PRINTS.length > 180) PRINTS.shift(); } }
   // footsteps: a short burst of filtered noise that sounds different on each surface
-  if (!p.boat && p.moving > 0 && (stepT -= dt) <= 0) { stepT = .3; stepSnd(p.layer === 1 ? 'stone' : dockAt(p.x, p.y) ? 'wood' : t <= 2 ? 'water' : wxNow().snow && t >= 4 ? 'snow' : t >= 3 && t <= 4 ? 'sand' : kindAt(p.x, p.y) === 'iron' ? 'stone' : seasonK() === 'autumn' && t === 5 ? 'leaf' : 'grass'); }
+  if (!p.boat && p.moving > 0 && (stepT -= dt) <= 0) { stepT = .3; stepSnd(p.layer === 1 ? (wkHold(p.x, p.y) ? 'wood' : 'stone') : dockAt(p.x, p.y) ? 'wood' : t <= 2 ? 'water' : wxNow().snow && t >= 4 ? 'snow' : t >= 3 && t <= 4 ? 'sand' : kindAt(p.x, p.y) === 'iron' ? 'stone' : seasonK() === 'autumn' && t === 5 ? 'leaf' : 'grass'); }
 }
 function stepSnd(kind) {
   if (!ac || muted || !SET.sfx || !running || paused) return;
@@ -5050,7 +5129,7 @@ const farmerWants = c => c.st === 3 || c.st === 0 || (c.st > 0 && !(c.wet > 0));
 function updateHunger(dt) {
   const x = G.x, p = G.p; if (G.visit) return;
   if (x.food == null) x.food = 80;
-  const before = x.food, drain = (G.phase === 'day' ? .19 : .24) * (p.boat ? .7 : 1) * seasonHunger() * restHunger();
+  const before = x.food, drain = (G.phase === 'day' ? .19 : .24) * (p.boat ? .7 : 1) * seasonHunger() * restHunger() * armHunger();
   x.food = Math.max(0, x.food - drain * dt);
   if (before >= 25 && x.food < 25) { toast('You\'re getting hungry. Eat (F) or cook something at the camp fire'); tip('hunger'); }
   if (before > 0 && x.food <= 0) toast('Starving! You move slower until you eat');
@@ -5132,7 +5211,7 @@ function xDrawBuild(b, L) {
     const am = b.ammo ?? TAMMO; ctx.fillStyle = '#2b2a33'; ctx.fillRect(b.x + 2, b.y + 15, 12, 3); ctx.fillStyle = am > 8 ? '#9cc47f' : '#e5484d'; ctx.fillRect(b.x + 3, b.y + 16, Math.round(10 * am / TAMMO), 1);
     if (am <= 0 && Math.floor(time * 2) % 2) at('b_ex', b.x + 3, b.y - 14);
   }]);
-  else ranchDrawBuild(b, L);
+  else if (!farmDrawBuild(b, L)) ranchDrawBuild(b, L);
 }
 function defLights(lights, fl) {
   for (const b of G.builds) if (b.layer === 0 && b.kind === 'flood' && Math.abs(b.x - G.p.x) < 320 && Math.abs(b.y - G.p.y) < 260) lights.push([b.x + 4, b.y + 2, FLOODR + 6 + fl * .5, 'white']);
@@ -5299,7 +5378,7 @@ function updateDog(dt) {
   let tx = p.x - p.face * 12, ty = p.y + 5;
   if (p.layer !== 0) { d.moving = 0; d.mode = 'wait'; return; }
   if (d.mode === 'wait') { d.mode = 'follow'; d.x = p.x - 10; d.y = p.y + 4; }
-  if (p.boat) { d.x = p.x - p.face * 4; d.y = p.y; d.moving = 0; return; }
+  if (p.boat || wkDeck(p.x, p.y)) { d.x = p.x - p.face * (p.boat ? 4 : 7); d.y = p.y; d.moving = 0; return; }
   const night = G.phase !== 'day';
   // a zombie close by: bark, then go for it
   const z = nearest(G.zs, d.x, d.y, night ? 120 : 70, o => [o.x, o.y], o => o.layer === 0 && o.hp > 0 && !o.under && !(o.type === 'creeper' && !o.awake));
@@ -5402,7 +5481,7 @@ const TIPS = {
   map: ['Map pins', 'Tap or click the big map to drop a pin. Your newest pin shows an arrow on screen. Tap a pin again to remove it.'],
   turret: ['Turrets need ammo', 'Each load of 2 scrap gives 40 shots. Stand by a turret and press {act} to load it.'],
   pad: ['Controller connected', 'Move with the left stick, {act} to act, Ⓑ to go back, Start to pause. Menus: D-pad or stick to move, Ⓐ to pick, LB/RB to switch tabs.'],
-  animals: ['Animals', 'Lead it to a henhouse or goat pen (Build menu, after the farm plot). Each morning, collect eggs or milk with {act}. Put out feed for double. Keep pens inside your walls: the dead go for them at night.'],
+  animals: ['Your farm', 'Walk up to the animal and press {act} to tell it to live here. Hold its favourite food and feed two grown ones to get a baby. Troughs, a water pump and a barn (Build menu) keep the herd fed, busy and safe at night.'],
   coop: ['Playing together', 'Your friend fights at your side. Zombies go for either of you. What your friend gathers goes home with them.'],
 };
 {
@@ -5426,7 +5505,7 @@ function updateTips(dt) {
   if (tipNow && (tipT -= dt) <= 0) tipNow = null;
   const p = G.p, x = G.x;
   if (G.phase === 'day' && G.t > G.dayLen - 30 && G.day === 1) tip('night');
-  if (G.build) tip('build'); if (p.layer === 1) tip('cave'); if (p.boat) tip('boat');
+  if (G.build) tip('build'); if (p.layer === 1 && !wkHold(p.x, p.y)) tip('cave'); if (p.boat) tip('boat');
   if (['seed_corn', 'seed_pumpkin', 'seed_herb'].some(k => invCount(k))) tip('seed');
   if (G.members.length) tip('member');
   if (G.builds.some(b => b.kind === 'turret')) tip('turret');
@@ -5489,6 +5568,21 @@ function miniPins(g) {
 }
 // ---- achievements ----
 const ACH = [
+  ['wreck1', 'Finders keepers', 'Open a captain\'s chest on a shipwreck', () => (G.x.wkOpened || 0) >= 1],
+  ['wreck8', 'The whole fleet', 'Open 8 captain\'s chests', () => (G.x.wkOpened || 0) >= 8],
+  ['flight', 'Lights out', 'Defeat the False Light', () => (G.x.flWon || 0) >= 1],
+  ['save1', 'Not on my island', 'Save someone who called for help', () => (G.x.rep || 0) >= 1 || (G.x.helped || 0) >= 1],
+  ['help10', 'The one they send for', 'Finish 10 rescues and escorts', () => (G.x.helped || 0) >= 10],
+  ['hb1', 'First nail', 'Rebuild part of the harbor', () => harborN() >= 1],
+  ['hb8', 'Harbor master', 'Rebuild the whole harbor', () => harborN() >= 8],
+  ['brood', 'Nest cleaner', 'Defeat a Brood Mother', () => Object.keys(G.x.dens || {}).length >= 1],
+  ['born1', 'It\'s a calf!', 'See an animal born on your farm', () => (G.x.born || 0) >= 1],
+  ['born10', 'Full barn', 'See 10 animals born', () => (G.x.born || 0) >= 10],
+  ['kinds', 'Two by two', 'Tame 6 kinds of animal', () => Object.keys(G.x.tkinds || {}).length >= 6],
+  ['ride', 'Hold on', 'Ride a pony', () => G.x.rode],
+  ['geo', 'Not a rock', 'Defeat a geode', () => (G.x.kt.geode || 0) >= 1],
+  ['cass', 'The Lucky Tide', 'Hear all of Vesna\'s story', () => (G.x.vtale || 0) >= 5],
+  ['ends3', 'Every way home', 'See all three endings', () => Object.keys(G.x.ends || {}).length >= 3],
   ['blood', 'First blood', 'Defeat a zombie', () => G.kills >= 1],
   ['k100', 'Horde breaker', 'Defeat 100 zombies', () => G.kills >= 100],
   ['k500', 'Dead tired', 'Defeat 500 zombies', () => G.kills >= 500],
@@ -5503,7 +5597,7 @@ const ACH = [
   ['isles', 'Island hopper', 'Set foot on all seven islands', () => Object.keys(G.x.visited).length >= 7 || ISLES.every((_, i) => i === 0 || G.x.visited[i])],
   ['crew3', 'Community', 'Have 3 members in camp', () => G.members.length >= 3],
   ['crew8', 'Village', 'Have 8 members in camp', () => G.members.length >= 8],
-  ['cave', 'Down below', 'Dig down into the caves', () => G.p.layer === 1 || !!G.x.caved],
+  ['cave', 'Down below', 'Dig down into the caves', () => !!G.x.caved],
   ['relic', 'Curio', 'Find a relic', () => Object.keys(G.relics).length >= 1],
   ['relic5', 'Collector', 'Find 5 relics', () => Object.keys(G.relics).length >= 5],
   ['abil', 'Learned', 'Learn an ability from a scroll', () => Object.keys(G.abil).length >= 1],
@@ -5527,8 +5621,8 @@ const ACH = [
 ];
 let achT = 0;
 function updateAch(dt) {
-  if ((achT -= dt) > 0 || G.visit) return; achT = 1;
-  const x = G.x; x.ach = x.ach || {}; if (G.p.layer === 1) x.caved = 1;
+  if ((achT -= dt) > 0 || G.visit || coopGuest()) return; achT = 1;
+  const x = G.x; x.ach = x.ach || {}; if (G.p.layer === 1 && !wkHold(G.p.x, G.p.y)) x.caved = 1;
   for (const [id, n, d, test] of ACH) if (!x.ach[id]) { let ok = false; try { ok = test(); } catch (e) {} if (ok) { x.ach[id] = G.day; achPop(n, d); break; } }
 }
 { el('div', { id: 'achpop', class: 'panel', hidden: '', role: 'status', html: '<img class="ico" alt=""><div><b></b><span></span></div>' }, $('frame').querySelector('.hud')); }
@@ -5653,7 +5747,7 @@ function coopPeers(ch) {
   if (!COOP.mate) { const q = ch.peers.find(q => !q.isMe && q.presence && q.presence.r === want && q.presence.c === COOP.code); if (q) coopMeet(q); }
 }
 async function coopMeet(q) {
-  COOP.mate = q.peer; COOP.mp = q.presence; COOP.seen = 0;
+  COOP.mate = q.peer; COOP.mp = q.presence; COOP.seen = 0; if (COOP.role === 'host') COOP.ev = [];
   if (COOP.role === 'host') {
     toast(`${cleanName(q.presence.n)} joined your island!`); G.x.cooped = 1; tip('coop'); autosave();
     try { await window.Account?.settled?.(); } catch (e) {}
@@ -5672,7 +5766,7 @@ async function guestLoad(hp) {
   const carry = mine ? mine.carry : null, food = mine?.x?.food;
   ['title', 'paused', 'coopov', 'board', 'menu'].forEach(i => $(i).hidden = true);
   COOP.joining = true; applySave({ ...sv, carry: carry || { inv: Array(INV).fill(null), coins: 0, hp: 5, max: 5 } }); COOP.joining = false;
-  G.coop = { guest: 1 }; G.x.food = food ?? 80; G.x.cooped = 1; G.npcs = []; G.members = []; G.zs = []; G.x.trial = null; G.x.boss = null; G.x.tips = { ...(mine?.x?.tips || {}) };
+  G.coop = { guest: 1 }; G.x.food = food ?? 80; G.x.cooped = 1; G.npcs = []; G.members = []; G.zs = []; G.x.qst = null; G.x.dev = null; G.x.trial = null; G.x.boss = null; G.x.tips = { ...(mine?.x?.tips || {}) };
   G.p.x = FIRE.x + 10; G.p.y = FIRE.y + 16; G.p.layer = 0; G.p.boat = 0;
   COOP.loaded = true; paused = false; running = true; tip('coop');
   banner(`On ${cleanName(hp.n)}'s island`, 'Fight side by side. What you gather goes home with you.'); coopUI();
@@ -5698,16 +5792,16 @@ function coopSend(force) {
   const p = G.p, me = [Math.round(p.x), Math.round(p.y), p.face, p.moving > 0 ? 1 : 0, p.layer, p.boat ? 1 : 0, p.atk > 0 ? 1 : 0, G.weapon || 'spear', Math.ceil(p.hp), p.max];
   if (COOP.role === 'host') {
     const o = { r: 'h', c: COOP.code, n: myName(), a: window.Account?.id || null, rdy: COOP.rdyFor, p: me, ev: COOP.ev };
-    o.t = [G.phase === 'day' ? 0 : G.phase === 'night' ? 1 : 2, Math.round(G.phase === 'day' ? G.t : G.phase === 'night' ? G.nightT : G.dawn * 10), G.day, Math.round(G.dark * 100), G.x.night || 'normal'];
+    o.t = [G.phase === 'day' ? 0 : G.phase === 'night' ? 1 : 2, Math.round(G.phase === 'day' ? G.t : G.phase === 'night' ? G.nightT : G.dawn * 10), G.day, Math.round(G.dark * 100), G.x.night || 'normal']; o.z = o.m = o.wl = []; o.d = null; storySend(o); herdSend(o); wkSend(o);
     if (REM) {
       const zs = G.zs.filter(z => z.hp > 0 && !z.under && Math.abs(z.x - REM.x) < 260 && Math.abs(z.y - REM.y) < 200 && z.layer === REM.layer).sort((a, b) => Math.hypot(a.x - REM.x, a.y - REM.y) - Math.hypot(b.x - REM.x, b.y - REM.y)).slice(0, 40);
-      o.z = zs.map(z => [z.nid || (z.nid = ++COOP.nid), z.type, Math.round(z.x), Math.round(z.y), z.hp, z.max || z.hp, z.face, z.flash > 0 ? 1 : 0]);
-      o.m = G.members.filter(m => Math.abs(m.x - REM.x) < 300 && Math.abs(m.y - REM.y) < 240).slice(0, 10).map(m => [m.role, Math.round(m.x), Math.round(m.y), m.face, m.moving > 0 ? 1 : 0]);
+      o.z = zs.map(z => [z.nid || (z.nid = ++COOP.nid), z.type, Math.round(z.x), Math.round(z.y), z.hp, z.max || z.hp, z.face, z.flash > 0 ? 1 : 0, zFlags(z), z.crew != null ? z.crew + 1 : 0]);
+      o.m = G.members.filter(m => Math.abs(m.x - REM.x) < 300 && Math.abs(m.y - REM.y) < 240).slice(0, 10).map(m => [m.role, Math.round(m.x), Math.round(m.y), m.face, m.moving > 0 ? 1 : 0, m.cid || 0, cleanName(m.name), crNet(m)]);
       o.d = DOG && G.x.dog ? [Math.round(DOG.x), Math.round(DOG.y), DOG.face, DOG.moving > 0 ? 1 : 0, DOG.mode === 'dig' ? 1 : 0] : null;
-      const wl = []; wallGrid.query(REM.x - 200, REM.y - 160, REM.x + 200, REM.y + 160, w => { if (w.hp < w.max && wl.length < 80) wl.push([w.x, w.y, w.hp]); }); o.wl = wl;
-      o.cl = G.cells.map(c => [c.st, c.crop ? Object.keys(CROPS).indexOf(c.crop) : 0, c.wet > 0 ? 1 : 0]);
+      const wl = []; wallGrid.query(REM.x - 200, REM.y - 160, REM.x + 200, REM.y + 160, w => { if (w.hp < w.max) wl.push([w.x, w.y, Math.ceil(w.hp), w.hp / w.max]); }); o.wl = wl.sort((a, b) => a[3] - b[3]).slice(0, 80).map(a => a.slice(0, 3));
+      o.cl = G.cells.slice(0, 600).map(c => ((c.st & 3) | Math.max(0, c.crop ? Object.keys(CROPS).indexOf(c.crop) : 0) << 2 | (c.wet > 0 ? 16 : 0)).toString(36)).join('');
     }
-    let s = JSON.stringify(o); while (s.length > 3900 && o.z && o.z.length) { o.z.length = Math.floor(o.z.length * .7); s = JSON.stringify(o); }
+    coopFit(o);
     n.presence(o).catch(() => {});
   } else n.presence({ r: 'g', c: COOP.code, n: myName(), p: COOP.loaded ? me : null, ev: COOP.ev }).catch(() => {});
 }
@@ -5723,11 +5817,11 @@ function coopTick(dt) {
   const q = Array.isArray(pr.p) ? pr.p : null;
   if (q) { const x = num(q[0], 0, WW), y = num(q[1], 0, WH);
     if (!REM) REM = { x, y, hp: 99, max: 99, inv: 0, remote: 1 };
-    Object.assign(REM, { tx: x, ty: y, face: q[2] < 0 ? -1 : 1, moving: q[3] ? 1 : 0, layer: q[4] === 1 ? 1 : 0, boat: !!q[5], atk: !!q[6], w: WBY[q[7]] ? q[7] : 'spear', php: num(q[8], 0, 99), pmax: num(q[9], 1, 99, 5) });
+    Object.assign(REM, { tx: x, ty: y, face: q[2] < 0 ? -1 : 1, moving: q[3] ? 1 : 0, layer: q[4] === 1 ? 1 : 0, boat: !!q[5], atk: !!q[6], w: own(WBY, q[7]) ? q[7] : 'spear', php: num(q[8], 0, 99), pmax: num(q[9], 1, 99, 5) });
     if (Math.hypot(REM.x - x, REM.y - y) > 120) { REM.x = x; REM.y = y; } }
   // events, in order, each once
   const evs = Array.isArray(pr.ev) ? pr.ev.filter(e => Array.isArray(e) && +e[0] > COOP.seen).sort((a, b) => a[0] - b[0]) : [];
-  for (const e of evs) { COOP.seen = +e[0]; try { coopApply(e); } catch (er) {} }
+  for (const e of evs.map(evClean)) { COOP.seen = +e[0]; try { coopApply(e); } catch (er) {} }
   if (COOP.role === 'guest') guestMirror(pr);
   const bar = $('coopbar'); bar.hidden = false; const t = `Playing with ${cleanName(pr.n)}`; if (bar.textContent !== t) bar.textContent = t;
 }
@@ -5736,16 +5830,16 @@ const byNid = id => G.zs.find(z => z.nid === id);
 function nodeAt(x, y) { let r = null; nodeGrid.query(x - 24, y - 24, x + 24, y + 24, n => { if (n.x === x && n.y === y) r = n; }); return r; }
 function goneId(id) { for (const k of ['crates', 'gold', 'spots', 'cchests']) { const i = G[k].findIndex(o => o.id === id); if (i >= 0) G[k].splice(i, 1); } }
 function coopApply(e) {
-  const t = e[1], host = COOP.role === 'host';
+  if (wkApply(e)) return; if (storyApply(e) || lootApply(e)) return; const t = e[1], host = COOP.role === 'host'; if (farmEv(t, e, host)) return;
   if (t === 'n') { const n = nodeAt(+e[2], +e[3]); if (n) { n.hp = num(e[4], -9, 9); n.shake = .2; } }
   else if (t === 'g') goneId(String(e[2]));
-  else if (host && t === 'h') { const z = byNid(+e[2]); if (z && z.hp > 0) { const before = z.hp; G.noReward = 1; hurtZombie(z, num(e[3], 0, 30), num(e[4], -50, 50), num(e[5], -50, 50), 5); G.noReward = 0; if (z.hp <= 0 && before > 0) { evPush('kc', z.coin || 1); xKill(z); } G.zs = G.zs.filter(q => q.hp > 0); } }
+  else if (host && t === 'h') { const z = byNid(+e[2]); if (z && z.hp > 0) { const before = z.hp; G.noReward = 1; hurtZombie(z, num(e[3], 0, 30), num(e[4], -50, 50), num(e[5], -50, 50), 5); G.noReward = 0; if (z.hp <= 0 && before > 0) { evPush('kc', z.coin || 1); } G.zs = G.zs.filter(q => q.hp > 0); } }
   else if (host && t === 'wr') { let w = null; wallGrid.query(+e[2], +e[3], +e[2], +e[3], s => { if (s.x === +e[2] && s.y === +e[3]) w = s; }); if (w) w.hp = num(e[4], 0, w.max); }
   else if (host && t === 'cell') { const c = G.cells[+e[2]]; if (c) { c.st = num(e[3], 0, 3) | 0; c.crop = Object.keys(CROPS)[num(e[4], 0, 3) | 0]; if (c.crop === 'carrot') c.crop = null; c.wet = e[5] ? WET : c.wet; c.g = 0; } }
   else if (!host && t === 'bt') { if (!G.x.dead) hurtPlayer(num(e[2], 0, 6), { type: String(e[3]) }); }
   else if (!host && t === 'kc') { G.res.coins += num(e[2], 0, 50) | 0; G.kills++; gainXP(4); }
-  else if (!host && t === 'b') { const B = BUILDS.find(b => b.id === e[2]); if (B) { const o = { kind: B.id, x: +e[3], y: +e[4], w: B.w, h: B.h, layer: e[5] ? 1 : 0, hp: buildHP(B.id), cd: 0, ht: 0 }; G.builds.push(o); buildGrid.add(o, o.x, o.y, o.x + o.w - 1, o.y + o.h - 1); if (B.id === 'plot') for (const [dx, dy] of [[0, 2], [12, 2], [0, 13], [12, 13]]) G.cells.push({ x: o.x + dx, y: o.y + dy, st: 0, g: 0 }); } }
-  else if (!host && t === 'wa') { if (WALLHP[e[2]]) addWall(+e[3], +e[4], 8, 8, e[2], WALLHP[e[2]] + G.wallBonus, e[5] ? 1 : 0, e[2] === 'gate' ? { gate: true } : {}); }
+  else if (!host && t === 'b') { const B = BUILDS.find(b => b.id === e[2]); if (B && onMap(e[3], e[4]) && !G.builds.some(q => q.kind === B.id && q.x === +e[3] && q.y === +e[4])) { const o = { kind: B.id, x: +e[3], y: +e[4], w: B.w, h: B.h, layer: e[5] ? 1 : 0, hp: buildHP(B.id), cd: 0, ht: 0 }; G.builds.push(o); buildGrid.add(o, o.x, o.y, o.x + o.w - 1, o.y + o.h - 1); if (B.id === 'plot') for (const [dx, dy] of [[0, 2], [12, 2], [0, 13], [12, 13]]) G.cells.push({ x: o.x + dx, y: o.y + dy, st: 0, g: 0 }); } }
+  else if (!host && t === 'wa') { if (own(WALLHP, e[2]) && onMap(e[3], e[4]) && !G.walls.some(q => q.x === +e[3] && q.y === +e[4])) addWall(+e[3], +e[4], 8, 8, e[2], WALLHP[e[2]] + G.wallBonus, e[5] ? 1 : 0, String(e[2]).endsWith('gate') ? { gate: true } : {}); }
   else if (!host && t === 'rm') { const x = +e[2], y = +e[3]; const w = G.walls.find(s => s.x === x && s.y === y); if (w) { G.walls.splice(G.walls.indexOf(w), 1); wallGrid.remove(w); } else { const b = G.builds.find(s => s.x === x && s.y === y); if (b) { G.builds.splice(G.builds.indexOf(b), 1); buildGrid.remove(b); if (b.kind === 'plot') G.cells = G.cells.filter(c => !inR(b, c.x + 1, c.y + 1)); } } }
 }
 function guestMirror(pr) {
@@ -5753,22 +5847,23 @@ function guestMirror(pr) {
   if (Array.isArray(pr.t)) { const [ph, v, day, dark, nt] = pr.t; G.phase = ph === 0 ? 'day' : ph === 1 ? 'night' : 'dawn'; if (ph === 0) G.t = num(v, 0, G.dayLen); else if (ph === 1) G.nightT = num(v, 0, 999); else G.dawn = num(v, 0, 40) / 10; G.day = num(day, 1, 9999, G.day) | 0; G.dark = num(dark, 0, 100) / 100; G.x.night = ['normal', 'fog', 'blood', 'siege', 'final'].includes(nt) ? nt : 'normal'; }
   // zombies: the host's are the real ones, these follow them
   if (Array.isArray(pr.z)) { const keep = new Set();
-    for (const a of pr.z) { if (!Array.isArray(a)) continue; const id = +a[0], type = ZT[a[1]] ? a[1] : 'walker'; keep.add(id); let z = byNid(id);
+    for (const a of pr.z) { if (!Array.isArray(a)) continue; const id = +a[0], type = own(ZT, a[1]) ? a[1] : 'walker'; keep.add(id); let z = byNid(id);
       if (!z) { z = addZombie(type, num(a[2], 0, WW), num(a[3], 0, WH), false, REM ? REM.layer : G.p.layer, true); z.nid = id; }
-      z.tx = num(a[2], 0, WW); z.ty = num(a[3], 0, WH); z.hp = num(a[4], 0, 999); z.max = num(a[5], 1, 999); z.face = a[6] < 0 ? -1 : 1; if (a[7]) z.flash = Math.max(z.flash, .08); }
+      z.tx = num(a[2], 0, WW); z.ty = num(a[3], 0, WH); z.hp = num(a[4], 0, 999); z.max = num(a[5], 1, 999); z.face = a[6] < 0 ? -1 : 1; if (a[7]) z.flash = Math.max(z.flash, .08); zFlagsIn(z, a); }
     G.zs = G.zs.filter(z => z.nid && keep.has(z.nid)); }
   // members, the dog, walls and farm beds
-  if (Array.isArray(pr.m)) G.members = pr.m.filter(Array.isArray).map((a, i) => { const role = ROLES[a[0]] ? a[0] : 'farmer', old = G.members[i];
-    const o = old && old.role === role ? old : { name: '', role, x: num(a[1], 0, WW), y: num(a[2], 0, WH), hp: 4, max: 4, cd: 0, face: 1, tx: 0, ty: 0, wt: 0 };
-    o.tx2 = num(a[1], 0, WW); o.ty2 = num(a[2], 0, WH); o.face = a[3] < 0 ? -1 : 1; o.mv2 = !!a[4]; return o; });
+  if (Array.isArray(pr.m)) G.members = pr.m.filter(Array.isArray).map((a, i) => { const role = own(ROLES, a[0]) ? a[0] : 'farmer', nk = cleanName(a[6]) + (a[5] || ''), old = G.members.find(m => m.nk === nk && Math.hypot(m.x - num(a[1], 0, WW), m.y - num(a[2], 0, WH)) < 120);
+    const o = old && old.role === role ? old : { name: '', nk, role, x: num(a[1], 0, WW), y: num(a[2], 0, WH), hp: 4, max: 4, cd: 0, face: 1, tx: 0, ty: 0, wt: 0 };
+    o.tx2 = num(a[1], 0, WW); o.ty2 = num(a[2], 0, WH); o.face = a[3] < 0 ? -1 : 1; o.mv2 = !!a[4]; crIn(o, a[7]); return o; });
   if (Array.isArray(pr.d)) { const [x, y, f, mv, dig] = pr.d; if (!DOG || !DOG.mirror) DOG = { x: num(x, 0, WW), y: num(y, 0, WH), face: 1, mode: 'follow', t: 0, moving: 0, mirror: 1 };
     DOG.tx = num(x, 0, WW); DOG.ty = num(y, 0, WH); DOG.face = f < 0 ? -1 : 1; DOG.mv = !!mv; DOG.mode = dig ? 'dig' : 'follow'; } else if (DOG && DOG.mirror) DOG = null;
   if (Array.isArray(pr.wl)) { const m = new Map(pr.wl.filter(Array.isArray).map(a => [a[0] + ',' + a[1], num(a[2], 0, 99)])); const p = G.p; wallGrid.query(p.x - 190, p.y - 150, p.x + 190, p.y + 150, w => { const v = m.get(w.x + ',' + w.y); w.hp = v == null ? w.max : Math.min(w.max, v); }); }
-  if (Array.isArray(pr.cl)) pr.cl.forEach((a, i) => { const c = G.cells[i]; if (!c || !Array.isArray(a)) return; if (c.st !== a[0]) c.g = 0; c.st = num(a[0], 0, 3) | 0; const k = Object.keys(CROPS)[num(a[1], 0, 3) | 0]; c.crop = k === 'carrot' ? null : k; c.wet = a[2] ? Math.max(c.wet || 0, 1) : 0; });
+  if (typeof pr.cl === 'string') [...pr.cl.slice(0, 600)].forEach((h, i) => { const c = G.cells[i], v = parseInt(h, 36); if (!c || !(v >= 0)) return; const a = [v & 3, v >> 2 & 3, v & 16]; if (c.st !== a[0]) c.g = 0; c.st = num(a[0], 0, 3) | 0; const k = Object.keys(CROPS)[num(a[1], 0, 3) | 0]; c.crop = k === 'carrot' ? null : k; c.wet = a[2] ? Math.max(c.wet || 0, 1) : 0; });
+  storyMirror(pr); herdMirror(pr); wkMirror(pr);
 }
 // smooth movement between updates, every frame
 function coopFrame(dt) {
-  coopMove(dt); if (!coopGuest()) return; const k = Math.min(1, dt * 12);
+  coopMove(dt); if (!coopGuest()) return; friendsMove(dt); herdGuest(dt); const k = Math.min(1, dt * 12);
   for (const z of G.zs) { if (z.tx != null) { const mx = z.tx - z.x; z.x += mx * k; z.y += (z.ty - z.y) * k; z.moving = Math.abs(mx) > .05 ? 1 : 0; } z.flash = Math.max(0, z.flash - dt); z.wob += dt; }
   for (const m of G.members) if (m.tx2 != null) { m.x += (m.tx2 - m.x) * k; m.y += (m.ty2 - m.y) * k; m.moving = m.mv2 ? (m.moving || 0) + dt : 0; }
   if (DOG && DOG.mirror && DOG.tx != null) { DOG.x += (DOG.tx - DOG.x) * k; DOG.y += (DOG.ty - DOG.y) * k; DOG.moving = DOG.mv ? DOG.moving + dt : 0; DOG.t += dt; }
@@ -6053,6 +6148,7 @@ function ranchInit() {
   for (let i = 0; i < 3; i++) wildAdd('goat', 320, 900);
   rs = save;
   for (const k of x.flock || []) if (RAN[k]) WILD.push(animal(k, G.p.x - 10 - rand() * 10, G.p.y + 6, 'follow'));
+  farmInit();
 }
 function animal(k, ax, ay, mode) { return { k, x: ax, y: ay, hx: ax, hy: ay, tx: ax, ty: ay, face: 1, mode, t: rand() * 5, moving: 0, peck: 0 }; }
 function wildAdd(k, a, b) { let q = null; for (let i = 0; i < 40 && !q; i++) { const c = randomLand(5, a, b); if (c && isleAt(c[0], c[1]) === 0) q = c; } if (q) WILD.push(animal(k, q[0], q[1], 'wild')); }
@@ -6060,27 +6156,6 @@ const followers = () => WILD.filter(a => a.mode === 'follow');
 function penAt(x, y, r, kind) { let best = null, bd = r; for (const b of G.builds) { if (b.layer || !penKind(b) || (kind && penKind(b) !== kind)) continue; const d = Math.hypot(b.x + b.w / 2 - x, b.y + b.h / 2 - y); if (d < bd) { bd = d; best = b; } } return best; }
 function updateRanch(dt) {
   if (G.visit || coopGuest()) return; const p = G.p, x = G.x, night = G.phase !== 'day';
-  // animals following you, or wandering
-  const fl = followers(); let i = 0;
-  for (const a of WILD) {
-    a.t += dt; a.peck = Math.max(0, a.peck - dt);
-    if (a.mode === 'follow') {
-      if (p.layer !== 0 || p.boat) { a.moving = 0; continue; }
-      const k = fl.indexOf(a), tx = p.x - p.face * (12 + k * 9), ty = p.y + 6 + (k % 2) * 4;
-      const home = penAt(a.x, a.y, 50, a.k);
-      if (home && penOf(home).n < RAN[a.k].cap) { penOf(home).n++; a.gone = 1; x.animals = (x.animals || 0) + 1; burst(a.x, a.y - 4, '#ff8fb1', 6, 14); sfx(a.k === 'hen' ? 1200 : 300, .1, 'triangle', .04, a.k === 'hen' ? -400 : 80); toast(`The ${RAN[a.k].n} moved into the ${a.k === 'hen' ? 'henhouse' : 'goat pen'} (${penOf(home).n}/${RAN[a.k].cap})`); continue; }
-      moveTo(a, tx, ty, dt, Math.hypot(tx - a.x, ty - a.y) > 50 ? RAN[a.k].spd * 2 : RAN[a.k].spd * 1.3);
-      if (Math.hypot(p.x - a.x, p.y - a.y) > 320) { a.x = p.x - 12; a.y = p.y + 6; }
-    } else {
-      if (Math.abs(a.x - p.x) > 700 || Math.abs(a.y - p.y) > 600) continue;
-      if (a.t > 2.5 + (a.k === 'goat' ? 2 : 0)) { a.t = rand(); const r = rand() * 30; a.tx = a.hx + (rand() - .5) * 2 * r; a.ty = a.hy + (rand() - .5) * r; if (rand() < .4) a.peck = 1.2; }
-      if (a.peck > 0) a.moving = 0; else moveTo(a, a.tx, a.ty, dt, RAN[a.k].spd * .45);
-      if (Math.hypot(p.x - a.x, p.y - a.y) < 70 && rand() < dt * .08) animalSound(a.k);
-    }
-    i++;
-  }
-  WILD = WILD.filter(a => !a.gone);
-  x.flock = followers().map(a => a.k);
   // the dead go for penned animals at night
   for (const b of G.builds) { const k = penKind(b); if (!k || b.layer) continue; const pn = penOf(b); if (!pn.n) { pn.raid = 0; continue; }
     const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
@@ -6107,15 +6182,11 @@ function ranchSunrise(msgs) {
     if (pn.feed > 0) pn.feed--;
     const add = Math.min(R.max - pn.out, n); pn.out += Math.max(0, add); if (k === 'hen') eggs += Math.max(0, add); else milk += Math.max(0, add); }
   if (eggs) msgs.push(`your hens laid ${eggs} egg${eggs > 1 ? 's' : ''}`); if (milk) msgs.push(`${milk} milk from the goats`);
-  if (WILD.filter(a => a.mode === 'wild').length < 4) { x.wildGen = (x.wildGen || 0) + 1; wildAdd(rand() < .6 ? 'hen' : 'goat', 200, 800); }
+  if (WILD.filter(a => a.mode === 'wild' && (a.k === 'hen' || a.k === 'goat')).length < 5) { x.wildGen = (x.wildGen || 0) + 1; wildPut(rand() < .6 ? 'hen' : 'goat', 0, 200, 800); }
 }
 // pressing act at a pen or an animal
 function ranchContext() {
   const p = G.p; if (p.layer !== 0 || p.boat) return null;
-  const a = nearest(WILD, p.x, p.y, 13, o => [o.x, o.y], o => o.mode === 'wild');
-  if (a) { const R = RAN[a.k], f = R.food.find(([k, n]) => invCount(k) >= n);
-    if (followers().length >= 5) return { t: 'You can only lead 5 animals at once', fn: () => {} };
-    return f ? { t: `Feed the ${R.n} (${f[1]} ${RNAME[f[0]] || f[0]}) so it follows you`, fn: () => tame(a, f) } : { t: a.k === 'hen' ? 'A wild hen. Bring corn, seeds or food' : 'A wild goat. Bring 2 fiber or a herb', fn: () => animalSound(a.k) }; }
   const b = penAt(p.x, p.y + 4, 20); if (!b) return null;
   const k = penKind(b), R = RAN[k], pn = penOf(b), item = R.make, nm = k === 'hen' ? 'Henhouse' : 'Goat pen';
   if (pn.out > 0) return { t: `Collect ${pn.out} ${item === 'egg' ? 'egg' + (pn.out > 1 ? 's' : '') : 'milk'}`, fn: () => { const n = pn.out; pn.out = 0; give(item, n); x2(k === 'hen' ? 'eggsGot' : 'milkGot', n); toast(`+${n} ${RNAME[item]}`); sfx(700, .08, 'triangle', .05, 200); burst(b.x + b.w / 2, b.y + 4, '#f4f1d8', 6, 16); } };
@@ -6125,7 +6196,7 @@ function ranchContext() {
 }
 function x2(k, n) { G.x[k] = (G.x[k] || 0) + n; }
 function tame(a, f) {
-  if (invCount(f[0]) < f[1]) return; invRemove(f[0], f[1]); a.mode = 'follow'; G.x.tamed = (G.x.tamed || 0) + 1;
+  if (a.an) return tameBeast(a, f); if (invCount(f[0]) < f[1]) return; invRemove(f[0], f[1]); a.mode = 'follow'; G.x.tamed = (G.x.tamed || 0) + 1;
   for (let k = 0; k < 4; k++) G.parts.push({ x: a.x + (rand() - .5) * 8, y: a.y - 8, vx: (rand() - .5) * 10, vy: -18, life: .7, col: '#ff8fb1', layer: 0 });
   animalSound(a.k); toast(`The ${RAN[a.k].n} follows you. Lead it to a ${a.k === 'hen' ? 'henhouse' : 'goat pen'} (Build menu)`); tip('animals');
 }
@@ -6142,7 +6213,6 @@ function penSpot(b, a, i, snap) {
 }
 function drawRanch(L) {
   if (G.p.layer !== 0 || G.visit) return; const night = G.phase !== 'day';
-  for (const a of WILD) if (vis(a.x, a.y, 20)) L.push([a.y, () => drawAnimal(a)]);
   for (const b of G.builds) { const k = penKind(b); if (!k || b.layer || !vis(b.x + 12, b.y + 8, 40)) continue;
     if (k === 'hen' && night) continue; // asleep inside
     for (const [i, a] of penAnimals(b).entries()) { a.t += .016; if (a.t > 2 + i) { a.t = rand(); if (rand() < .5) penSpot(b, a, i); else a.peck = 1; }
@@ -6165,7 +6235,7 @@ function ranchDrawBuild(b, L) {
 }
 function ranchMini(g) { g.fillStyle = '#ffffff'; for (const a of WILD) if (a.mode === 'wild' && G.x.mapAnimals) g.fillRect(a.x / MMS | 0, a.y / MMS | 0, 1, 1); }
 XT.ranch = () => ({ wild: WILD.map(a => [a.k, a.mode, a.x | 0, a.y | 0]), pens: JSON.parse(JSON.stringify(G.x.pens || {})), flock: G.x.flock });
-XT.tame = i => { const a = WILD.filter(q => q.mode === 'wild')[i]; if (a) { a.mode = 'follow'; } return !!a; };
+XT.tame = i => { const a = WILD.filter(q => q.mode === 'wild')[i]; if (a) { a.mode = 'follow'; a.nm = newName(); } return !!a; };
 XT.ranchSunrise = () => { const m = []; ranchSunrise(m); return m; };
 XT.ranchCtx = () => ranchContext();
 
@@ -6349,7 +6419,7 @@ setInterval(() => {
   } catch (e) {}
 }, 150);
 // ---- groans from the dead nearby ----
-const GROAN = { stalker: [60, 1.5, 'breath'], walker: [105, 1], drowned: [92, 1.1], bloater: [70, 1.4], climber: [130, .8], burrower: [85, 1], spitter: [150, .9], frost: [100, 1, 'breath'], magma: [80, 1.2], creeper: [120, .9], sailor: [95, 1.1], ghost: [330, 1.5, 'wail'], crab: [160, .6] };
+const GROAN = { lurker: [420, .4], gloombat: [900, .3], glowslime: [240, .5], miner: [88, 1.3], geode: [48, 1.6], brood: [60, 1.6], stalker: [60, 1.5, 'breath'], walker: [105, 1], drowned: [92, 1.1], bloater: [70, 1.4], climber: [130, .8], burrower: [85, 1], spitter: [150, .9], frost: [100, 1, 'breath'], magma: [80, 1.2], creeper: [120, .9], sailor: [95, 1.1], ghost: [330, 1.5, 'wail'], crab: [160, .6] };
 let groanT = 0, groanN = 0;
 function updateGroans(dt) {
   if (!ambOn() || !AMB || G.visit) return; groanT -= dt; if (groanT > 0) return; groanT = .35;
@@ -6571,6 +6641,7 @@ function findT(f) {
     return n ? [n.x, n.y, k === 'tree' ? 'a tree' : k === 'berry' ? 'a berry bush' : k === 'fiber' ? 'tall grass' : iname(r)] : null;
   }
   if (f === 'fence') { const w = campWalls().filter(w => w.hp < w.max).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0]; return w ? [...wallMid(w), 'a broken fence'] : null; }
+  if (f.startsWith('hb:')) { const b = HB.find(q => q.id === f.slice(3)); return b ? [b.x, b.y, b.n] : null; }
   if (f === 'fire') return [FIRE.x, FIRE.y, 'the camp fire'];
   if (f === 'board') return [BOARD.x, BOARD.y, 'the job board'];
   if (f === 'crops') { const c = G.cells.find(c => c.st === 3) || G.cells.find(c => c.st > 0 && !(c.wet > 0)) || G.cells[0]; return c ? [c.x + 6, c.y + 6, 'the farm beds'] : null; }
@@ -7019,7 +7090,7 @@ function openArcPick() {
 }
 function openDustline() {
   paused = true; G.x.dustPlays = (G.x.dustPlays || 0) + 1; const mv = window.Music ? Music.volume : 0; if (window.Music) Music.volume = 0;
-  Dustline.open({ muted, sfx: SET.sfx, touch: document.body.classList.contains('touch') || matchMedia('(pointer:coarse)').matches, onPrize: place => { if (G.x.dustDay === G.day) return 'You already won coins here today. Come back tomorrow'; G.x.dustDay = G.day; const n = [40, 25, 15][place - 1]; G.res.coins += n; gainXP(15); return `Your camp wins ${n} coins!`; },
+  Dustline.open({ muted, sfx: SET.sfx, touch: document.body.classList.contains('touch') || matchMedia('(pointer:coarse)').matches, onPrize: place => { const tk = raceTokens(place); if (G.x.dustDay === G.day) return tk ? tk.trim() : 'You already won coins here today. Come back tomorrow'; G.x.dustDay = G.day; const n = [40, 25, 15][place - 1]; G.res.coins += n; gainXP(15); return `Your camp wins ${n} coins!${tk}`; },
     onExit: () => { paused = false; last = performance.now(); if (window.Music) Music.volume = muted ? 0 : SET.music; hudUpdate(); window.focus(); autosave(); } });
 }
 function closeDustline() { Dustline.close(); }
@@ -7039,7 +7110,7 @@ function drawFence(s, st) { const lv = G.x.fence || 0; if (!lv || s.kind === 'ca
 Object.assign(ZT, { hound: { hp: 2, spd: 42, dmg: 1, coin: 2 }, runner: { hp: 2, spd: 34, dmg: 1, coin: 3 }, shield: { hp: 4, spd: 13, dmg: 1, coin: 4 }, bomber: { hp: 3, spd: 17, dmg: 2, coin: 4 }, breaker: { hp: 16, spd: 11, dmg: 2, coin: 8 } });
 Object.assign(ZNAME, { hound: 'dead hounds', runner: 'runners', shield: 'shield-dead', bomber: 'bombers', breaker: 'wall-breakers' });
 for (const k of ['walker', 'drowned', 'bloater', 'climber', 'spitter', 'frost', 'magma', 'creeper', 'sailor', 'crab', 'burrower']) ZT[k].spd = Math.round(ZT[k].spd * 1.45);
-const ZSCALE = {};
+const ZSCALE = { brood: 2.1 };
 // after a zombie is drawn: shield, fuse, bleeding
 function zExtras(z) {
   if (z.type === 'shield' && z.shT > 0 && z.sh > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(ctx, z.x + (z.face || 1) * 4, z.y - 7, 8, [[0, 'rgba(255,250,220,.9)'], [1, 'rgba(255,220,150,0)']]); ctx.restore(); }
@@ -7052,7 +7123,7 @@ var WTRAIT = { spear: 'First strike: +1 damage to anything unhurt', machete: 'Bl
 for (const w of WEAPONS) if (WTRAIT[w.id]) w.d += '. ' + WTRAIT[w.id];
 var HITW = null;
 function weaponFx(z, dmg, dx, dy) {
-  const w = HITW; if (z.shy && !z.alert) { dmg *= w === 'knife' ? 4 : 3; if (w) toast('Sneak attack!'); } z.alert = 1;
+  const w = HITW; dmg = armHit(z, w, dmg, dx, dy); if (z.shy && !z.alert) { dmg *= w === 'knife' ? 4 : 3; if (w) toast('Sneak attack!'); } z.alert = 1;
   if (w) {
     if (w === 'spear' && z.hp >= z.max) dmg += 1; if (w === 'baxe' && bigDead(z)) dmg += 2; if (w === 'katana' && rand() < .25) { dmg *= 2; sfx(1500, .06, 'square', .04, -500); }
     if (w === 'bow' && Math.hypot(z.x - G.p.x, z.y - G.p.y) > 75) dmg += 2;
@@ -7074,7 +7145,7 @@ function dangerAI(z, dt, humans) {
   if (z.type === 'bomber') { let near = p.layer === z.layer && Math.hypot(p.x - z.x, p.y - z.y) < 13; if (!near) { const w = wallAt(z.x + (G.p.x > z.x ? 7 : -7), z.y, false, 0) || wallAt(z.x, z.y + (G.p.y > z.y ? 7 : -7), false, 0); near = !!w; } if (near) { z.fuse = .9; sfx(1200, .3, 'square', .04, 600); return true; } }
   // packs circle you, then take turns to dash in
   if ((z.type === 'hound' || z.type === 'runner') && !z.hop && p.layer === z.layer && !(z.stun > 0)) {
-    const dx = p.x - z.x, dy = p.y - z.y, d = Math.hypot(dx, dy) || 1; if (d > 150) return false;
+    const dx = p.x - z.x, dy = p.y - z.y, d = Math.hypot(dx, dy) || 1; if (d > 150 * armHush()) return false;
     if (z.type === 'hound' && z.wander && d > 110) return false;
     z.ring = (z.ring ?? rand() * 6.28) + dt * (z.type === 'hound' ? .9 : .3); z.dashT = (z.dashT ?? 1 + rand() * 2) - dt;
     if (z.dashT > 0 && d < 70) { const gx = p.x + Math.cos(z.ring) * 30, gy = p.y + Math.sin(z.ring) * 24, ex = gx - z.x, ey = gy - z.y, e = Math.hypot(ex, ey) || 1, sp = Math.min(e, z.spd * dt * (z.slowF || 1)), kx = z.kx * Math.min(1, dt * 10), ky = z.ky * Math.min(1, dt * 10); z.kx -= kx; z.ky -= ky;
@@ -7116,7 +7187,7 @@ function metalArt(A) { for (let i = 0; i < 3; i++) { const s = A['swall' + i]; i
 // a page of talk in the dialogue box; opts are [label, fn]
 function say(name, role, text, opts, spr) {
   paused = true; talking = { story: 1 }; $('talk').hidden = false; $('tname').textContent = name; $('trole').textContent = role || ''; $('ttext').textContent = text;
-  if (spr === 'mask') maskPortrait(); else { const pg = $('portrait').getContext('2d'); pg.clearRect(0, 0, 14, 16); const s = S[spr || 'elder']; if (s) pg.drawImage(s.img, Math.round((14 - s.o.w) / 2), 16 - s.o.h); }
+  if (spr === 'mask') maskPortrait(); else facePic(spr || 'elder');
   $('topts').innerHTML = opts.map(([t], i) => `<button class="btn" data-o="${i}">${esc(t)}</button>`).join('');
   $('topts').querySelectorAll('button').forEach(b => b.onclick = () => { sayEnd(); opts[+b.dataset.o][1]?.(); }); $('topts').querySelector('button')?.focus();
 }
@@ -7162,14 +7233,14 @@ function memberTalk(m) {
   if (P && !o.fav) opts.push([`Is there anything you need?`, () => { const [k, n] = P.fav; say(P.n, role, P.favT, [...(G.res[k] >= n ? [[`Give ${n} ${iname(k).toLowerCase()}`, () => { G.res[k] -= n; o.fav = 1; o.b += 3; P.gift[1](); jingle(); gainXP(25); say(P.n, role, `You remembered. Here, this is for you. (${P.gift[0]})`, [['Any time', () => autosave()]], ROLES[m.role].spr); }]] : []), [G.res[k] >= n ? 'Not yet' : `I'll look for it (${G.res[k]}/${n})`, null]], ROLES[m.role].spr); }]);
   opts.push([m.follow ? 'Head home, I\'ll be fine' : 'Come with me', () => { if (o.b <= -3) return toast(`${m.name} shakes their head`); for (const q of G.members) q.follow = 0; m.follow = m.follow ? 0 : 1; if (!m.follow && Math.hypot(m.x - FIRE.x, m.y - FIRE.y) > 300) { m.x = FIRE.x; m.y = FIRE.y + 10; } m.post = null; toast(m.follow ? `${m.name} follows you, even out to sea` : `${m.name} heads home`); }]);
   if (Math.hypot(G.p.x - FIRE.x, G.p.y - FIRE.y) < 320) opts.push([m.post ? 'Leave this post' : 'Guard this spot at night', () => { m.post = m.post ? null : [Math.round(G.p.x), Math.round(G.p.y)]; m.follow = 0; toast(m.post ? `${m.name} will stand here every night` : `${m.name} is off duty`); }]);
-  opts.push(['Goodbye', null]); say(m.name, role, txt, opts, ROLES[m.role].spr);
+  crTalk(m, opts); opts.push(['Goodbye', null]); say(m.name, role, txt, opts, ROLES[m.role].spr);
 }
 // posts, trips and learning: runs before the normal camp routine
 function memberPlan(mb, dt) {
   const p = G.p, night = G.phase !== 'day'; mb.lv = mb.lv || 1; mb.xp = (mb.xp || 0) + dt * (night ? .06 : .02); if (mb.xp >= 8 * mb.lv && mb.lv < 5) { mb.xp = 0; mb.lv++; mb.hp++; toast(`${mb.name} is level ${mb.lv} now: tougher and stronger`); }
   mb.max += mb.lv - 1; const atk = z => () => { mb.cd = .8; mb.xp += .5; hurtZombie(z, 1 + Math.floor(mb.lv / 2) + (G.x.drill && mb.role === 'guard' ? 1 : 0), z.x - mb.x, z.y - mb.y, 5, 6); G.zs = G.zs.filter(q => q.hp > 0); };
   const fight = r => { const z = nearest(G.zs, mb.x, mb.y, r, o => [o.x, o.y], o => o.layer === 0 && !o.under && !(o.shy && !o.alert)); return z ? [z.x, z.y, Math.hypot(z.x - mb.x, z.y - mb.y) < 11 && mb.cd <= 0 ? atk(z) : null] : null; };
-  if (mb.follow) { if (p.boat || p.layer) { mb.x = p.x; mb.y = p.y; mb.aboard = 1; mb.inv = 1; return [p.x, p.y, null]; } mb.aboard = 0; if (Math.hypot(mb.x - p.x, mb.y - p.y) > 130) { mb.x = p.x - p.fx * 10; mb.y = p.y - p.fy * 8; } return fight(46) || (Math.hypot(p.x - mb.x, p.y - mb.y) > 16 ? [p.x - p.fx * 11, p.y - p.fy * 9, null] : [mb.x, mb.y, null]); }
+  if (mb.follow) { if (p.boat || p.layer || wkDeck(p.x, p.y)) { mb.x = p.x; mb.y = p.y; mb.aboard = 1; mb.inv = 1; return [p.x, p.y, null]; } mb.aboard = 0; if (Math.hypot(mb.x - p.x, mb.y - p.y) > 130) { mb.x = p.x - p.fx * 10; mb.y = p.y - p.fy * 8; } return fight(46) || (Math.hypot(p.x - mb.x, p.y - mb.y) > 16 ? [p.x - p.fx * 11, p.y - p.fy * 9, null] : [mb.x, mb.y, null]); }
   mb.aboard = 0; if (mb.post && night) return fight(38) || [mb.post[0], mb.post[1], null];
   return null;
 }
@@ -7195,18 +7266,18 @@ function chapterNow() {
 { const t0 = STEPS[10], t1 = STEPS[11]; for (const [s, base] of [[t0, t0.t], [t1, t1.t]]) Object.defineProperty(s, 't', { get: () => { const c = chapterNow(); return c ? c.t : base; } }); }
 function storyContext() {
   const p = G.p; if (p.layer || p.boat) return null;
-  for (const s of ISLES.slice(1)) { const L = LOGS[s.kind]; if (L && Math.hypot(L.x - p.x, L.y - p.y) < 13) return { t: logs()[s.kind] ? 'Read the log again' : 'Read the keeper\'s log', fn: () => { const C = CHAP[s.kind], first = !logs()[s.kind]; logs()[s.kind] = 1; pages(C.t, `${s.name} · chapter ${CHAPO.indexOf(s.kind) + 1} of 6`, C.log, 'elder', () => { if (first) { gainXP(20); gain({ coins: 10 }); choirPageMaybe(); autosave(); } }); } }; }
-  const m = nearest(G.members, p.x, p.y, 13, o => [o.x, o.y], o => !o.aboard); if (m && !G.zs.some(z => z.layer === 0 && Math.hypot(z.x - p.x, z.y - p.y) < 40)) return { t: `Talk to ${m.name}`, fn: () => memberTalk(m) };
-  if (G.x.fin && !G.x.won && !(G.x.boss && G.x.boss.hp > 0) && Math.hypot(p.x - PYRE.x, p.y - PYRE.y - 3) < 22) return { t: 'Face the Mother of Lanterns', fn: finale };
+  for (const s of ISLES.slice(1)) { const L = LOGS[s.kind]; if (L && Math.hypot(L.x - p.x, L.y - p.y) < 13) return { t: logs()[s.kind] ? 'Read the log again' : 'Read the keeper\'s log', fn: () => { const C = CHAP[s.kind], first = !logs()[s.kind]; logs()[s.kind] = 1; if (first && coopGuest()) evPush('lg', s.kind); pages(C.t, `${s.name} · chapter ${CHAPO.indexOf(s.kind) + 1} of 6`, C.log, 'elder', () => { if (first) { gainXP(20); gain({ coins: 10 }); choirPageMaybe(); autosave(); } }); } }; }
+  const m = nearest(G.members, p.x, p.y, 13, o => [o.x, o.y], o => !o.aboard); if (m && !G.zs.some(z => z.layer === 0 && Math.hypot(z.x - p.x, z.y - p.y) < 40)) return { t: `Talk to ${m.name}`, fn: () => coopGuest() ? guestMember(m) : memberTalk(m) };
+  if (G.x.fin && !G.x.won && !coopGuest() && !(G.x.boss && G.x.boss.hp > 0) && Math.hypot(p.x - PYRE.x, p.y - PYRE.y - 3) < 22) return { t: 'Face the Mother of Lanterns', fn: finale };
   return null;
 }
 function choirPageMaybe() { if (rand() < .5) setTimeout(() => G && choirPage('log'), 1500); }
 // ---- the Choir answers every beacon ----
 var LETTERS = ['', 'You have woken the first one. I am sorry about your ship. I thought you would be glad to rest. Please, no more.', 'Two. You are not a cruel person, so you must not understand. Tonight I will send people to explain.', 'Three lights. You keep taking pieces of my quiet. So I will keep a piece of yours.', 'Four. They are angry with me for being patient. Tonight I will let them be angry.', 'Five. Ada would be proud of you. Is she with you? Does she still hum when she cleans the glass?', 'All six. Then there is nothing left to say in letters. Light your fire, and I will come and say it myself.'];
 function beaconLit(kind) {
-  const n = litCount(), C = CHAP[kind]; opine('beacon'); if (choirOff()) return; choirState().seen = 1; choirShrines();
+  const n = litCount(), C = CHAP[kind]; opine('beacon'); storyTell('beacon', kind); if (!G || G.visit || coopGuest()) return; choirState().seen = 1; choirShrines();
   setTimeout(() => { if (!G || !running) return; const msg = LETTERS[n];
-    pages(n === 6 ? 'The Mother of Lanterns' : 'A letter, tied to the beacon', 'It wasn\'t there a moment ago', [C.end, `"${msg}"`, ...(n === 3 ? ['Folded inside the letter is a blue cap with a small bird sewn into it. It is Jun\'s. It is dry, and it has been mended.'] : [])], 'mask', () => { if (n === 2 || n === 4) { G.x.raid = n; toast('The Choir will come tonight. Be ready'); } if (n === 3) kidnap(); if (n >= 3) templeOpen(); autosave(); }); }, 5200);
+    pages(n === 6 ? 'The Mother of Lanterns' : 'A letter, tied to the beacon', 'It wasn\'t there a moment ago', [C.end, `"${msg}"`, ...(n === 3 ? ['Folded inside the letter is a blue cap with a small bird sewn into it. It is Jun\'s. It is dry, and it has been mended.'] : [])], 'mask', () => { if (n === 2 || n === 4) { G.x.raid = n; toast('The Choir will come tonight. Be ready'); } if (n === 3 && !choirOff()) kidnap(); if (n >= 3) templeOpen(); autosave(); }); }, 5200);
 }
 function raidNight() { const r = G.x.raid; if (!r || choirOff()) return; G.x.raid = 0; setTimeout(() => { if (!G || G.phase === 'day') return; banner('The Choir has come', 'Pale masks at the tree line, humming the same note.'); choirHum(); const N = r >= 4 ? 7 : 4; for (let k = 0; k < N; k++) spawnNear('stalker', FIRE.x, FIRE.y, 150, true); if (r >= 4) { const z = spawnNear('stalker', FIRE.x, FIRE.y, 150, true); if (z) { z.elite = 1; z.hp = z.max = z.hp * 4; z.dmg = 2; z.coin = 25; } } }, 9000); }
 function spawnNear(type, x, y, d, night) { for (let i = 0; i < 40; i++) { const a = rand() * 6.28, q = d + rand() * 40, X = x + Math.cos(a) * q, Y = y + Math.sin(a) * q * .85; if (tAt(X, Y) >= 1 && !wallAt(X, Y, false, 0)) return addZombie(type, X, Y, false, 0, !!night); } return null; }
@@ -7256,15 +7327,16 @@ function drawLampBoss(z) { const mom = z.type === 'mother', row = v2move(z), bas
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (const [x, y, h, r] of P) { if (!mom && c < -.1) continue; glow(ctx, z.x + (x * c + y * s) / 2, z.y + ((y * c - x * s) * .41 - h * .91) / 2, r + Math.sin(time * 9 + h) * 1.5, [[0, N + '.42)'], [.35, N + '.2)'], [1, N + '0)']]); } ctx.restore(); return { dx: 0, dy: 0, img: { eyes: [] } }; }
 // ---- the end: the ship is here, and so is she ----
 function finale() {
-  G.x.fin = 1; autosave(); const told = G.x.adaTold, ada = inCampP('ada');
+  if (coopGuest()) return; G.x.fin = 1; storyTell('fin'); autosave(); const told = G.x.adaTold, ada = inCampP('ada');
   pages('The Mother of Lanterns', 'She stands on the beach, between you and the ship', ['She is smaller than you expected. The lantern in her hand lights nothing around it.', '"There it is. The ship. I used to dream about that ship." She doesn\'t look at it. "Then I learned to dream about people who stay."', ...(ada ? ['"Maren," says Ada behind you. The lantern shakes, once. "You got old," says the Mother. "I would have liked to see it."'] : [])], 'mask', () =>
     say('The Mother of Lanterns', 'She waits', '"So. What will you do, captain?"', [['Board the ship. We are going home', () => finFight('leave')], ['Send the ship away. This island needs its people', () => finFight('stay')], ['Take the mask. Stay in the quiet', () => finEnd('join')], ['I need more time', () => toast('Come back to the signal fire when you are ready')]], 'mask'));
 }
 function finFight(pick) { G.x.finPick = pick; for (const n of G.nodes) if (n.hp > 0 && Math.hypot(n.x - PYRE.x - 10, n.y - PYRE.y) < 95) { n.hp = 0; burst(n.x, n.y, '#ffe9a8', 4, 30); } const z = addZombie('mother', PYRE.x + 34, PYRE.y + 4, false, 0, false); z.boss = true; z.trial = 1; z.kbm = .08; z.hp = z.max = Math.round((150 + G.day * 3) * (G.x.templeDone ? .7 : 1) * (G.x.adaTold ? .85 : 1)); G.x.boss = z; banner(pick === 'leave' ? '"Nobody leaves."' : '"Then keep them the way I kept them!"', G.x.templeDone ? 'The broken lamp has left her weaker.' : 'Dodge the rings of light. Roll with Shift or the Roll button.'); choirHum(); }
 function motherDown() { const pick = G.x.finPick || 'leave'; HAZ = []; ORBS = []; G.zs = G.zs.filter(z => z.type !== 'stalker'); setTimeout(() => { if (!G || !running) return; pages('Maren', 'The mask lies broken in the sand', ['Under the mask she is only a tired woman with grey hair and lamp-black on her fingers.', inCampP('ada') ? 'Ada sits down next to her in the surf and starts, very quietly, to hum. After a while Maren joins in. It is a different song.' : '"Is it still burning?" she asks. You look at the signal fire. You tell her it is. "Good," she says. "Somebody should see it."'], 'elder', () => finEnd(pick)); }, 1800); }
 function fates(pick) { const L = G.members.filter(m => PPL[m.cid]), out = []; for (const m of L.slice(0, 6)) { const o = pOf(m.cid), g = o.fav || o.b >= 4; out.push({ mara: g ? 'Mara finds her brother\'s boat on a museum wall and laughs until she cries.' : 'Mara takes the first boat out and never says where.', tobias: g ? 'Dr. Tobias opens a clinic with eleven beds. He never leaves one empty.' : 'Dr. Tobias stops counting voices, most nights.', pip: g ? 'Pip goes honest for almost a month.' : 'Pip is gone before anyone wakes. So are the spoons.', sefa: g ? 'Sefa plants a new row of palms. You can see it from the sea.' : 'Sefa goes back to tend the old trees alone.', brandt: g ? 'Captain Brandt rings a mended bell at noon, every noon.' : 'Captain Brandt never goes near a lighthouse again.', iris: g ? 'Iris publishes one paper. Nobody believes it. She is delighted.' : 'Iris burns her notes.', olen: g ? 'Olen learns to say yes, when people ask if he is tired.' : 'Olen still sleeps next to the fire.', rook: g ? 'Rook gets the feeling back in one finger, and is rude with it.' : 'Rook fills in the hole. It takes a year.', ada: pick === 'join' ? 'Ada watches from the lighthouse window. She does not wave.' : 'Ada keeps the light. On Sundays, two people clean the glass.', wren: g ? 'Wren argues about soup, loudly, for the rest of a long life.' : 'Wren still wakes up humming.' }[m.cid]); } return out; }
+const ENDS_ = { leave: ['Going home', ['The ship smells of diesel and coffee. Somebody hands you a blanket. Nobody can think of anything to say.', 'On the beach the Choir take off their masks, one after another. The youngest walks up the gangway in a blue coat. "Captain," says Jun. "I saw a light."', 'Behind you seven lights burn in a line, all the way to the horizon. You watch until the last one goes under.']], stay: ['Last Light Harbor', ['On the beach the Choir take off their masks, one after another. The youngest is Jun. "I steered you wrong, Captain." You say that you both did, and hand Jun a broom.', 'The ship leaves with letters, a list of what you need, and a promise to come back in spring.', 'In spring it does. After that the ships keep coming, because now there is a light to steer by, and it is always on the right side of the channel.']], join: ['The quiet', ['The mask is cool and fits perfectly. All at once you are not tired any more.', 'The ship waits until dark and then it goes. You hum with the others until you cannot hear the engine. The voice next to yours is young, and you almost know the name. The dead walk past you, very gently.', 'Every night somebody has to put the fires out. You don\'t mind. It is such a small thing to do.']] };
 function finEnd(pick) {
-  const T = { leave: ['Going home', ['The ship smells of diesel and coffee. Somebody hands you a blanket. Nobody can think of anything to say.', 'On the beach the Choir take off their masks, one after another. The youngest walks up the gangway in a blue coat. "Captain," says Jun. "I saw a light."', 'Behind you seven lights burn in a line, all the way to the horizon. You watch until the last one goes under.']], stay: ['Last Light Harbor', ['On the beach the Choir take off their masks, one after another. The youngest is Jun. "I steered you wrong, Captain." You say that you both did, and hand Jun a broom.', 'The ship leaves with letters, a list of what you need, and a promise to come back in spring.', 'In spring it does. After that the ships keep coming, because now there is a light to steer by, and it is always on the right side of the channel.']], join: ['The quiet', ['The mask is cool and fits perfectly. All at once you are not tired any more.', 'The ship waits until dark and then it goes. You hum with the others until you cannot hear the engine. The voice next to yours is young, and you almost know the name. The dead walk past you, very gently.', 'Every night somebody has to put the fires out. You don\'t mind. It is such a small thing to do.']] }[pick];
+  const T = ENDS_[pick]; storyTell('end', pick);
   G.x.fin = 0; G.x.ending = pick; G.x.boss = null; if (pick === 'join') { const c = choirState(); c.mask = 9; opine('mask'); } const f = fates(pick);
   pages(T[0], pick === 'join' ? 'Ending: the Choir' : pick === 'stay' ? 'Ending: the harbor' : 'Ending: the ship', [...T[1], ...(f.length ? [f.slice(0, 3).join(' ')] : []), ...(f.length > 3 ? [f.slice(3).join(' ')] : [])], pick === 'join' ? 'mask' : 'survivor', () => { showVictory(); const c = $('win').querySelector('h2'), q = $('win').querySelector('.card p'); if (c) c.textContent = T[0]; if (q) q.textContent = pick === 'join' ? 'You joined the Choir. There are two other endings.' : `You reached the "${T[0]}" ending. There are two others.`; });
 }
@@ -7296,10 +7368,10 @@ const LOOKR = 58;
 function shyAI(z, dt) { // stands guard, turning slowly; sees a cone in front and very little behind
   if (!z.shy || z.alert) return false; const p = G.p; z.lookA += Math.sin(time * .5 + (z.wob || 0)) * dt * .8; z.wob += 0; z.face = Math.cos(z.lookA) > 0 ? 1 : -1; if (p.layer !== z.layer) return true;
   const dx = p.x - z.x, dy = p.y - z.y, d = Math.hypot(dx, dy), q = Math.abs(((Math.atan2(dy, dx) - z.lookA + 9.42478) % 6.28318) - 3.14159);
-  if (d < 11 || (d < LOOKR * (G.phase !== 'day' ? .7 : 1) && q < .6)) { for (const o of G.zs) if (o.shy && o.post === z.post) o.alert = 1; sfx(700, .15, 'square', .05, 300); dmgNum(z.x, z.y - 24, 1, '#ff5a4a'); toast('They\'ve seen you!'); G.x.sneakFail = z.post; return false; }
+  if (d < 11 || (d < LOOKR * armHush() * (G.phase !== 'day' ? .7 : 1) && q < .6)) { for (const o of G.zs) if (o.shy && o.post === z.post) o.alert = 1; sfx(700, .15, 'square', .05, 300); dmgNum(z.x, z.y - 24, 1, '#ff5a4a'); toast('They\'ve seen you!'); G.x.sneakFail = z.post; return false; }
   return true;
 }
-function shyDraw(L) { for (const z of G.zs) if (z.shy && !z.alert && z.layer === G.p.layer && vis(z.x, z.y, 60)) L.push([-1e6, () => { const r = LOOKR * (G.phase !== 'day' ? .7 : 1); ctx.fillStyle = 'rgba(255,220,110,.16)'; ctx.beginPath(); ctx.moveTo(z.x, z.y); ctx.arc(z.x, z.y, r, z.lookA - .6, z.lookA + .6); ctx.closePath(); ctx.fill(); }]); }
+function shyDraw(L) { for (const z of G.zs) if (z.shy && !z.alert && z.layer === G.p.layer && vis(z.x, z.y, 60)) L.push([-1e6, () => { const r = LOOKR * armHush() * (G.phase !== 'day' ? .7 : 1); ctx.fillStyle = 'rgba(255,220,110,.16)'; ctx.beginPath(); ctx.moveTo(z.x, z.y); ctx.arc(z.x, z.y, r, z.lookA - .6, z.lookA + .6); ctx.closePath(); ctx.fill(); }]); }
 function postExtras(o) { // what else you get for clearing one; returns text for the banner
   const k = postKind(o); let t = ''; const first = POSTS.filter(q => q.i === o.i && postDone(q)).length === 1; if (first) t += ` You also found: ${postGear(o)}.`;
   if (k === 'prison') { const id = prisoner(o); if (id && !inCampP(id)) t += ` ${PPL[id].n} steps out of the cage.`; } if (k === 'watch' && G.x.sneakFail !== o.id) { G.res.coins += 40; gainXP(30); t += ' Nobody saw you coming: +40 coins.'; } return t;
@@ -7342,7 +7414,7 @@ function templeContext() {
   const p = G.p; if (!TEMP) return null;
   if (!p.layer && !p.boat && Math.hypot(p.x - TEMP.x, p.y - TEMP.y) < 14) return templeReady() ? { t: 'Go down the old stair', fn: () => { p.layer = 1; p.x = TEMP.ex; p.y = TEMP.ey - 4; for (const m of G.members) if (m.follow) m.aboard = 1; reveal(); sfx(120, .8, 'sine', .06, -40); if (!G.x.templeDone) banner('The Temple of the Lamp', 'A cold light burns in the middle of the room. Something is standing next to it.'); } } : { t: 'A sealed stone door', fn: () => toast('Carved into the stone: when enough beacons burn. Three might do it') };
   if (p.layer === 1 && Math.hypot(p.x - TEMP.ex, p.y - TEMP.ey - 2) < 9) return { t: 'Climb the stair', fn: () => { p.layer = 0; p.x = TEMP.x; p.y = TEMP.y + 14; } };
-  if (p.layer === 1 && G.x.templeDone === 1 && Math.hypot(p.x - TEMP.cx, p.y - TEMP.cy) < 15) return { t: 'Break the cold lamp', fn: () => { G.x.templeDone = 2; G.shake = .6; burst(TEMP.cx, TEMP.cy - 8, '#cfe8ff', 40, 70); gain({ moon: 3, coins: 80 }); gainXP(80); jingle(); banner('The cold lamp goes out', 'Far away, the Mother of Lanterns stumbles. You take three moonstones from the ashes. The workshop can use them.'); autosave(); } };
+  if (p.layer === 1 && G.x.templeDone === 1 && Math.hypot(p.x - TEMP.cx, p.y - TEMP.cy) < 15) return { t: 'Break the cold lamp', fn: () => { G.x.templeDone = 2; if (coopGuest()) evPush('lp'); G.shake = .6; burst(TEMP.cx, TEMP.cy - 8, '#cfe8ff', 40, 70); gain({ moon: 3, coins: 80 }); gainXP(80); jingle(); banner('The cold lamp goes out', 'Far away, the Mother of Lanterns stumbles. You take three moonstones from the ashes. The workshop can use them.'); autosave(); } };
   return null;
 }
 function templeTick() { const p = G.p; if (!TEMP || p.layer !== 1 || G.x.templeDone || coopGuest()) { if (WARD && p.layer !== 1) { G.zs = G.zs.filter(z => z !== WARD); if (G.x.boss === WARD) G.x.boss = null; WARD = null; } return; }
@@ -7790,6 +7862,2531 @@ document.addEventListener('llh-portrait', e => {
 const kitPage = d => !!window.LLH_UI && LLH_UI.page(d);
 XT.kit = { upright: isUpright, page: kitPage };
 
+// ---- x_zi_day.js ----
+// ================= daylight is not safe either: wrecks, distress flares, Choir scouts and daylight raids near camp =================
+// Every day has one or two of these on Harbor Isle, from the first day on. They are planned at sunrise and kept in the save.
+var DAYZ = {}, TELLQ = [], TINT = {}, STAND = [], DAYG = null, DAYNEXT = 0;
+// enemies and people kept outside the save belong to one game: after a load or a new game they start clean
+function dayFresh() { if (DAYG === G) return; DAYG = G; DAYZ = {}; QZ = null; STAND = []; DAYNEXT = 0; }
+const daySt = () => (G.x.dev = G.x.dev || { d: 0, plan: [], ev: [] });
+const dayN = () => G.x.dev && (G.x.dev.d === G.day || G.phase === 'dawn') ? G.x.dev.ev : [];
+const alive = zs => zs.filter(z => z.hp > 0 && G.zs.includes(z));
+const nearHumans = (x, y, r) => { const p = G.p; if (!p.layer && Math.hypot(p.x - x, p.y - y) < r) return true; return !!(REM && COOP.role === 'host' && !REM.layer && Math.hypot(REM.x - x, REM.y - y) < r); };
+// a page of story that waits for a quiet moment instead of stopping a fight
+const calm = () => running && !paused && $('talk').hidden && !G.build && !(G.p.atk > 0) && !G.x.dead && !G.x.grab && !G.x.trial && !G.p.boat && !(G.x.boss && G.x.boss.hp > 0) && !G.zs.some(z => z.layer === G.p.layer && z.hp > 0 && Math.hypot(z.x - G.p.x, z.y - G.p.y) < 80);
+function tellSoon(...a) { TELLQ.push({ g: G, a, t: time + 1.2 }); }
+function tellTick() { while (TELLQ.length && TELLQ[0].g !== G) TELLQ.shift(); const q = TELLQ[0]; if (q && time > q.t && calm()) { TELLQ.shift(); pages(...q.a); } }
+// someone you just saved stays where they are until the fighting stops, then they talk
+function standBy(o, spr, fn) { STAND.push({ o, spr, fn, t: time + .7, g: G }); }
+function standTick() { const s = STAND[0]; if (s && time > s.t && calm()) { STAND.shift(); s.fn(); } }
+// a cast character in other clothes: the sheets are recoloured once, skin and hair stay as they are
+function tintCast(name, src, deg, sat = 1) {
+  if (TINT[name] || !V2READY) return; TINT[name] = 1; CAST[name] = 1;
+  for (const s of ['_idle', '_walk']) { const S0 = V2[src + s]; if (!S0) continue; let img = S0.img;
+    try { img = mk(S0.img.width, S0.img.height, g => { g.drawImage(S0.img, 0, 0); const im = g.getImageData(0, 0, S0.img.width, S0.img.height), d = im.data, C = new Map();
+      for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; const key = d[i] << 16 | d[i + 1] << 8 | d[i + 2]; let c = C.get(key);
+        if (c === undefined) { const r = d[i] / 255, gg = d[i + 1] / 255, b = d[i + 2] / 255, mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), l = (mx + mn) / 2, D = mx - mn; let h = D ? (mx === r ? (gg - b) / D + (gg < b ? 6 : 0) : mx === gg ? (b - r) / D + 2 : (r - gg) / D + 4) * 60 : 0, q = D ? D / (1 - Math.abs(2 * l - 1) || 1) : 0;
+          if (q < .12 || h > 8 && h < 46 && l > .3) c = null; else { h = (h + deg + 360) % 360; q = Math.min(1, q * sat); const k = n => { const t = (n + h / 30) % 12; return Math.round(255 * (l - q * Math.min(l, 1 - l) * Math.max(-1, Math.min(t - 3, 9 - t, 1)))); }; c = [k(0), k(8), k(4)]; } C.set(key, c); }
+        if (c) { d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; } }
+      g.putImageData(im, 0, 0); }); } catch (e) {}
+    V2[name + s] = { ...S0, img }; }
+}
+const OUTFIT = { vesna: ['trader', 150, 1.1], cass: ['scav', 200, 1], jun: ['scav', 90, 1.1], maren: ['medic', 0, .15], town0: ['farmer', 60, 1], town1: ['builder', 120, 1], town2: ['scav', 300, 1], town3: ['medic', 200, 1], town4: ['farmer', 190, .8], town5: ['builder', 230, .9] };
+function drawPerson(o, spr, x, y) { const kid = KID[spr]; if (kid && !o._kid) { ctx.save(); ctx.translate(x, y); ctx.scale(kid, kid); ctx.translate(-x, -y); o._kid = 1; drawPerson(o, spr, x, y); o._kid = 0; ctx.restore(); return; } if (OUTFIT[spr]) { tintCast(spr, ...OUTFIT[spr]); if (castDraw(o, spr, x, y)) return; spr = OUTFIT[spr][0]; } if (castDraw(o, spr, x, y)) return; if (S[spr]) feet8(spr, x, y, heading(o)); }
+function lifeBar(o, h = 23) { if (o.hp >= o.max) return; const x = Math.round(o.x), y = Math.round(o.y), k = Math.max(0, o.hp / o.max); ctx.fillStyle = '#2b2a33'; ctx.fillRect(x - 7, y - h, 14, 3); ctx.fillStyle = k > .4 ? '#9cc47f' : '#e5484d'; ctx.fillRect(x - 6, y - h + 1, Math.max(1, Math.round(12 * k)), 1); }
+// ---- where things happen: all on the home island, close enough to walk to ----
+function shoreSpot(lo, hi) {
+  for (let k = 0; k < 90; k++) { const a = rand() * 6.283, c = Math.cos(a), s = Math.sin(a); let L = null;
+    for (let d = 120; d < 1500; d += 4) { const x = FIRE.x + c * d, y = FIRE.y + s * d, t = tAt(x, y); if (t >= 4) L = [Math.round(x), Math.round(y), d]; else if (t <= 1 && L) break; }
+    if (L && L[2] > lo && L[2] < hi && Math.hypot(L[0] - DOCK.x0, L[1] - DOCK.y0) > 130 && [[-14, 0], [14, 0], [0, -10]].every(([x, y]) => tAt(L[0] + x, L[1] + y) >= 3) && !solidNode(L[0], L[1])) return L; }
+  return null;
+}
+// open ground: people you are looking for must not stand behind a wall of trees
+function treesOver(x, y) { let n = 0; nodeGrid.query(x - 24, y - 12, x + 24, y + 46, o => { if (o.k === 'tree' && o.hp > 0 && Math.abs(o.x - x) < 24 && o.y > y - 12 && o.y < y + 46) n++; }); return n; }
+function landSpot(cx, cy, lo, hi, isle = 0) {
+  for (let k = 0; k < 400; k++) { const a = rand() * 6.283, d = lo + rand() * (hi - lo), x = Math.round(cx + Math.cos(a) * d), y = Math.round(cy + Math.sin(a) * d * .9);
+    if (tAt(x, y) >= 4 && isleAt(x, y) === isle && treesOver(x, y) <= (k < 240 ? 0 : k < 320 ? 2 : 99) && [[-10, 0], [10, 0], [0, -9], [0, 9]].every(([u, v]) => tAt(x + u, y + v) >= 4) && !blockedSurface(x, y, { x, y }) && !(x > O.x - 24 && x < O.x + 150 && y > O.y + 50 && y < O.y + 200) && Math.hypot(x - DOCK.x0 + 60, y - DOCK.y0) > 150 && lavaAt(x, y, 14) < 0) return [x, y]; }
+  return null;
+}
+function guardRing(x, y, n, r, types, home) { const zs = []; for (let i = 0; i < n * 5 && zs.length < n; i++) { const a = zs.length / n * 6.283 + rand() * .6, X = x + Math.cos(a) * r, Y = y + Math.sin(a) * r * .8; if (tAt(X, Y) < 1 || wallAt(X, Y, false, 0)) continue; const z = addZombie(types[zs.length % types.length], X, Y, false, 0, false); if (home) z.home = { x: X, y: Y }; z.max = z.max || z.hp; zs.push(z); } return zs; }
+// ---- the plan for a day ----
+function dayPlan() {
+  const D = daySt(); if (D.d === G.day) return D; // somebody you are in the middle of saving is still there in the morning
+  D.ev = (D.ev || []).filter(e => e.k === 'flare' && (e.live && !e.st || e.st === 1 && !e.paid)); for (const k in DAYZ) if (!D.ev.some(e => e.id === +k)) { const zs = DAYZ[k]; G.zs = G.zs.filter(z => !zs.includes(z)); delete DAYZ[k]; }
+  D.d = G.day; const L = G.dayLen, first = G.day === 1 && !(G.x.nightsOk > 0);
+  if (first) D.plan = [['wreck', L * .42]]; else if (G.day === 2) D.plan = [['flare', L * .22], ['scout', L * .6]]; else if (G.day === 3) D.plan = [['raid', L * .25], ['wreck', L * .5]];
+  else { const pool = ['wreck', 'flare', 'scout', 'raid', 'flare', 'wreck'].sort(() => rand() - .5), pick = []; for (const k of pool) if (!pick.includes(k) && pick.length < (G.day >= 8 ? 3 : 2)) pick.push(k); D.plan = pick.map((k, i) => [k, L * (.14 + i * .26 + rand() * .1)]); }
+  if (G.t > 5) D.plan = D.plan.filter(q => q[1] > G.t); // a save from the middle of a day: what is past is past
+  return D;
+}
+const planSoon = (k, s) => { const D = daySt(); D.plan.push([k, G.t + s]); D.plan.sort((a, b) => a[1] - b[1]); };
+const farHome = () => Math.hypot(G.p.x - FIRE.x, G.p.y - FIRE.y) > 1300 && !harborHas('bell');
+const dayBusy = () => G.x.trial || G.x.ship || G.x.fin || G.x.final && !G.x.won || G.home;
+function dayStart(k) {
+  const D = daySt(), id = G.day * 10 + D.ev.length, far = farHome(); let e = null;
+  if (k === 'wreck') { const q = shoreSpot(160, G.day === 1 ? 760 : 900); if (q) e = { id, k, x: q[0], y: q[1], st: 0 }; }
+  if (k === 'flare') { const q = landSpot(FIRE.x, FIRE.y, 260, 560); if (q) { const role = Object.keys(ROLES)[rand() * 5 | 0], used = new Set([...G.members, ...G.npcs].map(m => m.name)), nm = pickOne(NAMES.filter(n => !used.has(n) && !Object.values(PPL).some(P => P.n === n))) || 'Stranger'; e = { id, k, x: q[0], y: q[1], st: 0, t: 85, who: { nm, role } }; } }
+  if (k === 'scout') { const q = landSpot(FIRE.x, FIRE.y, 150, 200) || landSpot(FIRE.x, FIRE.y, 190, 280); if (q) e = { id, k, x: q[0], y: q[1], st: 0, t: 75 }; }
+  if (k === 'raid') e = { id, k, x: FIRE.x, y: FIRE.y, st: 0 };
+  if (!e) return; D.ev.push(e); if (far) return;
+  if (k === 'wreck') { banner('Something washed ashore', G.day === 1 ? 'A lifeboat, on the beach. The light blue arrow leads to it. You are not the only one who has seen it.' : 'A lifeboat, on the beach. The dead have found it first.'); sfx(330, .4, 'triangle', .05, -80); }
+  if (k === 'flare') { banner('A distress flare!', `Someone is alive out there, and not for long. ${e.t} seconds.`); G.x.bannerT = 7; sfx(500, .9, 'sine', .06, 900); }
+  if (k === 'scout') { toast('Somebody is humming at the edge of the camp'); choirHum(); }
+  if (k === 'raid') { const n = raidSpawn(e); if (!n) e.st = 2; else { banner('The dead are walking in daylight', `${n} of them, heading for your fence.`); sfx(110, .8, 'sawtooth', .05, -30); } }
+  autosave();
+}
+function raidSpawn(e) { const n = Math.min(10, 2 + Math.round(G.day * .7)); let zs = []; const a0 = rand() * 6.283; for (let i = 0; i < n * 14 && zs.length < n; i++) { const a = a0 + (rand() - .5) * 1.1, d = 230 + rand() * 60, x = FIRE.x + Math.cos(a) * d, y = FIRE.y + Math.sin(a) * d; if (tAt(x, y) < 1 || solidNode(x, y)) continue; const z = addZombie(dangerType('walker'), x, y, false, 0, false); z.home = { x: FIRE.x + (rand() - .5) * 30, y: FIRE.y + 8 + rand() * 16 }; z.pack = time; zs.push(z); } DAYZ[e.id] = zs; return zs.length; }
+function dayTick(dt) {
+  dayFresh(); standTick(); tellTick(); if (G.visit || coopGuest() || !running) return; const D = G.phase === 'day' ? dayPlan() : daySt();
+  if (G.phase === 'day' && D.plan.length && time > DAYNEXT && !dayBusy()) { // one thing at a time, and nothing you could not hear about
+    if (G.t > G.dayLen - 26) D.plan = []; else { const far = farHome(), i = D.plan.findIndex(q => G.t >= q[1] && (q[0] === 'wreck' || !far)); if (i >= 0) { const k = D.plan.splice(i, 1)[0][0]; DAYNEXT = time + 14; dayStart(k); } } }
+  for (const e of D.ev) { if (e.k === 'flare' && e.st === 1 && !e.paid && !e.live) { e.live = { ...e.who, name: e.who.nm, x: e.x, y: e.y, hp: 10, max: 10, face: 1, ev: e }; flareTalk(e.live); } // saved just before a load
+    if (e.st) continue; const zs = DAYZ[e.id];
+    if (e.k === 'wreck') { if (!zs && nearHumans(e.x, e.y, 170)) DAYZ[e.id] = guardRing(e.x, e.y, G.day === 1 ? 2 : Math.min(8, 3 + (G.day / 2 | 0)), 24, G.day < 3 ? ['drowned', 'walker'] : ['drowned', dangerType('walker'), 'drowned', dangerType('drowned')], true); }
+    if (e.k === 'flare') flareTick(e, zs, dt);
+    if (e.k === 'scout') scoutTick(e, zs, dt);
+    if (e.k === 'raid' && zs && !alive(zs).length) { e.st = 1; const g = gain({ coins: 6 + G.day * 2, scrap: 1 }); gainXP(12); toast(`The fence held. ${g}`); jingle(); autosave(); }
+    if (e.k === 'raid' && !zs && (G.phase !== 'day' || !raidSpawn(e))) e.st = 2;
+  }
+}
+// ---- the flare: someone is surrounded; reach them before their time runs out ----
+function flareTick(e, zs, dt) {
+  if (!zs) { if (nearHumans(e.x, e.y, 150)) { e.live = { ...e.who, name: e.who.nm, x: e.x, y: e.y, hp: 10, max: 10, qst: 1, inv: 0, face: 1, ev: e }; DAYZ[e.id] = guardRing(e.x, e.y, Math.min(9, 3 + (G.day * .7 | 0)), 62, [dangerType('walker'), 'walker', dangerType('drowned')], false); for (const z of DAYZ[e.id]) z.pack = time; toast(`${e.who.nm}: "Over here! Please!"`); return; }
+    const t0 = e.t; e.t -= dt; for (const s of [30, 10]) if (t0 > s && e.t <= s) toast(`The flare is burning low: ${s} seconds`);
+    if (e.t <= 0) { e.st = 2; toast('The flare burns out. Nobody calls for help any more'); sfx(200, .8, 'sine', .05, -90); G.x.lost = (G.x.lost || 0) + 1; if (nearHumans(FIRE.x, FIRE.y, 900)) { const z = addZombie('walker', e.x, e.y, false, 0, false); z.home = { x: FIRE.x, y: FIRE.y + 14 }; } } return; }
+  const w = e.live; if (!w) { e.st = 2; return; } w.inv = Math.max(0, w.inv - dt);
+  if (!alive(zs).length) { e.st = 1; rep(1); gainXP(25 + G.day); jingle(); autosave(); flareTalk(w); }
+}
+const flareTalk = w => standBy(w, ROLES[w.role].spr, () => savedTalk(w));
+function savedTalk(w) {
+  const free = beds() > G.members.length, spr = ROLES[w.role].spr, thanks = pickOne(['I fired it at noon. I had already stopped looking up.', 'I counted four of them. Then I stopped counting. Then there was you.', 'That was my last flare. I was saving it for a ship.', 'I heard you shouting. I have not heard anyone shout in months. It was wonderful.']);
+  const tail = () => { const e = w.ev; if (e) { e.live = null; e.paid = 1; } }, near = !G.p.layer && Math.hypot(G.p.x - w.x, G.p.y - w.y) < 260;
+  const join = () => { G.members.push({ name: w.name, role: w.role, x: w.x, y: w.y, hp: 4, max: 4, cd: 0, face: 1, infected: false, tx: FIRE.x, ty: FIRE.y, wt: 0, lv: 1, xp: 0, follow: 0 }); tail(); toast(`${w.name} joins your camp`); jingle(); autosave(); };
+  const pay = () => { const g = gain({ coins: 14 + G.day * 3, ...pickOne([{ bandage: 2 }, { scrap: 3 }, { token: 2 }, { food: 5 }]) }); tail(); toast(`${w.name} gives you what they carry: ${g}`); autosave(); };
+  if (!near) return pay();
+  say(w.name, ROLES[w.role].d, `"${thanks}"`, [...(free ? [[`Come and live at the camp`, join]] : []), [free ? 'Head for the harbor, someone will take you in' : 'My beds are full. The harbor is that way', pay]], spr);
+}
+// ---- the scout: a pale mask at the tree line, counting your fence posts ----
+function scoutTick(e, zs, dt) {
+  const p = G.p; if (!zs) { const z = addZombie('stalker', e.x, e.y, false, 0, false); z.scout = 1; z.max = z.hp; z.cdL = 99; DAYZ[e.id] = [z]; return; }
+  const z = zs[0]; if (!z || z.hp <= 0 || !G.zs.includes(z)) { e.st = 1; const g = gain({ coins: 8 + G.day * 2 }); gainXP(15); toast(`The Choir learns nothing today. ${g}`); if (rand() < .35) setTimeout(() => G && !choirOff() && choirPage('scout'), 1600); autosave(); return; }
+  e.x = Math.round(z.x); e.y = Math.round(z.y); const d = p.layer ? 1e9 : Math.hypot(p.x - z.x, p.y - z.y);
+  if (!e.seen && (harborHas('bell') || d < 150)) { e.seen = 1; banner('You are being watched', 'A pale mask at the tree line, facing your camp. Stop it before it reports back.'); choirHum(); }
+  e.t -= dt; const gone = z.flee > 0 && Math.hypot(z.x - FIRE.x, z.y - FIRE.y) > 420 && d > 90;
+  if (e.t <= 0 || gone) { scoutGone(e, z); toast(e.seen ? 'The scout is gone. The Choir knows your fence now. Expect them tonight' : 'Someone was humming at the tree line, and now they have stopped'); choirHum(); }
+}
+function scoutGone(e, z) { e.st = 2; G.x.spied = G.day; if (z) { G.zs = G.zs.filter(q => q !== z); burst(z.x, z.y - 10, '#c9b3ff', 14, 30); } }
+function scoutAI(z, dt, humans) {
+  z.wob += 0; let n = null, nd = 1e9; for (const h of humans) { if ((h.layer || 0) !== 0) continue; const d = Math.hypot(h.x - z.x, h.y - z.y); if (d < nd) { nd = d; n = h; } }
+  const kx = z.kx * Math.min(1, dt * 10), ky = z.ky * Math.min(1, dt * 10); z.kx -= kx; z.ky -= ky; z.x += kx; z.y += ky; if (z.stun > 0) return false;
+  if (n && (nd < 62 || z.alert && nd < 120)) z.flee = 3; z.flee = Math.max(0, (z.flee || 0) - dt);
+  if (z.flee > 0 && n) { let ax = z.x - n.x, ay = z.y - n.y; const q = Math.hypot(ax, ay) || 1, fx = z.x - FIRE.x, fy = z.y - FIRE.y, fq = Math.hypot(fx, fy) || 1; ax = ax / q + fx / fq * .5; ay = ay / q + fy / fq * .5; const m = Math.hypot(ax, ay) || 1, sp = 41 * dt; for (const t of [0, .7, -.7, 1.4, -1.4]) { const c = Math.cos(t), s = Math.sin(t), nx = z.x + (ax * c - ay * s) / m * sp, ny = z.y + (ax * s + ay * c) / m * sp; if (tAt(nx, ny) >= 3 && !wallAt(nx, ny, false, 0)) { z.x = nx; z.y = ny; z.face = ax > 0 ? 1 : -1; break; } } }
+  return true;
+}
+// a scouted camp pays for it after dark
+function dayNight() {
+  const x = G.x; for (const e of dayN()) if (e.k === 'scout' && !e.st) scoutGone(e, (DAYZ[e.id] || [])[0]); // still out there at dark: it has seen enough
+  if (!x.spied) return; const n = Math.min(6, 2 + (G.day / 4 | 0)); x.spied = 0;
+  setTimeout(() => { if (!G || G.x !== x || G.phase === 'day') return; const w = campWalls().filter(q => q.hp > 0).sort(() => rand() - .5).slice(0, 3); for (const q of w) q.hp = Math.ceil(q.hp * .45); for (let i = 0; i < n; i++) spawnNear('stalker', FIRE.x, FIRE.y, 150, true); banner('They know your fence', 'The scout talked. The Choir has come straight to the weakest posts.'); choirHum(); }, 6500);
+}
+// ---- the lifeboat ----
+var MAIL = ['To whoever keeps the light: we can see the island from the cape on clear days. My son asks why it is dark. What should I tell him?', 'Dear Tomas. The bakery took your shift off the board today. I wrote it back on. Come home and make them right.', 'Forty crates of lamp oil, paid in full, for Lighthouse Rock. No return address. The money was wet.', 'If this boat is empty when you find it, that is good news. It means that we all got out.', 'Harbor office to all ships: do not follow the light. We say again, do not follow the light.', 'Mama says you are not dead you are just late. I kept your slice. It is a bit hard now.', 'We drew straws for the seats. Brother Anselm drew a short one and laughed. I would like somebody to know his name.', 'They were singing when we left. It was the prettiest thing I ever heard and we rowed as hard as we could.'];
+function wreckOpen(e) {
+  e.st = 1; const d = G.day, g = gain({ coins: 10 + d * 2, wood: 4, ...pickOne([{ bandage: 2 }, { scrap: 3 }, { food: 4 }]) }); burst(e.x, e.y - 6, '#ffd24a', 18, 40); jingle(); gainXP(14); const r = rand(); let more = '';
+  if (r < .12) more = ' ' + gain({ heartfruit: 1 }); else if (r < .3) more = ' ' + gain({ mapfrag: 1 }); else if (r < .6) more = ' ' + gain({ token: 2 });
+  toast(`From the lifeboat: ${g}${more}`); const M = (G.x.mail = G.x.mail || 0); if (M < MAIL.length && (M === 0 || rand() < .6)) { G.x.mail = M + 1; tellSoon('A letter in a bottle', 'Under the seat of the lifeboat', [MAIL[M]], 'survivor'); }
+  autosave();
+}
+function dayContext() {
+  const p = G.p; if (p.layer || p.boat) return null;
+  for (const e of dayN()) if (e.k === 'wreck' && !e.st && Math.hypot(e.x - p.x, e.y - p.y) < 20) return { t: 'Search the lifeboat', fn: () => { if (coopGuest()) { e.st = e.mine = 1; evPush('dw', e.id); toast('From the lifeboat: ' + gain({ coins: 8 + G.day, wood: 3 })); return; } wreckOpen(e); } };
+  return null;
+}
+// ---- drawing ----
+function dayDraw(L) {
+  for (const s of STAND) if (s.g === G && vis(s.o.x, s.o.y)) L.push([s.o.y, () => { drawPerson(s.o, s.spr, s.o.x, s.o.y); at('b_heart', s.o.x - 5, s.o.y - 28 - Math.floor(time * 2) % 2); }]);
+  for (const e of dayN()) {
+    if (e.k === 'wreck' && vis(e.x, e.y, 50)) L.push([e.y - 2, () => { if (!wPivot('hb_skiff', e.x, e.y)) at('wreck', e.x - 9, e.y - 6); if (!e.st) at('b_ex', e.x - 5, e.y - 26 - Math.floor(time * 2) % 2); }]);
+    if (e.k === 'flare' && !e.st) { if (e.live && vis(e.live.x, e.live.y)) L.push([e.live.y, () => { if (e.live.inv > 0 && Math.floor(time * 20) % 2) return; drawPerson(e.live, ROLES[e.live.role].spr, e.live.x, e.live.y); lifeBar(e.live); }]);
+      if (vis(e.x, e.y, 120) && rand() < .6) { G.parts.push({ x: e.x + 7 + rand() * 2, y: e.y - 2, vx: 4 + rand() * 6, vy: -46 - rand() * 14, life: .9, col: rand() < .4 ? '#ffb4a8' : rand() < .5 ? '#e5484d' : '#ff7a5a', layer: 0 }); } }
+  }
+}
+function dayTop() { // the flare in the sky, and arrows to whatever is going on
+  const p = G.p; if (p.layer || G.build) return; const q = G.x.qst;
+  for (const e of dayN()) { if (e.st) continue; const d = Math.hypot(e.x - p.x, e.y - p.y); if (d > 1200) continue;
+    if (e.k === 'flare') { const s = Math.min(1, (85 - e.t) / 3), y = e.y - 30 - s * 70; if (vis(e.x, y, 60)) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(ctx, e.x + 7, y, 20 + Math.sin(time * 17) * 3, [[0, 'rgba(255,220,200,.95)'], [.25, 'rgba(255,80,60,.6)'], [1, 'rgba(255,40,30,0)']]); ctx.restore(); } if (d > 30) edgeArrow(e.live ? e.live.x : e.x, (e.live ? e.live.y : e.y) - 16, '#ff5a4a', true); }
+    else if (e.k === 'wreck' && d > 40) edgeArrow(e.x, e.y - 14, '#8fe0ff', true);
+    else if (e.k === 'scout' && e.seen) edgeArrow(e.x, e.y - 22, '#c9b3ff', true); }
+}
+function dayLights(l) { for (const e of dayN()) if (e.k === 'flare' && !e.st) l.push([e.x + 7, e.y - 60, 60, 'red']); }
+function dayMini(g) { for (const e of dayN()) { if (e.st || e.k === 'raid' || e.k === 'scout' && !e.seen) continue; const x = e.x / MMS | 0, y = e.y / MMS | 0; g.fillStyle = '#1a1224'; g.fillRect(x - 2, y - 2, 5, 5); g.fillStyle = Math.floor(time * 4) % 2 ? '#ffffff' : { wreck: '#8fe0ff', flare: '#ff5a4a', scout: '#c9b3ff' }[e.k]; g.fillRect(x - 1, y - 1, 3, 3); } }
+// everyone the dead can go for besides you and your camp: people you are saving right now
+const questHumans = () => { const a = []; meetHumans(a); for (const e of dayN()) if (e.live && !e.st) a.push(e.live); const q = G.x.qst; if (q && q.st === 1 && !q.aboard) a.push(q); return a; };
+function humanLost(o) { if (meetLost(o)) return; if (farmLost(o)) return; const i = G.members.indexOf(o); if (i >= 0) { G.members.splice(i, 1); toast(`${o.name} was killed by the horde`); return; }
+  if (o.ev) { o.ev.st = 2; o.ev.live = null; G.x.lost = (G.x.lost || 0) + 1; toast(`${o.name} is gone. You were close`); burst(o.x, o.y - 6, '#c0392b', 12, 30); } else if (o === G.x.qst) questFail(o); }
+XT.day = { plan: () => daySt(), start: dayStart, ev: () => dayN(), tick: dt => dayTick(dt), zs: id => (DAYZ[id] || []), tellq: () => TELLQ.length, stand: () => STAND.length, fresh: () => { DAYG = null; dayFresh(); TELLQ = []; }, calm: () => calm(), spied: () => G.x.spied, night: dayNight };
+
+// ---- x_zj_quest.js ----
+// ================= small quests worth doing: rescues, escorts, and choices that come back to you =================
+var QZ = null;
+const rep = n => { G.x.rep = (G.x.rep || 0) + n; };
+const dueIn = (d, id, a) => { (G.x.due = G.x.due || []).push([G.day + d, id, a || 0]); };
+const QLINE = {
+  rescue: [n => `They took ${n}. Not the Choir, the ordinary kind of dead. I can hear shouting when the wind is right. I am too slow to go myself.`, n => `${n} went for water and the water had company. There's an old camp up there. If anyone can still be saved it's today.`, n => `I ran. ${n} didn't. Please don't make me say it again, just tell me you'll go.`],
+  escort: [(n, l) => `I need to get to ${l} and I can't do it alone. They always come at people who walk alone. Will you walk with me?`, (n, l) => `I have been standing here since morning trying to be brave enough to walk to ${l}. It isn't working.`, (n, l) => `They smell the medicine I carry, I swear it. Get me to ${l} and I'll pay what I have.`] };
+const freeName = () => { const used = new Set([...G.members, ...G.npcs].map(m => m.name)); return pickOne(NAMES.filter(n => !used.has(n) && !Object.values(PPL).some(P => P.n === n))) || 'Stranger'; };
+// turns a stranger (or an old "bring me wood" one) into a real quest the first time you talk
+function questMake(npc) {
+  const i = Math.max(0, isleAt(npc.x, npc.y)), r = rand(), picks = Object.keys(PICKS).filter(k => !(G.x.picked || []).includes(k) && !G.npcs.some(n => n !== npc && n.quest && n.quest.id === k) && (!PICKS[k].ok || PICKS[k].ok())); let q = null;
+  if (r < .4 && picks.length && i === 0 || (G.x.picked || []).length === 0 && picks.length && rand() < .5) q = { t: 'pick', id: pickOne(picks) };
+  if (!q && r < .72) { const s = landSpot(npc.x, npc.y, 190, 430, i); if (s) q = { t: 'rescue', nm: freeName(), role: pickOne(Object.keys(ROLES)), x: s[0], y: s[1], to: [Math.round(npc.x), Math.round(npc.y) + 6], tl: npc.name, ln: rand() * 3 | 0 }; }
+  if (!q) { const toDock = i === 0 && Math.hypot(npc.x - DOCK.x0, npc.y - DOCK.y0) > 260 && rand() < .6, s = toDock ? [DOCK.x0 + 6, DOCK.y0 + 4] : landSpot(npc.x, npc.y, 300, 620, i) || [Math.round(FIRE.x), Math.round(FIRE.y) + 14]; q = { t: 'escort', to: s, tl: toDock ? 'the dock' : s[0] === Math.round(FIRE.x) ? 'your camp' : 'my old shack', hut: toDock || s[0] === Math.round(FIRE.x) ? 0 : 1, ln: rand() * 3 | 0 }; }
+  if (q.t === 'pick') { npc.name = PICKS[q.id].n; npc.spr = PICKS[q.id].spr; } if (q.t === 'escort') npc.spr = ROLES[npc.role]?.spr || 'farmer';
+  q.pay = { coins: 20 + G.day * 3 + i * 6, ...pickOne([{ token: 3 }, { bandage: 2 }, { scrap: 4 }, { whetstone: 1 }, { heartfruit: 1 }, { seed_pumpkin: 3 }]) }; return (npc.quest = q);
+}
+function questTalk(npc, opts, close, leave) {
+  const q = npc.quest && npc.quest.t ? npc.quest : questMake(npc); npc.keep = 1;
+  if (q.t === 'pick') { const P = PICKS[q.id]; $('trole').textContent = P.role; $('ttext').textContent = `"${P.t}"`; $('tname').textContent = npc.name = P.n || npc.name;
+    for (const [t, ok, fn] of P.o()) opts.push([t, ok, () => { (G.x.picked = G.x.picked || []).push(q.id); G.npcs.splice(G.npcs.indexOf(npc), 1); close(); gainXP(18); fn(npc); autosave(); }]); opts.push(['Let me think about it', true, close]); return; }
+  const active = G.x.qst; $('trole').textContent = q.t === 'rescue' ? 'Looking for someone' : 'Needs an escort';
+  if (active && active.by === npc.name) { $('ttext').textContent = active.st ? '"You found them? Where are they?"' : '"Hurry. Please."'; opts.push(['On my way', true, close]); return; }
+  $('ttext').textContent = `"${q.t === 'rescue' ? QLINE.rescue[q.ln](q.nm) : QLINE.escort[q.ln](npc.name, q.tl)}" (Pay: ${costTxt(q.pay)})`;
+  opts.push([active ? `You are already helping ${active.nm}` : q.t === 'rescue' ? `I'll bring ${q.nm} back` : 'Stay behind me', !active, () => { close(); if (q.t === 'escort') { G.npcs.splice(G.npcs.indexOf(npc), 1); questStart({ t: 'escort', nm: npc.name, role: npc.role || 'farmer', spr: npc.spr, x: npc.x, y: npc.y, to: q.to, tl: q.tl === 'my old shack' ? 'the old shack' : q.tl, hut: q.hut, pay: q.pay, st: 1 }); } else questStart({ t: 'rescue', nm: q.nm, role: q.role, x: q.x, y: q.y, to: [Math.round(npc.x), Math.round(npc.y) + 6], tl: npc.name, by: npc.name, bs: npc.spr, pay: q.pay, st: 0 }); }]);
+  opts.push(['Not today', true, close]);
+}
+function questStart(q) {
+  Object.assign(q, { hp: 10, max: 10, qst: 1, inv: 0, face: 1, amb: 0, name: q.nm, d0: Math.max(60, Math.hypot(q.x - q.to[0], q.y - q.to[1])) }); QZ = null; G.x.qst = q;
+  banner(q.t === 'rescue' ? `Find ${q.nm}` : `Walk ${q.nm} to ${q.tl}`, q.t === 'rescue' ? 'The pink arrow leads to them. Expect guards.' : 'Stay close. The dead go for people who cannot fight back.'); sfx(520, .2, 'triangle', .05, 120); autosave();
+}
+// people with something to ask decide what it is before you can see them, so name and looks never change in front of you
+function questFolk() {
+  const q = G.x.qst; for (const n of G.npcs) if (n.kind === 'quest' && !(n.quest && n.quest.t) && Math.hypot(n.x - G.p.x, n.y - G.p.y) < 420) questMake(n);
+  if (!q || !q.by) return; let n = G.npcs.find(n => n.name === q.by); if (!n) { n = { kind: 'quest', name: q.by, x: q.to[0], y: q.to[1] - 6, face: 1, role: 'farmer', spr: q.bs || 'elder', keep: 1, quest: { t: 'rescue' } }; G.npcs.push(n); } // back after a load
+  n.wa = -1; n.wt = 9; // they wait on the spot
+}
+function questTick(dt) {
+  if (coopGuest() || G.visit) return; dueTick(); questFolk(); const q = G.x.qst, p = G.p; if (!q) return; q.inv = Math.max(0, (q.inv || 0) - dt); q.name = q.nm; q.qst = 1;
+  if (!q.st) { const near = nearHumans(q.x, q.y, 165);
+    if (!QZ && near) { QZ = guardRing(q.x, q.y, Math.min(9, 3 + (G.day * .6 | 0)), 26, [dangerType('walker'), 'walker', dangerType('drowned')], true); if (G.day > 5 && QZ[0]) { QZ[0].elite = 1; QZ[0].hp = QZ[0].max = QZ[0].hp * 3; } }
+    else if (QZ && !alive(QZ).length) { QZ = null; q.st = 1; q.d0 = Math.max(60, Math.hypot(q.x - q.to[0], q.y - q.to[1])); jingle(); banner(`${q.nm} is free`, `Now get them to ${q.tl}. The pink arrow shows the way.`); autosave(); }
+    else if (QZ && !nearHumans(q.x, q.y, 480)) { G.zs = G.zs.filter(z => !QZ.includes(z)); QZ = null; }
+    return; }
+  if (p.boat || p.layer || G.home || wkDeck(p.x, p.y)) { q.x = p.layer || G.home ? q.x : p.x; q.y = p.layer || G.home ? q.y : p.y; q.aboard = 1; return; } q.aboard = 0;
+  let gx = p.x - p.fx * 13, gy = p.y - p.fy * 10; const D = Math.hypot(p.x - q.x, p.y - q.y); if (D > 260) { q.x = p.x - p.fx * 12; q.y = p.y - p.fy * 9; if (blockedSurface(q.x, q.y, q)) { q.x = p.x; q.y = p.y; } }
+  const dx = gx - q.x, dy = gy - q.y, d = Math.hypot(dx, dy); if (D > 17 && d > 2) { const s = Math.min(d, (D > 60 ? 62 : 47) * dt), step = (x, y) => tAt(x, y) >= 3 && !xBlock(x, y); const nx = q.x + dx / d * s, ny = q.y + dy / d * s; if (step(nx, q.y)) q.x = nx; if (step(q.x, ny)) q.y = ny; q.face = dx > 0 ? 1 : -1; q.moving = (q.moving || 0) + dt; } else q.moving = 0;
+  const left = Math.hypot(q.x - q.to[0], q.y - q.to[1]);
+  if (q.amb < (q.t === 'escort' ? 2 : 1) && left < q.d0 * (q.t === 'escort' ? [.68, .34] : [.5])[q.amb] && left > 60) { q.amb++; const n = Math.min(8, 2 + (G.day / 2 | 0)); let k = 0; for (let i = 0; i < n; i++) { const z = spawnNear(dangerType(rand() < .5 ? 'walker' : 'drowned'), q.x, q.y, 95, false); if (z) { z.pack = time; k++; } } if (k) { toast(`${q.nm}: "Behind us! They're coming!"`); sfx(140, .5, 'sawtooth', .05, -30); } }
+  if (left < 24 || left < 44 && Math.hypot(p.x - q.to[0], p.y - q.to[1]) < 30) questDone(q); // they stop a few steps behind you, so your being there counts
+}
+function questDone(q) {
+  G.x.qst = null; QZ = null; rep(1); G.x.helped = (G.x.helped || 0) + 1; const got = gain(q.pay); gainXP(30 + G.day); jingle(); const by = G.npcs.findIndex(n => n.name === q.by); if (by >= 0) { const n = G.npcs[by]; n.kind = 'thanks'; n.quest = null; n.keep = 0; }
+  const spr = ROLES[q.role]?.spr || 'farmer'; autosave();
+  const line = q.t === 'rescue' ? `"${q.tl === 'your camp' ? 'Is that a real fire?' : `${q.tl}! You found somebody stubborn enough.`}"` : pickOne(['"I kept waiting for you to run. You never ran."', '"I could have done that alone." Their hands are still shaking. "No, I couldn\'t."', '"If anyone asks, I fought two of them. Let me have that."']);
+  standBy(q, spr, () => { const free = beds() > G.members.length; say(q.nm, q.t === 'rescue' ? 'Safe' : 'You made it', `${line} (${got})`, [...(free ? [['We have a spare bed at camp', () => { G.members.push({ name: q.nm, role: q.role, x: q.x, y: q.y, hp: 4, max: 4, cd: 0, face: 1, infected: false, tx: FIRE.x, ty: FIRE.y, wt: 0, lv: 1, xp: 0 }); toast(`${q.nm} joins your camp`); autosave(); }]] : []), ['Take care of yourself', () => autosave()]], spr); });
+}
+function questFail(q) { G.x.qst = null; QZ = null; rep(-1); G.x.lost = (G.x.lost || 0) + 1; burst(q.x, q.y - 6, '#c0392b', 12, 30); banner(`${q.nm} didn't make it`, 'You carry what they had on them back to the fire. It is not much.'); sfx(90, .8, 'sine', .07, -30); const by = G.npcs.findIndex(n => n.name === q.by); if (by >= 0) G.npcs.splice(by, 1); autosave(); }
+function questDrop() { const q = G.x.qst; if (!q) return; G.x.qst = null; if (QZ) { G.zs = G.zs.filter(z => !QZ.includes(z)); QZ = null; } const n = G.npcs.findIndex(n => n.name === q.by); if (n >= 0) G.npcs.splice(n, 1); toast(q.st ? `${q.nm} waits a moment, then goes on alone` : 'You let it go'); autosave(); }
+// ---- choices: what you decide comes back in a few days ----
+const PICKS = {
+  mask: { n: 'Lio', spr: 'scav', role: 'Barefoot, holding a pale mask', t: 'Please. I took it off an hour ago and they are already humming behind me. You have a fence. Hide me, just for tonight.', o: () => [
+    ['Get inside. They won\'t find you', true, () => { rep(2); G.x.spied = G.day; dueIn(2, 'lioStays'); toast('Lio crawls under the hut. The humming gets closer. Be ready tonight'); choirHum(); }],
+    ['Take this food and run for the dock (2 food)', G.res.food >= 2, () => { G.res.food -= 2; rep(1); dueIn(3, 'lioGift'); toast('Lio is gone before you can say good luck'); }],
+    ['"Here! Over here!" (the Choir pays 50 coins)', true, () => { rep(-3); gain({ coins: 50 }); opine('mask'); dueIn(4, 'lioMask'); choirHum(); toast('Two pale masks step out of the trees. One of them bows to you. +50 coins'); }]] },
+  meds: { n: 'Corin', spr: 'builder', role: 'Hands full of somebody else\'s bandages', t: 'All right, yes, I took them from the woman at the spring. My daughter has a fever. She only had a cough. You would have done it too.', o: () => [
+    ['Go. Run', true, () => { rep(1); dueIn(2, 'medsBack'); toast('Corin nods once and runs'); }],
+    ['Give me those. They aren\'t yours', true, () => { gain({ bandage: 3, coins: 15 }); dueIn(3, 'medsAlone'); toast('The woman at the spring thanks you: +3 bandages, +15 coins'); }],
+    ['Keep half, and take these too (2 bandages)', G.res.bandage >= 2, () => { G.res.bandage -= 2; rep(2); dueIn(3, 'medsBoth'); toast('Corin cannot look at you, but takes them'); }]] },
+  seat: { n: 'Hanne and Bo', spr: 'farmer', role: 'Two people, one seat', t: 'It\'s a good little boat, but it only floats with one of us in it. We have been arguing since Tuesday. You choose. We\'ll both hate you, and that\'s fine.', o: () => [
+    [`Hanne goes. Bo, come with me${beds() > G.members.length ? '' : ' (you need a free bed)'}`, beds() > G.members.length, () => { joinPlain('Bo', 'guard'); dueIn(4, 'seatLetter', 0); }],
+    [`Bo goes. Hanne, come with me${beds() > G.members.length ? '' : ' (you need a free bed)'}`, beds() > G.members.length, () => { joinPlain('Hanne', 'farmer'); dueIn(4, 'seatLetter', 1); }],
+    ['Then build it bigger (15 wood)', G.res.wood >= 15, () => { G.res.wood -= 15; rep(2); dueIn(3, 'seatBoth'); toast('By evening they are both at sea, still arguing'); }]] },
+  cache: { n: 'Dag', spr: 'guard', role: 'Knows where something is buried', t: 'My partner and I hid our pay on this island. My partner is down by the shore with the dead now. Half for you, half for me, and we never talk about it.', o: () => [
+    ['Half and half. Deal', true, () => { rep(1); const q = landSpot(FIRE.x, FIRE.y, 260, 700); if (q) G.treasures.push({ x: q[0], y: q[1] }); gain({ coins: 25 }); dueIn(2, 'dagHonest'); toast('Dag marks a red X on your map and gives you 25 coins'); }],
+    ['I\'ll take all of it', true, () => { rep(-2); gain({ coins: 90 }); dueIn(2, 'dagAngry'); toast('Dag puts a purse in your hand without a word. +90 coins'); }],
+    ['Keep it. Buy a way home', true, () => { rep(2); dueIn(5, 'dagHome'); toast('Dag stands there for a while after you leave'); }]] },
+  chain: { n: 'Ysolde', spr: 'medic', role: 'Something is moving in the shed behind her', t: 'He doesn\'t bite me. He knows my voice. I keep him on a chain and I read to him at night. You weren\'t meant to see that. Please, leave us be.', o: () => [
+    ['I\'m sorry. This has to end', true, n => { rep(1); const z = spawnNear('walker', n.x, n.y, 34, false); if (z) { z.elite = 1; z.hp = z.max = z.hp * 4; z.pack = time; } gain({ coins: 20 }); dueIn(3, 'chainRing'); toast('The chain snaps before you reach the door'); }],
+    ['I didn\'t see anything', true, () => { dueIn(2, 'chainLoose'); toast('She closes the door very gently'); }],
+    ['Then use a better chain (4 scrap)', G.res.scrap >= 4, () => { G.res.scrap -= 4; rep(1); dueIn(4, 'chainRead'); toast('You fix the chain together. He watches your hands'); }]] },
+  lantern: { n: 'Minnow', spr: 'minnow', role: 'A child with a lantern too big for them', t: 'I wave it every night so ships can find us! From the rocks, because it\'s the highest place. Two ships came already. They stopped really fast.', o: () => [
+    ['Not from the rocks. Come and help me with the harbor lights', true, () => { rep(2); dueIn(2, 'minnowHelp'); toast('Minnow walks next to you holding the lantern with both hands'); }],
+    ['Give me the lantern. Now', true, () => { rep(-1); gain({ scrap: 3, coins: 10 }); dueIn(3, 'minnowSad'); toast('Minnow gives it up without a word. +3 scrap, +10 coins'); }],
+    ['Keep waving. Someone might come', true, () => { dueIn(1, 'minnowWreck'); toast('Minnow beams at you'); }]] },
+};
+function joinPlain(name, role) { G.members.push({ name, role, x: G.p.x + 8, y: G.p.y, hp: 4, max: 4, cd: 0, face: 1, infected: false, tx: FIRE.x, ty: FIRE.y, wt: 0, lv: 1, xp: 0 }); jingle(); toast(`${name} joins your camp`); }
+const DUE = {
+  lioStays: () => { const free = beds() > G.members.length; if (free) joinPlain('Lio', 'scav'); else gain({ heartfruit: 1 }); tellSoon('Lio', 'Out from under the hut', ['"They stood at the fence and sang my name. You heard. Nobody opened the gate."', free ? '"I can cook a little. I can keep watch a lot. If you\'ll have me." (Lio joins the camp)' : '"I\'ll go to the harbor when there\'s a roof there. Here. I found this in my mask." (+1 heartfruit)'], 'scav', () => { choirOff() || choirPage('lio'); }); },
+  lioGift: () => { gain({ coins: 30, mapfrag: 1 }); tellSoon('A parcel by the gate', 'Tied with a strip of white cloth', ['"I got as far as the dock and there was a boat, a real one. I left you what I had. L." (+30 coins, a map piece)'], 'scav'); },
+  lioMask: () => { G.x.spied = G.day; tellSoon('Someone at the tree line', 'A new mask, too big for its wearer', ['They stand there all morning and do not hum. You recognise the bare feet.', 'You told the Choir where to find one person behind your fence. Now they know that there is a fence.'], 'mask'); },
+  medsBack: () => { gain({ bandage: 5 }); tellSoon('Corin', 'With a small girl on his shoulders', ['"She wanted to see who it was." The girl waves with a bandaged hand.', '"I paid the woman at the spring back as well. This is yours." (+5 bandages)'], 'builder'); },
+  medsAlone: () => { rep(-1); tellSoon('The path to the spring', 'Somebody has built a very small cairn', ['There are flowers on it, and one clean bandage under a stone.', 'Nobody says anything to you about it. That is worse.'], 'builder'); },
+  medsBoth: () => { gain({ bandage: 2, seed_herb: 4, coins: 20 }); tellSoon('Corin and the woman from the spring', 'At your gate, together', ['"We got talking," she says. "He is a terrible thief and a very good gardener."', 'They leave a basket: bandages, seeds and coins.'], 'farmer'); },
+  seatLetter: a => { gain({ coins: 40 }); tellSoon('A letter, badly folded', `From ${a ? 'Bo' : 'Hanne'}`, [`"It floats. I am furious with you both. There is a town here with a bakery. Tell ${a ? 'Hanne' : 'Bo'} I am keeping the other chair empty." (+40 coins)`], 'farmer'); },
+  seatBoth: () => { gain({ coins: 55, brass: 2 }); tellSoon('A crate on the beach', 'Addressed to "The one with the wood"', ['"We made it. We have opened a ferry. We argue about the timetable." (+55 coins, 2 brass)'], 'farmer'); },
+  dagHonest: () => { gain({ scrap: 4 }); tellSoon('Dag', 'Leaning on your gate', ['"Went back for my half and it was still there. Do you know how long it is since something was still there?" (+4 scrap)'], 'guard'); },
+  dagAngry: () => { const n = Math.min(35, G.coins); G.coins -= n; tellSoon('Your purse', 'Cut open, very neatly', [`Somebody was in the camp last night. They took ${n} coins and left the empty purse on your pillow.`, 'Next to it, in charcoal: "Half."'], 'guard'); },
+  dagHome: () => { gain({ coins: 70, whetstone: 1 }); tellSoon('Dag\'s sister', 'She came all this way to say it', ['"My brother walked in at breakfast. He told us a stranger gave him the whole of it back. I didn\'t believe there was a stranger."', '"Now I do. This is from my mother." (+70 coins, a whetstone)'], 'medic'); },
+  chainRing: () => { gain({ heartfruit: 1 }); tellSoon('Ysolde', 'With a spade over her shoulder', ['"I read him the last chapter. I should have done it a year ago." She gives you a ring, then changes her mind and gives you fruit instead. (+1 heartfruit)'], 'medic'); },
+  chainLoose: () => { planSoon('raid', 8); tellSoon('The shed', 'The door is open', ['The chain is broken at the wall. There is a book lying open on the floor, face down.', 'There are two sets of footprints, and they are walking the same way. Towards your camp.'], 'medic'); },
+  chainRead: () => { gain({ coins: 35, bandage: 2 }); tellSoon('Ysolde', 'She has brought the book', ['"He turned the page last night. By himself. I don\'t need you to believe me."', '"Take these. You are the only one who helped." (+35 coins, 2 bandages)'], 'medic'); },
+  minnowHelp: () => { gain({ token: 5 }); G.x.minnow = 1; tellSoon('Minnow', 'Head lamplighter', ['"I told the light which side the rocks are on. It has to know that."', '"You can have my lucky tokens. I won them. Fairly, mostly." (+5 Lucky Tide tokens)'], 'minnow'); },
+  minnowSad: () => { tellSoon('A drawing nailed to the gate', 'In crayon', ['It shows the camp at night with all of its lights out. You are in it, holding a lantern that is bigger than you.'], 'scav'); },
+  minnowWreck: () => { planSoon('wreck', 6); planSoon('flare', 32); rep(-1); tellSoon('Minnow', 'Out of breath', ['"Another one came! It stopped even faster!" The lantern is still lit. "There are people in the water. I don\'t think they like it."'], 'minnow'); },
+};
+// what you decided comes back on its day, one thing at a time, in a quiet moment; until then it stays in the save
+function dueTick() {
+  const L = G.x.due; if (!L || !L.length || G.phase !== 'day' || G.t < 4 || G.t > G.dayLen - 45 || TELLQ.length || STAND.length || !calm()) return; const i = L.findIndex(d => d[0] <= G.day); if (i < 0) return;
+  const [, id, a] = L.splice(i, 1)[0]; try { DUE[id]?.(a); } catch (e) { console.warn('due', id, e); } autosave();
+}
+function dayDawn() { dayFresh(); dayPlan(); }
+// people you helped come and stand with you on the last night
+function repNight() { const r = G.x.rep || 0; if (G.x.night !== 'final' || r < 2) return; const k = Math.min(.35, r * .04); G.queue = Math.round(G.queue * (1 - k)); setTimeout(() => G && G.phase === 'night' && banner('You are not alone', 'Everybody you helped is out there in the trees with whatever they could find. Some of the dead will never reach you.'), 7000); }
+function questDraw(L) {
+  const q = G.x.qst; if (!q) return;
+  if (!q.aboard && vis(q.x, q.y)) L.push([q.y, () => { if (q.inv > 0 && Math.floor(time * 20) % 2) return; drawPerson(q, ROLES[q.role]?.spr || q.spr || 'farmer', q.x, q.y); if (!q.st) { ctx.fillStyle = '#cbb27a'; ctx.fillRect(Math.round(q.x) - 4, Math.round(q.y) - 8, 8, 1); ctx.fillRect(Math.round(q.x) - 4, Math.round(q.y) - 6, 8, 1); at('b_heart', q.x - 5, q.y - 28 - Math.floor(time * 2) % 2); } else lifeBar(q); }]);
+  if (q.st && q.hut && vis(q.to[0], q.to[1], 40)) L.push([q.to[1] - 8, () => at('tent', q.to[0] - 8, q.to[1] - 22)]);
+}
+function questTop() { const q = G.x.qst; if (!q || G.p.layer || G.build) return; if (!q.st) { if (Math.hypot(q.x - G.p.x, q.y - G.p.y) > 70) edgeArrow(q.x, q.y - 10, '#ff8fd0', true); } else edgeArrow(q.to[0], q.to[1] - 8, '#ff8fd0', true); }
+function questMini(g) { const q = G.x.qst; if (!q) return; const x = (q.st ? q.to[0] : q.x) / MMS | 0, y = (q.st ? q.to[1] : q.y) / MMS | 0; g.fillStyle = '#1a1224'; g.fillRect(x - 2, y - 2, 5, 5); g.fillStyle = Math.floor(time * 3) % 2 ? '#ff8fd0' : '#ffffff'; g.fillRect(x - 1, y - 1, 3, 3); }
+const questLine = () => { const q = G.x.qst; return q ? (q.st ? `Take ${q.nm} to ${q.tl}` : `Free ${q.nm}, then bring them to ${q.tl}`) : ''; };
+XT.quest = { make: questMake, start: questStart, get: () => G.x.qst, picks: () => Object.keys(PICKS), due: () => G.x.due || [], dues: () => Object.keys(DUE), run: id => DUE[id](0), dawn: dueTick, drop: questDrop, rep: () => G.x.rep || 0, talk: n => talk(n), pickNpc: id => { const n = { kind: 'quest', name: 'X', x: G.p.x + 6, y: G.p.y + 4, face: 1, wa: -1, wt: 1e9, role: 'farmer', spr: PICKS[id].spr, quest: { t: 'pick', id } }; G.npcs.push(n); talk(n); } };
+
+// ---- x_zk_harbor.js ----
+// ================= the harbor: eight ruins south of camp that you rebuild one at a time =================
+const HB = [
+  { id: 'supply', n: 'Supply pier', c: { coins: 60, wood: 20 }, d: 'A crate of supplies comes in with the tide every morning.', spr: 'hb_supply', at: [-26, -46], w: 30, h: 10 },
+  { id: 'lamps', n: 'Harbor lamps', c: { coins: 90, scrap: 4 }, d: 'Five lamps along the shore. Nights bring 10% fewer dead.', spr: 'hb_lamp', at: [-52, -20], w: 6, h: 5 },
+  { id: 'net', n: 'Net shed', c: { coins: 130, wood: 15, fiber: 10 }, d: '+3 food every morning, and every fish you catch counts double.', spr: 'hb_net', at: [-150, -30], w: 42, h: 16 },
+  { id: 'stall', n: 'Market stall', c: { coins: 190, wood: 20 }, d: 'A trader who never leaves, with new offers every day. They also buy what you have too much of.', spr: 'hb_stall', at: [-74, -44], w: 40, h: 12 },
+  { id: 'yard', n: 'Boatyard', c: { coins: 270, wood: 30, scrap: 6 }, d: 'Your boats sail 30% faster.', spr: 'hb_yard', at: [-62, 26], w: 50, h: 14 },
+  { id: 'inn', n: 'The Second Lantern inn', c: { coins: 360, wood: 40, stone: 30 }, d: 'Three more beds, and a stranger with a story stops by every morning.', spr: 'hb_inn', at: [-112, -62], w: 34 * 1.6, h: 18 },
+  { id: 'bell', n: 'Harbor bell', c: { coins: 440, scrap: 10, stone: 15 }, d: 'It rings for trouble by day, wherever you are. Sieges bring a quarter fewer dead.', spr: 'hb_bell', at: [14, -74], w: 20, h: 12 },
+  { id: 'light', n: 'The Last Light', c: { coins: 750, stone: 50, scrap: 12 }, d: 'A lighthouse of your own. Nights bring 15% fewer dead, and there are two more beds in the keeper\'s room.', spr: 'hb_light', at: [-122, 44], w: 30, h: 16 },
+];
+var HLAMPS = [];
+const harborSt = () => (G.x.harb = G.x.harb || {});
+const harborHas = id => !!(G && G.x && G.x.harb && G.x.harb[id] === 1);
+const harborN = () => G && G.x && G.x.harb ? HB.filter(b => G.x.harb[b.id]).length : 0;
+const harborBeds = () => (harborHas('inn') ? 3 : 0) + (harborHas('light') ? 2 : 0);
+const harborWave = () => (harborHas('lamps') ? .9 : 1) * (harborHas('light') ? .85 : 1) * (G.x.night === 'siege' && harborHas('bell') ? .75 : 1);
+const fixCost = b => ({ coins: Math.round(b.c.coins * .2) });
+function harborGen() {
+  const used = [[DOCK.x0 - 8, DOCK.y0 - 20, DOCK.x1 + 8, DOCK.y1], [PYRE.x - 16, PYRE.y - 14, PYRE.x + 16, PYRE.y + 12]];
+  const fits = (x, y, w, h) => { const a = [x - w / 2 - 4, y - h - 4, x + w / 2 + 4, y + 6]; for (let u = a[0]; u <= a[2]; u += 6) for (let v = a[1]; v <= a[3]; v += 5) if (tAt(u, v) < 4) return false; return !used.some(b => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]); };
+  const clear = (x, y, w, h) => { const T = 26; for (let i = NODES0.length - 1; i >= 0; i--) { const n = NODES0[i]; if (n.x > x - w / 2 - 12 && n.x < x + w / 2 + 12 && n.y > y - h - 18 && n.y < y + T) NODES0.splice(i, 1); }
+    for (let i = props.length - 1; i >= 0; i--) { const o = props[i]; if (o.x > x - w / 2 - 14 && o.x < x + w / 2 + 14 && o.y > y - h - 14 && o.y < y + T) { propGrid.remove(o); props.splice(i, 1); } } };
+  for (const b of HB) { const X = DOCK.x0 + b.at[0], Y = DOCK.y0 + b.at[1]; let P = null;
+    for (let r = 0; r < 220 && !P; r += 6) for (let k = 0; k < Math.max(1, r / 4); k++) { const a = k / Math.max(1, r / 4) * 6.283, x = Math.round(X + Math.cos(a) * r), y = Math.round(Y + Math.sin(a) * r * .8); if (y > CAMP.y1 + 60 && fits(x, y, b.w, b.h)) { P = [x, y]; break; } }
+    [b.x, b.y] = P || [X, Y]; used.push([b.x - b.w / 2 - 6, b.y - b.h - 8, b.x + b.w / 2 + 6, b.y + 10]); clear(b.x, b.y, b.w, b.h);
+    if (b.id !== 'lamps') XB.push([b.x - b.w / 2 + 2, b.y - b.h, b.x + b.w / 2 - 2, b.y - 1, () => G && G.x && G.x.harb && G.x.harb[b.id]]); }
+  const L = HB.find(b => b.id === 'lamps'); HLAMPS = [[L.x, L.y]];
+  for (const [dx, dy] of [[-96, -8], [-8, -28], [-24, 22], [-140, 4], [22, -40], [-62, -64]]) { const X = DOCK.x0 + dx, Y = DOCK.y0 + dy; for (let r = 0; r < 60; r += 5) { const x = X + (r % 2 ? r : -r), y = Y - r / 3; if (HLAMPS.length < 5 && tAt(x, y) >= 4 && tAt(x, y + 6) >= 3 && !used.some(b => x > b[0] - 3 && x < b[2] + 3 && y > b[1] && y < b[3] + 3)) { HLAMPS.push([Math.round(x), Math.round(y)]); break; } } }
+  for (const [x, y] of HLAMPS) clear(x, y - 4, 2, 2);
+}
+function harborBuy(b) {
+  const st = harborSt(); if (st[b.id] === 1) return; const broke = st[b.id] === 2, c = broke ? fixCost(b) : b.c; if (!has(c)) return toast(`You need ${costTxt(c)}`); pay(c);
+  if (coopGuest()) { evPush('hb', b.id); st[b.id] = 1; } else harborBuilt(b, broke); closeMenu();
+}
+function harborBuilt(b, broke) {
+  harborSt()[b.id] = 1; storyTell('built', b.id); G.shake = .2; for (let i = 0; i < 4; i++) burst(b.x + (rand() - .5) * b.w, b.y - 8 - rand() * 20, i % 2 ? '#e8a865' : '#fff3c4', 12, 45); jingle(); gainXP(broke ? 8 : 25 + HB.indexOf(b) * 6);
+  const n = harborN(); banner(broke ? `${b.n}: open again` : `${b.n} rebuilt`, broke ? 'Good as new.' : `${b.d} (${n} of ${HB.length})`); G.x.bannerT = 7; TOWNKEY = '';
+  if (n === HB.length && !G.x.harbDone) { G.x.harbDone = G.day; G.p.max += 2; G.p.hp = G.p.max; tellSoon('Last Light Harbor', 'Every ruin has a roof again', ['Someone has painted the name on the end of the pier. The letters lean to the left. Nobody will say who did it.', 'You count eight buildings, and lamps in all of them. The first night here you had half a fence and a fire. (+2 max hearts)'], 'survivor'); }
+  autosave();
+}
+function openHarbor(far) {
+  openPanel('The harbor', () => { const st = harborSt(), n = harborN();
+    return `<p>${n === HB.length ? 'Everything is standing again.' : 'Eight ruins south of camp, by the dock. Each one you rebuild helps you for good.'} <b>${n} / ${HB.length}</b></p>` + HB.map((b, i) => { const s = st[b.id], c = s === 2 ? fixCost(b) : b.c;
+      return `<div class="rec"><div class="pic"><img src="${artURL(`sprites/world_${b.spr}.png`)}" alt="" style="object-fit:contain"></div><div><b>${esc(b.n)}${s === 2 ? ' (smashed)' : ''}</b><small>${esc(b.d)}</small>${s === 1 ? '' : `<small>${costHTML(c)}</small>`}</div>${s === 1 ? '<button class="btn" disabled>Built</button>' : far ? `<button class="btn small" data-hs="${i}">Show me</button>` : `<button class="btn" data-hb="${i}" ${has(c) ? '' : 'disabled'}>${s === 2 ? 'Repair' : 'Rebuild'}</button>`}</div>`; }).join(''); }, B => {
+    B.querySelectorAll('[data-hb]').forEach(b => b.onclick = () => harborBuy(HB[+b.dataset.hb]));
+    B.querySelectorAll('[data-hs]').forEach(b => b.onclick = () => showMe('hb:' + HB[+b.dataset.hs].id)); });
+}
+const harborNear = (p, m = 14) => HB.find(b => p.x > b.x - b.w / 2 - m && p.x < b.x + b.w / 2 + m && p.y > b.y - b.h - m && p.y < b.y + m + 6);
+// a building that goes up around you puts you down in front of it
+function harborFree(p) { if (p.layer || p.boat || Math.hypot(p.x - DOCK.x0, p.y - DOCK.y0) > 420) return; for (const b of HB) if (b.id !== 'lamps' && G.x.harb && G.x.harb[b.id] && p.x > b.x - b.w / 2 + 1 && p.x < b.x + b.w / 2 - 1 && p.y > b.y - b.h && p.y < b.y - 1) { p.y = b.y + 2; return; } }
+function harborContext() {
+  const p = G.p; if (p.layer || p.boat || Math.hypot(p.x - DOCK.x0, p.y - DOCK.y0) > 420) return null; const S = shipContext(); if (S) return S; if (G.crates.some(c => c.hb && Math.hypot(c.x + 4 - p.x, c.y + 8 - p.y) < 11)) return null; const h = ruinContext(p); return h || townContext();
+}
+function ruinContext(p) {
+  if (G.npcs.some(n => Math.hypot(n.x - p.x, n.y - p.y) < 9)) return null; if (dockAt(p.x, p.y) || Math.hypot(p.x - PYRE.x, p.y - PYRE.y - 3) < 16 || G.boat && Math.hypot(G.boat.x - p.x, G.boat.y - p.y) < 16) return null; const b = harborNear(p); if (!b) return null; const s = G.x.harb && G.x.harb[b.id];
+  if (s === 1) { if (b.id === 'stall' && G.phase === 'day') return { t: 'Harbor market', fn: openMarket }; if (b.id === 'bell') return { t: 'Ring the harbor bell', fn: ringBell }; return null; }
+  return { t: s === 2 ? `Repair: ${b.n}` : `Rebuild: ${b.n}`, fn: () => openHarbor(false) };
+}
+var BELLT = 0; function ringBell() { if (time - BELLT < 1.5) return; BELLT = time; sfx(392, 1.6, 'sine', .09, -8); setTimeout(() => sfx(784, .9, 'sine', .035, -10), 20); const p = G.p; G.shake = .06; toast(G.x.won ? 'Somewhere out at sea, a ship\'s horn answers' : 'It carries a very long way. Nothing answers yet'); }
+// ---- the market: new offers every day, and a limited purse for what you want to sell ----
+const SELL = { wood: 1, stone: 1, fiber: 1, food: 2, scrap: 3 };
+function openMarket() {
+  const x = G.x; if (coopGuest()) return toast('The trader only keeps one ledger: ask the host to trade here'); if (x.mktDay !== G.day) { x.mktDay = G.day; x.mktCoins = 30 + G.day * 2 + (x.won ? 30 : 0); x.mkt = TRADES.slice().sort(() => rand() - .5).slice(0, 4).map(([g, r]) => [g, r, 3]); }
+  const tx = o => Object.entries(o).map(([k, n]) => `${n} ${RNAME[k]}`).join(' + ');
+  openPanel('Harbor market', () => `<p>Fresh offers every morning, three of each.</p>` + x.mkt.map(([g, r, n = 3], i) => `<div class="rec"><div class="pic"><img src="${itemIcon(Object.keys(r)[0])}" alt=""></div><div><b>${esc(tx(r))}</b><small>for ${esc(tx(g))}${n ? ` · ${n} left` : ''}</small></div><button class="btn" data-mk="${i}" ${n > 0 && has(g) ? '' : 'disabled'}>${n > 0 ? 'Trade' : 'Sold out'}</button></div>`).join('')
+    + `<p><b>Sell what you don't need</b> · the trader has ${x.mktCoins} coins left today</p>` + Object.entries(SELL).map(([k, v]) => `<div class="rec"><div class="pic"><img src="${itemIcon(k)}" alt=""></div><div><b>10 ${esc(iname(k).toLowerCase())}</b><small>You have ${G.res[k]}</small></div><button class="btn" data-sl="${k}" ${G.res[k] >= 10 && x.mktCoins >= v * 10 ? '' : 'disabled'}>+${v * 10} coins</button></div>`).join(''), B => {
+    B.querySelectorAll('[data-mk]').forEach(b => b.onclick = () => { const o = x.mkt[+b.dataset.mk], [g, r, n = 3] = o; if (n <= 0 || !has(g)) return; o[2] = n - 1; pay(g); toast(gain(r)); sfx(660, .12, 'square', .05, 200); refreshPanel(); });
+    B.querySelectorAll('[data-sl]').forEach(b => b.onclick = () => { const k = b.dataset.sl, v = SELL[k] * 10; if (G.res[k] < 10 || x.mktCoins < v) return; G.res[k] -= 10; x.mktCoins -= v; G.coins += v; sfx(880, .1, 'square', .05, 100); refreshPanel(); }); });
+}
+function harborDawn(msgs) {
+  if (coopGuest()) return;
+  if (harborHas('supply')) { const b = HB[0]; if (!G.crates.some(c => c.hb)) G.crates.push({ x: b.x - 4, y: b.y + 4, chest: true, hb: 1 }); }
+  if (harborHas('net')) { G.res.food += 3; msgs.push('the net shed brings 3 food'); }
+  if (harborHas('inn') && G.npcs.filter(n => n.inn).length < 2) { const b = HB.find(b => b.id === 'inn'), role = pickOne(Object.keys(ROLES)); G.npcs.push({ kind: 'quest', name: freeName(), role, spr: ROLES[role].spr, x: b.x + (G.npcs.some(n => n.inn && n.x > b.x - 5) ? -14 : 4), y: b.y + 14, face: -1, wa: -1, wt: 1e9, inn: 1, keep: 1 }); }
+}
+// ---- drawing ----
+function harborDraw(L) {
+  if (Math.hypot(camX + VW / 2 - DOCK.x0 + 60, camY + VH / 2 - DOCK.y0) > 480) return; const st = G.x.harb || {}, night = G.phase !== 'day';
+  for (const b of HB) { if (!vis(b.x, b.y, 80)) continue; const s = st[b.id];
+    if (b.id === 'lamps') { if (s) for (const [x, y] of HLAMPS) L.push([y, () => { wPivot('hb_lamp', x, y); if (s === 2) { ctx.fillStyle = '#2b2a33'; ctx.fillRect(x + 1, y - 15, 4, 4); } }]); else L.push([b.y, () => { ctx.fillStyle = '#2b2a33'; ctx.fillRect(b.x - 1, b.y - 7, 2, 7); ctx.fillStyle = '#6a6778'; ctx.fillRect(b.x - 1, b.y - 7, 1, 7); ctx.fillStyle = '#2b2a33'; ctx.fillRect(b.x + 2, b.y - 1, 9, 2); }]); }
+    else if (s) L.push([b.y, () => { wPivot(b.spr, b.x, b.y); if (s === 2) { wPivot('hb_ruin', b.x, b.y + 3); if (rand() < .15) G.parts.push({ x: b.x + (rand() - .5) * b.w * .6, y: b.y - 14, vx: 2, vy: -16, life: .9, col: '#4a4555', layer: 0 }); } if (b.id === 'inn' && night && rand() < .06) G.parts.push({ x: b.x + 9, y: b.y - 44, vx: 3, vy: -14, life: .9, col: '#d9d4b4', layer: 0 }); }]);
+    else L.push([b.y - 4, () => wPivot('hb_ruin', b.x, b.y)]);
+    if (s !== 1 && Math.hypot(G.p.x - b.x, G.p.y - b.y) < 90) L.push([b.y + 60, () => at('b_ham', b.x - 4, b.y - 30 - Math.floor(time * 2) % 2)]);
+  }
+  townDraw(L);
+}
+function harborLights(l, fl) { const st = G.x.harb; if (!st || Math.hypot(G.p.x - DOCK.x0, G.p.y - DOCK.y0) > 520) return;
+  if (st.lamps === 1) for (const [x, y] of HLAMPS) l.push([x + 3, y - 13, 34 + fl, 'fire']); for (const [id, dx, dy, r] of [['inn', 0, -14, 46], ['net', 6, -10, 22], ['stall', -12, -10, 24], ['light', 0, -45, 120]]) if (st[id] === 1) { const b = HB.find(b => b.id === id); l.push([b.x + dx, b.y + dy, r + fl, 'warm']); } }
+function harborMini(g) { const st = G.x.harb || {}; for (const b of HB) { const s = st[b.id]; g.fillStyle = s === 1 ? '#ffd24a' : s === 2 ? '#e5484d' : '#6a6778'; g.fillRect(b.x / MMS | 0, b.y / MMS | 0, 1, 1); } }
+XT.harbor = { list: () => HB.map(b => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, st: (G.x.harb || {})[b.id] || 0, c: b.c })), build: id => harborBuilt(HB.find(b => b.id === id)), buy: id => harborBuy(HB.find(b => b.id === id)), open: openHarbor, lamps: () => HLAMPS, market: openMarket, dawn: harborDawn, wave: harborWave };
+
+// ---- x_zl_lucky.js ----
+// ================= the Lucky Tide: Vesna, her machines, and a prize counter you can survive on =================
+ITEMDEF.token = { n: 'Lucky Tide token', d: 'Win them at the arcade and the casino. Vesna trades them for prizes next to the machines' }; RNAME.token = 'token';
+const PZIC = {};
+{ const ic = (w, h, f) => mk(w, h, f).toDataURL(), R = (g, c, ...a) => { g.fillStyle = c; g.fillRect(...a); };
+  ITEMDEF.token.ic = IC.token = ic(16, 16, g => { R(g, '#5a2f14', 4, 1, 8, 14); R(g, '#5a2f14', 1, 4, 14, 8); R(g, '#5a2f14', 2, 2, 12, 12); R(g, '#ffd24a', 4, 2, 8, 12); R(g, '#ffd24a', 2, 4, 12, 8); R(g, '#ffd24a', 3, 3, 10, 10); R(g, '#e3a13c', 5, 12, 7, 1); R(g, '#e3a13c', 12, 5, 1, 7); R(g, '#fff3c4', 4, 3, 5, 1); R(g, '#fff3c4', 3, 4, 1, 5); R(g, '#b3264e', 7, 4, 2, 8); R(g, '#b3264e', 5, 6, 6, 2); R(g, '#b3264e', 6, 5, 4, 1); });
+  ITEMDEF.rocket = { n: 'Firework rocket', d: 'Lands where you aim, draws every dead thing nearby, then goes off with a bang', ic: ic(16, 16, g => { R(g, '#5a2f14', 7, 9, 2, 7); R(g, '#2b2a33', 5, 2, 6, 9); R(g, '#e5484d', 6, 4, 4, 6); R(g, '#ffffff', 6, 6, 4, 1); R(g, '#ffd24a', 6, 3, 4, 1); R(g, '#ffd24a', 7, 1, 2, 2); R(g, '#ff9a2e', 7, 11, 2, 2); }) };
+  ITEMDEF.candy = { n: 'Arcade candy', d: 'Heals 2 hearts and fills your belly a little. Nobody knows how old it is', ic: ic(16, 16, g => { R(g, '#6b1f45', 1, 5, 14, 6); R(g, '#6b1f45', 4, 4, 8, 8); R(g, '#ff8fd0', 5, 5, 6, 6); R(g, '#ffffff', 6, 5, 1, 6); R(g, '#ffffff', 9, 5, 1, 6); R(g, '#ff8fd0', 2, 6, 2, 4); R(g, '#ff8fd0', 12, 6, 2, 4); }) };
+  IC.rocket = ITEMDEF.rocket.ic; IC.candy = ITEMDEF.candy.ic; PZIC.dice = ic(16, 16, g => { R(g, '#2b1a18', 1, 5, 9, 10); R(g, '#f2ead8', 2, 6, 7, 8); R(g, '#c9bfa8', 2, 13, 7, 1); for (const [x, y] of [[3, 7], [7, 7], [5, 9], [3, 11], [7, 11]]) R(g, '#b3264e', x, y, 1, 1); R(g, '#2b1a18', 8, 1, 7, 8); R(g, '#e5484d', 9, 2, 5, 6); R(g, '#ff8f7a', 9, 2, 5, 1); R(g, '#ffffff', 10, 3, 1, 1); R(g, '#ffffff', 12, 6, 1, 1); });
+  PZIC.bumpers = ic(16, 16, g => { R(g, '#16131c', 0, 9, 16, 5); R(g, '#4a4658', 1, 10, 14, 2); R(g, '#6d687e', 1, 10, 14, 1); R(g, '#2b1a18', 3, 4, 10, 6); R(g, '#e5484d', 4, 5, 8, 4); R(g, '#ff8f7a', 4, 5, 8, 1); R(g, '#2b1a18', 6, 5, 4, 2); R(g, '#ffd24a', 2, 10, 2, 1); R(g, '#ffd24a', 12, 10, 2, 1); R(g, '#2b1a18', 11, 0, 1, 5); });
+  PZIC.magnet = ic(16, 16, g => { R(g, '#2b1a18', 2, 1, 12, 9); R(g, '#2b1a18', 2, 9, 5, 5); R(g, '#2b1a18', 9, 9, 5, 5); R(g, '#e5484d', 3, 2, 10, 8); R(g, '#ff8f7a', 3, 2, 10, 1); R(g, '#2b1a18', 6, 5, 4, 5); R(g, '#e5484d', 3, 9, 3, 1); R(g, '#e8e6ee', 3, 10, 3, 3); R(g, '#e8e6ee', 10, 10, 3, 3); R(g, '#e5484d', 10, 9, 3, 1); g.clearRect(7, 6, 2, 9); R(g, '#ffd24a', 7, 12, 2, 2); });
+  PZIC.boots = ic(16, 16, g => { for (const x of [0, 8]) { R(g, '#2b1a18', x, 2, 5, 12); R(g, '#2b1a18', x + 1, 9, 7, 5); R(g, '#3b63b1', x + 1, 3, 3, 8); R(g, '#3b63b1', x + 2, 10, 5, 2); R(g, '#5a8ad8', x + 1, 3, 1, 7); R(g, '#ffffff', x + 1, 5, 3, 1); R(g, '#f2ead8', x + 1, 12, 6, 1); } });
+  RNAME.rocket = 'firework rocket'; RNAME.candy = 'arcade candy'; }
+const VES = { x: O.x + 100, y: O.y + 124, face: -1 }, CASS = { x: O.x + 62, y: O.y + 98, face: 1 }, JUKE = { x: O.x + 116, y: O.y + 112 };
+const prize = k => !!(G && G.x && G.x.prize && G.x.prize[k]);
+const PRIZES = [
+  { id: 'candy', n: 'Arcade candy ×3', c: 3, d: ITEMDEF.candy.d, get: () => give('candy', 3) },
+  { id: 'rocket', n: 'Firework rockets ×2', c: 4, d: ITEMDEF.rocket.d, get: () => give('rocket', 2) },
+  { id: 'kit', n: 'First-aid tin', c: 6, d: '4 bandages and a golden apple', ic: 'bandage', get: () => { give('bandage', 4); give('gapple', 1); } },
+  { id: 'dice', n: 'Loaded dice', c: 14, d: 'The casino\'s bet limit and rounds per day go up by half', once: 1 },
+  { id: 'bumpers', n: 'Bumper car rubber', c: 18, d: 'Nailed to the fence: every wall is 50 stronger, for good', once: 1, get: () => { G.wallBonus += 50; for (const w of G.walls) { w.max += 50; w.hp += 50; } } },
+  { id: 'magnet', n: 'Coin pusher magnet', c: 20, d: '+1 coin from everything you defeat', once: 1 },
+  { id: 'boots', n: 'Racing boots', c: 24, d: 'Cass\'s own pair. You move 8% faster, for good', once: 1 },
+  { id: 'juke', n: 'The jukebox', c: 30, d: 'Stands in your camp. Everyone wakes up fully healed. It knows four songs', once: 1 },
+];
+function tokens(n, why) { if (!n) return ''; give('token', n); return `+${n} Lucky Tide token${n > 1 ? 's' : ''}`; }
+// tokens for races: the first three podiums a day, on either machine
+function raceTokens(place) {
+  if (!(place >= 1 && place <= 3)) return ''; const x = G.x; x.podium = (x.podium || 0) + 1; if (place === 1) x.first = 1; if (x.tokDay !== G.day) { x.tokDay = G.day; x.tokN = 0; } if (x.tokN >= 3) return ''; x.tokN++;
+  return ' ' + tokens([6, 4, 3][place - 1] * (vt() >= 5 ? 2 : 1));
+}
+function casTokens() { const x = G.x; x.casAll = (x.casAll || 0) + 1; if (x.casAll % 3 === 0) { give('token', 1); toast('+1 Lucky Tide token'); } }
+// ---- Vesna's story, one piece at a time ----
+const VTALE = [
+  { ok: () => true, p: ['"Vesna Marlow. I own the lights, the noise and the debts. The Lucky Tide was a ship once. Two bars, forty-seven guests, one very honest roulette wheel."', '"Fourteenth on the reef, if you\'re counting. We carried the machines up the beach before we carried up the food. That should tell you what sort of people we were."'], r: 3 },
+  { ok: () => (G.x.podium || 0) >= 1 || (G.x.dustPlays || 0) >= 2, w: 'Finish a race on the podium', p: ['"You\'re not bad. You brake too early. Cass always said that was how you could tell the people who wanted to live."', '"Cass built that rally cabinet out of the ship\'s radio and a tractor seat. Best driver I ever met, and never once went anywhere. The top score still says CAS. I don\'t wipe it."'], r: 4 },
+  { ok: () => litCount() >= 1 || (G.x.logs && Object.keys(G.x.logs).length >= 2), w: 'Light a beacon, then come and tell her about it', p: ['"The winter after the wreck, Cass sat in front of that screen every night with the sound off. I said come to bed. Cass said, in a minute."', '"One morning the seat was empty. There was a mask on it, face up, like a plate."'], r: 5 },
+  { ok: () => litCount() >= 3 || after(), w: 'Light three beacons', p: ['"You never asked why my lights work. Nobody does. They come in, they play, they\'re grateful."', '"Every new moon there is a can of lamp oil on my step. No letter. The Choir hoards that oil like gold, and somebody in there is stealing it for a racing game."', '"So I leave the screen on. If you ever get to the end of all this, look at their hands. Cass has a burn on the left one, shaped like a gear stick."'], r: 8 },
+  { ok: () => after() && G.x.ending !== 'join', w: 'See this through to the end', p: ['"The masks came off on the beach and I couldn\'t look. I counted shoes instead. Then somebody behind me said, your left headlight\'s out."', 'Cass is sitting in the tractor seat with a burned left hand on the gear stick, and does not seem to have noticed that eight years have gone by.', '"Who has been driving my car?" says Cass. Vesna is laughing too hard to answer. (The machines pay double tokens from now on)'], r: 25 },
+];
+const vt = () => G.x.vtale || 0;
+function vesnaTalk() {
+  const k = vt(), T = VTALE[k], opts = [['Show me the prizes', openPrizes]]; const line = G.phase !== 'day' ? 'Come inside or go outside, but shut the lid. The light attracts them.' : G.x.ending === 'join' ? 'I saw you walk past with the mask on. I left the screen on for you too, you know.' : pickOne(['The house always wins. The house is mostly plywood.', 'No refunds, no credit, no biting.', 'Tokens for prizes, prizes for staying alive. It\'s a very simple business.', 'Somebody has to keep the lights on. It may as well be loud.']);
+  if (T && T.ok() && !coopGuest()) opts.unshift([k ? 'You were telling me about Cass' : 'Who are you?', () => { G.x.vtale = k + 1; pages('Vesna Marlow', 'Owner of the Lucky Tide', T.p, 'trader', () => { gainXP(15); toast(tokens(T.r)); autosave(); }); }]);
+  else if (T) opts.push(['You look like you have more to say', () => say('Vesna Marlow', 'Owner of the Lucky Tide', k === 4 && G.x.ending === 'join' ? '"You stopped one night too early. Cass is still out there in the dark, singing. Light that fire again and end it properly, and we will talk."' : `"Later. ${T.w ? T.w + ', and I might.' : ''}"`, [['All right', vesnaTalk]], 'trader')]);
+  opts.push(['Goodbye', null]); say('Vesna Marlow', 'Owner of the Lucky Tide', `"${line}"`, opts, 'trader');
+}
+function openPrizes() {
+  openPanel('Prize counter', () => `<p>You have <b>${invCount('token')} tokens</b>. Win more: podium places at the arcade (first three each day), and one for every third round at the casino.</p>` + PRIZES.map((q, i) => { const own = q.once && prize(q.id), no = q.once && coopGuest(); return `<div class="rec"><div class="pic"><img src="${q.id === 'juke' ? artURL('sprites/world_hb_juke.png') : ITEMDEF[q.id]?.ic || (q.ic ? itemIcon(q.ic) : PZIC[q.id] || IC.token)}" alt="" style="object-fit:contain"></div><div><b>${esc(q.n)}</b><small>${esc(q.d)}</small></div><button class="btn" data-pz="${i}" ${own || no || invCount('token') < q.c ? 'disabled' : ''}>${own ? 'Yours' : no ? 'Host only' : `${q.c} tokens`}</button></div>`; }).join(''), B => B.querySelectorAll('[data-pz]').forEach(b => b.onclick = () => prizeBuy(PRIZES[+b.dataset.pz])));
+}
+function prizeBuy(q) { if (invCount('token') < q.c || q.once && (prize(q.id) || coopGuest())) return; invRemove('token', q.c); if (q.once) (G.x.prize = G.x.prize || {})[q.id] = 1; q.get?.(); jingle(); toast(`${q.n}: yours`); refreshPanel(); autosave(); }
+// ---- using the prizes ----
+var RKT = null;
+function luckyUse(k) {
+  const p = G.p;
+  if (k === 'candy') { invRemove('candy', 1); p.hp = Math.min(p.max, p.hp + 2); G.x.food = Math.min(100, (G.x.food || 0) + 15); burst(p.x, p.y - 8, '#ff8fd0', 10, 25); sfx(880, .15, 'triangle', .05, 300); toast('Arcade candy: +2 hearts. It fizzes'); return true; }
+  if (k === 'rocket') { if (p.layer) { toast('Not in here!'); return true; } if (RKT) return true; invRemove('rocket', 1); const x = p.x + p.fx * 62, y = p.y + p.fy * 62; RKT = { x, y, x0: p.x, y0: p.y - 8, t: 0, g: G }; G.flare = { x, y, layer: 0, t: 3 }; sfx(700, .5, 'triangle', .06, 900); return true; }
+  if (k === 'token') { toast(ITEMDEF.token.d); return true; }
+  return false;
+}
+function luckyTick(dt) {
+  if (RKT) { const r = RKT; if (r.g !== G) { RKT = null; return; } r.t += dt; if (r.t < .35 && rand() < .9) { const k = r.t / .35; G.parts.push({ x: r.x0 + (r.x - r.x0) * k, y: r.y0 + (r.y - r.y0) * k - Math.sin(k * 3.14) * 18, vx: 0, vy: 0, life: .4, col: '#ffd24a', layer: 0 }); }
+    if (r.t > 2.6) { RKT = null; HITW = null; for (const c of ['#ffd24a', '#ff8fd0', '#8fe0ff', '#ffffff', '#e5484d']) burst(r.x, r.y - 10, c, 16, 80); fxAdd('boom', r.x, r.y + 2, { layer: 0 }); G.shake = .3; sfx(60, .5, 'sawtooth', .09, -20); setTimeout(() => sfx(1200, .4, 'triangle', .04, -500), 90); for (const z of G.zs.slice()) if (z.layer === 0 && z.hp > 0 && Math.hypot(z.x - r.x, z.y - r.y) < 36) hurtZombie(z, 5 + (G.day / 4 | 0), z.x - r.x, z.y - r.y, 6, 14); G.zs = G.zs.filter(z => z.hp > 0); } }
+  if (VES.hop > 0) VES.hop -= dt;
+}
+const cassIn = () => vt() >= 5 && after();
+function luckyContext() {
+  const p = G.p; if (p.layer || p.boat) return null;
+  if (Math.hypot(p.x - VES.x, p.y - VES.y) < 11) return { t: 'Talk to Vesna', fn: vesnaTalk };
+  if (cassIn() && Math.hypot(p.x - CASS.x, p.y - CASS.y) < 9) return { t: 'Talk to Cass', fn: () => say('Cass', 'Fastest driver never to go anywhere', pickOne(['"You brake too early."', '"I kept hearing an engine in there. In the singing. I thought it was the sea."', '"Eight years. And nobody beat my time? I\'m a little insulted, honestly."', '"I took the oil a can at a time. The Mother knew. I think she liked the noise."']), [['See you on the track', null]], 'scav') };
+  if (prize('juke') && Math.hypot(p.x - JUKE.x, p.y - JUKE.y - 3) < 11) return { t: 'Kick the jukebox', fn: () => { [523, 659, 784, 1047, 784].forEach((f, i) => setTimeout(() => sfx(f, .16, 'square', .035), i * 130)); G.x.jukeT = time; toast(pickOne(['It plays the one about the lighthouse', 'It plays the sad one', 'It plays the one everybody knows', 'It plays the same one again'])); } };
+  return null;
+}
+function luckyDraw(L) {
+  if (!vis(VES.x, VES.y, 80)) return; L.push([VES.y, () => drawPerson(VES, 'vesna', VES.x, VES.y)]); if (cassIn()) L.push([CASS.y, () => drawPerson(CASS, 'cass', CASS.x, CASS.y)]);
+  if (prize('juke')) L.push([JUKE.y, () => { wPivot('hb_juke', JUKE.x, JUKE.y); if (G.x.jukeT && time - G.x.jukeT < 6 && time > G.x.jukeT && rand() < .08) G.parts.push({ x: JUKE.x, y: JUKE.y - 20, vx: (rand() - .5) * 14, vy: -20, life: .8, col: pickOne(['#ff8fd0', '#8fe0ff', '#ffd24a']), layer: 0 }); }]);
+  if (VTALE[vt()] && VTALE[vt()].ok() && !coopGuest() && G.phase === 'day') L.push([VES.y + 40, () => at('b_ex', VES.x - 5, VES.y - 29 - Math.floor(time * 2) % 2)]);
+}
+function luckyDawn() { if (!prize('juke')) return; G.p.hp = G.p.max; for (const m of G.members) m.hp = m.max; }
+XB.push([JUKE.x - 5, JUKE.y - 5, JUKE.x + 5, JUKE.y + 1, () => prize('juke')]);
+XT.lucky = { talk: vesnaTalk, prizes: openPrizes, buy: id => prizeBuy(PRIZES.find(q => q.id === id)), at: VES, race: raceTokens, cas: casTokens, use: luckyUse, tale: vt, dawn: luckyDawn };
+
+// ---- x_zm_after.js ----
+// ================= the harbor fills up again, and life goes on after the ending =================
+const after = () => !!(G && G.x && (G.x.won || G.x.wonWas));
+const FOLK = ['Posy', 'Arlo', 'Bea', 'Halvard', 'Nadia', 'Emmet', 'Lotte', 'Silas', 'June', 'Rook'];
+const FOLKL = ['I came for a week. That was before the soup.', 'You can see the light from the cape now. My mother cried. She does not cry.', 'Do you know how strange it is to hear a hammer and not a groan?', 'I sleep with my shoes on. Everybody does. Nobody talks about it.', 'The dead still come up the beach. But now there\'s a bell, and people who answer it.', 'Somebody hums in the evenings. I asked around. It\'s only the baker.', 'I had forgotten what a price was. Then I argued about one. It was lovely.', 'My grandfather built that pier. The first one. It leaned as well.', 'They say you had half a fence and a fire. I say that too now, like I was there.', 'If a mask washes up, burn it. That\'s the only rule we have.'];
+const AFT = {
+  leave: ['The supply ship slows down in the channel and you see your own light, on the right side of the rocks.', 'You lasted two months on the mainland. The beds were too soft and nobody looked at the sea. The harbor office asked who would take the job. You had already packed.', 'The dead still walk at night. There are fewer lies about why. There are jobs on the board, islands to sail to and a harbor to rebuild, and now ships that come back.'],
+  stay: ['The first ship back brings nails, oranges and nine people who do not want to go home again.', 'The dead still walk at night. But the bell answers them now, and so do you.', 'There are jobs on the board, islands to sail to and a harbor to rebuild. Every day a ship brings what the harbor has earned.'],
+  join: ['On the third morning the mask slips. You are standing in the surf with a bucket. Your own name comes back to you like a stubbed toe.', 'The others do not stop you when you walk up the beach. One of them, a young one, takes half a step after you.', 'Your camp is where you left it. The ships come only every second day, because half of the captains have heard about the humming. If you want it to end another way, light the signal fire again.'] };
+const TALE = { w: () => (G.x.ending || 'stay') };
+function afterStart() { const e = TALE.w(); G.x.aftSeen = 1; if (e === 'join' && G.x.choir) G.x.choir.mask = Math.min(1, G.x.choir.mask || 0); pages('Life goes on', 'After the ending', AFT[e] || AFT.stay, 'survivor', () => { banner('Your island, still', 'Everything you built is here. A ship comes to the dock by day. Every third night something will come for the harbor.'); G.x.bannerT = 8; autosave(); }); }
+// ---- the supply ship, every day (every second day if the Choir got you) ----
+const shipDay = () => after() && !G.x.ship && !G.x.fin && G.phase === 'day' && (TALE.w() !== 'join' || G.day % 2 === 0);
+function supplyShip() { if (!shipDay()) return null; const a = G.t - 16, b = G.dayLen - 26 - G.t; if (a < 0 || b < 0) return null; const t = Math.min(8, a, b); return { ...shipPos({ t }), dock: t >= 8 }; }
+const NEWS = ['"A baker in Port Ansel named a bun after you. It is not a very good bun."', '"Two other harbors have lit their lamps. They say yours was first. It wasn\'t, but nobody argues."', '"They\'ve stopped printing the island on the maps as a warning. Now it is only an island."', '"I passed a white mask floating off the cape. Face up. I didn\'t stop."', '"People ask me what the dead are like. I tell them that they are punctual."', '"There is weather coming. There is always weather coming."'];
+function shipTalk() {
+  const x = G.x, due = 4 + 3 * harborN() + (x.ends ? Object.keys(x.ends).length * 2 : 0), opts = [];
+  if (coopGuest()) return say('Captain Odile Brask', 'Supply ship Second Chance', NEWS[G.day % NEWS.length], [['Safe water, captain', null]], 'trader');
+  if (x.duesDay !== G.day) opts.push([`Collect the harbor's share (${due} coins and a crate)`, () => { x.duesDay = G.day; const g = gain({ coins: due, ...pickOne([{ wood: 10, stone: 6 }, { food: 6 }, { scrap: 4 }, { bandage: 2 }, { arrow: 12 }, { seed_pumpkin: 3 }]) }); jingle(); toast(g); autosave(); shipTalk(); }]);
+  if (x.passDay !== G.day && beds() > G.members.length) opts.push(['Is anybody getting off here?', () => { x.passDay = G.day; const role = pickOne(Object.keys(ROLES)), nm = freeName(); say(nm, ROLES[role].d, `"I read about the light. Is there work?"`, [['There is always work', () => { joinPlain(nm, role); autosave(); }], ['Try the next harbor', () => toast(`${nm} waves until the ship is out of sight`)]], ROLES[role].spr); }]);
+  opts.push(['Buy ship\'s stores', openStores], ['What is the news?', () => say('Captain Odile Brask', 'Supply ship Second Chance', NEWS[G.day % NEWS.length], [['Thank you', shipTalk]], 'trader')], ['Safe water, captain', null]);
+  say('Captain Odile Brask', 'Supply ship Second Chance', x.duesDay === G.day ? '"All loaded. I sail before dark. I have learned that much about this place."' : `"Morning, harbor master. ${harborN() ? `${harborN()} lamps lit and nobody on the rocks.` : 'I tied up to a tree stump. We should talk about your harbor.'}"`, opts, 'trader');
+}
+const STORES = [[{ bandage: 3 }, 22], [{ gapple: 1 }, 45], [{ whetstone: 1 }, 40], [{ brass: 2 }, 30], [{ rocket: 2 }, 35], [{ seed_corn: 4, seed_herb: 2 }, 15], [{ heartfruit: 1 }, 90]];
+function openStores() { openPanel('Ship\'s stores', () => `<p>Captain Brask carries the same things every trip, and never lowers a price.</p>` + STORES.map(([r, c], i) => `<div class="rec"><div class="pic"><img src="${itemIcon(Object.keys(r)[0])}" alt=""></div><div><b>${esc(Object.entries(r).map(([k, n]) => `${n} ${iname(k).toLowerCase()}`).join(' + '))}</b><small>${c} coins</small></div><button class="btn" data-st="${i}" ${G.coins >= c ? '' : 'disabled'}>Buy</button></div>`).join(''), B => B.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const [r, c] = STORES[+b.dataset.st]; if (G.coins < c) return; G.coins -= c; toast(gain(r)); sfx(660, .1, 'square', .05, 200); refreshPanel(); })); }
+// ---- people in the harbor ----
+var TOWN = [], TOWNKEY = '';
+function townBuild() {
+  const st = G.x.harb || {}, B = HB.filter(b => st[b.id] === 1 && b.id !== 'lamps'), key = [HB.map(b => st[b.id] || 0).join(''), after() ? 1 : 0, G.x.ending || '', G.x.minnow || 0].join('|'); if (key === TOWNKEY) return; TOWNKEY = key; TOWN = [];
+  const spots = [[DOCK.x0 - 22, DOCK.y0 - 12], [DOCK.x0 + 6, DOCK.y0 - 6], ...B.map(b => [b.x + 6, b.y + 9])].filter(([x, y]) => tAt(x, y) >= 3 && !xBlock(x, y)); if (!spots.length || !B.length && !after()) return;
+  const add = (spr, name, role, lines, k) => { const s = spots[k % spots.length]; TOWN.push({ spr, name, role, lines, x: s[0] + (hash(k, 7) - .5) * 12, y: s[1] + (hash(k, 8) - .5) * 6, spots, wt: hash(k, 9) * 6, face: 1, moving: 0 }); };
+  if (after()) { const e = TALE.w(); add('jun', 'Jun', 'First mate, again', e === 'join' ? ['"I took mine off as well. I kept it, though. In a drawer. Is that bad?"', '"You hummed next to me and I almost said your name."'] : ['"I check the light every night. Left of the rocks. Left. I say it out loud."', '"I still know all of the songs. I just don\'t sing them near the water."', '"You kept the hat. I thought you were a dream with a hat on."'], 0);
+    if (e !== 'join') add('maren', 'Maren', 'Used to be the Mother of Lanterns', ['"I clean the lamps. It turns out that was the only part I was ever good at."', '"Some of them still come up the beach at night because I taught them the way. I am sorry. I will be sorry for a long time."', '"You may keep being angry. I made room for it."'], 1); }
+  const n = Math.min(7, B.length + (after() ? 2 : 0)); for (let k = 0; k < n; k++) add('town' + k % 6, FOLK[k], after() ? 'Lives in the harbor' : 'Moved into the harbor', [FOLKL[k], FOLKL[(k + 5) % FOLKL.length]], k + 2);
+  if (G.x.minnow) add('minnow', 'Minnow', 'Head lamplighter', ['"I told the light which side the rocks are on. Every night. In case it forgets."'], 9);
+}
+const townOut = () => G.phase === 'day' && !G.p.layer && Math.hypot(G.p.x - DOCK.x0, G.p.y - DOCK.y0) < 520;
+function townTick(dt) {
+  if (!townOut()) return; townBuild(); const danger = G.zs.some(z => z.layer === 0 && z.hp > 0 && Math.hypot(z.x - DOCK.x0, z.y - DOCK.y0) < 190); TOWNOFF = danger;
+  for (const t of TOWN) { t.wt -= dt; if (t.to) { const dx = t.to[0] - t.x, dy = t.to[1] - t.y, d = Math.hypot(dx, dy), s = 13 * dt; if (d < 3) { t.to = null; t.moving = 0; t.wt = 3 + rand() * 7; continue; } let nx = t.x + dx / d * s, ny = t.y + dy / d * s; const ok = (x, y) => tAt(x, y) >= 3 && !xBlock(x, y); if (!ok(nx, ny)) { if (ok(nx, t.y) && Math.abs(dx) > 2) ny = t.y; else if (ok(t.x, ny) && Math.abs(dy) > 2) nx = t.x; else if (ok(t.x, t.y + s)) { nx = t.x; ny = t.y + s; } else { t.to = null; t.moving = 0; t.wt = 2; continue; } } if ((t.walk = (t.walk || 0) + dt) > 25) { t.to = null; t.walk = 0; continue; } if (Math.abs(nx - t.x) > .01) t.face = nx > t.x ? 1 : -1; t.x = nx; t.y = ny; t.moving = (t.moving || 0) + dt; }
+    else if (t.wt <= 0) { const s = pickOne(t.spots); t.to = [s[0] + (rand() - .5) * 14, s[1] + rand() * 5]; t.walk = 0; } }
+}
+var TOWNOFF = false;
+function shipContext() {
+  const p = G.p, S = supplyShip(); if (S && S.dock && Math.hypot(p.x - DOCK.x1, p.y - DOCK.y1 + 6) < 26) return { t: G.x.duesDay === G.day ? 'Talk to Captain Brask' : 'Meet the supply ship', fn: shipTalk };
+  return null;
+}
+function townContext() {
+  const p = G.p; if (!townOut() || TOWNOFF) return null; const t = nearest(TOWN, p.x, p.y, 12, o => [o.x, o.y]); if (!t) return null;
+  return { t: `Talk to ${t.name}`, fn: () => { t.to = null; t.wt = 4; t.li = ((t.li ?? -1) + 1) % t.lines.length; say(t.name, t.role, t.lines[t.li], [['See you around', null]], OUTFIT[t.spr] ? OUTFIT[t.spr][0] : t.spr); } };
+}
+function townDraw(L) { if (!townOut() || TOWNOFF) return; for (const t of TOWN) if (vis(t.x, t.y)) L.push([t.y, () => drawPerson(t, t.spr, t.x, t.y)]); }
+// ---- ships at sea and the ship at the dock ----
+const seaShips = () => after() ? [0, 1, 2].map(k => { const sp = 7 + k * 2.5, W = 900, u = (time * sp + k * 330) % W, f = k % 2 ? -1 : 1; return { x: DOCK.x0 + (f > 0 ? u - W / 2 : W / 2 - u), y: DOCK.y1 + 95 + k * 62, f }; }).filter(s => tAt(s.x, s.y) <= 1 && tAt(s.x + s.f * 20, s.y) <= 1) : [];
+function afterDraw(L) {
+  if (G.p.layer) return; if (!iced()) for (const s of seaShips()) if (vis(s.x, s.y, 40)) L.push([s.y, () => drawBoat(s.x, s.y, 'sail', s.f, null)]);
+  const S = supplyShip(); if (S && vis(S.x, S.y, 80)) L.push([S.y + 100, () => { at('x_ship', S.x, S.y + Math.round(Math.sin(time * 2))); if (S.dock && G.x.duesDay !== G.day && !coopGuest()) at('b_coin', DOCK.x1 - 6, DOCK.y1 - 34 - Math.floor(time * 2) % 2); }]);
+  const st = G.x.harb || {}; if (BRK) for (const b of HB) if (b.id === BRK.id && vis(b.x, b.y, 40)) L.push([1e6, () => { const k = Math.max(0, BRK.hp / BRK.max), x = Math.round(b.x), y = Math.round(b.y - b.h - 34); ctx.fillStyle = '#2b2a33'; ctx.fillRect(x - 13, y, 26, 4); ctx.fillStyle = k > .4 ? '#9cc47f' : '#e5484d'; ctx.fillRect(x - 12, y + 1, Math.round(24 * k), 2); }]);
+}
+function afterLights(l, fl) { if (!iced()) for (const s of seaShips()) if (Math.abs(s.x - G.p.x) < 300 && Math.abs(s.y - G.p.y) < 260) l.push([s.x, s.y - 8, 20 + fl, 'warm']); }
+// ---- lamp breakers: every third night the sea sends something for the harbor ----
+var BRK = null, BRKT = null;
+function breakNight() {
+  BRK = BRKT = null; if (!after() || G.x.night === 'final' || G.day % 3 || coopGuest() || G.visit) return; const x = G.x;
+  const st = x.harb || {}, built = HB.filter(b => st[b.id] === 1); if (built.length) BRKT = { g: G, t: 9, b: pickOne(built) };
+}
+function breakStart(b) {
+  const n = Math.min(10, 3 + (harborN() / 2 | 0) + (G.day / 10 | 0)), zs = []; for (let i = 0; i < 200 && zs.length < n; i++) { const X = b.x + (rand() - .5) * 220, Y = Math.max(b.y, DOCK.y0) + 40 + rand() * 110; if (tAt(X, Y) > 1 && !iced()) continue; const z = addZombie(zs.length === 0 && G.day >= 8 ? 'breaker' : pickOne(['sailor', 'drowned', 'sailor', 'shield']), X, Y, false, 0, true); z.home = { x: b.x + (rand() - .5) * b.w * .8, y: b.y + 8 + rand() * 6 }; z.brk = 1; zs.push(z); }
+  const hp = harborHas('bell') ? 220 : 150; BRK = { id: b.id, hp, max: hp, zs, g: G }; banner('Lamp breakers!', `They have come out of the sea for the harbor: ${b.n}. The red arrow shows where.`); G.x.bannerT = 5; if (harborHas('bell')) { BELLT = 0; ringBell(); } else sfx(110, .9, 'sawtooth', .06, -40);
+}
+function breakTick(dt) {
+  if (BRKT) { if (BRKT.g !== G || G.phase !== 'night') BRKT = null; else if ((BRKT.t -= dt) <= 0) { const q = BRKT.b; BRKT = null; if (harborHas(q.id)) breakStart(q); } }
+  if (!BRK) return; if (BRK.g !== G) { BRK = null; return; } if (G.phase !== 'night') { const b = HB.find(q => q.id === BRK.id); BRK = null; toast(`The sun came up in time. ${b.n} is still standing`); return; } const b = HB.find(q => q.id === BRK.id), zs = alive(BRK.zs); if (!zs.length) { BRK = null; const g = gain({ coins: 15 + harborN() * 4, token: 2 }); gainXP(25); banner('The harbor stands', g); jingle(); return; }
+  for (const z of zs) if (Math.hypot(z.x - z.home.x, z.y - z.home.y) < 10 || xBlock(z.x, z.y - 6)) { BRK.hp -= dt * (z.type === 'breaker' ? 1.5 : .35); if (rand() < dt * 1.2) { burst(b.x + (rand() - .5) * b.w * .7, b.y - 10, '#e8a865', 3, 30); if (Math.hypot(G.p.x - b.x, G.p.y - b.y) < 200) sfx(120, .1, 'square', .04, -40); } }
+  if (BRK.hp <= 0) { G.x.harb[b.id] = 2; TOWNKEY = ''; for (const z of zs) { z.home = null; } BRK = null; banner(`${b.n} is smashed`, 'Repairing it costs a fifth of the price. Now they are walking to your camp.'); G.shake = .3; sfx(60, .8, 'sawtooth', .08, -20); autosave(); }
+}
+function harborTop() { if (G.p.layer || G.build) return; if (BRK) { const b = HB.find(q => q.id === BRK.id); edgeArrow(b.x, b.y - b.h - 10, '#ff5a4a', true); } }
+// ---- the signal fire can be lit again, for a different ending ----
+function relight() {
+  if (coopGuest()) return { t: 'The signal fire', fn: () => toast('It burns for the ships now') }; if (G.x.final && !G.x.won) return null; if (G.phase !== 'day' || G.t > G.dayLen - 20) return { t: 'The signal fire', fn: () => toast('It burns for the ships now') };
+  const n = Object.keys(G.x.ends || {}).length, e = TALE.w();
+  return { t: e === 'join' ? 'Call the ship again' : 'The signal fire', fn: () => say('The signal fire', `Endings seen: ${Math.max(1, n)} of 3`, e === 'join' ? 'You could light it properly this time. She would come, and so would the last night. You would get to choose again.' : 'It burns low, for the ships. You could build it up like that first time. The last night would come back, and so would the choice at the end of it.', [[`Light it like the first time (${costTxt(SIGNAL_COST)})`, () => { if (!has(SIGNAL_COST)) return toast(`You need ${costTxt(SIGNAL_COST)}`); pay(SIGNAL_COST); const x = G.x; x.wonWas = x.won || x.wonWas; x.won = 0; x.fin = 0; x.finPick = 0; x.final = 1; x.nightPick = 'final'; x.aftSeen = 0; G.t = Math.max(G.t, G.dayLen - 8); banner('The signal fire burns!', 'Every dead thing on the sea saw that. Again.'); sfx(90, .8, 'sawtooth', .06, -30); G.shake = .4; autosave(); }], ['Leave it as it is', null]], 'survivor') };
+}
+function endSeen(pick) { const x = G.x; x.ends = x.ends || {}; const first = !x.ends[pick]; x.ends[pick] = 1; x.final = 0; if (first && Object.keys(x.ends).length === 3) { G.p.max += 2; G.p.hp = G.p.max; setTimeout(() => G && toast('You have seen all three endings: +2 max hearts'), 3000); } }
+function afterTick(dt) {
+  townTick(dt); harborFree(G.p); if (coopGuest() || G.visit) return; breakTick(dt); const x = G.x;
+  if (x.won && !x.ship && (x.final || x.fin)) { x.final = x.fin = 0; if (x.nightPick === 'final') x.nightPick = null; } // the last night happens once, also in older saves
+  if (x.won && !x.aftSeen && !x.ship && $('win').hidden && calm()) return afterStart();
+  if (after() && supplyShip() && x.shipDay !== G.day) { x.shipDay = G.day; toast('A ship\'s horn: the supply ship is coming in to the dock'); sfx(140, 1.2, 'triangle', .06, -6); }
+  if (!x.harbTold && G.phase === 'day' && G.day >= 2 && G.t > 6 && calm() && $('coach').hidden && Math.hypot(G.p.x - FIRE.x, G.p.y - FIRE.y) < 400) { x.harbTold = 1; pages('The old harbor', 'You can see it from the gate, in the early light', ['South of camp, next to the dock, there are eight ruins. An inn, a boatyard, a bell with no tower. Somebody lived here, and somebody kept a light.', 'Coins could bring it back, one building at a time. Each one that stands again helps the camp for good. Look for "Harbor" on the job board.'], 'survivor', () => autosave()); }
+}
+XT.after = { on: after, ship: supplyShip, talk: shipTalk, stores: openStores, town: () => { townBuild(); return TOWN; }, breakStart: id => breakStart(HB.find(b => b.id === id)), brk: () => BRK, tick: breakTick, relight, start: afterStart, night: breakNight, seen: endSeen };
+
+// ---- x_zn_coopstory.js ----
+// ================= co-op: your friend sees the story too =================
+// The host sends small numbers and short keys, never text to show. The guest looks everything up in its own copy of the story.
+const ENDK = ['', 'leave', 'stay', 'join'], EVK = ['wreck', 'flare', 'scout', 'raid'], SPRK = Object.keys(ROLES).map(r => ROLES[r].spr).concat(['trader', 'hurt', 'elder', 'survivor', 'minnow']);
+const i16 = (v, hi) => Math.round(num(v, 0, hi));
+function storySend(o) {
+  const x = G.x, bits = (list, f) => list.reduce((a, k, i) => a | (f(k) ? 1 << i : 0), 0);
+  o.s = [bits(ISLES, s => x.beacons[ISLES.indexOf(s)]), x.templeOpen ? 1 : 0, x.templeDone || 0, x.fin ? 1 : 0, Math.max(0, ENDK.indexOf(x.ending || '')), x.won ? 1 : 0, x.wonWas ? 1 : 0, HB.map(b => (x.harb || {})[b.id] || 0).join(''), bits(CHAPO, k => (x.logs || {})[k]), x.signal ? 1 : 0, bits(PRIZES, q => prize(q.id)), x.vtale || 0, x.final ? 1 : 0, tagsOf().length];
+  o.v = dayN().filter(e => !e.st && e.k !== 'raid').slice(0, 5).map(e => [e.id, EVK.indexOf(e.k), Math.round(e.x), Math.round(e.y), e.seen ? 1 : 0, Math.round(e.t || 0)]);
+  o.q = o.n2 = o.hz = o.ob = []; o.k = null; // every message says everything: a room keeps old values that are left out
+  if (!REM) return; const nr = q => Math.abs(q.x - REM.x) < 280 && Math.abs(q.y - REM.y) < 220;
+  const P = []; meetSend(P, o); for (const e of dayN()) if (e.live && !e.st) P.push([e.live, ROLES[e.live.role].spr]); const q = x.qst; if (q && !q.aboard) P.push([q, ROLES[q.role]?.spr || 'farmer']); o.q = P.filter(([h]) => nr(h)).slice(0, 4).map(([h, spr]) => [Math.max(0, SPRK.indexOf(spr)), Math.round(h.x), Math.round(h.y), Math.ceil(h.hp), h.max, h.face, h.fid || (h.fid = ++COOP.nid)]);
+  if (q) o.k = [Math.round(q.st ? q.to[0] : q.x), Math.round(q.st ? q.to[1] : q.y)];
+  o.n2 = G.npcs.filter(nr).slice(0, 7).map(n => [n.nid || (n.nid = ++COOP.nid), Math.max(0, SPRK.indexOf(n.spr)), Math.round(n.x), Math.round(n.y), n.kind === 'recruit' ? 1 : 0, cleanName(n.name), n.cid || 0]);
+  const hz = HAZ.filter(h => h.layer === REM.layer && nr(h)).slice(0, 10).map(h => [h.hid || (h.hid = ++COOP.nid), Math.round(h.x), Math.round(h.y), h.r, Math.round(h.dur * 10), Math.round(h.t * 10), h.dmg]); o.hz = hz;
+  const ob = ORBS.filter(b => b.layer === REM.layer && nr(b)).slice(0, 8).map(b => [Math.round(b.x), Math.round(b.y)]); o.ob = ob;
+}
+// a room message may hold 4 KB. When the island is busy, the longest lists lose their last (furthest, least hurt) entries first
+const COOPMAX = 3900, sizeOf = s => /[^\x00-\x7f]/.test(s) ? new TextEncoder().encode(s).length : s.length;
+const FITS = [['z', 10], ['wl', 10], ['an', 4], ['m', 4], ['n2', 3], ['hz', 4], ['ob', 3], ['wk', 2], ['ev', 12]];
+function coopFit(o) {
+  let n = sizeOf(JSON.stringify(o)); if (n <= COOPMAX) return o;
+  for (const floor of [1, 0]) for (let i = 0; i < 40 && n > COOPMAX; i++) {
+    let best = null, bl = 0; for (const [k, min] of FITS) { const a = o[k]; if (!Array.isArray(a) || a.length <= (floor ? min : k === 'ev' ? 12 : 0)) continue; const l = JSON.stringify(a).length; if (l > bl) { bl = l; best = k; } }
+    if (!best) break; const a = o[best], m = Math.floor(a.length * .75); o[best] = best === 'ev' ? a.slice(-Math.max(12, m)) : a.slice(0, m); n = sizeOf(JSON.stringify(o));
+  }
+  return o;
+}
+// a message from the other game: numbers stay in range, words stay short
+const evClean = e => e.slice(0, 12).map((v, i) => typeof v === 'number' ? num(v, i ? -1e7 : 0, i ? 1e7 : 1e12) : typeof v === 'string' ? (Math.abs(+v) === Infinity ? '' : v.slice(0, 40)) : v);
+const own = (T, k) => typeof k === 'string' && Object.hasOwn(T, k) ? T[k] : null, onMap = (x, y) => typeof x === 'number' && typeof y === 'number' && x > 0 && y > 0 && x < WW && y < WH;
+const zFlags = z => (z.boss ? 1 : 0) | (z.elite ? 2 : 0) | (z.sc < 1 ? 4 : 0) | (z.asleep ? 8 : 0) | (z.scout ? 16 : 0);
+function zFlagsIn(z, a) { const f = i16(a[8], 31); z.boss = !!(f & 1); z.elite = f & 2 ? 1 : 0; z.sc = f & 4 ? .62 : 0; z.asleep = f & 8 ? 1 : 0; z.scout = f & 16 ? 1 : 0; z.crew = a[9] ? Math.min(CREW.length - 1, i16(a[9], 99) - 1) : null; }
+var GQ = [], GEV = [], GK = null, GHZ = new Set(), GDAY = 0;
+function storyMirror(pr) {
+  if (GDAY !== G.day) { if (GDAY && G.day === GDAY + 1) for (const n of G.nodes) if (n.hp <= 0 && !PERMA[n.k] && rand() < .6) n.hp = n.max; GDAY = G.day; } // berries and grass grow back for a friend too
+  const x = G.x, s = pr.s; x.boss = G.zs.find(z => z.boss && z.hp > 0) || null;
+  if (Array.isArray(s)) { const b = i16(s[0], 255); x.beacons = {}; for (let i = 1; i < ISLES.length; i++) if (b & (1 << i)) x.beacons[i] = 1; x.templeOpen = s[1] ? 1 : 0; x.templeDone = i16(s[2], 2); x.fin = s[3] ? 1 : 0; x.ending = ENDK[i16(s[4], 3)] || 0; x.won = s[5] ? 1 : 0; x.wonWas = s[6] ? 1 : 0; const h = String(s[7] || ''); x.harb = {}; HB.forEach((q, i) => { const v = i16(h[i], 2); if (v) x.harb[q.id] = v; });
+    const l = i16(s[8], 63); x.logs = x.logs || {}; CHAPO.forEach((k, i) => { if (l & (1 << i)) x.logs[k] = 1; }); x.signal = s[9] ? 1 : 0; const z = i16(s[10], 1023); x.prize = {}; PRIZES.forEach((q, i) => { if (z & (1 << i)) x.prize[q.id] = 1; }); x.vtale = i16(s[11], VTALE.length); x.final = s[12] ? 1 : 0; const n = i16(s[13], CREW.length); if (tagsOf().length !== n) x.tags = Array.from({ length: n }, () => G.day); x.aftSeen = 1; }
+  if (Array.isArray(pr.v)) { const D = x.dev && x.dev.d === G.day ? x.dev : (x.dev = { d: G.day, plan: [], ev: [] }), old = D.ev; D.ev = pr.v.filter(Array.isArray).slice(0, 5).map(a => ({ id: i16(a[0], 1e6), k: EVK[i16(a[1], 3)], x: num(a[2], 0, WW), y: num(a[3], 0, WH), seen: a[4] ? 1 : 0, t: num(a[5], 0, 200), st: old.find(e => e.id === +a[0])?.mine ? 1 : 0, mine: old.find(e => e.id === +a[0])?.mine })); }
+  GQ = Array.isArray(pr.q) ? pr.q.filter(Array.isArray).slice(0, 4).map(a => { const id = i16(a[6], 1e9), o = GQ.find(q => q.id === id && Math.hypot(q.x - num(a[1], 0, WW), q.y - num(a[2], 0, WH)) < 120) || { id, x: num(a[1], 0, WW), y: num(a[2], 0, WH) }; o.tx = num(a[1], 0, WW); o.ty = num(a[2], 0, WH); o.spr = SPRK[i16(a[0], SPRK.length - 1)]; o.hp = num(a[3], 0, 99); o.max = num(a[4], 1, 99, 10); o.face = a[5] < 0 ? -1 : 1; return o; }) : [];
+  GK = Array.isArray(pr.k) ? [num(pr.k[0], 0, WW), num(pr.k[1], 0, WH)] : null;
+  if (Array.isArray(pr.n2)) G.npcs = pr.n2.filter(Array.isArray).slice(0, 7).map(a => { const id = i16(a[0], 1e9), o = G.npcs.find(n => n.nid === id) || {}, cid = own(PPL, a[6]) ? a[6] : 0; return Object.assign(o, { nid: id, kind: 'friend', rec: a[4] ? 1 : 0, spr: SPRK[i16(a[1], SPRK.length - 1)], x: num(a[2], 0, WW), y: num(a[3], 0, WH), name: cid ? PPL[cid].n : cleanName(a[5]), cid, face: o.face || 1, wa: -1, wt: 1e9 }); });
+  if (Array.isArray(pr.hz)) for (const a of pr.hz.slice(0, 10)) { if (!Array.isArray(a) || GHZ.has(+a[0])) continue; if (GHZ.size > 200) GHZ = new Set([...GHZ].slice(-60)); GHZ.add(+a[0]); HAZ.push({ x: num(a[1], 0, WW), y: num(a[2], 0, WH), r: num(a[3], 4, 60), dur: num(a[4], 1, 60) / 10, t: num(a[5], 0, 60) / 10, layer: G.p.layer, dmg: num(a[6], 0, 3) }); }
+  ORBS = Array.isArray(pr.ob) ? pr.ob.filter(Array.isArray).slice(0, 8).map(a => ({ x: num(a[0], 0, WW), y: num(a[1], 0, WH), t: 0, a: 0, layer: G.p.layer, ghost: 1 })) : [];
+  if (Array.isArray(pr.m)) pr.m.filter(Array.isArray).forEach((a, i) => { const m = G.members[i]; if (m) { m.cid = own(PPL, a[5]) ? a[5] : 0; m.name = m.cid ? PPL[m.cid].n : cleanName(a[6]); } });
+}
+function friendsMove(dt) { const k = Math.min(1, dt * 12); for (const o of GQ) { const mx = o.tx - o.x; o.x += mx * k; o.y += (o.ty - o.y) * k; o.moving = Math.abs(mx) + Math.abs(o.ty - o.y) > .3 ? (o.moving || 0) + dt : 0; } }
+const friendsDraw = L => { if (coopGuest()) for (const o of GQ) if (vis(o.x, o.y)) L.push([o.y, () => { drawPerson(o, o.spr, o.x, o.y); lifeBar(o); }]); };
+const friendsTop = () => { if (coopGuest() && GK && !G.p.layer && !G.build) edgeArrow(GK[0], GK[1] - 10, '#ff8fd0', true); };
+// what a guest can say to the people of the island
+function friendTalk(n) {
+  const P = PPL[n.cid]; if (n.rec) return say(n.name, P ? 'Looking for a camp' : 'Wants to join', `"${P ? P.line : 'Is there room by your fire?'}"`, [['Come to the camp with us', () => { evPush('nv', n.nid); toast(`You wave ${n.name} over`); }], ['Not now', null]], n.spr);
+  say(n.name, 'Islander', n.spr === 'trader' ? '"I keep one ledger, and your friend\'s name is on it. Send them over."' : '"Your friend and I have some business. Tell them I am still waiting."', [['I will', null]], n.spr);
+}
+// a friend can hunt, but the herd and the troughs belong to the host: no food lost, no eggs taken twice
+function guestFarm() {
+  const p = G.p; if (G.zs.some(z => !z.layer && z.hp > 0 && !z.asleep && Math.hypot(z.x - p.x, z.y - p.y) < 30)) return null;
+  const w = nearest(WILD, p.x, p.y, 17, o => [o.x, o.y], o => o.mode === 'wild'); if (w) return { t: `Hunt the ${kidOr(w)}`, fn: attack };
+  return penAt(p.x, p.y + 4, 20) || farmBuildContext(p) ? { t: 'This farm is your friend\'s', fn: () => toast('Your friend looks after this farm. You can hunt, and guard it at night') } : null;
+}
+// what works on a friend's island. Anything that would be paid for here and lost at home is left to the host
+const HOSTS = (t, d) => ({ t, fn: () => toast(d) });
+function guestHere() {
+  const p = G.p; if (p.layer !== 0 || p.boat) return null; const at2 = (o, r) => o && Math.hypot(p.x - o.x, p.y - o.y - 3) < r;
+  for (let i = 1; i < ISLES.length; i++) if (at2(ISLES[i].bc, 16)) return G.x.beacons[i] ? HOSTS(`${ISLES[i].name} beacon: lit`, PERK[ISLES[i].kind]) : HOSTS('The beacon is dark', 'Your friend has to light this one. Stand with them when they do');
+  const c = dogContext() || guestFarm() || cookContext(); if (c) return c;
+  if (at2(BOARD, 13)) return HOSTS('Job board', 'These jobs are for your friend. Yours are waiting at home');
+  if (at2(STASH, 13)) return HOSTS('Camp stash', 'This is your friend\'s stash. Yours is waiting at home');
+  if (at2(WORK, 17)) return HOSTS('Workshop', 'Work on your weapons at your own camp, so the upgrade stays yours');
+  if (at2(PYRE, 16) && !G.x.won && (litCount() > 0 || G.x.signal)) return HOSTS('The signal fire', 'Your friend lights this one. Be here when they do');
+  return null;
+}
+function guestMember(m) { const P = PPL[m.cid]; say(m.name, ROLES[m.role].d.split(':')[0] + ' · ' + crDoing(m), P ? P.s[(G.day + m.name.length) % P.s.length] : 'You are the captain\'s friend. Good. They could use one.', [['Take care', null]], ROLES[m.role].spr); }
+// story moments: the host sends the key, both games tell it
+function storyTell(k, ...a) { evPush('st', k, ...a); }
+function storyApply(e) {
+  const t = e[1], host = COOP.role === 'host';
+  if (!host && t === 'st') { const k = e[2], a = e[3];
+    if (k === 'beacon' && own(CHAP, a)) { const n = Math.max(1, litCount()); tellSoon(n >= 6 ? 'The Mother of Lanterns' : 'A letter, tied to the beacon', 'It wasn\'t there a moment ago', [CHAP[a].end, `"${LETTERS[Math.min(6, n)]}"`], 'mask'); }
+    if (k === 'fin') tellSoon('The Mother of Lanterns', 'She stands on the beach', ['She is smaller than you expected. The lantern in her hand lights nothing around it. Your friend is talking to her. She is listening.'], 'mask');
+    if (k === 'end' && own(ENDS_, a)) tellSoon(ENDS_[a][0], 'How it ended', ENDS_[a][1], a === 'join' ? 'mask' : 'survivor');
+    if (k === 'built') { const b = HB.find(q => q.id === a); if (b) banner(`${b.n} rebuilt`, b.d); }
+    if (k === 'full') toast(`No free bed for ${a ? cleanName(a) : 'them'}. The camp needs another tent`);
+    return true; }
+  if (!host) return false;
+  if (t === 'nv') { const n = G.npcs.find(q => q.nid === +e[2]); if (n && n.kind === 'recruit' && beds() <= G.members.length) storyTell('full', cleanName(n.name)); else if (n && n.kind === 'recruit') { G.npcs.splice(G.npcs.indexOf(n), 1); if (n.cid) pOf(n.cid).in = 1; G.members.push({ name: n.name, role: n.role, cid: n.cid, x: n.x, y: n.y, hp: 4, max: 4, cd: 0, face: 1, infected: n.infected, tx: FIRE.x, ty: FIRE.y, wt: 0, lv: 1, xp: 0 }); toast(`${n.name} joins your camp, thanks to your friend`); jingle(); autosave(); } return true; }
+  if (t === 'dw') { const E = dayN().find(q => q.id === +e[2] && q.k === 'wreck' && !q.st); if (E) { E.st = 1; toast('Your friend searched the lifeboat'); } return true; }
+  if (t === 'hb') { const b = HB.find(q => q.id === e[2]); if (b && harborSt()[b.id] !== 1) { toast(`Your friend paid for it: ${b.n}`); harborBuilt(b, harborSt()[b.id] === 2); } return true; }
+  if (t === 'lg') { const k = CHAPO.includes(e[2]) ? e[2] : null; if (k && !logs()[k]) { logs()[k] = 1; toast('Your friend read a keeper\'s log. It is in your journal'); } return true; }
+  if (t === 'lp') { if (G.x.templeDone === 1 && REM && REM.layer === 1 && Math.hypot(REM.x - TEMP.cx, REM.y - TEMP.cy) < 40) { G.x.templeDone = 2; banner('The cold lamp goes out', 'Your friend broke it. Far away, the Mother of Lanterns stumbles.'); jingle(); autosave(); } return true; }
+  return false;
+}
+XT.coopStory = { send: () => { const o = {}; storySend(o); return o; }, mirror: storyMirror, apply: storyApply, gq: () => GQ, npcs: () => G.npcs, fit: coopFit, home: () => homeSave(), live: () => COOP.named && COOP.named.peers().find(q => q.isMe)?.presence, push: (...a) => evPush(...a), rem: () => REM, haz: () => HAZ };
+
+// ---- x_zo_caves.js ----
+// ================= what lives in the caves: spiders, bats, glow slimes, lost miners, geodes, and a Brood Mother in every den =================
+Object.assign(ZT, { lurker: { hp: 3, spd: 26, dmg: 1, coin: 3 }, gloombat: { hp: 1, spd: 40, dmg: 1, coin: 1 }, glowslime: { hp: 4, spd: 17, dmg: 1, coin: 2 }, miner: { hp: 5, spd: 13, dmg: 1, coin: 4 }, geode: { hp: 15, spd: 9, dmg: 2, coin: 10 }, brood: { hp: 34, spd: 15, dmg: 2, coin: 40 } });
+Object.assign(ZNAME, { lurker: 'cave spiders', gloombat: 'gloom bats', glowslime: 'glow slimes', miner: 'lost miners', geode: 'geodes' }); BOSSN.brood = 'The Brood Mother';
+Object.assign(CAST, { lurker: 1, gloombat: 1, glowslime: 1, miner: 1, geode: 1, brood: 1 });
+Object.assign(FXD, { lurker: 'shade', brood: 'shade', gloombat: 'goo', glowslime: 'water', miner: 'dirt', geode: 'ice' }); FXGONE.glowslime = FXGONE.geode = 1;
+const CAVEM = { lurker: 1, gloombat: 1, glowslime: 1, miner: 1, geode: 1, brood: 1 };
+var WEBS = [], DENS = [], CAVT = 6, CAVD = 0;
+// ---- dens: one under each island, a round room full of silk ----
+function denGen() {
+  DENS = []; ISLES.forEach((s, i) => { const bx = (i ? s.x : FIRE.x) / CS, by = (i ? s.y : FIRE.y) / CS; let P = null;
+    for (let k = 0; k < 500 && !P; k++) { const a = hash(k + i * 77, 31) * 6.283, d = 95 + (k % 25) * 5, tx = Math.round((bx + Math.cos(a) * d) / CT), ty = Math.round((by + Math.sin(a) * d) / CT); if (tx < 12 || ty < 12 || tx > CW - 13 || ty > CH - 13) continue; if (TEMP && Math.abs(tx - TEMP.tx) < 26 && Math.abs(ty - TEMP.ty) < 22) continue; P = [tx, ty]; }
+    if (!P) return; const [tx, ty] = P; for (let v = -7; v <= 7; v++) for (let u = -9; u <= 9; u++) if (u * u / 81 + v * v / 49 < 1 + hash(tx + u, ty + v) * .12) { const n = (ty + v) * CW + tx + u; CAVE[n] = CAVE0[n] = 0; }
+    DENS.push({ i, x: tx * CT + 4, y: ty * CT + 4, eggs: [0, 1, 2, 3, 4, 5, 6].map(k => [Math.round(Math.cos(k * .9 + i) * 48), Math.round(Math.sin(k * .9 + i) * 34)]) }); });
+}
+const denSt = () => (G.x.dens = G.x.dens || {});
+const denAlive = d => { const t = denSt()[d.i]; return !t || G.day - t >= 10; };
+function denTick() {
+  const p = G.p; for (const d of DENS) { if (d.z && !G.zs.includes(d.z)) { if (G.x.boss === d.z) G.x.boss = null; d.z = null; } const D = p.layer ? Math.hypot(p.x - d.x, p.y - d.y) : 1e9, near = D < 95 || REM && COOP.role === 'host' && REM.layer && Math.hypot(REM.x - d.x, REM.y - d.y) < 95;
+    if (!d.z && near && denAlive(d) && !(G.x.boss && G.x.boss.hp > 0)) { const z = d.z = addZombie('brood', d.x, d.y - 6, false, 1, false); z.boss = true; z.trial = 1; z.kbm = .15; z.hp = z.max = 40 + G.day * 8; z.dmg = G.day < 5 ? 1 : 2; z.den = d.i; z.cd = 2; d.open = 0; G.x.boss = z; z.leap = 4; z.spit = 2.6; banner('The Brood Mother', 'The whole wall was a spider. Watch the eggs.'); G.x.bannerT = 1.6; G.shake = .3; sfx(70, .8, 'sawtooth', .07, -20); }
+    if (d.z && d.z.hp > 0) { const k = d.z.hp / d.z.max, want = k < .3 ? 6 : k < .6 ? 4 : k < .85 ? 2 : 0; while ((d.open || 0) < want) { const [ex, ey] = d.eggs[d.open++]; burst(d.x + ex, d.y + ey - 3, '#e9e4f0', 10, 25); const z = addZombie('lurker', d.x + ex, d.y + ey, false, 1, false); z.sc = .62; z.hp = z.max = Math.max(1, Math.round(z.hp * .4)); z.cv = 1; z.pack = time; }
+      if (!near && D > 420 && !G.x.dead) { G.zs = G.zs.filter(z => z !== d.z); if (G.x.boss === d.z) G.x.boss = null; d.z = null; } }
+    }
+}
+function denDown(z) { const d = DENS.find(q => q.i === z.den); if (!d) return; d.z = null; denSt()[d.i] = G.day; const g = gain({ coins: 30 + G.day * 4, heartfruit: 1, token: 3, fiber: 8 }); gainXP(40); setTimeout(() => G && banner('The den falls silent', `Wrapped in the silk: ${g}`), 900); autosave(); }
+// ---- groups wander in from the dark, never where you can see them ----
+function caveSpots(p, lo, hi) { // tiles you could walk to from here, by path length
+  const sx = Math.floor(p.x / CT), sy = Math.floor(p.y / CT), seen = new Map([[sy * CW + sx, 0]]), q = [[sx, sy]], out = [];
+  for (let h = 0; h < q.length && h < 1600; h++) { const [x, y] = q[h], d = seen.get(y * CW + x); if (d > hi) continue; if (d >= lo && Math.hypot(x - sx, y - sy) >= 10) out.push([x * CT + 4, y * CT + 5]); for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = (y + v) * CW + x + u; if (!seen.has(n) && cAt(x + u, y + v) === 0) { seen.set(n, d + 1); q.push([x + u, y + v]); } } }
+  return out;
+}
+function caveSpawn(p, force) {
+  const S0 = caveSpots(p, 12, 34), d = G.day, r = rand(); let k = force || (d < 3 && r < .35 ? 'drowned' : d >= 3 && r < .2 ? 'miner' : d >= 2 && r < .48 ? 'lurker' : r < .72 ? 'gloombat' : r < .9 ? 'glowslime' : 'drowned');
+  if (!S0.length && k !== 'gloombat') { if (d < 2 && !force) return 0; k = 'miner'; } // you dug yourself in: only something that digs can find you
+  let s = pickOne(S0); if (!s) for (let i = 0; i < 60 && !s; i++) { const a = rand() * 6.28, x = p.x + Math.cos(a) * 105, y = p.y + Math.sin(a) * 105; if (x > 16 && y > 16 && x < CW * CT - 16 && y < CH * CT - 16 && !cSolidPx(x, y)) s = [x, y]; } if (!s) return 0;
+  const n = { miner: 1, lurker: 1 + (d > 4) + (d > 9), gloombat: Math.min(6, 2 + (d > 2) + (d / 4 | 0)), glowslime: 1 + (d > 6), drowned: 2 }[k] || 1;
+  for (let i = 0; i < n; i++) { const z = addZombie(k, s[0] + (rand() - .5) * 5, s[1] + (rand() - .5) * 5, false, 1, false); z.cv = 1; z.max = z.hp; }
+  if (k === 'gloombat') sfx(1800, .25, 'sine', .02, 500); return n;
+}
+function caveTick(dt) {
+  if (coopGuest() || G.visit || G.x.dead) return; const p = G.p, who = [p, ...coopHumans()].filter(h => h.layer === 1);
+  if ((CAVD -= dt) <= 0) { CAVD = 1; G.zs = G.zs.filter(z => !z.cv || who.some(h => Math.hypot(z.x - h.x, z.y - h.y) < 340)); }
+  geodeTick(); denTick(); if (!who.length) { CAVT = Math.max(CAVT, 5); return; }
+  CAVT -= dt * (G.phase === 'night' ? 1.5 : 1); if (CAVT > 0) return; const h = pickOne(who); if (wkHold(h.x, h.y)) { CAVT = 5; return; } CAVT = (G.day < 3 ? 17 : G.day < 6 ? 12 : 9) + rand() * 8;
+  if (TEMP && Math.hypot(h.x - TEMP.cx, h.y - TEMP.cy) < 120 || G.zs.some(z => z.boss && z.hp > 0 && z.layer === 1 && Math.hypot(z.x - h.x, z.y - h.y) < 200)) return;
+  if (G.zs.filter(z => z.layer === 1 && z.type !== 'geode' && Math.hypot(z.x - h.x, z.y - h.y) < 210).length < 4 + Math.min(5, G.day / 3 | 0)) caveSpawn(h);
+}
+// geodes sleep all over the caves and look like gem rock until you come close
+function geodeGen(rnd) { for (let i = 0, n = 0; i < 4000 && n < 48; i++) { const tx = 3 + rnd() * (CW - 6) | 0, ty = 3 + rnd() * (CH - 6) | 0; if (wkHold(tx * CT, ty * CT) || cAt(tx, ty) || cAt(tx + 1, ty) || cAt(tx - 1, ty) || cAt(tx, ty - 1) || TEMP && Math.abs(tx - TEMP.tx) < 16 && Math.abs(ty - TEMP.ty) < 12 || DENS.some(d => Math.hypot(d.x - tx * CT, d.y - ty * CT) < 90)) continue; const z = addZombie('geode', tx * CT + 4, ty * CT + 6, true, 1); z.max = z.hp; z.asleep = 1; z.kbm = .15; z.gi = n++; } }
+// a geode you broke stays broken for ten days, also after loading a save
+var GEODAY = null; function geodeTick() { const k = G.day, x = G.x; if (GEODAY && GEODAY.g === G && GEODAY.k === k && GEODAY.x === x) return; GEODAY = { g: G, k, x }; const o = x.geos || {}; for (const i in o) if (k - o[i] >= 10) delete o[i]; G.zs = G.zs.filter(z => z.gi == null || !o[z.gi]); }
+// ---- how they move ----
+const cvMove = (z, vx, vy, fly) => { let nx = z.x + vx, ny = z.y + vy; if (!fly) { if (cSolidPx(nx, z.y)) nx = z.x; if (cSolidPx(nx, ny)) ny = z.y; } const ok = nx !== z.x || ny !== z.y; z.x = Math.max(12, Math.min(CW * CT - 12, nx)); z.y = Math.max(12, Math.min(CH * CT - 12, ny)); if (Math.abs(vx) > .02) z.face = vx > 0 ? 1 : -1; return ok; };
+const cvSees = (z, t) => { for (let i = 1; i < 8; i++) if (cSolidPx(z.x + (t.x - z.x) * i / 8, z.y + (t.y - z.y) * i / 8 - 2)) return false; return true; };
+function cvBite(z, tgt) { if (z.cd > 0) return; const p = G.p; if (tgt === p) { if (p.inv > 0) return; z.cd = z.type === 'brood' ? 1.8 : 1.2; zAttack(z, p, () => { if (G.relics.thorns) hurtZombie(z, 2, z.x - p.x, z.y - p.y, 5); hurtPlayer(z.dmg, z); }); } else if (tgt.remote) { z.cd = 1.2; coopBite(z); } else if (!(tgt.inv > 0)) { z.cd = 1.2; tgt.hp -= z.dmg; tgt.inv = 1; if (tgt.hp <= 0) humanLost(tgt); } }
+function caveAI(z, dt, humans) {
+  if (z.layer !== 1 || z.stun > 0) return false; let t = null, d = 190; for (const h of humans) { if ((h === G.p ? G.p.layer : h.layer || 0) !== 1) continue; const q = Math.hypot(h.x - z.x, h.y - z.y); if (q < (h === G.p ? d * armHush() : d)) { d = q; t = h; } }
+  const k = z.type, sl = (z.slowF || 1) * (z.numb > 0 ? .5 : 1); if (G.flare && G.flare.layer === 1 && k !== 'geode' && k !== 'brood' && Math.hypot(G.flare.x - z.x, G.flare.y - z.y) < 160) { t = null; const a = Math.atan2(G.flare.y - z.y, G.flare.x - z.x); cvMove(z, Math.cos(a) * z.spd * dt * sl, Math.sin(a) * z.spd * dt * sl, k === 'gloombat'); return true; }
+  const dx = t ? t.x - z.x : 0, dy = t ? t.y - z.y : 0;
+  if (k === 'geode') { if (z.asleep) { if (z.hp < z.max || d < 21) { z.asleep = 0; z.wake = .9; z.dmg = G.day < 4 ? 1 : 2; z.hp = Math.min(z.hp, z.max); G.shake = Math.max(G.shake, .15); burst(z.x, z.y - 6, '#8d8a99', 14, 35); sfx(80, .5, 'sawtooth', .06, -20); if (!G.x.geoSeen) { G.x.geoSeen = 1; toast('That was not a rock'); } } return true; } if (z.wake > 0) { z.wake -= dt; return true; } if (!t || d > 140) { if (z.hp >= z.max) z.asleep = 1; return !t; } return false; }
+  if (!t) { if ((z.wt -= dt) <= 0) { z.wa = rand() * 6.28; z.wt = 1.5 + rand() * 2; } if (!cvMove(z, Math.cos(z.wa) * z.spd * .35 * dt, Math.sin(z.wa) * z.spd * .35 * dt, k === 'gloombat')) z.wa += 2; return true; }
+  if (k === 'gloombat') { // loops around you, then swoops
+    z.sw = (z.sw ?? 1 + rand() * 1.5) - dt; z.ring = (z.ring ?? rand() * 6.28) + dt * 2.1; let gx = t.x + Math.cos(z.ring) * 36, gy = t.y + Math.sin(z.ring) * 27, sp = z.spd; if (z.sw < 0) { gx = t.x; gy = t.y; sp *= 1.7; if (z.sw < -1.3) z.sw = 1.2 + rand() * 1.6; }
+    const ex = gx - z.x, ey = gy - z.y, e = Math.hypot(ex, ey) || 1, f = Math.min(e, sp * dt * sl); cvMove(z, ex / e * f + Math.sin(time * 7 + z.wob) * .25, ey / e * f + Math.cos(time * 6 + z.wob) * .25, true); if (d < 8 && z.sw < 0) { cvBite(z, t); z.sw = 1.4 + rand(); } return true; }
+  if (k === 'lurker') { // runs in bursts, stops to listen, spits silk, bites and darts back
+    if (z.ret > 0) { z.ret -= dt; const s = z.spd * 2.1 * dt * sl; if (!cvMove(z, -dx / (d || 1) * s, -dy / (d || 1) * s)) z.ret = 0; return true; }
+    z.bt = (z.bt ?? rand()) - dt; if (z.bt <= 0) { z.go = !z.go; z.bt = z.go ? .45 + rand() * .4 : .35 + rand() * .5; if (!z.go && !(z.sc < 1) && d > 20 && d < 105 && rand() < .6 && cvSees(z, t)) { const a = Math.atan2(dy, dx); WEBS.push({ x: z.x, y: z.y - 5, vx: Math.cos(a) * 92, vy: Math.sin(a) * 92, t: 0, g: G }); v2play(z, 'lurker_attack'); sfx(900, .1, 'triangle', .03, -500); } }
+    if (z.go || d < 13) { const a = Math.atan2(dy, dx) + Math.sin(time * 3 + z.wob) * (d > 40 ? .6 : .15), s = z.spd * (z.go ? 2 : .7) * dt * sl; if (d > 6 && !cvMove(z, Math.cos(a) * s, Math.sin(a) * s)) { const b = a + (z.wob > 3 ? 1.3 : -1.3); cvMove(z, Math.cos(b) * s, Math.sin(b) * s); } } z.kx *= .8; z.ky *= .8; cvMove(z, z.kx * dt * 8, z.ky * dt * 8); if (d < 9) { const c = z.cd; cvBite(z, t); if (z.cd > c) later(.35, () => { if (z.hp > 0) z.ret = .5; }); } return true; }
+  if (k === 'glowslime') { z.hop2 = (z.hop2 ?? rand()) + dt * 1.6; const c = Math.sin(z.hop2 * 6.28), s = c > 0 ? z.spd * 2.2 * c * dt * sl : 0; cvMove(z, dx / (d || 1) * s + z.kx * dt * 9, dy / (d || 1) * s + z.ky * dt * 9); z.kx *= .82; z.ky *= .82; z.hy = Math.max(0, c) * 4; if (rand() < dt * 2.5) G.parts.push({ x: z.x + (rand() - .5) * 7, y: z.y - 1, vx: 0, vy: -6, life: .8, col: '#6fe0d8', layer: 1 }); if (d < 8) cvBite(z, t); return true; }
+  if (k === 'miner') { // walks straight at you, through the rock if it has to
+    if (z.dig > 0) { z.dig -= dt; if (z.dig <= 0 && z.dt) { const [tx, ty] = z.dt, i = ty * CW + tx; if (CAVE[i] && CAVE[i] !== 4) { CAVE[i] = 0; (G.x.mined = G.x.mined || []).push(i); if (d < 170) { fxMine(tx, ty, 1, true) || burst(tx * CT + 4, ty * CT + 4, '#8d8a99', 6, 25); sfx(200, .08, 'square', .04 * (1 - d / 190)); } } } return true; }
+    if (d > 7) { const s = z.spd * dt * sl, ux = dx / d, uy = dy / d; if (!cvMove(z, ux * s + z.kx * dt * 9, uy * s + z.ky * dt * 9) || cSolidPx(z.x + ux * 6, z.y + uy * 6)) { let tx = Math.floor((z.x + ux * 7) / CT), ty = Math.floor((z.y + uy * 7) / CT); if (!cAt(tx, ty)) { if (Math.abs(ux) > Math.abs(uy)) tx = Math.floor((z.x + Math.sign(ux) * 6) / CT), ty = Math.floor(z.y / CT); else ty = Math.floor((z.y + Math.sign(uy) * 6) / CT), tx = Math.floor(z.x / CT); } const T = cAt(tx, ty); if (T >= 1 && T <= 3) { z.dig = .8; z.dt = [tx, ty]; z._adx = ux; z._ady = uy; v2play(z, 'miner_attack'); } } z.kx *= .82; z.ky *= .82; } else cvBite(z, t); return true; }
+  if (k === 'brood') { z.leap = (z.leap ?? 2.5) - dt; z.spit = (z.spit ?? 1.5) - dt; const mad = z.hp < z.max * .4;
+    if (z.spit <= 0 && d > 30) { z.spit = mad ? 1.8 : 2.8; for (let i = -1; i <= 1; i++) { const a = Math.atan2(dy, dx) + i * .3; WEBS.push({ x: z.x, y: z.y - 9, vx: Math.cos(a) * 80, vy: Math.sin(a) * 80, t: 0, g: G }); } v2play(z, 'brood_attack'); }
+    if (z.air > 0) { z.air -= dt; const q = 1 - Math.max(0, z.air) / .6; z.x = z.lx0 + (z.lx1 - z.lx0) * q; z.y = z.ly0 + (z.ly1 - z.ly0) * q; z.hy = Math.sin(q * 3.14) * 22; if (z.air <= 0) { z.hy = 0; G.shake = .25; sfx(70, .3, 'sawtooth', .07, -30); burst(z.x, z.y, '#8d8a99', 16, 45); } return true; }
+    if (z.crouch > 0) { z.crouch -= dt; if (z.crouch <= 0) { z.air = .6; z.lx0 = z.x; z.ly0 = z.y; const h = HAZ.find(q => q.br === z); z.lx1 = h ? h.x : t.x; z.ly1 = h ? h.y : t.y; } return true; }
+    if (z.leap <= 0 && d < 120 && !cSolidPx(t.x, t.y)) { z.leap = mad ? 3 : 4.6; z.crouch = .5; haz(t.x, t.y, 15, 1.1, 1, 2); HAZ[HAZ.length - 1].br = z; return true; }
+    if (d > 10) cvMove(z, dx / d * z.spd * (mad ? 1.5 : 1) * dt * sl, dy / d * z.spd * (mad ? 1.5 : 1) * dt * sl); if (d < 15) cvBite(z, t); return true; }
+  return false;
+}
+function websTick(dt) { const p = G.p; for (const w of WEBS) { w.t += dt; w.x += w.vx * dt; w.y += w.vy * dt; if (w.g !== G || cSolidPx(w.x, w.y + 4)) { w.t = 9; continue; } if (p.layer === 1 && !(p.dash > 0) && !G.x.dead && Math.hypot(w.x - p.x, w.y - p.y + 6) < 7) { w.t = 9; p.slow = Math.max(p.slow || 0, 1.6); p.webT = time + 1.6; burst(p.x, p.y - 6, '#e9e4f0', 8, 20); sfx(400, .12, 'triangle', .04, -200); } } WEBS = WEBS.filter(w => w.t < 2); }
+// ---- when one dies ----
+function caveKill(z) {
+  if (z.type === 'brood') return denDown(z); if (!CAVEM[z.type] || G.noReward) { if (z.type === 'glowslime' && !(z.sc < 1)) slimeSplit(z); return; }
+  if (z.type === 'glowslime') { if (z.sc < 1) { if (rand() < .25) toast(gain(pickOne([{ seed_herb: 1 }, { food: 1 }, { token: 1 }]))); } else slimeSplit(z); }
+  if (z.type === 'lurker' && !(z.sc < 1) && rand() < .55) toast(gain({ fiber: 2 }) + ' (spider silk)');
+  if (z.type === 'miner') toast(gain({ stone: 2, scrap: 1 + (rand() < .4 ? 1 : 0), ...(rand() < .12 ? { token: 2 } : {}) }));
+  if (z.type === 'geode') { if (z.gi != null) (G.x.geos = G.x.geos || {})[z.gi] = G.day; for (const c of ['#8cecf4', '#e59cf4', '#ffffff']) burst(z.x, z.y - 10, c, 14, 50); toast(gain({ coins: 8 + (rand() * 8 | 0), stone: 4, scrap: 1, ...(rand() < .4 ? { moon: 1 } : {}) })); jingle(); }
+}
+function slimeSplit(z) { for (const s of [-1, 1]) { const q = addZombie('glowslime', z.x + s * 5, z.y + 1, false, 1, z.night); q.sc = .62; q.cv = 1; q.hp = q.max = Math.max(1, Math.round((z.max || 4) * .4)); q.spd *= 1.35; q.kx = s * 6; if (cSolidPx(q.x, q.y)) q.x = z.x; } }
+// ---- drawing ----
+function cavesDraw(L) {
+  for (const d of DENS) { if (!vis(d.x, d.y, 110)) continue; const live = denAlive(d);
+    L.push([-1e6, () => { ctx.save(); ctx.strokeStyle = `rgba(232,226,242,${live ? .32 : .14})`; ctx.lineWidth = .5; for (let k = 0; k < 9; k++) { const a = k * .698; ctx.beginPath(); ctx.moveTo(d.x, d.y); ctx.lineTo(d.x + Math.cos(a) * 62, d.y + Math.sin(a) * 45); ctx.stroke(); } for (const r of [14, 26, 39, 52]) { ctx.beginPath(); for (let k = 0; k <= 9; k++) { const a = k * .698, x = d.x + Math.cos(a) * r, y = d.y + Math.sin(a) * r * .73; if (!k) ctx.moveTo(x, y); else { const m = a - .349; ctx.quadraticCurveTo(d.x + Math.cos(m) * r * .82, d.y + Math.sin(m) * r * .6, x, y); } } ctx.stroke(); } ctx.restore(); }]);
+    if (live) d.eggs.forEach(([ex, ey], k) => { const x = d.x + ex, y = d.y + ey, gone = d.z && k < (d.open || 0); L.push([y, () => { const X = Math.round(x), Y = Math.round(y), b = gone ? 0 : Math.round(Math.sin(time * 3 + k)) * .5; ctx.fillStyle = '#2a2238'; ctx.fillRect(X - 4, Y - (gone ? 4 : 9), 8, gone ? 5 : 10); ctx.fillRect(X - 5, Y - (gone ? 3 : 7), 10, gone ? 3 : 6); ctx.fillStyle = '#d8d0e4'; ctx.fillRect(X - 3, Y - (gone ? 3 : 8) - b, 6, gone ? 3 : 8); ctx.fillRect(X - 4, Y - (gone ? 2 : 6), 8, gone ? 1 : 4); if (!gone) { ctx.fillStyle = '#ffffff'; ctx.fillRect(X - 2, Y - 7 - b, 2, 2); ctx.fillStyle = '#a89cc0'; ctx.fillRect(X + 1, Y - 5, 2, 4); } }]); }); }
+}
+function cavesTop() {
+  for (const w of WEBS) { const X = Math.round(w.x), Y = Math.round(w.y); ctx.fillStyle = '#ffffff'; ctx.fillRect(X - 2, Y - 1, 4, 2); ctx.fillRect(X - 1, Y - 2, 2, 4); ctx.fillStyle = '#cfc6e6'; ctx.fillRect(Math.round(w.x - w.vx * .05), Math.round(w.y - w.vy * .05), 1, 1); }
+  const p = G.p; if (p.webT > time && p.layer === 1) { ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = .5; for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.ellipse(p.x, p.y - 4 - k * 4, 6, 2.2, .3 - k * .3, 0, 6.29); ctx.stroke(); } }
+  const d = DENS.find(d => denAlive(d) && !d.z && Math.hypot(d.x - p.x, d.y - p.y) < 210); if (d && Math.hypot(d.x - p.x, d.y - p.y) > 80) { edgeArrow(d.x, d.y, '#c9b3ff'); if (!G.x.denHint) { G.x.denHint = 1; toast('Silk on the walls. Something big has a den close by'); } }
+}
+// eyes in the dark, so nothing bites out of nowhere
+function caveEyes(ox, oy) {
+  const p = G.p, lit = (G.tools.lantern ? 50 : 26) * (G.relics.owl ? 1.5 : 1); ctx.save(); ctx.translate(ox, oy);
+  for (const z of G.zs) { if (z.layer !== 1 || z.hp <= 0 || z.type !== 'lurker' && z.type !== 'gloombat' || !vis(z.x, z.y, 10) || Math.hypot(z.x - p.x, z.y - p.y) < lit || Math.sin(time * 1.7 + z.wob) < -.93) continue; const b = z.type === 'gloombat', X = Math.round(z.x), Y = Math.round(z.y - (b ? 12 : 5)); ctx.fillStyle = b ? '#ff8a7a' : '#b6f05a'; ctx.fillRect(X - 2, Y, 1, 1); ctx.fillRect(X + 1, Y, 1, 1); if (!b) { ctx.fillRect(X - 1, Y - 1, .5, .5); ctx.fillRect(X + .5, Y - 1, .5, .5); } }
+  ctx.restore();
+}
+function caveMobLights(l) { for (const z of G.zs) { if (z.layer !== 1 || !vis(z.x, z.y, 60)) continue; if (z.type === 'glowslime') l.push([z.x, z.y - 5 - (z.hy || 0), z.sc < 1 ? 13 : 20, 'algae']); else if (z.type === 'geode') l.push([z.x, z.y - 14, 15 + Math.sin(time * 2 + z.wob) * 1.5, 'ghost']); else if (z.type === 'miner') { const a = (z._adx != null ? Math.atan2(z._ady, z._adx) : z.face > 0 ? 0 : 3.14); l.push([z.x + Math.cos(a) * 14, z.y - 4 + Math.sin(a) * 10, 24, 'fire']); } } for (const d of DENS) if (denAlive(d) && vis(d.x, d.y, 70)) l.push([d.x, d.y, 34]); }
+const caveRest = z => z.type === 'geode' && (z.asleep || z.wake > .45);
+XT.cave = Object.assign(XT.cave || {}, { spawn: k => caveSpawn(G.p, k), dens: () => DENS, tick: caveTick, add: (k, x, y) => { const z = addZombie(k, x, y, false, 1, false); z.max = z.hp; z.cv = 1; if (k === 'geode') z.asleep = 1; return z; }, webs: () => WEBS, spots: () => caveSpots(G.p, 4, 14) });
+
+// ---- x_zp_farm.js ----
+// ================= the farm: wild animals to hunt or tame, pastures, breeding and farm buildings =================
+// Hold what an animal likes and it walks up to you. Feed a wild one and it follows; show it where to live and it stays.
+// Feed two grown ones of a kind and they have a baby. Tame animals graze, eat from troughs, and make something every morning.
+const FICON = {
+  meat: ['..rrr...', '.rppprr.', 'rpppppr.', 'rppwppr.', '.rpppprr', '..rrrrww', '......ww'], hide: ['ll...ll.', 'llllllll', '.ltttl..', '.ltttll.', '.lttttl.', 'llllllll', 'll....ll'], wool: ['..www...', '.wwwwww.', 'wwSwwwww', 'wwwwwSww', '.wwwwww.', '..wwww..'],
+  feather: ['.....ww.', '....www.', '...wwS..', '..wwS...', '.wwS....', '.wS.....', 's.......'], honey: ['.bbbb..', '.yyyy..', 'yyoyyy.', 'yoyyyy.', 'yyyyoy.', '.yyyy..'], smoked: ['..bbb...', '.brrrbb.', 'brrbrrb.', 'brrrrrb.', '.brrbrbb', '..bbbbww', '......ww'],
+  saddle: ['.bb..bb.', 'bllbbllb', 'bllllllb', '.bllllb.', '..bbbb..', '..s..s..', '..s..s..'], brush: ['bbbbbb', 'bllllb', 'bbbbbb', 'y.y.y.', 'y.y.y.'],
+  meal_steak: ['.......', '.rrrrr.', 'rbrrbrr', '.rrrrr.', 'wwwwwww', '.wwwww.'], meal_stew: ['..w.w..', '.w.w...', 'SbbbbS.', 'SbobrbS', 'SSSSSSS', '.SSSSS.'], meal_roastf: ['..rrrr.', '.rlllrr', 'rllllrr', 'gwwwwgg', '.wwwww.'], meal_cake: ['..yyy..', '.yyyyy.', 'tooooot', 'ttttttt', 'wwwwwww'],
+};
+for (const k in FICON) { const c = pat(FICON[k]); PI['f_' + k] = c; PIU['f_' + k] = c.toDataURL(); }
+Object.assign(FOODS, {
+  meat: { h: 10, hp: 0 }, smoked: { h: 34, hp: 1 }, honey: { h: 14, hp: 2 },
+  meal_steak: { h: 45, hp: 2, n: 'Grilled steak', d: 'Heals 2 hearts' }, meal_stew: { h: 80, hp: 3, buff: 'warm', n: 'Hunter\'s stew', d: 'Heals 3 hearts. Warm: frost and spit can\'t slow you for 3 minutes' },
+  meal_roastf: { h: 100, hp: 4, buff: 'fed', n: 'Harvest roast', d: 'Heals 4 hearts. Well fed: move faster for 3 minutes' }, meal_cake: { h: 40, hp: 5, n: 'Honey cake', d: 'Heals 5 hearts' } });
+const FREC = [['meal_steak', { meat: 1 }], ['meal_stew', { meat: 2, food: 1, herb: 1 }], ['meal_roastf', { meat: 3, corn: 1, pumpkin: 1 }], ['meal_cake', { honey: 2, egg: 1, corn: 1 }]];
+RECIPES.push(...FREC);
+Object.assign(ITEMDEF, { meat: { n: 'Raw meat', d: 'Grill it at the fire or hang it in a smoker' }, smoked: { n: 'Smoked meat', d: 'Use to eat: fills a third of your belly, heals 1 heart. Never spoils' }, honey: { n: 'Honey', d: 'From your beehive. Heals 2 hearts, or bake it into a cake' },
+  hide: { n: 'Hide', d: 'For saddles and hide armour. The market buys it' }, wool: { n: 'Wool', d: 'Shorn from your sheep. For bandages and padding. The market buys it' }, feather: { n: 'Feathers', d: 'From hens and ducks. Two make a bundle of arrows' }, saddle: { n: 'Saddle', d: 'Lets you ride a tame pony. Walk up to one and press act' } });
+for (const k in FICON) { if (!ITEMDEF[k]) ITEMDEF[k] = { n: FOODS[k]?.n || 'Brush', d: 'Use to eat. ' + (FOODS[k]?.d || '') }; ITEMDEF[k].ic = PIU['f_' + k]; IC[k] = PIU['f_' + k]; RNAME[k] = ITEMDEF[k].n.toLowerCase(); }
+delete ITEMDEF.brush;
+// things made from animals, on the Items tab
+const FCRAFT = [['saddle', 'Saddle', 'Ride a tame pony: much faster than walking', { hide: 3, scrap: 2, fiber: 2 }, () => { give('saddle', 1); toast('A saddle! Walk up to a tame, grown pony to ride it'); }, () => invCount('saddle')],
+  ['farrow', '6 arrows', 'Fletched with real feathers', { feather: 2, wood: 1 }, () => { give('arrow', 6); toast('+6 arrows'); }], ['fband', '2 bandages', 'Soft wool, tightly rolled', { wool: 1, fiber: 1 }, () => { G.res.bandage += 2; toast('+2 bandages'); }]];
+const fcraftHTML = row => '<p><b>From your animals</b></p>' + FCRAFT.map(([id, n, d, cost, , own]) => row(PIU['f_' + id] || (id === 'farrow' ? PIU.f_feather : PIU.f_wool), n, d, costHTML(cost), own && own() ? '<button class="btn" disabled>Owned</button>' : `<button class="btn" data-fc="${id}" ${has(cost) ? '' : 'disabled'}>Make</button>`)).join('');
+function fcraftBind(B) { B.querySelectorAll('[data-fc]').forEach(b => b.onclick = () => { const r = FCRAFT.find(q => q[0] === b.dataset.fc); if (!has(r[3])) return; pay(r[3]); r[4](); sfx(660, .12, 'square', .04, 200); renderMenu(); }); }
+
+// ---- the animals ----
+// spd: walking speed; run: when scared; shy: how close before it bolts; meat etc: what a hunter gets; make: every morning; sh: shadow
+const L2 = (a, b) => ({ corn: 1, food: 1, ...a });
+Object.assign(RAN.hen, { hp: 1, shy: 0, run: 44, drop: { meat: 1, feather: 2 }, make: 'egg', kid: 'chick', sh: 3 });
+Object.assign(RAN.goat, { hp: 3, shy: 0, run: 50, drop: { meat: 2, hide: 1 }, kid: 'kid', sh: 5 }); 
+const FARMK = {
+  duck: { n: 'duck', hp: 1, spd: 26, run: 50, shy: 34, drop: { meat: 1, feather: 2 }, make: 'egg', kid: 'duckling', food: [['corn', 1], ['seed_corn', 1], ['seed_herb', 1], ['seed_pumpkin', 1], ['food', 1]], price: 14, sh: 3.4, wild: 6, col: ['white', 'green-headed'] },
+  rabbit: { n: 'rabbit', hp: 1, spd: 40, run: 66, shy: 46, drop: { meat: 1, hide: 1 }, make: 'wool', every: 3, kid: 'kit', food: [['food', 1], ['herb', 1], ['corn', 1]], price: 12, sh: 2.8, wild: 9, col: ['brown', 'white'] },
+  sheep: { n: 'sheep', hp: 3, spd: 26, run: 46, shy: 0, drop: { meat: 2, wool: 1 }, make: 'wool', kid: 'lamb', food: [['fiber', 2], ['corn', 1]], price: 24, sh: 5.4, wild: 5, col: ['white', 'dark'] },
+  pig: { n: 'pig', hp: 4, spd: 26, run: 44, shy: 0, drop: { meat: 3 }, make: 'truffle', kid: 'piglet', food: [['pumpkin', 1], ['corn', 1], ['food', 1]], price: 26, sh: 5.4, wild: 5, col: ['pink', 'spotted'] },
+  cow: { n: 'cow', hp: 6, spd: 22, run: 40, shy: 0, drop: { meat: 4, hide: 2 }, make: 'milk', kid: 'calf', food: [['fiber', 3], ['corn', 1]], price: 40, sh: 8, wild: 4, col: ['brown', 'black and white'] },
+  deer: { n: 'deer', hp: 3, spd: 30, run: 70, shy: 62, drop: { meat: 3, hide: 2 }, make: 'forage', kid: 'fawn', food: [['herb', 1], ['food', 1]], price: 30, sh: 5, wild: 7, col: ['red'] },
+  boar: { n: 'boar', hp: 6, spd: 26, run: 58, shy: 0, mean: 1, drop: { meat: 4, hide: 1 }, make: 'truffle', kid: 'boarlet', food: [['pumpkin', 1], ['food', 2]], price: 34, sh: 5.8, wild: 5, col: ['bristly'] },
+  pony: { n: 'pony', hp: 6, spd: 36, run: 72, shy: 40, drop: { meat: 3, hide: 2 }, make: null, kid: 'foal', food: [['food', 2], ['corn', 2]], price: 60, sh: 7, wild: 3, col: ['bay', 'golden'] },
+};
+for (const k in FARMK) RAN[k] = { max: 3, every: 1, raid: 9, ...FARMK[k] };
+RAN.hen.every = RAN.goat.every = 1; RAN.hen.mx = RAN.goat.mx = 3; RAN.hen.wild = 5; RAN.goat.wild = 3; RAN.hen.col = ['speckled']; RAN.goat.col = ['white'];
+const SOUNDS = { duck: [700, .09, 'square', -250], rabbit: [1500, .04, 'sine', 100], sheep: [300, .4, 'sawtooth', -30], pig: [190, .14, 'sawtooth', 60], cow: [120, .7, 'sawtooth', -20], deer: [520, .12, 'triangle', -120], boar: [90, .25, 'sawtooth', 40], pony: [620, .45, 'triangle', -260] };
+let BSND = 0; const beastSound = (k, soft) => { if (soft && time - BSND < 2.5) return; BSND = time; const s = SOUNDS[k]; if (!s) return animalSound(k); sfx(s[0], s[1], s[2], .025, s[3]); if (k === 'duck') setTimeout(() => sfx(640, .09, 'square', .022, -220), 130); if (k === 'pig') setTimeout(() => sfx(210, .1, 'sawtooth', .022, 40), 170); };
+let BID = 0; const PNAMES = ['Biscuit', 'Clover', 'Button', 'Moss', 'Pepper', 'Dumpling', 'Hazel', 'Barnaby', 'Nettle', 'Truffle', 'Juniper', 'Cricket', 'Maple', 'Pudding', 'Bramble', 'Tansy', 'Oat', 'Figgy', 'Sorrel', 'Pickle', 'Marble', 'Turnip', 'Olive', 'Radish', 'Waffle', 'Bean', 'Thistle', 'Plum', 'Gravy', 'Mabel', 'Otter', 'Crumb', 'Fern', 'Rusty', 'Dot', 'Noodle', 'Sprout', 'Ginger', 'Toast', 'Willow', 'Beet', 'Chestnut', 'Muffin', 'Daisy', 'Acorn', 'Parsnip', 'Bramley', 'Tuppence', 'Velvet', 'Comet', 'Puddle', 'Sage', 'Rolo', 'Bubble', 'Cocoa', 'Tilly', 'Quince', 'Fudge'];
+function beast(k, x, y, mode, o) { const R = RAN[k], a = animal(k, x, y, mode); a.an = 1; a.id = ++BID; a.layer = 0; a.kx = a.ky = 0; a.flash = 0; a.v = 0; a.kid = 0; a.cb = 0; a.love = 0; a.pr = 0; Object.assign(a, o); a.max = a.mx = R.hp + (mode === 'wild' ? 0 : 2); if (a.hp == null) a.hp = a.max; a.name = a.nm || `the ${R.n}`; return a; }
+const tameOf = a => a.mode === 'follow' || a.mode === 'farm' || a.mode === 'ride', herd = () => WILD.filter(tameOf), grown = a => !(a.kid > 0);
+const HERDMAX = 40, heldItem = () => { const q = G.inv[G.sel]; return q ? q.id : null; }, lures = k => { const h = heldItem(); return !!h && RAN[k].food.some(f => f[0] === h); };
+const beastFood = k => { const h = heldItem(), F = RAN[k].food; return F.find(([i, n]) => i === h && invCount(i) >= n) || F.find(([i, n]) => invCount(i) >= n); };
+const kidOr = a => grown(a) ? RAN[a.k].n : RAN[a.k].kid;
+// where wild ones live: most on Harbor Isle, a few kinds on the outer islands
+function wildSpread() {
+  for (const k in FARMK) { const R = RAN[k]; for (let i = 0; i < R.wild; i++) wildPut(k, 0, k === 'boar' ? 380 : k === 'cow' || k === 'sheep' ? 170 : 200, 860); }
+  ISLES.forEach((s, i) => { const L = { palm: ['duck', 'rabbit', 'pig'], frost: ['deer', 'deer', 'rabbit'], iron: ['goat', 'boar'], jungle: ['boar', 'pig', 'deer'], reef: ['duck', 'duck'], light: ['sheep', 'rabbit'] }[s.kind] || []; for (const k of L) { wildPut(k, i); wildPut(k, i); } });
+}
+function wildPut(k, isle, a = 0, b = 700) { const s = ISLES[isle], c = isle ? s : FIRE; for (let i = 0; i < 60; i++) { const an = rand() * 6.283, d = a + rand() * (b - a), x = c.x + Math.cos(an) * d, y = c.y + Math.sin(an) * d; if (tAt(x, y) < (k === 'duck' ? 3 : 4) || (k === 'duck' && i < 30 && tAt(x + 40, y) > 2 && tAt(x - 40, y) > 2 && tAt(x, y + 40) > 2) || blockedSurface(x, y, { x, y })) continue; WILD.push(beast(k, x, y, 'wild', { v: RAN[k].col.length > 1 && rand() < .35 ? 1 : 0, kid: rand() < .12 ? 2 : 0 })); return 1; } return 0; }
+// after the old ranch has set itself up: turn its animals into these, add the rest, bring the herd home
+function farmInit() {
+  if (G.visit || G.coop?.guest) return; const x = G.x, save = rs; rs = 4242 + (x.wildGen || 0) * 7; WILD = WILD.filter(a => a.mode === 'wild' || !Array.isArray(x.herd)).map(a => beast(a.k, a.x, a.y, a.mode, a.mode === 'wild' ? {} : { nm: newName() })); wildSpread(); rs = save;
+  for (const h of Array.isArray(x.herd) ? x.herd.slice(0, HERDMAX + 10) : []) { if (!Array.isArray(h) || !RAN[h[0]] || !Number.isFinite(+h[2]) || !Number.isFinite(+h[3])) continue; const [k, v, X, Y, kid, cb, pr, nm, fol, hp, hx, hy, sh] = h; WILD.push(beast(k, X, Y, fol ? 'follow' : 'farm', { v: v ? 1 : 0, kid: +kid || 0, cb: +cb || 0, pr: +pr || 0, nm: cleanName(nm), hp: Math.max(1, +hp || 1), hx: +hx || X, hy: +hy || Y, shorn: sh ? 1 : 0 })); }
+  for (const a of followers()) { a.x = G.p.x - 8 - rand() * 14; a.y = G.p.y + 4 + rand() * 6; }
+}
+const herdSave = () => herd().map(a => [a.k, a.v, Math.round(a.x), Math.round(a.y), Math.round(a.kid * 10) / 10, a.cb, a.pr, a.nm, a.mode === 'farm' ? 0 : 1, Math.ceil(a.hp), Math.round(a.hx), Math.round(a.hy), a.shorn ? 1 : 0]);
+const newName = () => { const u = new Set(herd().map(a => a.nm)), f = PNAMES.filter(n => !u.has(n)); return f.length ? pickOne(f) : 'Number ' + (herd().length + 1); };
+// ---- moving ----
+function bmove(a, tx, ty, dt, sp, open) {
+  const dx = tx - a.x, dy = ty - a.y, d = Math.hypot(dx, dy); if (d < 2) { a.moving = 0; return true; }
+  const s = Math.min(d, sp * dt), low = a.k === 'duck' ? 1 : 3; let nx = a.x + dx / d * s, ny = a.y + dy / d * s; const ok = (x, y) => tAt(x, y) >= low && !wallAt(x, y, open, 0) && !(a.mode !== 'follow' && inCamp(x, y) !== inCamp(a.x, a.y) && a.mode === 'wild');
+  if (!ok(nx, ny)) { if (ok(nx, a.y)) ny = a.y; else if (ok(a.x, ny)) nx = a.x; else { a.moving = 0; a.stuck = (a.stuck || 0) + dt; return false; } }
+  // sliding along a fence without getting anywhere counts as stuck
+  const got = Math.hypot(nx - a.x, ny - a.y); a.x = nx; a.y = ny; if (Math.abs(dx) > .5) a.face = dx > 0 ? 1 : -1; if (got < s * .2) { a.moving = 0; a.stuck = (a.stuck || 0) + dt; return false; } a.moving += dt; a.stuck = 0; return true;
+}
+const inCamp = (x, y) => x > CAMP.x0 && x < CAMP.x1 && y > CAMP.y0 && y < CAMP.y1;
+function herdTick(dt) {
+  if (G.visit || coopGuest()) return; const p = G.p, x = G.x, night = G.phase !== 'day', fl = followers();
+  if (p.ride && (p.boat || p.layer || G.home || x.dead || !WILD.includes(p.ride))) getOff(true);
+  for (const a of WILD) {
+    if (a.gone) continue; const R = RAN[a.k], far = a.mode !== 'farm' && (p.layer !== 0 || Math.abs(a.x - p.x) > 700 || Math.abs(a.y - p.y) > 560);
+    a.t += dt; a.peck = Math.max(0, a.peck - dt); a.flash = Math.max(0, a.flash - dt); a.cd = Math.max(0, (a.cd || 0) - dt); a.inv = Math.max(0, (a.inv || 0) - dt); if (a.love > 0) { a.love -= dt; if (!far && rand() < dt * 2.2) heartUp(a); }
+    if (a.mode === 'ride') { a.x = p.x; a.y = p.y; a.hx = p.x; a.hy = p.y; continue; }
+    if (a.kx || a.ky) { const k = Math.min(1, dt * 9), nx = a.x + a.kx * k, ny = a.y + a.ky * k; if (tAt(nx, ny) >= 3 && !wallAt(nx, ny, false, 0)) { a.x = nx; a.y = ny; } a.kx *= 1 - k; a.ky *= 1 - k; if (Math.abs(a.kx) + Math.abs(a.ky) < .3) a.kx = a.ky = 0; }
+    if (a.mode === 'follow') {
+      if (p.layer !== 0 || p.boat || wkDeck(p.x, p.y)) { a.moving = 0; continue; }
+      const k = fl.indexOf(a), tx = p.x - p.face * (15 + k * 13), ty = p.y + 4 + (k % 2) * 11, home = (a.k === 'hen' || a.k === 'goat') && grown(a) && !(x.nopen > time) ? penAt(a.x, a.y, 50, a.k) : null;
+      if (home && penOf(home).n < RAN[a.k].cap) { penOf(home).n++; a.gone = 1; x.animals = (x.animals || 0) + 1; burst(a.x, a.y - 4, '#ff8fb1', 6, 14); beastSound(a.k); toast(`The ${R.n} moved into the ${a.k === 'hen' ? 'henhouse' : 'goat pen'} (${penOf(home).n}/${RAN[a.k].cap})`); continue; }
+      const d = Math.hypot(tx - a.x, ty - a.y); if (mateTick(a, dt)) continue; bmove(a, tx, ty, dt, d > 50 ? Math.max(R.run, 58) : R.spd * 1.4, true);
+      if (d > 320 || a.stuck > 4 && d > 40) { a.x = p.x - 12; a.y = p.y + 6; a.stuck = 0; } continue;
+    }
+    if (far) continue;
+    if (a.mode === 'farm') {
+      if (night) { const b = barnFor(a); if (b) { if (a.in) continue; const bx = b.x + b.w / 2, by = b.y + b.h + 3; if (Math.hypot(a.x - bx, a.y - by) < 9) { a.in = 1; continue; } bmove(a, bx, by, dt, R.spd * 1.5, true); if (a.stuck > 3) { a.x = bx; a.y = by; a.stuck = 0; } continue; }
+        const z = nearest(G.zs, a.x, a.y, 44, o => [o.x, o.y], o => !o.layer && o.hp > 0 && !o.under);
+        if (z) { if (a.k === 'boar' && grown(a)) { if (Math.hypot(z.x - a.x, z.y - a.y) < 10) { if (!(a.cd > 0)) { a.cd = 1.1; hurtZombie(z, 2, z.x - a.x, z.y - a.y, 6, 9); G.zs = G.zs.filter(q => q.hp > 0); } } else bmove(a, z.x, z.y, dt, R.run); continue; } bmove(a, a.x + (a.x - z.x) * 2, a.y + (a.y - z.y) * 2, dt, R.run * .55); continue; } }
+      if (a.in) { a.in = 0; const b = a.barn; if (b) { a.x = b.x + b.w / 2 + (rand() - .5) * 20; a.y = b.y + b.h + 5; } }
+      if (mateTick(a, dt)) continue;
+      if (!night && p.layer === 0 && !p.boat && lures(a.k) && Math.hypot(p.x - a.x, p.y - a.y) < 60) { if (Math.hypot(p.x - a.x, p.y - a.y) > 15) bmove(a, p.x, p.y, dt, R.spd * 1.2); else a.moving = 0; continue; }
+    } else wildMood(a, R, p, dt);
+    if (a.busy) { a.busy = 0; continue; }
+    if (a.t > 2.5 + (R.sh > 4 ? 2 : 0)) { a.t = rand(); const r = 8 + rand() * 26; a.tx = a.hx + (rand() - .5) * 2 * r; a.ty = a.hy + (rand() - .5) * 1.6 * r; if (rand() < .5) a.peck = 1.6; }
+    if (a.peck > 0) a.moving = 0; else if (!bmove(a, a.tx, a.ty, dt, R.spd * .5)) { a.tx = a.x; a.ty = a.y; }
+    if (Math.hypot(p.x - a.x, p.y - a.y) < 70 && p.layer === 0 && rand() < dt * .05) beastSound(a.k, 1);
+  }
+  WILD = WILD.filter(a => !a.gone); x.flock = followers().map(a => a.k);
+}
+// a wild animal: comes to its favourite food, runs from everything else; a boar does not run
+function wildMood(a, R, p, dt) {
+  const dx = p.x - a.x, dy = p.y - a.y, d = p.layer || p.boat ? 1e9 : Math.hypot(dx, dy) || 1;
+  if (a.charge > 0) { a.charge -= dt; a.busy = 1; bmove(a, a.x + a.cx * 30, a.y + a.cy * 30, dt, 135); if (d < 9 && p.inv <= 0 && !p.ride) { a.charge = 0; hurtPlayer(1, a); } else if (d < 9) a.charge = 0; if (!(a.charge > 0)) a.cd = 1.8; return; }
+  if (a.wind > 0) { a.wind -= dt; a.busy = 1; a.moving = 0; if (a.wind <= 0) { a.charge = .55; a.cx = dx / d; a.cy = dy / d; sfx(110, .2, 'sawtooth', .05, 60); } return; }
+  if (R.mean && grown(a) && (a.mad > 0 ? d < 130 : d < 36 && !lures(a.k))) { a.mad = a.mad > 0 ? a.mad - dt : 5; a.busy = 1; if (d < 60 && !(a.cd > 0)) { a.wind = .6; if (Math.abs(dx) > 1) a.face = dx > 0 ? 1 : -1; for (let i = 0; i < 4; i++) G.parts.push({ x: a.x, y: a.y, vx: -dx / d * 20 + (rand() - .5) * 10, vy: -8, life: .4, col: '#c9a87a', layer: 0 }); } else bmove(a, p.x, p.y, dt, R.spd * 1.3); return; }
+  if (lures(a.k) && d < 80 && !(a.fl > 0)) { a.busy = 1; if (d > 15) bmove(a, p.x, p.y, dt, R.spd * 1.2); else a.moving = 0; if (rand() < dt * .7) heartUp(a, '#ffd24a'); return; }
+  if (R.shy && d < R.shy * armShy() && !(a.fl > 0) && !(a.tired > 0) && !lures(a.k)) { a.fl = 1.7 + rand(); if (rand() < .5) beastSound(a.k); a.fa = Math.atan2(-dy, -dx) + (rand() - .5) * .9; }
+  if (a.tired > 0) a.tired -= dt;
+  if (a.fl > 0) { a.fl -= dt; a.busy = 1; if (a.fa == null || rand() < dt * 2.5) a.fa = (d < 1e8 ? Math.atan2(-dy, -dx) : rand() * 6) + (rand() - .5) * 1.3; if (!bmove(a, a.x + Math.cos(a.fa) * 40, a.y + Math.sin(a.fa) * 34, dt, R.run)) a.fa += 1.4; a.hx = a.x; a.hy = a.y; a.tx = a.x; a.ty = a.y; if (a.fl <= 0) a.tired = 1.6; }
+}
+function heartUp(a, col) { G.parts.push({ x: a.x + (rand() - .5) * 8, y: a.y - 8 - RAN[a.k].sh, vx: (rand() - .5) * 8, vy: -16, life: .7, col: col || '#ff8fb1', layer: 0 }); }
+// two fed animals of a kind look for each other; a moment later there are three
+function mateTick(a, dt) {
+  if (!(a.love > 0)) return false; const m = nearest(WILD, a.x, a.y, 90, o => [o.x, o.y], o => o !== a && o.k === a.k && o.love > 0 && tameOf(o) && o.mode !== 'ride'); if (!m) return false;
+  if (Math.hypot(m.x - a.x, m.y - a.y) > 11) { bmove(a, m.x, m.y, dt, RAN[a.k].spd * 1.3, a.mode === 'follow'); return true; }
+  a.moving = 0; a.kiss = (a.kiss || 0) + dt; if (a.kiss > 1.6) { a.kiss = m.kiss = 0; birth(a, m); } return true;
+}
+function birth(a, m) {
+  a.love = m.love = 0; a.cb = m.cb = G.day + 1; if (herd().length >= HERDMAX) { toast(`${HERDMAX} animals is all this farm can feed`); return null; }
+  const R = RAN[a.k], v = R.col.length > 1 ? (rand() < .08 ? 1 - a.v : rand() < .5 ? a.v : m.v) : 0, b = beast(a.k, (a.x + m.x) / 2, (a.y + m.y) / 2 + 3, 'farm', { v, kid: 2, cb: G.day + 3, nm: newName() }); if (a.mode === 'farm') { b.hx = a.hx; b.hy = a.hy; } WILD.push(b);
+  for (let i = 0; i < 10; i++) heartUp(b); G.x.born = (G.x.born || 0) + 1; gainXP(12); sfx(900, .1, 'triangle', .05, 300); setTimeout(() => sfx(1200, .14, 'triangle', .05, 200), 120); beastSound(a.k); toast(`A ${R.kid} is born! You call it ${b.nm}`); return b;
+}
+// ---- hunting: wild animals can be hit like anything else ----
+const foes = () => smFoes(G.p.layer || !WILD.length ? G.zs : G.zs.concat(WILD.filter(a => a.mode === 'wild' && Math.abs(a.x - G.p.x) < 190 && Math.abs(a.y - G.p.y) < 150)));
+const prey = r => { if (G.p.layer || !WILD.length) return smFoes(G.zs); const p = G.p; for (const z of G.zs) if (!z.layer && z.hp > 0 && Math.hypot(z.x - p.x, z.y - p.y) < r + 10 + (z.type === 'falselight' ? 28 : 0)) return smFoes(G.zs); const hold = lures; return foes().filter(z => !z.an || !hold(z.k)); };
+function hurtBeast(a, dmg, dx, dy, d, kb = 6) {
+  if (a.mode !== 'wild' || a.gone) return; if (a.ghost) { evPush('ah', a.id, Math.min(20, Math.round(dmg))); a.flash = .12; return; }
+  const n = Math.hypot(dx, dy) || 1; a.hp -= dmg; a.flash = .14; a.kx += dx / n * kb; a.ky += dy / n * kb; dmgNum(a.x, a.y - 14, Math.round(dmg), '#ffe08a'); beastSound(a.k); burst(a.x, a.y - 5, '#c0392b', 4, 18);
+  if (RAN[a.k].mean) a.mad = 9; else { a.fl = 3; a.tired = 0; a.fa = Math.atan2(dy, dx) + (rand() - .5); } for (const o of WILD) if (o !== a && o.mode === 'wild' && Math.hypot(o.x - a.x, o.y - a.y) < 70 && !RAN[o.k].mean) o.fl = Math.max(o.fl || 0, 1.5);
+  if (a.hp <= 0) { a.gone = 1; WILD = WILD.filter(q => q !== a); const g = butcher(a); toast(gain(g)); G.x.hunted = (G.x.hunted || 0) + 1; gainXP(3 + RAN[a.k].hp); burst(a.x, a.y - 5, '#ffffff', 10, 26); return g; }
+}
+const butcher = a => { const g = {}; for (const [k, n] of Object.entries(RAN[a.k].drop)) { const q = grown(a) ? n + (rand() < .25 ? 1 : 0) : Math.min(1, n); if (q) g[k] = q; } return g; };
+// ---- taking one in ----
+function tameBeast(a, f) {
+  if (coopGuest()) return toast('Only the host can tame animals here');
+  if (invCount(f[0]) < f[1]) return; if (followers().length >= 5) return toast('Five is as many as you can lead. Settle some first'); if (herd().length >= HERDMAX) return toast(`${HERDMAX} animals is all this farm can feed`);
+  const R = RAN[a.k]; invRemove(f[0], f[1]); if (R.shy || R.mean || R.hp > 3) { a.trust = (a.trust || 0) + 1; const need = R.mean || a.k === 'pony' ? 3 : 2; if (a.trust < need) { a.mad = 0; a.fl = 0; heartUp(a); beastSound(a.k); return toast(`The ${kidOr(a)} takes it. ${need - a.trust} more and it will trust you`); } }
+  a.mode = 'follow'; a.mad = 0; a.max += 2; a.hp = a.max; a.nm = newName(); a.name = a.nm; G.x.tamed = (G.x.tamed || 0) + 1; G.x.tkinds = G.x.tkinds || {}; G.x.tkinds[a.k] = 1; for (let i = 0; i < 6; i++) heartUp(a); beastSound(a.k); gainXP(8);
+  toast(`${a.nm} the ${kidOr(a)} follows you. Walk up to it to tell it where to stay`); tip('animals');
+}
+const babyFeed = a => { a.kid = Math.max(0, a.kid - .5); heartUp(a); if (!a.kid) { a.max += 0; toast(`${a.nm} is all grown up`); } };
+function feedBeast(a, f) { invRemove(f[0], f[1]); a.peck = 1.2; a.hp = Math.min(a.max, a.hp + 1); if (!grown(a)) return babyFeed(a); a.love = 30; for (let i = 0; i < 5; i++) heartUp(a); beastSound(a.k); toast(herd().some(o => o !== a && o.k === a.k && o.love > 0) ? `${a.nm} has found someone` : `${a.nm} is looking for a mate. Feed another ${RAN[a.k].n} too`); }
+const canBreed = a => grown(a) && !(a.love > 0) && G.day >= a.cb;
+const MAKEN = { egg: ['Collect the eggs', 'egg'], milk: ['Milk', 'milk'], wool: ['Shear', 'wool'], truffle: ['See what it dug up', null], forage: ['See what it found', null] };
+function collectBeast(a) {
+  const R = RAN[a.k], n = a.pr; a.pr = 0; let g; if (R.make === 'truffle') g = rand() < .04 ? { mapfrag: 1 } : pickOne([{ seed_pumpkin: 2 }, { seed_corn: 2 }, { coins: 2 + n }, { scrap: 1 }, { herb: 1 + n }, { food: 1 + n }]); else if (R.make === 'forage') g = pickOne([{ herb: 1 + n }, { food: 1 + n }, { fiber: 3 + n }, { seed_herb: 2 }]); else g = { [R.make]: n };
+  if (a.k === 'sheep') { a.shorn = 1; sfx(1400, .08, 'square', .02, -300); setTimeout(() => sfx(1300, .08, 'square', .02, -300), 110); } if (a.k === 'hen' || a.k === 'duck') if (rand() < .3) g.feather = 1;
+  if (g.egg) x2('eggsGot', g.egg); if (g.milk) x2('milkGot', g.milk); toast(gain(g)); burst(a.x, a.y - 6, '#fff6c2', 6, 16); beastSound(a.k); gainXP(2);
+}
+// ---- riding ----
+function getOn(a) { const p = G.p; if (p.ride) return; a.mode = 'ride'; p.ride = a; p.x = a.x; p.y = a.y; sfx(300, .1, 'triangle', .05, 150); beastSound('pony'); G.x.rode = 1; toast('Up you go. Press act to get off'); }
+function getOff(quiet) { // quiet: a boat, a cave, a door or worse took you off its back; it waits on the last dry spot
+  const p = G.p, a = p.ride; if (!a) return; p.ride = null; a.mode = 'follow'; a.moving = 0; if (!quiet && tAt(p.x, p.y) >= 3) { a.x = p.x + 7; a.y = p.y + 1; }
+  for (let r = 0; tAt(a.x, a.y) < 3 && r < 90; r += 4) for (let k = 0; k < 12; k++) { const x = a.x + Math.cos(k * .524) * r, y = a.y + Math.sin(k * .524) * r; if (tAt(x, y) >= 3 && !blockedSurface(x, y, { x, y })) { a.x = x; a.y = y; break; } }
+  a.hx = a.x; a.hy = a.y; if (!quiet) sfx(200, .1, 'triangle', .04, -60);
+}
+const rideMul = p => p.ride ? 1.75 : 1;
+// ---- farm buildings ----
+const FB = [
+  { id: 'paddock', name: 'Farm fence', d: 'Keeps animals in. Cheap, and the dead break it easily', cost: { wood: 1 }, w: 8, h: 8, spr: 'farm_post' },
+  { id: 'pgate', name: 'Farm gate', d: 'You and animals that follow you walk through', cost: { wood: 2 }, w: 8, h: 8, spr: 'farm_gate' },
+  { id: 'trough', name: 'Feed trough', d: 'Fill it with fiber, corn, carrots or pumpkins. Fed animals make something every morning', cost: { wood: 5 }, w: 16, h: 8, spr: 'farm_trough' },
+  { id: 'waterer', name: 'Water pump', d: 'Pump it full, or let the rain do it. Animals with water make twice as much', cost: { stone: 5, scrap: 1, wood: 1 }, w: 8, h: 8, spr: 'farm_water' },
+  { id: 'hay', name: 'Hay bale', d: '15 meals for grazing animals, already packed', cost: { fiber: 10 }, w: 16, h: 8, spr: 'farm_hay' },
+  { id: 'nest', name: 'Nest box', d: 'Hens and ducks lay here. Put an egg in and it hatches', cost: { wood: 4, fiber: 3 }, w: 16, h: 8, spr: 'farm_nest' },
+  { id: 'barn', name: 'Barn', d: '10 animals sleep inside, where the dead can\'t reach them', cost: { wood: 30, stone: 10, scrap: 3 }, w: 40, h: 16, spr: 'farm_barn' },
+  { id: 'saltlick', name: 'Salt lick', d: 'Happy animals: babies come twice as often', cost: { stone: 6 }, w: 8, h: 8, spr: 'farm_salt' },
+  { id: 'scarecrow', name: 'Scarecrow', d: 'The dead go for it before they go for your animals', cost: { wood: 3, fiber: 4 }, w: 8, h: 8, spr: 'farm_scare' },
+  { id: 'hive', name: 'Beehive', d: 'Honey every other morning, every morning next to crops', cost: { wood: 6, fiber: 2 }, w: 8, h: 8, spr: 'farm_hive' },
+  { id: 'smoker', name: 'Smoker', d: 'Hang up raw meat. It turns into smoked meat that feeds you for longer', cost: { stone: 8, wood: 4 }, w: 16, h: 8, spr: 'farm_smoker' } ];
+for (const b of FB) if (!S[b.spr]) regS(b.spr, pat(['llll', 'lbbl', 'lbbl', 'llll']), 0, 0);
+
+BUILDS.splice(BUILDS.findIndex(b => b.id === 'goatpen') + 1, 0, ...FB); const FBK = new Set(FB.map(b => b.id));
+WALLHP.paddock = 45; WALLHP.pgate = 45;
+const bst = b => { const x = G.x; x.farmB = x.farmB || {}; return x.farmB[penKey(b)] ||= {}; };
+const farmB = (kind, x, y, r, f) => { let best = null, bd = r; for (const b of G.builds) { if (b.kind !== kind || b.layer) continue; const d = Math.hypot(b.x + b.w / 2 - x, b.y + b.h / 2 - y); if (d < bd && (!f || f(b))) { bd = d; best = b; } } return best; };
+function barnFor(a) { if (a.barn && G.builds.includes(a.barn) && Math.hypot(a.barn.x + 20 - a.hx, a.barn.y + 8 - a.hy) < 150) return a.barn; a.barn = farmB('barn', a.hx, a.hy, 150, b => WILD.filter(o => o !== a && o.barn === b).length < 10); return a.barn; }
+const FEED = { fiber: 1, corn: 2, food: 2, pumpkin: 3 }, FMAX = 30;
+function fillTrough(b) { const s = bst(b), h = heldItem(), k = FEED[h] && invCount(h) ? h : ['fiber', 'corn', 'pumpkin', 'food'].find(q => invCount(q) > (q === 'food' ? 5 : 0)); if (!k) return toast('Bring fiber, corn, carrots or pumpkins'); const n = Math.min(invCount(k), Math.ceil((FMAX - (s.f || 0)) / FEED[k]), 10); if (n < 1) return; invRemove(k, n); s.f = Math.min(FMAX, (s.f || 0) + n * FEED[k]); toast(`${n} ${RNAME[k] || k} in the trough (${s.f}/${FMAX} meals)`); sfx(260, .1, 'square', .03, 60); burst(b.x + 8, b.y + 2, '#ffe89a', 6, 14); }
+const GRAZE = new Set(['sheep', 'cow', 'goat', 'rabbit', 'deer', 'pony']);
+function farmBuildContext(p) {
+  const b = farmB('barn', p.x, p.y, 1e3, q => p.x > q.x - 6 && p.x < q.x + q.w + 6 && p.y > q.y - 4 && p.y < q.y + q.h + 11) || nearest(G.builds, p.x, p.y, 15, o => [o.x + o.w / 2, o.y + o.h / 2 + 2], o => FBK.has(o.kind) && !o.layer); if (!b) return null; const s = bst(b);
+  switch (b.kind) {
+    case 'trough': return (s.f || 0) > FMAX - 2 ? null : { t: `Fill the feed trough (${s.f || 0}/${FMAX})`, fn: () => fillTrough(b) };
+    case 'waterer': return (s.w || 0) >= 24 ? null : { t: `Pump water (${s.w || 0}/24)`, fn: () => { s.w = Math.min(24, (s.w || 0) + 8); sfx(500, .18, 'sine', .04, -250); burst(b.x + 4, b.y, '#7fe0f0', 8, 16); } };
+    case 'hay': return { t: `Hay bale: ${s.f ?? 15} meals left`, fn: () => sfx(200, .05, 'square', .02) };
+    case 'nest': if (s.e > 0) return { t: `Collect ${s.e} egg${s.e > 1 ? 's' : ''}`, fn: () => { const n = s.e; s.e = 0; toast(gain({ egg: n })); x2('eggsGot', n); sfx(700, .08, 'triangle', .05, 200); } }; if (s.h) return { t: 'Something is moving in the egg', fn: () => toast('It will hatch by morning') }; return { t: invCount('egg') ? 'Put an egg in to hatch' : 'Nest box: empty', fn: () => { if (!invCount('egg')) return; invRemove('egg', 1); s.h = 1; toast('Tucked in warm. It will hatch by morning'); sfx(600, .08, 'triangle', .04, 100); } };
+    case 'hive': return s.o > 0 ? { t: `Collect ${s.o} honey`, fn: () => { const n = s.o; s.o = 0; toast(gain({ honey: n })); sfx(300, .3, 'sawtooth', .015, 30); } } : { t: 'The bees are busy', fn: () => sfx(220, .5, 'sawtooth', .012, 20) };
+    case 'smoker': return s.d > 0 ? { t: `Take ${s.d} smoked meat`, fn: () => { const n = s.d; s.d = 0; toast(gain({ smoked: n })); sfx(600, .08, 'triangle', .04, 200); } } : invCount('meat') && (s.m || 0) < 10 ? { t: `Hang up raw meat (${s.m || 0}/10)`, fn: () => { const n = Math.min(invCount('meat'), 10 - (s.m || 0)); invRemove('meat', n); s.m = (s.m || 0) + n; toast(`${n} meat over the smoke`); sfx(240, .1, 'square', .03); } } : { t: s.m ? `Smoking: ${s.m} left` : 'Smoker: bring raw meat', fn: () => sfx(200, .05, 'square', .02) };
+    case 'saltlick': return null; case 'scarecrow': return null;
+    case 'barn': return { t: `Barn: ${WILD.filter(a => a.barn === b).length}/10 animals`, fn: openFarm };
+  } return null;
+}
+// ---- press act near an animal ----
+function farmContext() {
+  const p = G.p; if (p.layer || p.boat || p.ride) return null; if (G.zs.some(z => !z.layer && z.hp > 0 && !z.asleep && Math.hypot(z.x - p.x, z.y - p.y) < 30)) return null;
+  const w = nearest(WILD, p.x, p.y, 17, o => [o.x, o.y], o => o.mode === 'wild'), h = heldItem(), arm = w && h && WBY[h] && !lures(w.k), wd = w ? Math.hypot(w.x - p.x, w.y - p.y) : 1e9;
+  const t = arm ? null : nearest(WILD, p.x, p.y, Math.min(14, wd), o => [o.x, o.y], o => tameOf(o) && !o.in);
+  if (t) { const R = RAN[t.k], f = beastFood(t.k), hold = lures(t.k);
+    if (t.pr > 0 && grown(t) && R.make) return { t: MAKEN[R.make][1] ? `${MAKEN[R.make][0]}${R.make === 'egg' ? '' : ' ' + t.nm}` : `${t.nm}: ${MAKEN[R.make][0].toLowerCase()}`, fn: () => collectBeast(t) };
+    if (f && hold && canBreed(t)) return { t: `Feed ${t.nm} (${f[1]} ${RNAME[f[0]] || f[0]}): it will look for a mate`, fn: () => feedBeast(t, f) };
+    if (f && hold && !grown(t)) return { t: `Feed ${t.nm} so it grows faster`, fn: () => feedBeast(t, f) };
+    if (t.k === 'pony' && grown(t) && invCount('saddle')) return { t: `Ride ${t.nm}`, fn: () => getOn(t) };
+  }
+  const fb = arm || coopGuest() ? null : farmBuildContext(p); if (fb) return fb;
+  if (!w) return null; const R = RAN[w.k], f = lures(w.k) && !coopGuest() ? beastFood(w.k) : null, FN = R.food[0], need = R.mean || w.k === 'pony' ? 3 : R.shy || R.hp > 3 ? 2 : 1;
+  if (f) return { t: `Feed the ${kidOr(w)}: ${f[1]} ${RNAME[f[0]] || f[0]}${need > 1 ? ` (${(w.trust || 0) + 1} of ${need})` : ''}`, fn: () => tameBeast(w, f) };
+  return null;
+}
+// hunting comes after people, chests, repairs and beds. nd: how far the nearest tree, rock or bush is. An animal you already hit comes before those
+function huntContext(p, nd) {
+  if (p.layer || p.boat || p.ride || G.visit) return null; const w = nearest(WILD, p.x, p.y, 17, o => [o.x, o.y], o => o.mode === 'wild'); if (!w) return null;
+  const h = heldItem(), arm = h && WBY[h] && !lures(w.k), hit = w.hp < w.max; if (!hit && nd < 13 && nd < Math.hypot(w.x - p.x, w.y - p.y)) return null; const FN = RAN[w.k].food[0];
+  return { t: arm || hit || coopGuest() ? `Hunt the ${kidOr(w)}` : `Hunt the ${kidOr(w)}, or hold ${RNAME[FN[0]] || FN[0]} to tame it`, fn: attack };
+}
+// nothing else to do here: have a look at the animal next to you
+function beastContext() { const p = G.p; if (p.layer || p.boat || p.ride || G.visit) return null; const t = nearest(WILD, p.x, p.y, 14, o => [o.x, o.y], o => tameOf(o) && !o.in); return t && !G.zs.some(z => !z.layer && z.hp > 0 && Math.hypot(z.x - p.x, z.y - p.y) < 60) ? { t: `${t.nm} the ${kidOr(t)}`, fn: () => openBeast(t) } : null; }
+const beastState = a => [grown(a) ? '' : `grows up in ${Math.max(1, Math.ceil(a.kid))} day${a.kid > 1 ? 's' : ''}`, a.pr > 0 && RAN[a.k].make ? 'has something for you' : '', a.love > 0 ? 'looking for a mate' : grown(a) && G.day < a.cb ? 'will not breed again until tomorrow' : '', a.ate === G.day ? 'well fed' : !RAN[a.k].make ? 'grazing' : GRAZE.has(a.k) ? 'grazing: makes something every other day' : 'could use a trough', a.mode === 'follow' ? 'following you' : ''].filter(Boolean).join(' · ');
+const BPIC = {}; const beastPic = a => { const k = sheetOf(a), kid = a.kid > 0, id = k + (kid ? 'k' : ''); if (BPIC[id]) return BPIC[id]; const s = V2[k]; if (!s || !s.img) return PIU.r_hen; const c = document.createElement('canvas'); c.width = s.fw; c.height = s.fh; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(s.img, (kid && a.k !== 'hen' && a.k !== 'goat' ? 8 : 0) * s.fw, s.fh, s.fw, s.fh, 0, 0, s.fw, s.fh);
+  const d = g.getImageData(0, 0, s.fw, s.fh).data; let x0 = 99, y0 = 99, x1 = 0, y1 = 0; for (let y = 0; y < s.fh; y++) for (let x = 0; x < s.fw; x++) if (d[(y * s.fw + x) * 4 + 3]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } const n = Math.max(x1 - x0, y1 - y0) + 3, q = document.createElement('canvas'); q.width = q.height = n; q.getContext('2d').drawImage(c, Math.round((n - x1 - x0 - 1) / 2), Math.round((n - y1 - y0 - 1) / 2)); return BPIC[id] = q.toDataURL(); };
+function openBeast(a) {
+  let sure = ''; const R = RAN[a.k]; openPanel(a.nm, () => { const f = beastFood(a.k), stall = harborHas('stall');
+    return `<div class="rec"><div class="pic"><img src="${beastPic(a)}" alt=""></div><div><b>${esc(a.nm)}, ${R.col[a.v] || ''} ${kidOr(a)}</b><small>Health ${Math.ceil(a.hp)}/${a.max} · ${beastState(a)}</small></div></div>
+      <p>Likes ${R.food.map(q => RNAME[q[0]] || q[0]).slice(0, 3).join(', ')}. ${R.make ? { egg: 'Lays eggs', milk: 'Gives milk', wool: 'Gives wool', truffle: 'Digs up seeds, coins and scrap', forage: 'Finds herbs and berries' }[R.make] + ' in the morning.' : 'With a saddle you can ride it.'}${a.k === 'boar' ? ' At night it fights the dead.' : ''} Feed two grown ones and they have a baby.</p>
+      <div class="row"><button class="btn" data-bf="feed" ${f && (canBreed(a) || !grown(a)) ? '' : 'disabled'}>Feed${f ? ` (${f[1]} ${RNAME[f[0]] || f[0]})` : ''}</button><button class="btn" data-bf="mode">${a.mode === 'follow' ? 'Live here' : 'Follow me'}</button><button class="btn" data-bf="pet">Pet</button></div>
+      <label class="field">Name <input id="bname" maxlength="14" value="${esc(a.nm)}"></label><div class="row"><button class="btn small" data-bf="name">Save name</button>${stall && grown(a) ? `<button class="btn small" data-bf="sell" ${purseLeft() >= Math.round(R.price * .6) ? '' : 'disabled'}>${sure === 'sell' ? 'Sell for good? Tap again' : purseLeft() >= Math.round(R.price * .6) ? `Sell (${Math.round(R.price * .6)} coins)` : `Trader has only ${purseLeft()} coins`}</button>` : ''}<button class="btn small" data-bf="meat">${sure === 'meat' ? `Butcher ${esc(a.nm)}? Tap again` : `Butcher (${Object.entries(R.drop).map(([k, n]) => `${grown(a) ? n : Math.min(1, n)} ${RNAME[k]}`).join(', ')})`}</button><button class="btn small" data-bf="free">${sure === 'free' ? 'Let it go? Tap again' : 'Set free'}</button></div>`; }, B => {
+    B.querySelectorAll('[data-bf]').forEach(b => b.onclick = () => { const k = b.dataset.bf; if (!WILD.includes(a)) return closeMenu();
+      if (k === 'feed') { const f = beastFood(a.k); if (f) feedBeast(a, f); } if (k === 'mode') { if (a.mode === 'follow') settle(a); else { if (followers().length >= 5) return toast('Five is as many as you can lead'); a.mode = 'follow'; a.barn = null; G.x.nopen = time + 12; toast(`${a.nm} follows you`); } closeMenu(); return; }
+      if (k === 'pet') { heartUp(a); beastSound(a.k); a.hp = Math.min(a.max, a.hp + 1); toast(`${a.nm} leans into your hand`); } if (k === 'name') { a.nm = a.name = cleanName(B.querySelector('#bname').value) || a.nm; panelFns.title = a.nm; toast(`${a.nm} it is`); }
+      if (k === 'sell' || k === 'meat' || k === 'free') { if (sure !== k) { sure = k; return refreshPanel(); } closeMenu(); if (k === 'free') { a.mode = 'wild'; a.hx = a.x; a.hy = a.y; a.trust = 1; a.max = RAN[a.k].hp; a.hp = Math.min(a.hp, a.max); return toast(`${a.nm} looks back once, then goes`); } WILD = WILD.filter(q => q !== a); if (k === 'sell') { const c = Math.round(R.price * .6); if (purseLeft() < c) { WILD.push(a); return; } G.x.mktCoins -= c; G.coins += c; toast(`${a.nm} goes to a good home. +${c} coins`); sfx(880, .1, 'square', .04, 200); } else { toast(gain(butcher(a))); burst(a.x, a.y - 5, '#ffffff', 8, 20); } hudUpdate(); return; }
+      refreshPanel(); }); });
+}
+Object.assign(SELL, { hide: 3, wool: 2, feather: 1 });
+const mktDawn = () => { const x = G.x; if (x.mktDay !== G.day) { x.mktDay = G.day; x.mktCoins = 30 + G.day * 2 + (x.won ? 30 : 0); x.mkt = TRADES.slice().sort(() => rand() - .5).slice(0, 4).map(([g, r]) => [g, r, 3]); } }; // copies: buying writes the stock into the row
+const purseLeft = () => { mktDawn(); return G.x.mktCoins || 0; };
+function settle(a) { a.mode = 'farm'; a.hx = a.x; a.hy = a.y; a.tx = a.x; a.ty = a.y; a.barn = null; G.x.animals = (G.x.animals || 0) + 1; toast(`${a.nm} lives here now${barnFor(a) ? ' and sleeps in the barn' : ''}`); autosave(); }
+function openFarm() {
+  openPanel('Your farm', () => { const H = herd(), by = {}; for (const a of H) (by[a.k] ||= []).push(a); const T = G.builds.filter(b => b.kind === 'trough').reduce((n, b) => n + (bst(b).f || 0), 0) + G.builds.filter(b => b.kind === 'hay').reduce((n, b) => n + (bst(b).f ?? 15), 0);
+    return `<p><b>${H.length} of ${HERDMAX} animals.</b> ${T} meals in troughs and hay. ${WILD.some(a => a.in) ? 'Everyone in the barn is safe until morning.' : 'A fed animal makes something every morning; water doubles it.'}</p>` + (H.length ? Object.values(by).flat().map(a => `<div class="rec"><div class="pic"><img src="${beastPic(a)}" alt=""></div><div><b>${esc(a.nm)} the ${kidOr(a)}</b><small>${beastState(a)}</small></div><button class="btn small" data-ob="${a.id}">Look</button></div>`).join('') : '<p>No animals yet. Hold food an animal likes and it walks up to you. Feed it, and it follows you home.</p>'); }, B => B.querySelectorAll('[data-ob]').forEach(b => b.onclick = () => { const a = WILD.find(q => q.id === +b.dataset.ob); if (a) openBeast(a); }));
+}
+// taking a farm building down gives back what was in it
+function farmRemoved(b) { if (!FBK.has(b.kind) || !G.x.farmB) return; const s = G.x.farmB[penKey(b)]; if (!s) return; const g = {}, put = (k, n) => { if (n > 0) g[k] = (g[k] || 0) + n; }; if (b.kind === 'trough') put('fiber', s.f | 0); put('egg', (s.e | 0) + (s.h ? 1 : 0)); put('honey', s.o | 0); put('meat', s.m | 0); put('smoked', s.d | 0); delete G.x.farmB[penKey(b)]; if (Object.keys(g).length) toast(gain(g)); }
+// ---- mornings ----
+function farmDawn(msgs) {
+  if (G.visit || coopGuest()) return; const x = G.x, keep = new Set(G.builds.map(penKey)), rain = /rain|storm/.test(x.wx?.k || ''); for (const k in x.farmB || {}) if (!keep.has(k)) delete x.farmB[k];
+  const H = herd(); let ready = 0, hungry = 0;
+  for (const b of G.builds) { if (b.layer) continue; if (b.kind === 'waterer' && rain) bst(b).w = 24; if (b.kind === 'hive') { const s = bst(b), crops = G.cells.some(c => c.st > 0 && Math.hypot(c.x - b.x, c.y - b.y) < 90); if (seasonK() !== 'winter' && (crops || G.day % 2 === 0)) s.o = Math.min(4, (s.o || 0) + 1); }
+    if (b.kind === 'nest' && bst(b).h) { if (herd().length >= HERDMAX) msgs.push('the farm is full, so the egg in the nest box waits'); else { bst(b).h = 0; const k = rand() < .7 ? 'hen' : 'duck', c = beast(k, b.x + 8, b.y + 12, 'farm', { kid: 2, cb: G.day + 3, nm: newName(), v: k === 'duck' && rand() < .4 ? 1 : 0 }); WILD.push(c); x.born = (x.born || 0) + 1; msgs.push(`the egg hatched: a ${RAN[k].kid} called ${c.nm}`); } }
+    if (b.kind === 'smoker') { const s = bst(b); if (s.m) { s.d = (s.d || 0) + s.m; s.m = 0; } } }
+  for (const a of H) { const R = RAN[a.k], X = a.hx, Y = a.hy, t = farmB('trough', X, Y, 110, b => bst(b).f > 0) || (GRAZE.has(a.k) ? farmB('hay', X, Y, 110, b => (bst(b).f ?? 15) > 0) : null), w = farmB('waterer', X, Y, 110, b => bst(b).w > 0); let fed = 0;
+    if (t) { const s = bst(t); s.f = (s.f ?? 15) - 1; fed = 1; if (t.kind === 'hay' && s.f <= 0) { G.builds.splice(G.builds.indexOf(t), 1); buildGrid.remove(t); delete x.farmB[penKey(t)]; coopRemoved(t); } } if (w) bst(w).w--; a.ate = fed ? G.day : a.ate; a.hp = a.max; a.shorn = fed || G.day % 2 ? 0 : a.shorn;
+    if (a.kid > 0) { a.kid = Math.max(0, a.kid - (fed ? 1.3 : 1)); if (!a.kid) msgs.push(`${a.nm} the ${R.n} is all grown up`); continue; }
+    if (!R.make) continue; const eats = fed || (GRAZE.has(a.k) && G.day % 2 === 0 && seasonK() !== 'winter'); if (!eats) { if (!GRAZE.has(a.k)) hungry++; continue; } if (R.every > 1 && (G.day + a.id) % R.every) continue;
+    const n = w ? 2 : 1, nb = R.make === 'egg' ? farmB('nest', X, Y, 110, b => (bst(b).e || 0) < 12) : null; if (nb) bst(nb).e = (bst(nb).e || 0) + n; else a.pr = Math.min(R.mx || R.max, a.pr + n); ready++; }
+  // well-fed pairs have babies on their own
+  for (const k in RAN) { const G2 = H.filter(a => a.k === k && a.mode === 'farm' && !a.kid && a.ate === G.day && G.day >= a.cb); for (let i = 0; i + 1 < G2.length; i += 2) if (Math.hypot(G2[i].hx - G2[i + 1].hx, G2[i].hy - G2[i + 1].hy) < 160 && rand() < (farmB('saltlick', G2[i].hx, G2[i].hy, 120) ? .5 : .25)) birth(G2[i], G2[i + 1]); }
+  if (ready) msgs.push(`${ready} of your animals ${ready > 1 ? 'have' : 'has'} something for you`); if (hungry > 1) msgs.push(`${hungry} hungry animals made nothing: fill a trough`);
+  for (const k in FARMK) if (WILD.filter(a => a.mode === 'wild' && a.k === k).length < RAN[k].wild) { const ok = wildPut(k, 0, 240, 860); if (ok && WILD.at(-1) && Math.hypot(WILD.at(-1).x - G.p.x, WILD.at(-1).y - G.p.y) < 200) WILD.pop(); }
+}
+// ---- at night the dead go for scarecrows first, then for animals outside ----
+const farmTargets = () => { if (G.phase === 'day' || G.visit) return []; const a = []; for (const b of G.builds) if (b.kind === 'scarecrow' && b.hp > 0) { const s = b._s || (b._s = { scare: b, x: b.x + 4, y: b.y + 7, hp: 14, max: 14, layer: 0, inv: 0, name: 'The scarecrow' }); s.inv = Math.max(0, s.inv - .016); a.push(s); } for (const q of WILD) if (q.mode === 'farm' && !q.in && q.hp > 0 && !(a.length && a.some(s => s.scare && Math.hypot(s.x - q.x, s.y - q.y) < 90))) a.push(q); return a; };
+function farmLost(o) {
+  if (o.scare) { const b = o.scare; G.builds.splice(G.builds.indexOf(b), 1); buildGrid.remove(b); coopRemoved(b); burst(o.x, o.y - 8, '#ffe89a', 14, 28); toast('The scarecrow went down fighting'); return true; }
+  if (o.an) { WILD = WILD.filter(a => a !== o); G.x.lostAnimals = (G.x.lostAnimals || 0) + 1; burst(o.x, o.y - 5, '#c0392b', 10, 26); beastSound(o.k); toast(`The dead got ${o.nm} the ${kidOr(o)}. A barn would have kept it safe`); return true; } return false;
+}
+// ---- drawing ----
+const sheetOf = a => a.k === 'hen' && !(a.kid > 0) ? 'chicken_walk' : a.k === 'goat' && !(a.kid > 0) ? 'goat_idle' : a.k === 'sheep' && a.shorn && !(a.kid > 0) ? 'an_shorn' : 'an_' + a.k + (a.v ? 2 : '');
+function drawBeast(a) {
+  const old = (a.k === 'hen' || a.k === 'goat') && !(a.kid > 0); if (old) drawAnimal(a); else { const k = sheetOf(a), s = V2[k]; if (!s || !s.img) return; const row = v2move(a), walk = a.moving > 0 || a._mv > 0, kid = a.kid > 0, b = kid ? (a.k === 'hen' || a.k === 'goat' ? 0 : 8) : 0, fast = a.fl > 0 || a.charge > 0 ? 15 : 8;
+    const f = kid ? (walk ? b + 1 + Math.floor(a.t * 9 + a.id) % 4 : b) : walk ? 2 + Math.floor(time * fast + a.id) % 4 : a.peck > 0 ? 6 + Math.floor(time * 2.5) % 2 : Math.floor(time * 1.6 + a.id) % 2;
+    v2shadow(a.x, a.y, RAN[a.k].sh * (kid ? .6 : 1), RAN[a.k].sh * (kid ? .2 : .32), .27); v2draw(k, f, row, a.x + (a.wind > 0 ? Math.floor(time * 30) % 2 - .5 : 0), a.y, a.flash > 0); }
+  if (a.wind > 0) px(a.x, a.y - 20, '#ff5a4a'), px(a.x, a.y - 22, '#ff5a4a'), px(a.x, a.y - 17, '#ff5a4a');
+  if (a.pr > 0 && a.mode !== 'wild' && RAN[a.k].make) { const c = PI['f_' + ({ truffle: 'honey', forage: 'honey' }[RAN[a.k].make] || RAN[a.k].make)] || RANI[RAN[a.k].make]?.[0]; if (c) { const y = a.y - 13 - RAN[a.k].sh * 1.6 + Math.sin(time * 3 + a.id) * .8; ctx.drawImage(c, a.x - c.width / 4, y - c.height / 2, c.width / 2, c.height / 2); } }
+  if (a.hp < a.max && a.flash > 0 || a.mad > 0 && a.mode === 'wild') { ctx.fillStyle = '#2b2a33'; ctx.fillRect(a.x - 5, a.y - 20, 10, 2.5); ctx.fillStyle = '#e5484d'; ctx.fillRect(a.x - 4.5, a.y - 19.5, 9 * Math.max(0, a.hp / a.max), 1.5); }
+}
+function drawRider(L) {
+  const p = G.p, a = p.ride; if (!a) return false; const row = v2row(p, p.fx, p.fy), k = sheetOf(a), front = row === 0 || row === 1 || row === 7, up = 9.5 + (p.moving > 0 ? Math.abs(Math.sin(time * 11)) * .8 : 0);
+  L.push([p.y, () => camHero(p, () => { if (p.inv > 0 && Math.floor(time * 20) % 2) return; const f = p.moving > 0 ? 2 + Math.floor(time * 12) % 4 : Math.floor(time * 1.6) % 2, pony = () => v2draw(k, f, row, p.x, p.y), hero = () => { // the legs are cut off where the saddle is; camHero draws on a canvas of its own, which needs the same cut
+      const h = camActive() && RS >= 4 && camHC; if (h) { const n = 128 * RS; h.save(); h.setTransform(1, 0, 0, 1, 0, 0); h.beginPath(); h.rect(0, 0, n, n * .6 - 11.5 * RS); h.clip(); }
+      ctx.save(); ctx.beginPath(); ctx.rect(p.x - 40, p.y - 80, 80, 80 - 11.5); ctx.clip(); drawHero(p, p.y - up, { moving: 0, noShadow: true }); ctx.restore(); if (h) h.restore(); }; v2shadow(p.x, p.y, 8, 2.6, .3); if (front) { hero(); pony(); } else { pony(); hero(); } drawAimMark(p); })]); return true;
+}
+// fences join up with their neighbours; 1 unit is 2 pixels, like the rest of the art
+function drawPaddock(s) {
+  const X = s.x, Y = s.y, c = (a, b, w, h, k) => { ctx.fillStyle = k; ctx.fillRect(a, b, w, h); }, nb = (dx, dy) => { let f = false; wallGrid.query(X + 4 + dx, Y + 4 + dy, X + 4 + dx, Y + 4 + dy, q => { if ((q.kind === 'paddock' || q.kind === 'pgate') && inR(q, X + 4 + dx, Y + 4 + dy)) f = true; }); return f; }, D = '#2b1a18', W = '#b9784a', LI = '#dfa46c', SH2 = '#7d4a30', low = s.hp < s.max * .5;
+  if (s.kind === 'pgate') { if (nb(0, -8) || nb(0, 8)) { c(X + 2.5, Y - 4, 3, 13, D); c(X + 3, Y - 3.5, 2, 12, '#efe6d8'); c(X + 3, Y - 1, 2, .5, SH2); c(X + 3, Y + 3, 2, .5, SH2); return; } wPivot('farm_gate', X + 4, Y + 7); return; }
+  if (nb(8, 0)) for (const y of low ? [3.5] : [0, 3.5]) { c(X + 4, Y + y - .5, 8, 2.5, D); c(X + 4, Y + y, 8, 1.5, W); c(X + 4, Y + y, 8, .5, LI); }
+  if (nb(0, 8)) { c(X + 3, Y + 1, 2, 9, D); c(X + 3.5, Y + 1, 1, 9, W); c(X + 3.5, Y + 1, .5, 9, LI); }
+  c(X + 2, Y - 3, 4, 10.5, D); c(X + 2.5, Y - 2.5, 3, 9.5, W); c(X + 2.5, Y - 2.5, 1, 9.5, LI); c(X + 4.5, Y - 2.5, 1, 9.5, SH2); c(X + 2.5, Y - 2.5, 3, 1, LI);
+}
+const FBS = { trough: s => s.f > 0 ? 'farm_troughf' : 'farm_trough', waterer: s => s.w > 0 ? 'farm_waterf' : 'farm_water', hay: () => 'farm_hay', nest: s => s.e > 0 || s.h ? 'farm_nestf' : 'farm_nest', barn: () => 'farm_barn', saltlick: () => 'farm_salt', scarecrow: () => 'farm_scare', hive: () => 'farm_hive', smoker: () => 'farm_smoker' };
+function farmDrawBuild(b, L) {
+  const f = FBS[b.kind]; if (!f) return false; const s = bst(b), x = b.x + b.w / 2, y = b.y + b.h - (b.kind === 'barn' ? 1 : 2);
+  L.push([y, () => { const sh = b._s && b._s.inv > .85 ? Math.sin(time * 60) * .7 : 0; wPivot(f(s), x + sh, y); if (b.kind === 'smoker' && s.m && Math.random() < .12) G.parts.push({ x: x + 2, y: y - 22, vx: 2 + Math.random() * 4, vy: -10, life: 1.1, col: '#c9c6d2', layer: 0 }); if (b.kind === 'smoker' && s.d > 0 || b.kind === 'hive' && s.o > 0) { const c = PI[b.kind === 'hive' ? 'f_honey' : 'f_smoked']; ctx.drawImage(c, x - c.width / 4, y - 32 + Math.sin(time * 3), c.width / 2, c.height / 2); } if (b.kind === 'hive' && G.phase === 'day') for (let i = 0; i < 3; i++) { const t = time * (2 + i * .3) + i * 2; px(x + Math.sin(t) * (9 + i * 3), y - 9 + Math.cos(t * 1.3) * 6, '#ffd24a'); } }]);
+  return true;
+}
+function drawHerd(L) {
+  if (G.p.layer !== 0 || G.visit) return; for (const a of WILD) if (!a.in && a.mode !== 'ride' && vis(a.x, a.y, 24)) L.push([a.y, () => drawBeast(a)]);
+}
+function herdMini(g) { for (const a of WILD) { if (a.mode === 'wild' && !G.x.mapAnimals) continue; g.fillStyle = a.mode === 'wild' ? '#ffffff' : '#ffb3cf'; g.fillRect(a.x / MMS | 0, a.y / MMS | 0, 1, 1); } }
+// ---- co-op: the host's animals are shown to a friend, who can hunt them too ----
+// a friend's hit on an animal arrives here; the meat goes back to them
+function farmEv(t, e, host) {
+  if (host && t === 'ah') { const a = WILD.find(q => q.id === +e[2] && q.mode === 'wild'); if (a && REM && Math.hypot(a.x - REM.x, a.y - REM.y) < 260) { const d = num(e[3], 0, 30); if (a.hp - d <= 0) { a.gone = 1; WILD = WILD.filter(q => q !== a); evPush('ag', BKEYS.indexOf(a.k), a.kid > 0 ? 1 : 0); burst(a.x, a.y - 5, '#ffffff', 10, 26); } else hurtBeast(a, d, a.x - REM.x, a.y - REM.y); } return true; }
+  if (!host && t === 'ag') { const k = BKEYS[i16(e[2], BKEYS.length - 1)]; toast(gain(butcher({ k, kid: e[3] ? 1 : 0 }))); gainXP(3 + RAN[k].hp); return true; } return false;
+}
+const BKEYS = Object.keys(RAN);
+const herdSend = o => { o.an = []; if (!REM || REM.layer) return; const l = WILD.filter(a => !a.in && a.mode !== 'ride' && Math.abs(a.x - REM.x) < 260 && Math.abs(a.y - REM.y) < 200).sort((a, b) => Math.hypot(a.x - REM.x, a.y - REM.y) - Math.hypot(b.x - REM.x, b.y - REM.y)).slice(0, 12).map(a => [a.id, BKEYS.indexOf(a.k), a.v, Math.round(a.x), Math.round(a.y), a.kid > 0 ? 1 : 0, a.mode === 'wild' ? 0 : 1, a.shorn ? 1 : 0]); o.an = l; };
+function herdMirror(pr) { const L = Array.isArray(pr.an) ? pr.an.filter(Array.isArray).slice(0, 12) : []; WILD = L.map(a => { const id = i16(a[0], 1e9), o = WILD.find(q => q.id === id), k = BKEYS[i16(a[1], BKEYS.length - 1)], q = o || beast(k, num(a[3], 0, WW), num(a[4], 0, WH), 'wild'); q.id = id; q.ghost = 1; q.v = a[2] && RAN[k].col.length > 1 ? 1 : 0; q.x2 = num(a[3], 0, WW); q.y2 = num(a[4], 0, WH); q.kid = a[5] ? 1 : 0; q.mode = a[6] ? 'far' : 'wild'; q.shorn = a[7] ? 1 : 0; return q; }); }
+function herdGuest(dt) { const k = Math.min(1, dt * 10); for (const a of WILD) { a.t += dt; a.flash = Math.max(0, a.flash - dt); if (a.x2 == null) continue; const dx = a.x2 - a.x, dy = a.y2 - a.y; a.x += dx * k; a.y += dy * k; a.moving = Math.abs(dx) + Math.abs(dy) > .5 ? a.moving + dt : 0; } }
+XT.farm = Object.assign(XT.farm || {}, { all: () => WILD, herd, put: (k, x, y, mode, o) => { const a = beast(k, x, y, mode || 'farm', { nm: newName(), ...o }); WILD.push(a); return a.id; }, by: id => WILD.find(a => a.id === id), st: i => bst(G.builds.filter(b => FBK.has(b.kind))[i]), dawn: () => { const m = []; farmDawn(m); return m; }, open: openFarm, beast: id => openBeast(WILD.find(a => a.id === id)), hurt: (id, d) => hurtBeast(WILD.find(a => a.id === id), d, 1, 0, 1), birth, save: herdSave, on: id => getOn(WILD.find(a => a.id === id)), off: () => getOff(), targets: farmTargets, build: (k, x, y) => { const b = BUILDS.find(q => q.id === k); if (WALLHP[k]) return addWall(x, y, 8, 8, k, WALLHP[k], 0, k.endsWith('gate') ? { gate: true } : {}); const o = { kind: k, x, y, w: b.w, h: b.h, layer: 0, hp: buildHP(k), cd: 0, ht: 0 }; G.builds.push(o); buildGrid.add(o, x, y, x + b.w - 1, y + b.h - 1); return G.builds.filter(b => FBK.has(b.kind)).length - 1; } });
+
+// ---- x_zq_loot.js ----
+// ================= loot: one set of odds for everything that drops something =================
+// lv (0 to 10) says how hard the thing was. Rare needs lv 2, epic lv 4, legendary lv 6: an easy kill can never give them.
+const LOOTN = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'], LOOTC = ['#d8d2c4', '#7fd36a', '#5fb0ff', '#c07bff', '#ffb03a'];
+LCOL.lt1 = '127,211,106'; LCOL.lt2 = '95,176,255'; LCOL.lt3 = '192,123,255'; LCOL.lt4 = '255,176,58';
+// how hard each enemy is. The bosses are 7 and up
+const MOBLV = { walker: .5, drowned: 1, gloombat: 1, glowslime: 1, crab: 1, climber: 1.5, hound: 1.5, runner: 1.5, lurker: 1.5, burrower: 1.5, creeper: 2, sailor: 2, bloater: 2, spitter: 2, shield: 2, bomber: 2, ghost: 2, frost: 2.5, magma: 2.5, breaker: 3, stalker: 3, miner: 3, geode: 5, captain: 7, king: 7.5, hive: 7.5, brood: 7.5, warden: 8, mother: 10 };
+const LOOTSEED = ['seed_corn', 'seed_herb', 'seed_pumpkin'].filter(k => ITEMDEF[k]), LOOTISLE = ['coconut', 'ice', 'obsidian', 'glyph', 'brass', 'lily'].filter(k => ITEMDEF[k]);
+// what other parts of the game put in the pools: each entry is a function(tier) that gives a list of [weight, id, from, to]
+const LOOTMORE = [];
+function lootWeights(lv) {
+  lv = Math.max(0, Math.min(10, +lv || 0));
+  return [100 - 7 * lv, 8 + 6 * lv, lv >= 2 ? 3 * lv - 3 : 0, lv >= 4 ? .7 * Math.pow(lv - 3, 1.3) : 0, lv >= 6 ? .35 * Math.pow(lv - 5, 1.3) : 0];
+}
+function lootOdds(lv) { const w = lootWeights(lv), s = w.reduce((a, b) => a + b, 0); return w.map(v => v / s * 100); }
+function lootTier(lv, least = 0) { const w = lootWeights(lv); let s = 0; for (let i = least; i < 5; i++) s += w[i]; let r = rand() * s; for (let i = least; i < 5; i++) if ((r -= w[i]) < 0) return i; return least; }
+// one-of-a-kind things: not twice in one haul, and not while one still lies on the ground
+const lootLying = id => !!(G.x && G.x.ldrops || []).some(d => d.id === id);
+function lootPool(t, skip) {
+  const ok = id => !skip.has(id) && !lootLying(id), L = [];
+  if (t === 0) L.push([14, 'fiber', 2, 3], [14, 'wood', 2, 4], [12, 'stone', 2, 3], [10, 'scrap', 1, 2], [10, 'food', 1, 2], [14, 'coins', 2, 5], [6, 'arrow', 2, 4]);
+  if (t === 1) { L.push([12, 'bandage', 1, 1], [12, 'coins', 8, 14], [9, 'arrow', 5, 8], [9, 'scrap', 3, 5], [5, 'token', 1, 1]); for (const k of LOOTSEED) L.push([4, k, 1, 2]); for (const k of LOOTISLE) L.push([2, k, 1, 1]); }
+  if (t === 2) L.push([12, 'gapple', 1, 1], [10, 'mapfrag', 1, 1], [10, 'moon', 1, 1], [12, 'coins', 25, 40], [8, 'shot', 6, 10], [6, 'token', 3, 5]);
+  if (t === 3) { L.push([10, 'heartfruit', 1, 1], [10, 'whetstone', 1, 1], [8, 'moon', 2, 3]); for (const a of freeScrolls()) if (ok('sc_' + a.id)) L.push([4, 'sc_' + a.id, 1, 1]); for (const b of freeBps()) if (ok('bp_' + b.id)) L.push([5, 'bp_' + b.id, 1, 1]); for (const w of WEAPONS) if (w.rare && !invCount(w.id) && ok(w.id)) L.push([4, w.id, 1, 1]); }
+  if (t === 4) { for (const r of freeRelics()) if (ok('rl_' + r.id)) L.push([4, 'rl_' + r.id, 1, 1]); L.push([6, 'coins', 120, 160], [6, 'heartfruit', 2, 2]); }
+  for (const f of LOOTMORE) for (const q of f(t) || []) L.push(q);
+  return L.filter(q => q[1] === 'coins' || q[1].startsWith('rl_') || ITEMDEF[q[1]] || WBY[q[1]] || RNAME[q[1]]);
+}
+function lootOne(t, skip) {
+  const L = lootPool(t, skip); let r = rand() * L.reduce((a, q) => a + q[0], 0), pick = L[0]; for (const q of L) if ((r -= q[0]) < 0) { pick = q; break; }
+  const [, id, a, b] = pick; if (/^(rl_|sc_|bp_)/.test(id) || WBY[id]?.rare) skip.add(id); return { id, n: a + Math.floor(rand() * (b - a + 1)), tier: t };
+}
+function lootRoll(lv, n = 1, least = 0) { const out = [], skip = new Set(); for (let i = 0; i < Math.min(12, n); i++) out.push(lootOne(lootTier(lv, i ? 0 : least), skip)); return out; }
+const lootRelic = id => id.startsWith('rl_') ? RELICS.find(r => r.id === id.slice(3)) : null;
+const lootName = id => id === 'coins' ? 'coins' : lootRelic(id)?.name || iname(id);
+const lootIcon = id => { const r = lootRelic(id); return r ? PI[r.id].toDataURL() : id === 'coins' ? IC.coins : itemIcon(id); };
+function lootGive(list) {
+  const sum = new Map(); for (const q of list || []) { const o = sum.get(q.id) || { id: q.id, n: 0 }; o.n += q.n; sum.set(q.id, o); }
+  const out = []; for (const { id, n } of sum.values()) {
+    const r = lootRelic(id); if (id.startsWith('rl_') && (!r || G.relics[r.id])) { out.push(gain({ coins: 60 })); continue; }
+    if (r) { G.relics[r.id] = 1; if (r.id === 'ironheart') { G.p.max += 2; G.p.hp += 2; } out.push(r.name); continue; }
+    if (id === 'coins') { out.push(gain({ coins: n })); continue; }
+    give(id, n); if (WBY[id]?.rare && WBY[id].ammo) give(WBY[id].ammo, 12); out.push(n > 1 ? `+${n} ${iname(id)}` : iname(id));
+  } return out.join(', ');
+}
+
+// ---- on the ground ----
+const LDMAX = 60; let LDG = null, LDSAY = [], LDSAYT = 0, LDFULL = -9; const LDIMG = {};
+const ldrops = () => G.x.ldrops || (G.x.ldrops = []);
+function ldPut(q, x, y, l) { // small hop to a free spot next to where it fell
+  let tx = x, ty = y; const deck = !l && wkDeck(x, y), sea = !l && tAt(x, y) <= 2; for (let i = 0; i < 14; i++) { const a = rand() * 6.283, r = 5 + rand() * 9, nx = x + Math.cos(a) * r, ny = y + Math.sin(a) * r * .8; if (l === 1 ? !cSolidPx(nx, ny) : l ? true : deck ? wkDeck(Math.round(nx), Math.round(ny)) : sea ? tAt(nx, ny) <= 2 : tAt(nx, ny) >= 3 && !wallAt(nx, ny, false, 0)) { tx = nx; ty = ny; break; } }
+  const D = ldrops(); D.push({ x: Math.round(tx), y: Math.round(ty), l, id: q.id, n: q.n, tier: q.tier, a: 0, fx: Math.round(x - tx), fy: Math.round(y - ty) });
+  while (D.length > LDMAX) { const m = Math.min(...D.map(d => d.tier)); D.splice(D.findIndex(d => d.tier === m), 1); }
+}
+function ldHere(x, y, layer, lv, n, least) {
+  const L = lootRoll(lv, n, least), top = Math.max(0, ...L.map(q => q.tier)); for (const q of L) ldPut(q, x, y, layer | 0);
+  if (top >= 2 && (layer | 0) === G.p.layer) { sfx([0, 0, 660, 784, 988][top], .22, 'triangle', .06, 200); setTimeout(() => sfx([0, 0, 880, 1047, 1319][top], .3, 'triangle', .05, 120), 120); } return L;
+}
+// drop something for everybody: in co-op each player sees and rolls their own
+function lootDrop(x, y, layer, lv, n = 1) { if (!G || G.visit) return []; if (!coopGuest()) evPush('dr', Math.round(x), Math.round(y), layer | 0, Math.round(lv * 10) / 10, n, 100, 0); return ldHere(x, y, layer, lv, n, 0); }
+const mobEasy = z => (MOBLV[z.type] ?? 1) <= 1 && !z.elite && !z.boss;
+function mobLv(z) {
+  let v = MOBLV[z.type] ?? 1; const easy = mobEasy(z); if (z.sc && z.sc < 1) return Math.min(v, .5); if (z.elite) v += 1.5; if (z.boss && v < 7) v = 7;
+  if (!z.layer && !z.boss) v += tierAt(z.x, z.y) * .25; v += Math.min(1.5, (G.day || 1) * .05); return Math.min(10, easy ? Math.min(v, 1.9) : v);
+}
+const lootBoss = z => !!z.boss || (MOBLV[z.type] ?? 0) >= 7;
+const mobChance = z => lootBoss(z) ? 1 : (z.elite ? .6 : Math.min(.6, .1 + .04 * mobLv(z))) * (z.sc && z.sc < 1 ? .4 : 1);
+function lootKill(z) { // from xKill
+  if (!z || G.visit || coopGuest()) return; const lv = mobLv(z), boss = lootBoss(z), c = mobChance(z), n = boss ? 3 : 1, p = G.p, l = z.layer | 0;
+  evPush('dr', Math.round(z.x), Math.round(z.y), l, Math.round(lv * 10) / 10, n, Math.round(c * 100), boss ? 1 : 0);
+  if (Math.hypot(z.x - p.x, z.y - p.y) > 600 || l !== p.layer || rand() >= c) return; ldHere(z.x, z.y, l, lv, n, boss ? 1 : 0);
+}
+function lootApply(e) { // a guest hears that something fell
+  if (e[1] === 'kc' && coopGuest() && armSet('watch')) G.res.coins += Math.ceil((num(e[2], 0, 50) | 0) * .5);
+  if (e[1] !== 'dr') return false; if (!coopGuest()) return true; const x = num(e[2], 0, WW), y = num(e[3], 0, WH), l = num(e[4], 0, 9) | 0, p = G.p;
+  if (l !== p.layer || Math.hypot(x - p.x, y - p.y) > 600 || rand() * 100 >= num(e[7], 0, 100)) return true; ldHere(x, y, l, num(e[5], 0, 10), num(e[6], 1, 6) | 0, e[8] ? 1 : 0); return true;
+}
+const LDLIFE = [90, 240, 900, 1e9, 1e9];
+function ldCheck() { // a new game or a loaded one: keep only what makes sense; a guest starts with nothing on the ground
+  LDG = G; LDSAY = []; let D = G.x.ldrops; if (!Array.isArray(D) || G.visit || coopGuest()) D = [];
+  G.x.ldrops = D.filter(d => d && typeof d.id === 'string' && isFinite(d.x) && isFinite(d.y) && (d.id === 'coins' || lootRelic(d.id) || ITEMDEF[d.id] || WBY[d.id] || RNAME[d.id])).slice(-LDMAX).map(d => ({ x: +d.x, y: +d.y, l: d.l | 0, id: d.id, n: Math.max(1, Math.min(200, d.n | 0)), tier: Math.max(0, Math.min(4, d.tier | 0)), a: Math.max(1, +d.a || 1), fx: 0, fy: 0 }));
+}
+const bagRoom = (id, n) => { let s = 0; for (const q of G.inv) { if (!q) return true; if (q.id === id) s += STACK(id) - q.n; } return s >= n; };
+function lootTick(dt) {
+  if (LDG !== G || !Array.isArray(G.x.ldrops)) ldCheck(); if (G.visit) return; const D = G.x.ldrops, p = G.p, r = (p.boat ? 17 : 10) + (prize('magnet') ? 12 : 0);
+  for (const d of D) {
+    d.a += dt; if (d.a > LDLIFE[d.tier]) { d.gone = 1; continue; } if (d.a < .45 || d.l !== p.layer || G.x.dead || G.build || Math.hypot(d.x - p.x, d.y - p.y) > r) continue;
+    if (d.id !== 'coins' && !lootRelic(d.id) && !bagRoom(d.id, d.n)) { if (time - LDFULL > 6) { LDFULL = time; toast(`Your bag is full. ${lootName(d.id)} stays on the ground`); } continue; }
+    d.gone = 1; const txt = lootGive([d]); burst(d.x, d.y - 4, LOOTC[d.tier], 5 + d.tier * 4, 20 + d.tier * 6); sfx([520, 620, 740, 880, 1047][d.tier], .1, 'square', .035, 160); G.x.lootN = (G.x.lootN || 0) + 1; if (d.tier === 4) G.x.lootL = (G.x.lootL || 0) + 1;
+    if (d.tier >= 3) { jingle(); const rl = lootRelic(d.id); banner(`${LOOTN[d.tier]}: ${lootName(d.id)}`, rl ? rl.d : ITEMDEF[d.id]?.d || WBY[d.id]?.d || `You found ${d.n}`); G.x.bannerT = 6; } else { LDSAY.push(txt + (d.tier ? ` (${LOOTN[d.tier].toLowerCase()})` : '')); LDSAYT = .25; }
+    tip('loot');
+  }
+  if (D.some(d => d.gone)) G.x.ldrops = D.filter(d => !d.gone);
+  if (LDSAY.length && (LDSAYT -= dt) <= 0) { toast(LDSAY.join(', ')); LDSAY = []; }
+}
+function ldPic(id) { let im = LDIMG[id]; if (!im) { im = LDIMG[id] = new Image(); im.src = lootIcon(id); } return im.complete && im.naturalWidth ? im : null; }
+function lootDraw(L) { // call from any layer's draw list
+  const l = G.p.layer; for (const d of G.x.ldrops || []) if (d.l === l && vis(d.x, d.y, 30)) L.push([d.y, () => {
+    const left = LDLIFE[d.tier] - d.a; if (left < 6 && Math.floor(time * 6) % 2) return; const k = Math.min(1, d.a / .4), x = d.x + d.fx * (1 - k), y = d.y + d.fy * (1 - k), hop = Math.sin(k * Math.PI) * 9, bob = Math.sin(time * 3 + d.x) * 1.2, c = LOOTC[d.tier];
+    ctx.save(); ctx.globalAlpha = d.tier ? .55 : .3; ctx.fillStyle = d.tier ? c : '#1a1224'; ctx.beginPath(); ctx.ellipse(x, y, 5 + d.tier * .8, 2 + d.tier * .3, 0, 0, 6.283); ctx.fill();
+    if (d.tier && k >= 1) { const h = [0, 13, 20, 28, 38][d.tier], w = 3 + d.tier * .8, g = ctx.createLinearGradient(0, y, 0, y - h); g.addColorStop(0, c); g.addColorStop(1, c + '00'); ctx.globalAlpha = .5 + .12 * Math.sin(time * 4 + d.y); ctx.fillStyle = g; ctx.fillRect(x - w / 2, y - h, w, h); if (d.tier > 1) { ctx.globalAlpha = .85; ctx.fillRect(x - .5, y - h, 1, h); } }
+    ctx.globalAlpha = 1; const im = ldPic(d.id); if (im) { const s = 9 / Math.max(im.width, im.height); ctx.drawImage(im, x - im.width * s / 2, y - hop - bob - 6 - im.height * s / 2, im.width * s, im.height * s); }
+    if (d.tier && k >= 1 && Math.floor(time * 5 + d.x) % 4 === 0) px(x + Math.sin(time * 7 + d.y) * 6, y - 5 - (time * 9 + d.x) % (8 + d.tier * 5), c); ctx.restore(); }]);
+}
+function lootLights(lights) { for (const d of G.x.ldrops || []) if (d.tier && d.l === G.p.layer && vis(d.x, d.y, 40)) lights.push([d.x, d.y - 4, 9 + d.tier * 4, 'lt' + d.tier]); }
+
+// ---- chests, barrels and sparkles: the everyday part of what they hold ----
+function lootChest(tier) { const lv = { flot: 1, spot: 2.5, cave: 3 }[tier]; if (lv == null || rand() < .5) return false; const L = lootRoll(lv, 2); toast(lootGive(L)); sfx(L.some(q => q.tier >= 2) ? 880 : 520, .12, 'square', .05, 200); return true; }
+// ---- the chances, on the Treasures tab ----
+function lootTable() {
+  const pc = v => v <= 0 ? '<td style="opacity:.35">0</td>' : `<td>${v < 1 ? v.toFixed(1) : Math.round(v)}%</td>`, L = [['Walking dead', .5, 12], ['Outer islands and caves', 3, 22], ['Stone sleepers', 5.5, 32], ['The great dead', 7.5, 100, 3], ['The Mother', 10, 100, 3]];
+  return `<div class="ltab"><p><b>Loot chances.</b> The harder the fight, the better the find. Walk over what falls to pick it up.</p><table><tr><th></th><th>Drops</th>${LOOTN.map((n, i) => `<th><i style="background:${LOOTC[i]}"></i>${n}</th>`).join('')}</tr>${L.map(([n, lv, c, k]) => `<tr><th>${n}</th><td>${k ? k + ' things' : c + '%'}</td>${lootOdds(lv).map(pc).join('')}</tr>`).join('')}</table></div>`;
+}
+{ const st = document.createElement('style'); st.textContent = `.ltab{grid-column:1/-1;min-width:0}.ltab p{margin:0 0 4px}.ltab table{width:100%;border-collapse:collapse;font:13px/1.25 system-ui,sans-serif}.ltab th,.ltab td{padding:3px 5px;text-align:right;border-top:1px solid rgba(60,40,30,.2);font-weight:600}.ltab th:first-child{text-align:left}.ltab i{display:inline-block;width:9px;height:9px;margin-right:4px;border:1px solid #1a1224;border-radius:2px}@media(max-height:500px){.ltab table{font-size:11.5px}.ltab th,.ltab td{padding:2px 4px}}`; document.head.appendChild(st); }
+TIPS.loot = ['Something dropped', 'Walk over drops to pick them up. The colour shows how good they are: grey, green, blue, purple, gold. Harder enemies drop better things. The Treasures tab lists the chances.'];
+ACH.push(['loot1', 'Finders keepers', 'Pick up 25 drops', () => (G.x.lootN || 0) >= 25], ['lootL', 'Too good to use', 'Find something legendary on the ground', () => (G.x.lootL || 0) >= 1]);
+XT.loot = { roll: (l, n, m) => lootRoll(l, n, m), odds: lootOdds, give: lootGive, drop: lootDrop, lv: mobLv, chance: mobChance, list: () => G.x.ldrops || [], more: LOOTMORE, table: lootTable, apply: lootApply, kill: lootKill, chest: lootChest, bound: MOBLV };
+
+// ---- x_zr_armlook.js ----
+// ================= how armour looks on the hero =================
+// Worn pieces are painted over the hero's own sprite sheets, one row of a sheet at a time, the first time it is needed.
+// A small layer (64x64 a frame) holds only the pixels that change, so the sheets themselves stay as they are.
+// armLook() (x_zr_armour.js) says what is worn: { head, body, feet }, each a set id or null.
+// ALH: where the head is in every frame and which way it looks, 3 characters a frame (made by art/al_heads.py).
+const ALH = { 'hero_idle': 'QQ0QQ0QQ1QQ1QQ2QR2QQ3QQ3QQ4QQ4QQ5QQ5QQ6QQ6QQ7QQ7', 'hero_walk': 'QQ0QP0QQ0QP0QQ1QP1QQ1QP1QQ2QP2QQ2QP2QQ3QP3QQ3QP3QQ4QP4QQ4QP4QQ5QP5QQ5QP5QQ6QP6QQ6QP6QQ7QP7QQ7QP7', 'hero_armedidle': 'QQ0QQ0QQ1QQ1QQ2QR2QQ3QQ3QQ4QQ4QQ5QQ5QQ6QQ6QQ7QQ7', 'hero_armedwalk': 'QQ0QP0QQ0QP0QQ1QP1QQ1QP1QQ2QP2QQ2QP2QQ3QP3QQ3QP3QQ4QP4QQ4QP4QQ5QP5QQ5QP5QQ6QP6QQ6QP6QQ7QP7QQ7QP7', 'hero_thrust': 'QS0PP0OY0PY1QU0QS0RS1MQ1WX1XX1TT1RS1SR2MS2\\S3]S3VR2SR2RQ3NU3YO3ZO4TP3RQ3QQ4RU4RL5RL5QO4QQ4PQ5UT5JN5JM4NP5PQ5OR6VR6FR6ER6LR6OR6PS7TP0HW7HW7MT7PS7', 'hero_sweep': 'QQ1QS0QU0OV0OU7QS1QS0PR2RR1TT1TU1SU0SS1RS1PR3RR3VR2VS3US3TR2SR2PR4RQ3TP4VQ3UQ3SQ3RQ3QR5QQ4QO4SO3SP3RP3QQ4RR5PQ5NP5NO5OO5OP5PQ5RR7PR6LR6KQ6MQ5NQ6OR6RQ0PR6MT7LT7LS6NS7PS7', 'hero_spin': 'RS0QQ0QP6QO5QP3QQ1QT0QS0RR3QQ1QP7QP6QP4QQ2SS1RS1RR3QQ2QP0QP7QP5QQ3TR2SR2PR5QQ3QP1QO0QP6QQ4SQ3RQ3PR4QQ4QP2QO1QP7QP5QP4QQ4PS5QQ5QP3QP2QP0QQ6OQ5PQ5PS6QQ6QP5QP3QP1QP7NR6OR6RS1QQ7QP5QP3QP2QP0OS7PS7', 'hero_throw': 'QS0PN0NM0OY0N[0QT0RS1LP0IP1WX1XZ1TT1SR2LR2HT3\\T2^U2UR2RQ3NT3MW4ZO3\\O3TP3QQ4RT4TW4SM3TL3QO5PQ5VS5YT5KM4JM5NP5OR6VQ6YP6FR6ER5MR6PS7TN7UN0HV6FX7NS7', 'hero_machete-slash': 'QQ1QS0PU1OT7PS0QQ2SS1TU1RT0RS1QQ3TR2VS3US2SR2QQ3SQ3VQ3UQ3RQ3QQ5QP4SO3SP3QQ4QQ5OQ5NO5PP4PP5QQ6NR6LQ5MQ5OQ6QQ0OS7LT7MS6OR7', 'hero_machete-backslash': 'QQ0PT0RU7ST1QS0QQ1SS1VT1US1SR1QQ2TR2WQ2UQ3SQ2QQ3SQ3TO3RP4RQ3QQ4QP5PO4OP5QP4QQ5OP5LP5MQ5PQ5QQ5NR6LS5MS6OR6QQ6OS7NU7OT7PR7', 'hero_baxe-chop': 'QR0PM0OL0PV7P\\1QU0RR1KO1IO1VU1YZ2UT1SQ2JS2HS3XR3^U3VR2RP3MU4LV4VO3[O4UP3QP4RV5SW4QN5SL3QO4PP5WT5YT5LO5IN4MP5OQ6XP6ZP6JR6DS5LR6PR7UN7VM0LU7FY7MT7', 'hero_club-smash': 'QR0NM0MK0QU0P^0P]0QT0RR1IO2GO2UT1[\\2Z[1TT1SQ2IS3GT2WR2_V3_U3UR2RP3MV4MW3UO3\\P3[O4TP3QP4TV4UW4QN4RM4RL4QP4PP5YT5[T5MO5HO4HN4NP5OQ6YP6[O6KR6BT5CT5MR6PR7UM0UL0MT7E[6FZ6NT7', 'hero_katana-slash': 'QQ0QU0SV0TU1QS0QQ1TT1WT1VS1SR1QQ2UR2WQ3VP3SQ2QQ3TP3TO3SO3RQ3QQ3QP4OO3NO5QP4QQ5NP5KQ5LQ5OQ5QQ5MR6KS5LS5OR6QQ6NT7NV7OU6PS7', 'hero_katana-upslash': 'RQ1RV0OX1NV7QS0RQ2UT1UW1SV0RS1RQ2VR2YT3WT3SR2QQ3TP3YQ4WQ3SQ3QQ3PO5TN3TO3QP4PQ5MP5MN5OO5PP5PQ6LS6IQ5KQ5OR6QR7NU7IU6KT6OR7', 'hero_trident-lunge': 'QR0PO0O[0O\\0QU0QR0RR1LP2YY1ZZ1UT1RR1SQ2KS2^T3`T3VR2SQ2RP3NU3[N4]N3UP3RP3QP4SV4SL3SK3QO4QP4PP5VT5IM5HL5MP5PP5OQ6WQ6DR6BR6LR6OQ6PR7TO7FX7EY7MT7PR7', 'hero_staff-cast': 'QR0PN0PM0PW0PW0QS0RQ1MO1LN1VV1VV1SS1RQ2KR3JQ3YR3YR3TR2RQ3NT3MT3WO3WO3SP3QQ4RT4RU4RM4QM5QP4PQ5VS5VS5LO4LO4OP5PQ6WP6XP6IR6IR6NR6PR7UN7UN7KU7KU7OS7', 'hero_sling-shoot': 'QR0QP0QP0QS0QR0RQ1PQ1OP1SR1RQ1RQ2PQ2OQ2TQ2RQ2RQ3PR3PR3SP3RQ3QQ4QR4QR4QP4QQ4PQ5RQ5SR5OP5PQ5PQ6RQ6SQ6NQ6PQ6PR7RQ7RP7OR7PR7', 'hero_bow-shoot': 'QR0QP0QP0QQ0QR0RQ1PQ1OP1QQ1RQ1RQ2PQ2OR2QQ2RQ2RQ3PR3PR3QQ3RQ3QQ4QR4QR5QQ4QQ4PQ5RQ5SR5QQ5PQ5PQ6RQ6SQ6RQ6PQ6PR7RQ7RP7QQ7PR7', 'hero_xbow-shoot': 'QR0QR0QN0QP0QR0RQ1SR1NP1PP1RQ1RQ2SQ2MQ2OQ2RQ2RQ3RP3NS3PR3RQ3QQ4QP4QT4QR4QQ4PQ5PP4TS5RR5PQ5PQ6OQ6UQ6SQ6PQ6PR7PR7TO7RP7PR7', 'hero_pistol-fire': 'QR0QR0QO0QP0QR0RQ1RR1NO1PP1RQ1RQ2SQ2MQ2OQ2RQ2RQ3RP3NS3PR3RQ3QQ4QP4QS4QR4QQ4PQ5PP5TS5RR5PQ5PQ6OQ6UQ6RQ6PQ6PR7PR7TO7RP7PR7', 'hero_knife-throw': 'PO0PW0OX0QS0NP2VV1VW1SS1MR3YS2ZS3TR2OS3WO4YO3SP3RS4RM4RM5QP4TR5LN5KN5OP5UQ6IR6HR6NR6SO7KU7IV7OS7', 'hero_bomb-lob': 'QR0PO0QU0PW0QU1QS0RQ1NP1UT1VV1UT1RR1RQ2NR2VR2YR3WR2SQ2RQ3OS3UP3WO3UP3RQ3QQ4RS4QN4RM4QO5QP4PQ5TR5MO5LN5MO5PP5PQ6TQ6LR6IR6KR6OQ6PR7SO7MT7KU7MT7PR7', 'hero_axe-chop': 'QR0OO0QT0PW1PV1QS0RR1MP2TS1VV2UV1SS1SQ2LR3UR2YS3XS3SR2RP3OT4SP4XP3WP3SQ3QP4ST4QO4SN3RN5QP4PP5VR5NP5LN5MO5OP5OQ6UP6MR6IQ5JR6OR6PR7SO0NT7JU7KU7OS7', 'hero_pick-mine': 'QR0PM0PL1PW7P\\0QU0RR1KO1IN1VW1ZZ1UT1SQ2JR2HR2YS2^T3VR2RP3MT3KV4WO3[O3UP3QP4RU4SW4QM5RL4QO4PP5WT5YT5LO4IN4MP5OQ6XQ6ZQ6IR6DS5LR6PR7UN7WM0KV7GY7MT7', 'hero_shovel-dig': 'QR0QN0QY0QS0RO0RP0QR0RR1NO1XW1RS1OO1PP1RR1SQ2MQ2ZS3RR2MQ2OQ2SQ2RP3NR3WO4RQ3NR3OR3RP3QP4QS4QM4QQ4PS4PR4QP4PP5TR5JO5PQ5SS4RR5PP5OQ6UQ6GS6OR6UR5SR6OQ6PR7TO7JW7PR7TP6SQ6PR7', 'hero_rod-cast': 'QR0PN0QS0QV0QT0RQ1LO1TS1UT1TS1RQ2KR2UQ2WR2UR2RQ3MT4TP3VO3TP3QQ4RU4QO4QN5QO4PQ5VS5NP5MO5NP5PQ6WQ6MQ6KR6MQ6PR7UN7NS7LU7NS7', 'hero_rod-wait': 'QT0QT0TS1TS1UR2UR2TP3TP3QO4QO4NP5NP5MQ6MR6NS7NS7', 'hero_rod-reel': 'QO0QM0QP0QR0NO1LO1OP1RQ1LQ2JR2OQ2RQ2NS3LU4OR3RQ3QT4QU4QR4QQ4TS5VT5SR5PQ5VQ6XQ6SQ6PQ6TO7VN7SP7PR7', 'hero_hammer-build': 'QR0QO0QW0QP0QW0QR0RR1NP1VV1PQ1VV1RR1SQ2MR2YS2PQ2YS2SQ2RP3OS3WO3PR3WO3RP3QP4QS5QN4QR4QN4QP4PP5TS5LO4RR5LO4PP5OQ6UQ6IR6RQ6IR6OQ6PR7TO7KV7RQ7KV7PR7' };
+// colour ramps: outline, dark, middle, light, shine. a = main, t = trim, g = extra
+const ALK = {
+  hide: { a: ['#33200f', '#7a4f2a', '#b17a43', '#d9a667', '#f0cd97'], t: ['#51402f', '#a58d6b', '#dccaa4', '#f4ead0', '#fffaf0'], legs: ['#2c1c12', '#59402b', '#7a5a3c', '#97744f', '#b28d64'] },
+  wool: { a: ['#1a2f23', '#38623f', '#579159', '#86bb78', '#b9dea1'], t: ['#4a4038', '#b3a58e', '#e6dcc4', '#faf4e2', '#ffffff'], legs: ['#26242e', '#48465a', '#66647c', '#8583a0', '#a5a4bf'] },
+  scrap: { a: ['#1f222b', '#505766', '#838c9c', '#b6bfcc', '#f0f5fa'], t: ['#2c150f', '#74371d', '#b05c2e', '#d98a4a', '#f4bb7c'], legs: ['#201c20', '#413a3f', '#5e5559', '#7a7074', '#968c8e'] },
+  fisher: { a: ['#46300f', '#b98018', '#efb429', '#ffd95c', '#fff2b0'], t: ['#16262f', '#2f5262', '#4e7f90', '#83b2bf', '#c0e0e6'], legs: ['#3f2c10', '#a5701a', '#d99c26', '#f2c04a', '#ffe08a'] },
+  miner: { a: ['#36140b', '#9a3a1a', '#d9612a', '#f7914c', '#ffc68f'], t: ['#1b1c26', '#343748', '#4e5369', '#70778f', '#9aa2b8'], g: ['#7a5a1a', '#ffd24a', '#ffec9a', '#fffbe0', '#ffffff'], legs: ['#171820', '#2f3240', '#454a5c', '#5f667a', '#7d8598'] },
+  watch: { a: ['#0d1020', '#1f2747', '#323f6d', '#4d5f97', '#8596cf'], t: ['#3a2510', '#9a6a1e', '#dca536', '#ffd76a', '#fff3bc'], g: ['#3b3a44', '#a4a2ae', '#dcdbe2', '#f7f7fa', '#ffffff'], legs: ['#12131d', '#282b3b', '#3b4054', '#535a72', '#6f7791'] },
+  shell: { a: ['#350d1b', '#83263a', '#c5464c', '#ec7a68', '#ffbda0'], t: ['#4d3a30', '#b79c7c', '#ead7b2', '#fbf1d8', '#ffffff'], legs: ['#2a1220', '#542438', '#77364a', '#97505f', '#b57078'] },
+  choir: { a: ['#36303f', '#8b8299', '#c9c1d5', '#eee8f3', '#ffffff'], t: ['#1c1130', '#472a74', '#7548bd', '#a47ce8', '#dcc6ff'], legs: ['#322b3c', '#7a7188', '#aaa1b8', '#cbc3d6', '#e5dfec'] },
+  frost: { a: ['#1f3a5a', '#6496c2', '#9fcbe8', '#d4eefb', '#ffffff'], t: ['#5a6a7c', '#b7c8d6', '#e6eff5', '#ffffff', '#ffffff'], legs: ['#1d3049', '#466c92', '#6b94b8', '#95b9d5', '#c0dbec'] },
+  ember: { a: ['#0f0a12', '#291d2d', '#433146', '#665067', '#a48fa6'], t: ['#611206', '#d1360f', '#ff7a1e', '#ffc24c', '#fff4b8'], legs: ['#120c14', '#271c2a', '#3a2b3d', '#524054', '#6f5b70'] },
+  keeper: { a: ['#1a2540', '#56709a', '#92afd2', '#cfe3f6', '#ffffff'], t: ['#5a431a', '#c79a38', '#ffdd70', '#fff4b8', '#ffffff'], g: ['#1f5f7a', '#48c8e8', '#a0f0ff', '#e6fdff', '#ffffff'], cape: ['#10163a', '#1f2c66', '#31459a', '#5068c0', '#8098e0'], legs: ['#18203a', '#34466c', '#50688f', '#748db0', '#a0b6d0'] },
+  deep: { a: ['#07202a', '#115058', '#1c7f78', '#45b79b', '#a4efcc'], t: ['#523410', '#c08a22', '#f7c13c', '#ffe586', '#fffbe0'], g: ['#561530', '#bd3858', '#f0687a', '#ffa9a2', '#ffe3d6'], cape: ['#2a0c26', '#5c1c48', '#8c2f64', '#b54e80', '#d880a4'], legs: ['#081c28', '#123f4c', '#1b5f68', '#2f8484', '#5cb0a4'] },
+};
+// ---- heads. paint(f, s, u, m): f forward, s side, u up, all -1..1 on a ball; m is what the pixel was: 1 hair, 2 skin, 3 eye.
+// It answers [ramp, shade shift] or null to leave the pixel alone. add: balls in the same space, [f, s, u, radius, ramp, shade shift]
+const ALHEAD = {
+  hide: { paint: (f, s, u, m) => m !== 1 ? null : u < .16 ? ['t', 0] : Math.abs(s) < .09 && f < .75 ? ['a', -2] : ['a', 0], add: [[.05, .62, .86, .27, 't', -1], [.05, -.62, .86, .27, 't', -1], [.1, .66, .9, .17, 'a', -1], [.1, -.66, .9, .17, 'a', -1], [.1, .88, -.08, .26, 't', 0], [.1, -.88, -.08, .26, 't', 0], [.1, .86, -.34, .21, 't', -1], [.1, -.86, -.34, .21, 't', -1]] },
+  wool: { paint: (f, s, u, m) => m !== 1 ? null : u < .2 ? ['t', Math.floor((Math.atan2(s, f) + 9) * 5) % 2 ? 0 : -1] : u > .42 && u < .62 ? ['t', 0] : ['a', 0], add: [[-.05, 0, 1.14, .31, 't', 0]] },
+  scrap: { paint: (f, s, u, m) => m !== 1 ? null : u < .18 ? ['a', Math.floor((Math.atan2(s, f) + 9) * 2.2) !== Math.floor((Math.atan2(s, f) + 9.12) * 2.2) ? 2 : -1] : s > .15 && f > -.5 && u > .3 && s + u * .4 < .95 ? ['t', 0] : Math.abs(s) < .08 ? ['a', 1] : ['a', 0], add: [[1.02, 0, .1, .13, 'a', 1], [1.05, 0, -.08, .12, 'a', 0], [0, 0, 1.08, .17, 't', 0], [.1, 1, .05, .2, 't', 0], [.1, -1, .05, .2, 'a', 0]] },
+  fisher: { paint: (f, s, u, m) => m !== 1 ? null : u > .3 && u < .46 ? ['t', 0] : Math.abs(s) < .06 && u > .46 ? ['a', -1] : ['a', 0], ring: [.2, 1.16, .1, 'a', 0, .14, .17] },
+  miner: { paint: (f, s, u, m) => m !== 1 ? null : u < .16 ? ['t', 0] : Math.abs(s) < .13 ? ['a', 1] : Math.abs(s) > .5 && Math.abs(s) < .58 ? ['a', -1] : ['a', 0], add: [[.95, 0, .52, .33, 't', 1], [1.12, 0, .55, .24, 'g', -1]], ring: [.2, 1.12, .1, 'a', 0, .02, .13] },
+  watch: { paint: (f, s, u, m) => m !== 1 ? null : u > .26 && u < .44 ? ['t', 0] : ['a', 0], add: [[.93, 0, .5, .2, 't', 1], [.5, 0, .97, .13, 'g', 0], [.2, 0, 1.12, .15, 'g', 0], [-.12, 0, 1.18, .17, 'g', 0], [-.45, 0, 1.08, .17, 'g', 0], [-.75, 0, .85, .15, 'g', 0]], ring: [.2, 1.16, .1, 'a', 0, .08, .14] },
+  shell: { paint: (f, s, u, m) => m !== 1 ? null : u < .12 ? ['t', -1] : Math.floor((f + 2) * 3.2) !== Math.floor((f + 2.11) * 3.2) ? ['a', -2] : ['a', 0], add: [[.62, 0, .9, .16, 't', 0], [.1, 0, 1.1, .19, 't', 0], [-.45, 0, 1.02, .17, 't', 0], [.2, .92, .45, .2, 't', 0], [.25, 1.14, .66, .13, 't', 1], [.2, -.92, .45, .2, 't', 0], [.25, -1.14, .66, .13, 't', 1]] },
+  choir: { paint: (f, s, u, m) => m === 3 ? ['t', 2] : m === 2 ? ['t', -3] : u < .1 && f > 0 || Math.abs(s) < .1 ? ['t', 0] : ['a', 0], add: [[-.5, 0, .95, .4, 'a', 0], [-.85, 0, 1.02, .25, 'a', -1], [.97, 0, .5, .15, 't', 1], [-.75, 0, -.35, .5, 'a', -1]] },
+  frost: { paint: (f, s, u, m) => m !== 1 ? null : u < .24 || f > .72 && u < .5 ? ['t', 0] : ['a', 0], add: [[.15, .8, .62, .24, 'a', 1], [.15, 1.08, .8, .19, 'a', 1], [.15, 1.2, 1.05, .15, 'a', 2], [.15, 1.16, 1.28, .11, 'a', 2], [.15, -.8, .62, .24, 'a', 1], [.15, -1.08, .8, .19, 'a', 1], [.15, -1.2, 1.05, .15, 'a', 2], [.15, -1.16, 1.28, .11, 'a', 2], [.2, .95, -.15, .27, 't', 0], [.2, -.95, -.15, .27, 't', 0]] },
+  ember: { paint: (f, s, u, m) => m !== 1 ? null : u < .14 ? ['a', -1] : Math.abs(Math.sin(f * 5 + s * 3) + Math.sin(s * 7 - u * 5)) < .2 ? ['t', 0] : ['a', 0], add: [[.72, 0, .8, .15, 't', -1], [.45, 0, 1.03, .2, 't', 0], [.1, 0, 1.2, .25, 't', 1], [-.25, 0, 1.18, .24, 't', 0], [-.58, 0, .98, .2, 't', 0], [-.85, 0, .72, .16, 't', -1], [.1, 0, 1.42, .13, 't', 1], [.1, .98, .2, .2, 'a', 0], [.1, -.98, .2, .2, 'a', 0]] },
+  keeper: { paint: (f, s, u, m) => m !== 1 ? null : u < .2 ? ['t', 0] : Math.abs(s) < .1 && u < .9 ? ['t', 0] : Math.abs(Math.abs(s) - .52) < .06 ? ['a', -1] : ['a', 0], add: [[.93, 0, .42, .22, 'g', 1], ...[-3, -2, -1, 0, 1, 2, 3].map(i => { const a = i * .5; return [.5, Math.sin(a) * .56, 1.42 - Math.cos(a) * .52, .19 - Math.abs(i) * .025, 't', 0]; }), [0, .97, .1, .22, 't', 0], [0, -.97, .1, .22, 't', 0]] },
+  deep: { paint: (f, s, u, m) => m !== 1 ? null : u > .3 && u < .52 ? ['t', 0] : ['a', (Math.floor(u * 6 + 9) + Math.floor((Math.atan2(s, f) + 9) * 3)) % 2 ? 0 : -1], add: [...[0, 1, 2, 3, 4, 5, 6, 7].flatMap(i => { const a = i * Math.PI / 4, r = i % 2 ? .8 : .84; return i % 2 ? [[Math.cos(a) * r, Math.sin(a) * r, .7, .12, 't', 0]] : [[Math.cos(a) * r, Math.sin(a) * r, .7, .14, 't', 0], [Math.cos(a) * r, Math.sin(a) * r, .93, .13, i ? 't' : 'g', 1]]; }), [.92, 0, .42, .17, 'g', 0]] },
+};
+for (const k in ALHEAD) { const h = ALHEAD[k]; h.add = h.add || []; if (h.ring) { const [u, r, b, c, sh, back, tilt] = h.ring; for (let q0 = .92; q0 <= 1.001; q0 += .02) for (let i = 0; i < 40; i++) { const a = i * Math.PI / 20, out = r - back * Math.cos(a), q = .9 + (out - .9) * (q0 - .92) / .08; h.add.push([Math.cos(a) * q, Math.sin(a) * q, u + tilt * Math.cos(a) - (q - .9) * .35, b, c, sh, q0 > .99 ? 2 : 1]); } } }
+// ---- bodies. paint(f, s, h): f and s around the chest, h 0 at the collar to 1 at the hem. pads: shoulder balls; cape: the pack turns into one
+const alStep = (v, n) => Math.floor(v * n) !== Math.floor((v + .1) * n);
+const ALBODY = {
+  hide: { paint: (f, s, h) => h < .2 || h > .9 ? ['t', 0] : f > 0 && Math.abs(s) < .16 ? alStep(h, 4) ? ['t', 0] : ['a', -2] : ['a', 0], pads: [[.92, .3, 't', 0]] },
+  wool: { paint: (f, s, h) => h > .34 && h < .5 ? ['t', 0] : h > .62 && h < .74 ? ['t', Math.floor((s + 2) * 6) % 2 ? -1 : 0] : h > .92 ? ['t', -1] : ['a', 0] },
+  scrap: { paint: (f, s, h) => alStep(h, 3) ? ['a', -2] : s > .1 && h > .3 && h < .66 && f > -.2 ? ['t', 0] : Math.abs(s) > .55 && Math.abs(s) < .7 && Math.floor(h * 8) % 3 === 1 ? ['a', 2] : ['a', 0], pads: [[.98, .42, 't', 0, 1], [-.98, .42, 'a', 0, 1]], glove: 'a' },
+  fisher: { paint: (f, s, h) => f > 0 && Math.abs(s) < .1 ? ['a', -2] : f > 0 && s > .12 && s < .34 && Math.floor(h * 9) % 3 === 1 ? ['t', 1] : h > .9 ? ['a', -1] : ['a', 0] },
+  miner: { paint: (f, s, h) => Math.abs(Math.abs(s) - .48) < .14 ? ['a', 0] : h > .5 && h < .64 ? ['a', 0] : f > 0 && Math.abs(s) < .12 && h > .5 && h < .7 ? ['g', 0] : ['t', 0], pads: [[.92, .3, 't', 1]] },
+  watch: { paint: (f, s, h) => h < .14 ? ['t', 0] : f > 0 && Math.abs(Math.abs(s) - .42) < .1 && Math.floor(h * 9) % 2 === 1 ? ['t', 1] : f < .3 && Math.abs(s - (h - .5) * 1.5) < .17 ? ['g', 0] : h > .9 ? ['t', -1] : ['a', 0], pads: [[.95, .33, 't', 0]], glove: 'g' },
+  shell: { paint: (f, s, h) => alStep(h, 4) ? ['a', -2] : f > 0 && Math.abs(s) < .4 && h > .2 ? ['t', 0] : ['a', 0], pads: [[.98, .42, 'a', 1], [1.32, .2, 't', 1]], glove: 'a' },
+  choir: { paint: (f, s, h) => Math.abs(s) < .14 ? ['t', 0] : f > 0 && Math.abs(s) < .5 && h < .3 ? ['t', -1] : h > .88 ? ['t', 0] : ['a', 0], robe: 1 },
+  frost: { paint: (f, s, h) => h < .24 || h > .88 || f > 0 && Math.abs(s) < .17 ? ['t', 0] : Math.abs(Math.abs(s) - .55) < .1 && h > .4 && h < .7 ? ['a', 2] : ['a', 0], pads: [[.92, .44, 't', 0]], glove: 't' },
+  ember: { paint: (f, s, h) => Math.abs(Math.sin(s * 6 + h * 7) + Math.sin(s * 4 - h * 9)) < .3 ? ['t', 0] : ['a', 0], pads: [[.98, .42, 'a', 1], [1.05, .22, 't', 1, 0, -.3]], glove: 'a' },
+  keeper: { paint: (f, s, h) => h < .14 || h > .9 ? ['t', 0] : f > 0 && Math.hypot(s * 1.1, (h - .42) * 1.7) < .27 ? ['g', 1] : f > 0 && Math.hypot(s * 1.1, (h - .42) * 1.7) < .5 ? ['t', 0] : alStep(h, 2) && h > .5 ? ['a', -2] : ['a', 0], pads: [[.98, .46, 'a', 0], [1.12, .22, 't', 0, 0, -.32]], glove: 'a', cape: 1 },
+  deep: { paint: (f, s, h) => h < .14 || h > .9 ? ['t', 0] : ['a', (Math.floor(h * 6) + Math.floor((s + 3) * 4)) % 2 ? 1 : -1], pads: [[.98, .42, 'g', 0], [1.3, .24, 'g', 1, 0, -.25], [1, .2, 'g', 1, 0, -.45]], glove: 't', cape: 1 },
+};
+// boots: ramp of the boot, ramp of the band at the top
+const ALFEET = { hide: ['a', 't'], wool: ['t', 'a'], scrap: ['a', 't'], fisher: ['t', 't'], miner: ['t', 'a'], watch: ['a', 't'], shell: ['a', 't'], choir: ['a', 't'], frost: ['a', 't'], ember: ['a', 't'], keeper: ['a', 't'], deep: ['a', 't'] };
+const alRGB = {}; const alC = (set, r, i) => { const K = ALK[set], h = (K[r] || K.a)[Math.max(0, Math.min(4, i))]; return alRGB[h] || (alRGB[h] = [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]); };
+// what a pixel of the hero is: [class, shade 0..3]. 1 hair, 2 skin, 3 dark line, 4 tunic, 5 scarf, 6 trousers, 7 boots, 8 pack, 9 belt, 10 something else (a weapon, a swing)
+const ALPAL = (() => { const o = []; const add = (c, l) => l.forEach(([h, s]) => o.push([parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16), c, s]));
+  add(1, [['a8693a', 2], ['7a4628', 1], ['4a2a1c', 0], ['432a28', 0]]); add(2, [['f0b48c', 2], ['ffd9b8', 3], ['b8735a', 1], ['644a48', 0], ['513336', 0], ['503736', 0]]);
+  add(3, [['3b2425', 0], ['2a1a21', 0], ['331f23', 0], ['22182a', 0], ['3d2c2b', 0], ['372a42', 0], ['352a47', 0], ['37293a', 0], ['3b3045', 0], ['362828', 0], ['312b2b', 0], ['3b1626', 0], ['3d212a', 0], ['3e272c', 0]]);
+  add(4, [['3a62b0', 2], ['5a8ad8', 3], ['24396e', 1], ['252e55', 0], ['1d1f3d', 0], ['303c63', 0], ['212649', 0]]); add(5, [['c8423c', 2], ['ef7058', 3], ['7a1f2a', 0]]);
+  add(6, [['86684c', 2], ['a8896a', 3], ['5a4636', 1], ['3f3032', 0], ['34262c', 0], ['322f43', 0]]); add(7, [['47302a', 1], ['664538', 2], ['291c26', 0], ['2a1d18', 0], ['1f151f', 0], ['34232b', 0], ['2d2028', 0], ['30242a', 0]]);
+  add(8, [['7c4a2a', 1], ['4e2e1c', 0], ['8c8a5a', 2], ['b4b27a', 3], ['5c5a3a', 1], ['413b36', 0], ['a66a3c', 2]]); add(9, [['f0aa22', 3], ['4e3231', 0], ['462c2e', 0]]); return o; })();
+const alMemo = new Map();
+function alKind(r, g, b) { const id = r << 16 | g << 8 | b; let v = alMemo.get(id); if (v !== undefined) return v; let best = 9e9; v = null; for (const q of ALPAL) { const d = Math.max(Math.abs(q[0] - r), Math.abs(q[1] - g), Math.abs(q[2] - b)); if (d < best) { best = d; v = q; } } if (best > 5) v = null; alMemo.set(id, v); return v; }
+// ---- the painter: one 64x64 cell. src = the frame's own pixels in the cell, hx hy = middle of the head
+const ALN = 64, ALX = 32, ALY = 50, ALR = 9.8, ALCA = Math.cos(.61), ALSA = Math.sin(.61), alZ = new Float32Array(ALN * ALN), alCls = new Uint8Array(ALN * ALN), alShade = new Uint8Array(ALN * ALN), alNew = new Uint8Array(ALN * ALN);
+const ALL = [-.5, -.68, .54];
+function alBalls(out, set, list, cx, cy, R, dir, layer) {
+  const sn = Math.sin(dir * Math.PI / 4), cs = Math.cos(dir * Math.PI / 4);
+  for (const [f, s, u, r0, ramp, sh, flat] of list) { // flat: part of a brim, lit from above and not like a ball
+    const X = f * sn + s * cs, D = f * cs - s * sn, bx = cx + X * R, by = cy + (-u * ALCA + D * ALSA) * R, bz = (u * ALSA + D * ALCA) * R, r = r0 * R;
+    for (let y = Math.max(0, Math.floor(by - r)); y <= Math.min(ALN - 1, by + r); y++) for (let x = Math.max(0, Math.floor(bx - r)); x <= Math.min(ALN - 1, bx + r); x++) {
+      const nx = (x - bx) / r, ny = (y - by) / r, q = nx * nx + ny * ny; if (q > 1) continue; const nz = Math.sqrt(1 - q), z = bz + nz * r, i = y * ALN + x; if (z <= alZ[i]) continue;
+      const l = nx * ALL[0] + ny * ALL[1] + nz * ALL[2], c = alC(set, ramp, (flat ? flat === 2 ? (ny > .1 ? 1 : 3) : X < -.2 ? 3 : 2 : l > .88 ? 4 : l > .5 ? 3 : l > .05 ? 2 : 1) + sh); alZ[i] = z; alNew[i] = layer; out[i * 4] = c[0]; out[i * 4 + 1] = c[1]; out[i * 4 + 2] = c[2]; out[i * 4 + 3] = 255; } }
+}
+function alPaint(src, out, look, hx, hy, dir) {
+  const put = (i, c) => { out[i * 4] = c[0]; out[i * 4 + 1] = c[1]; out[i * 4 + 2] = c[2]; out[i * 4 + 3] = 255; }, sn = Math.sin(dir * Math.PI / 4), cs = Math.cos(dir * Math.PI / 4), H = look.head && ALHEAD[look.head], B = look.body && ALBODY[look.body], F = look.feet && ALFEET[look.feet];
+  // the middle of the chest leans with the head
+  const tx = ALX + (hx - ALX) * .55, top = hy + 7.5, hem = Math.max(top + 7, hy + 17.5);
+  alNew.fill(0);
+  for (let y = 0; y < ALN; y++) for (let x = 0; x < ALN; x++) { const i = y * ALN + x, j = i * 4; let c = 0, s = 0; if (src[j + 3] > 100) { const k = alKind(src[j], src[j + 1], src[j + 2]); if (k) { c = k[3]; s = k[4]; } else c = 10; const d = Math.hypot(x - hx, y - hy);
+      if (c === 1 && (d > 13 || y > hy + 9 && d > 10.6)) c = 8; else if (c === 8 && d < 9) c = 1; else if (c === 3 && y > ALY - 6) c = 7; else if (c === 7 && y < ALY - 8) c = 3; else if (c === 7 && s === 2 && y < ALY - 5.5) { c = 6; s = 1; }
+    } alCls[i] = c; alShade[i] = s; }
+  for (let y = 1; y < ALN - 1; y++) for (let x = 1; x < ALN - 1; x++) {
+    const i = y * ALN + x, c = alCls[i], sh = alShade[i]; if (!c || c === 10) continue; const nx = (x - hx) / ALR, ny = (y - hy) / ALR, q = nx * nx + ny * ny, onHead = q < 1.3;
+    if (H && onHead && (c === 1 || c === 2 || c === 3)) {
+      const nz = Math.sqrt(Math.max(0, 1 - q)), k = q > 1 ? Math.sqrt(q) : 1, X = nx / k, Y = ny / k, u = -Y * ALCA + nz * ALSA, D = Y * ALSA + nz * ALCA, f = X * sn + D * cs, s = X * cs - D * sn;
+      const eye = c === 3 && q < .72 && f > .3, m = c === 1 ? 1 : c === 2 ? 2 : eye ? 3 : 0; if (!m) { if (q > .7 && u > -.25) put(i, alC(look.head, 'a', 0)); continue; } if (m !== 1 && u > .45) continue;
+      const r = H.paint(f, s, u, m); if (!r) continue; const l = X * ALL[0] + Y * ALL[1] + nz * ALL[2]; let v = m === 1 ? sh === 0 ? 1 : l > .93 ? 4 : l > .62 ? 3 : l > .12 ? 2 : 1 : 3; if (q > 1.02 && m === 1) v = Math.min(v, 1); put(i, alC(look.head, r[0], Math.max(m === 1 ? 1 : 0, v + r[1]))); continue;
+    }
+    if (B && c === 4) { const h = (y - top) / (hem - top), a = Math.max(-1, Math.min(1, (x - tx) / 7.2)), D = Math.sqrt(1 - a * a), r = B.paint(a * sn + D * cs, a * cs - D * sn, Math.max(0, Math.min(1, h))); put(i, sh === 0 ? alC(look.body, 'a', 0) : alC(look.body, r[0], Math.max(1, sh + r[1]))); }
+    else if (B && B.glove && c === 2 && !onHead) put(i, alC(look.body, B.glove, sh + 1));
+    else if (B && B.cape && c === 8) put(i, alC(look.body, 'cape', sh === 0 ? 0 : Math.min(3, sh + (x < tx ? 1 : 0))));
+    else if (B && B.robe && c === 6 && y < ALY - 5) put(i, alC(look.body, 'a', sh));
+    else if (F && c === 6) put(i, alC(look.feet, 'legs', sh));
+    else if (F && c === 7) { const up = alCls[i - ALN] === 6 || alCls[i - ALN * 2] === 6; put(i, alC(look.feet, up && sh ? F[1] : F[0], sh === 0 ? 0 : sh + 1)); }
+  }
+  if (H && H.add.length) { for (let i = 0; i < alZ.length; i++) { const c = alCls[i]; if (!c) { alZ[i] = -99; continue; } if (c === 10) { alZ[i] = 99; continue; } const nx = (i % ALN - hx) / ALR, ny = ((i / ALN | 0) - hy) / ALR, q = nx * nx + ny * ny; alZ[i] = q < 1 && c <= 3 ? Math.sqrt(1 - q) * ALR : -9; } alBalls(out, look.head, H.add, hx, hy, ALR, dir, 1); }
+  if (B && B.pads) { const L = []; for (const [s, r, c, sh, one, u] of B.pads) for (const m of one ? [1] : [1, -1]) L.push([0, s * m, u ? -u + .1 : .1, r, c, sh]);
+    for (let i = 0; i < alZ.length; i++) { const c = alCls[i], x = i % ALN; alZ[i] = alNew[i] || c === 1 || c === 10 || (c === 2 || c === 3 || c === 5) && Math.hypot(x - hx, (i / ALN | 0) - hy) < 11 ? 99 : c === 0 ? -99 : c === 4 || c === 9 || c === 3 ? 7 * Math.sqrt(Math.max(0, 1 - ((x - tx) / 7.5) ** 2)) - 3 : c === 8 ? (cs < 0 ? 7 : -5) : -4; } alBalls(out, look.body, L, tx, top + 3, 7.4, dir, 2); }
+  // a dark line round everything that was added
+  for (let y = 1; y < ALN - 1; y++) for (let x = 1; x < ALN - 1; x++) { const i = y * ALN + x; if (alNew[i]) continue; const n = alNew[i - 1] || alNew[i + 1] || alNew[i - ALN] || alNew[i + ALN]; if (!n || alCls[i] === 10) continue; if (!alCls[i]) put(i, alC(n === 1 ? look.head : look.body, 'a', 0)); }
+}
+// ---- the layer over a sheet
+let AL = { key: '', sheets: {}, off: 0, work: null };
+const alLook = () => { try { return typeof armLook === 'function' ? armLook() : null; } catch (e) { return null; } };
+const alKey = l => l ? (l.head || '') + '|' + (l.body || '') + '|' + (l.feet || '') : '||';
+function alRow(store, k, row, look) {
+  const s = V2[k], hd = ALH[k]; if (!s || !s.img || !hd) return null; let t = store[k]; if (!t) t = store[k] = { c: mk(s.n * ALN, 8 * ALN, () => {}), rows: 0 }; if (t.rows & 1 << row) return t.c;
+  const W = AL.work || (AL.work = mk(ALN, ALN, () => {})), w = W._g || (W._g = W.getContext('2d', { willReadFrequently: true })), g = t.c.getContext('2d');
+  for (let f = 0; f < s.n; f++) { const o = (row * s.n + f) * 3, hx = ALX - .5 + hd.charCodeAt(o) - 81, hy = ALY - 23.3 + hd.charCodeAt(o + 1) - 81; w.clearRect(0, 0, ALN, ALN);
+    // only this frame's own pixels: a neighbour must not leak into the cell
+    const x0 = Math.max(0, s.px - ALX), y0 = Math.max(0, s.py - ALY), x1 = Math.min(s.fw, s.px - ALX + ALN), y1 = Math.min(s.fh, s.py - ALY + ALN); w.drawImage(s.img, f * s.fw + x0, row * s.fh + y0, x1 - x0, y1 - y0, x0 - s.px + ALX, y0 - s.py + ALY, x1 - x0, y1 - y0);
+    const src = w.getImageData(0, 0, ALN, ALN), out = w.createImageData(ALN, ALN); alPaint(src.data, out.data, look, hx, hy, +hd[o + 2]); g.putImageData(out, f * ALN, row * ALN); }
+  t.rows |= 1 << row; return t.c;
+}
+// called by v2draw right after a hero sheet was drawn with its corner at dx, dy
+function alDraw(k, f, row, dx, dy) {
+  if (AL.off) return; const l = alLook(), key = alKey(l); if (key === '||') return; if (key !== AL.key) { AL.key = key; AL.sheets = {}; }
+  try { const c = alRow(AL.sheets, k, row, l), s = V2[k]; if (c) ctx.drawImage(c, f * ALN, row * ALN, ALN, ALN, dx + (s.px - ALX) * V2PX, dy + (s.py - ALY) * V2PX, ALN * V2PX, ALN * V2PX); } catch (e) { AL.off = 1; console.warn('armour cannot be drawn on this device', e); }
+}
+// ---- pictures for menus ----
+// what the hero looks like in these pieces, or null while the sprites are still loading
+const alPics = {};
+function armPortrait(look, dir = 7) {
+  if (!V2READY) return null; const id = alKey(look) + dir; if (alPics[id]) return alPics[id]; const s = V2.hero_idle, st = {}; let c = null; try { c = alKey(look) === '||' ? null : alRow(st, 'hero_idle', dir, look); } catch (e) {}
+  return alPics[id] = mk(40, 44, g => { g.drawImage(s.img, 0, dir * s.fh, s.fw, s.fh, 20 - s.px, 42 - s.py, s.fw, s.fh); if (c) g.drawImage(c, 0, dir * ALN, ALN, ALN, 20 - ALX, 42 - ALY, ALN, ALN); }).toDataURL();
+}
+// icons, 24x24, made from the same patterns so a piece looks the same in the bag and on you
+const ALT = { body: ['........................', '........................', '.......oo......oo.......', '.....oo33oooooo33oo.....', '....o3333o1111o3322o....', '...o33333310013322221...', '..o3333333333332222221..', '..o3333333333332222221..', '.o33333333333322222111o.', '.o333o3333333322221o11o.', '.o33oo3333333322221oo1o.', '.o22o.333333332222o.o1o.', '.o22o.o33333322222o.o1o.', '..oo..o33333322221o..o..', '......o33333322221o.....', '......o33333222221o.....', '......o33332222211o.....', '......o33322222211o.....', '......o33222222111o.....', '......o32222221111o.....', '.......oooooooooooo.....', '........................'],
+  feet: ['........................', '........................', '........................', '........................', '...oooooo....oooooo.....', '...obbbbbo...obbbbbo....', '...obbbbbo...obbbbbo....', '...o33221o...o33221o....', '...o33221o...o33221o....', '...o33221o...o33221o....', '...o33221oo..o33221oo...', '...o333221oo.o333221oo..', '...o33332211oo33332211o.', '...o33322221oo33322221o.', '...o22222211oo22222211o.', '...oooooooooooooooooooo.', '........................'] };
+const alIcons = {};
+function armIcon(set, slot) {
+  const id = set + '_' + slot; if (alIcons[id]) return alIcons[id]; if (!ALK[set]) set = 'hide';
+  return alIcons[id] = mk(24, 24, g => { const im = g.createImageData(24, 24), d = im.data, put = (x, y, c) => { if (x < 0 || y < 0 || x > 23 || y > 23) return; const i = (y * 24 + x) * 4; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255; };
+    if (slot === 'head') { const src = new Uint8ClampedArray(ALN * ALN * 4), out = new Uint8ClampedArray(ALN * ALN * 4); const hx = 31.5, hy = 30;
+      for (let y = 14; y < 46; y++) for (let x = 14; x < 50; x++) { const nx = (x - hx) / ALR, ny = (y - hy) / ALR, q = nx * nx + ny * ny; if (q > 1.1) continue; const nz = Math.sqrt(Math.max(0, 1 - q)), u = -ny * ALCA + nz * ALSA, D = ny * ALSA + nz * ALCA, f = -nx * .7071 + D * .7071; if (u < (set === 'choir' ? -.45 : -.08)) continue; const j = (y * ALN + x) * 4, c = q > .94 ? [59, 36, 37] : set === 'choir' && f > .45 && u < .22 ? [240, 180, 140] : [168, 105, 58]; src[j] = c[0]; src[j + 1] = c[1]; src[j + 2] = c[2]; src[j + 3] = 255; }
+      alPaint(src, out, { head: set }, hx, hy, 7); let x0 = 99, y0 = 99, x1 = 0, y1 = 0; for (let y = 0; y < ALN; y++) for (let x = 0; x < ALN; x++) if (out[(y * ALN + x) * 4 + 3]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      const ox = Math.round((x0 + x1) / 2) - 12, oy = Math.round((y0 + y1) / 2) - 12; for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) { const j = ((y + oy) * ALN + x + ox) * 4; if (out[j + 3]) put(x, y, [out[j], out[j + 1], out[j + 2]]); } }
+    else { const T = ALT[slot], F = ALFEET[set], B = ALBODY[set]; T.forEach((r, y) => [...r].forEach((q, x) => { if (q === '.') return; const Y = y + (slot === 'body' ? 1 : 2); if (q === 'o') return put(x, Y, alC(set, 'a', 0)); if (slot === 'feet') return put(x, Y, q === 'b' ? alC(set, F[1], x % 10 < 6 ? 3 : 2) : alC(set, F[0], +q + (q === '3' && y === 12 ? 1 : 0)));
+        const sleeve = x < 6 || x > 17, s = (x - 11.5) / 6, r2 = q === '0' ? null : B.paint(1, Math.max(-1, Math.min(1, sleeve ? .8 * Math.sign(s) : -s)), (y - 4) / 15); put(x, Y, q === '0' ? alC(set, 'a', 0) : B.glove && sleeve && y > 10 ? alC(set, B.glove, 3) : alC(set, r2[0], Math.max(1, Math.min(4, +q + r2[1])))); }));
+      if (slot === 'body' && B.pads) for (const [s, r, c, sh, one, u] of B.pads) for (const m of one ? [1] : [1, -1]) { const X = 11.5 - s * m * 7.6, Y = 7 + (u || 0) * 9, R = r * 7.6; for (let y = Math.floor(Y - R - 1); y <= Y + R + 1; y++) for (let x = Math.floor(X - R - 1); x <= X + R + 1; x++) { const nx = (x - X) / R, ny = (y - Y) / R, q = nx * nx + ny * ny; if (q <= 1) { const l = nx * ALL[0] + ny * ALL[1] + Math.sqrt(1 - q) * ALL[2]; put(x, y, alC(set, c, (l > .88 ? 4 : l > .5 ? 3 : l > .05 ? 2 : 1) + sh)); } else if (Math.hypot(x - X, y - Y) < R + .9 && x >= 0 && y >= 0 && x < 24 && !d[(y * 24 + x) * 4 + 3]) put(x, y, alC(set, 'a', 0)); } } }
+    g.putImageData(im, 0, 0); });
+}
+const armIconURL = (set, slot) => { const c = armIcon(set, slot); return c._u || (c._u = c.toDataURL()); };
+XT.armlook = { sets: () => Object.keys(ALK), sheets: () => Object.keys(ALH), stat: () => ({ key: AL.key, off: AL.off, rows: Object.values(AL.sheets).reduce((n, t) => n + t.rows.toString(2).split('1').length - 1, 0) }), icon: armIconURL, portrait: armPortrait,
+  sheet: (k, look) => { const st = {}, s = V2[k]; const c = mk(s.img.width, s.img.height, g => { g.drawImage(s.img, 0, 0); for (let r = 0; r < 8; r++) { const o = alRow(st, k, r, look); for (let f = 0; f < s.n; f++) g.drawImage(o, f * ALN, r * ALN, ALN, ALN, f * s.fw + s.px - ALX, r * s.fh + s.py - ALY, ALN, ALN); } }); return c.toDataURL(); },
+  time: look => { const st = {}, t = performance.now(); let n = 0; for (const k in ALH) for (let r = 0; r < 8; r++) { alRow(st, k, r, look); n++; } return [Math.round((performance.now() - t) / n * 100) / 100, n]; } };
+
+// ---- x_zr_armour.js ----
+// ================= armour: twelve sets, three pieces each =================
+// Every piece gives a chance that a point of damage does nothing. A full set also does something of its own.
+// What is worn is kept with the things you carry (G.prog.arm), so it comes along to a friend's island and back.
+const ARMCAP = 55, ARMSLOT = ['head', 'body', 'feet'], ARMSN = { head: 'Head', body: 'Body', feet: 'Feet' };
+const ARMS = {
+  hide: { n: 'Hide', t: 0, b: [3, 6, 3], p: ['Hide hood', 'Hide vest', 'Hide boots'], s: 'Wild animals let you come twice as close', d: 'Stitched from what you hunted', c: [{ hide: 2, fiber: 2 }, { hide: 4, wool: 1 }, { hide: 2, fiber: 2 }] },
+  wool: { n: 'Woolly', t: 0, b: [2, 5, 3], p: ['Woolly hat', 'Woolly jumper', 'Woolly socks'], s: 'You get hungry much slower', d: 'Warm, soft and a bit itchy', c: [{ wool: 2, fiber: 1 }, { wool: 4, fiber: 2 }, { wool: 2, fiber: 1 }] },
+  scrap: { n: 'Scrap iron', t: 0, b: [4, 7, 4], p: ['Scrap helm', 'Scrap plate', 'Scrap boots'], s: 'Whatever hits you takes 1 damage', d: 'Ship plates and wire. It rattles', c: [{ scrap: 6, fiber: 4 }, { scrap: 12, fiber: 6 }, { scrap: 6, fiber: 4 }] },
+  fisher: { n: 'Oilskin', t: 1, b: [5, 9, 5], p: ['Oilskin hat', 'Oilskin coat', 'Sea boots'], s: 'Boats go 20% faster and fish bite sooner', d: 'Yellow, waxed and smelling of the boat it came from' },
+  miner: { n: 'Miner\'s', t: 1, b: [6, 10, 5], p: ['Miner\'s lamp helm', 'Miner\'s jacket', 'Miner\'s boots'], s: 'You see 40% further in the dark', d: 'Built for people who work below' },
+  watch: { n: 'Night watch', t: 2, b: [8, 14, 7], p: ['Watch helm', 'Watch coat', 'Watch boots'], s: 'The dead carry half again as many coins', d: 'From the last people paid to guard this harbor' },
+  shell: { n: 'Shellback', t: 2, b: [8, 15, 8], p: ['Shell helm', 'Shell plate', 'Shell boots'], s: 'Every 20 seconds one hit does nothing at all', d: 'Grown, not made' },
+  choir: { n: 'Pale Choir', t: 2, b: [7, 12, 7], p: ['Choir mask', 'Choir robe', 'Choir wraps'], s: 'The dead notice you from half as far', d: 'It still hums if you hold it to your ear' },
+  frost: { n: 'Frost fur', t: 3, b: [10, 18, 11], p: ['Frost hood', 'Frost coat', 'Frost boots'], s: 'Cold never slows you, and what hits you is slowed', d: 'White fur with ice that does not melt' },
+  ember: { n: 'Ember glass', t: 3, b: [11, 18, 11], p: ['Ember helm', 'Ember plate', 'Ember boots'], s: 'Melee hits do 1 more damage, and lava does not burn', d: 'Black glass, still warm inside' },
+  keeper: { n: 'Keeper\'s moonsteel', t: 4, b: [14, 24, 14], p: ['Keeper\'s helm', 'Keeper\'s mail', 'Keeper\'s boots'], s: 'You heal 1 heart every 25 seconds', d: 'Made for the keeper of the light. It has been waiting' },
+  deep: { n: 'Drowned King\'s', t: 4, b: [15, 25, 15], p: ['King\'s crown', 'King\'s scales', 'King\'s greaves'], s: 'Every fifth melee hit sends out a wave: 2 more damage, and it throws the dead back', d: 'The sea gave it back. It may want it again' },
+};
+const armId = (s, k) => s + '_' + k, ARMP = {};
+for (const s in ARMS) ARMSLOT.forEach((k, i) => { const A = ARMS[s], id = armId(s, k); ARMP[id] = { id, s, k, t: A.t, b: A.b[i], n: A.p[i], c: A.c && A.c[i] }; ITEMDEF[id] = { n: A.p[i], d: `${LOOTN[A.t]} armour. Blocks ${A.b[i]}% of damage. Use it to put it on. ${A.d}`, ic: armIconURL(s, k) }; RNAME[id] = A.p[i].toLowerCase(); SAFE.add(id); });
+ITEMDEF.hide.d = 'For saddles and hide armour. The market buys it';
+// pieces fall like any other loot: in the pool of their own tier, and pieces you do not have yet come up more often
+LOOTMORE.push(t => Object.values(ARMP).filter(a => a.t === t).map(a => [(armHas(a.id) ? 1 : 3) * [.4, .9, 1.4, 2, 3][t], a.id, 1, 1]));
+
+const armOn = () => { const P = G.prog || (G.prog = { xp: 0, lvl: 1, perks: {} }); if (!P.arm || typeof P.arm !== 'object') P.arm = {}; return P.arm; };
+const armWorn = k => { const a = ARMP[armOn()[k]]; return a && a.k === k ? a : null; }, armHas = id => invCount(id) > 0 || !!ARMP[id] && armOn()[ARMP[id].k] === id;
+const armLook = () => { const o = {}; for (const k of ARMSLOT) o[k] = G && G.prog && armWorn(k)?.s || null; return o; };
+const armBlock = () => Math.min(ARMCAP, ARMSLOT.reduce((s, k) => s + (armWorn(k)?.b || 0), 0));
+const armSet = id => !!G && !!G.prog && ARMSLOT.every(k => armWorn(k)?.s === id);
+function armWear(id) { // from the bag onto you; what you had on goes into the bag
+  const a = ARMP[id]; if (!a || !invCount(id) || G.visit) return false; const old = armOn()[a.k]; invRemove(id, 1); armOn()[a.k] = id; if (ARMP[old]) give(old, 1);
+  sfx(300, .08, 'square', .05, 120); setTimeout(() => sfx(520, .1, 'triangle', .05, 120), 90); burst(G.p.x, G.p.y - 8, LOOTC[a.t], 8, 24); G.x.armWore = Math.max(G.x.armWore || 0, armBlock());
+  if (armSet(a.s)) { jingle(); banner(`Full set: ${ARMS[a.s].n}`, ARMS[a.s].s); G.x.bannerT = 6; (G.x.armSets = G.x.armSets || {})[a.s] = 1; } else toast(`You put on the ${a.n.toLowerCase()}. Block ${armBlock()}%`); armHud(); tip('armour'); return true;
+}
+function armOff(k) { const a = armWorn(k); if (!a) return; if (!bagRoom(a.id, 1)) return toast('Your bag is full'); delete armOn()[k]; give(a.id, 1); sfx(320, .08, 'square', .04, -90); armHud(); }
+const armUse = k => ARMP[k] ? (armWear(k), true) : false;
+const ARMSCR = [{ fiber: 2 }, { scrap: 2, coins: 6 }, { scrap: 4, coins: 20 }, { scrap: 6, coins: 60 }, { moon: 2, coins: 150 }];
+const armSpare = id => { const a = ARMP[id], n = invCount(id); return a.t < 2 ? n : Math.max(0, n - (armOn()[a.k] === id ? 0 : 1)); }; // the last one of a good piece is never scrapped by accident
+function armScrap(id, all) { const n = all ? Math.max(0, invCount(id) - (armOn()[ARMP[id].k] === id ? 0 : 1)) : Math.min(1, armSpare(id)); if (n < 1) return 0; const r = ARMP[id].c ? { ...ARMSCR[0] } : ARMSCR[ARMP[id].t], g = {}; if (ARMP[id].s === 'scrap') { delete r.fiber; r.scrap = 2; } invRemove(id, n); for (const k in r) g[k] = r[k] * n; toast(`Taken apart: ${gain(g)}`); sfx(200, .12, 'sawtooth', .04, -60); return n; }
+
+// ---- in a fight ----
+let ARMSH = 0, ARMHEAL = 0, ARMHITS = 0, ARMWAVE = 0, ARMG = null; const ARMNUM = [];
+function armSoak(d, z) { // how much of a hit gets through
+  const p = G.p; if (p.lava && !z) return d; let left = d; const c = armBlock() / 100;
+  if (armSet('shell') && ARMSH <= 0) { ARMSH = 20; left = 0; burst(p.x, p.y - 7, '#7fe0f0', 14, 45); } else if (c > 0) { left = 0; for (let i = 0; i < d; i++) if (rand() >= c) left++; }
+  const foe = z && z.type && !z.an ? (z.hp > 0 ? z : nearest(G.zs, p.x, p.y, 18, o => [o.x, o.y], o => o.layer === p.layer && o.hp > 0)) : null;
+  if (foe && armSet('scrap')) { const w = HITW; HITW = null; hurtZombie(foe, 1, foe.x - p.x, foe.y - p.y, 6); HITW = w; } if (foe && armSet('frost')) { foe.numb = Math.max(foe.numb || 0, 2.5); burst(foe.x, foe.y - 6, '#cfefff', 6, 20); }
+  if (left < d) { ARMNUM.push({ x: p.x, y: p.y - 20, t: 0 }); sfx(1250, .06, 'square', .045, -500); burst(p.x + p.face * 4, p.y - 7, '#ffffff', 5, 35); G.x.blocked = (G.x.blocked || 0) + d - left; if (!left) p.inv = Math.max(p.inv, .7); }
+  return left;
+}
+function armHit(z, w, dmg, dx, dy) { // your own weapon hits something
+  if (!w || G.noReward || ARMWAVE || WBY[w]?.type !== 'Melee') return dmg; if (armSet('ember')) { dmg += 1; burst(z.x, z.y - 7, '#ff9a2e', 4, 25); }
+  if (armSet('deep') && ++ARMHITS % 5 === 0) { dmg += 2; ARMWAVE = 1; const p = G.p, save = HITW; HITW = null; for (let i = 0; i < 20; i++) { const a = i / 20 * 6.283; G.parts.push({ x: p.x + Math.cos(a) * 8, y: p.y - 4 + Math.sin(a) * 6, vx: Math.cos(a) * 80, vy: Math.sin(a) * 60, life: .45, col: i % 3 ? '#5ab0ff' : '#ffffff', layer: p.layer }); }
+    for (const o of G.zs) { if (o === z || o.layer !== p.layer || o.hp <= 0 || o.under > 0) continue; const ex = o.x - p.x, ey = o.y - p.y, d = Math.hypot(ex, ey) || 1; if (d < 42) hurtZombie(o, 2, ex, ey, d, 16); } z.kx += dx * .6; z.ky += dy * .6; HITW = save; ARMWAVE = 0; sfx(90, .35, 'sine', .08, -40); G.shake = Math.max(G.shake, .12); }
+  return dmg;
+}
+const armShy = () => armSet('hide') ? .5 : 1, armHunger = () => armSet('wool') ? .55 : 1, armBoat = () => armSet('fisher') ? 1.2 : 1, armLight = () => armSet('miner') ? 1.4 : 1, armHush = () => armSet('choir') ? .5 : 1;
+function armTick(dt) {
+  if (ARMG !== G) { ARMG = G; ARMSH = 0; ARMHEAL = 0; ARMHITS = 0; armHud(); }
+  const p = G.p; ARMSH = Math.max(0, ARMSH - dt); for (const n of ARMNUM) { n.t += dt; n.y -= dt * 14; } while (ARMNUM.length && ARMNUM[0].t > .9) ARMNUM.shift();
+  if (p.fish > .05 && armSet('fisher')) p.fish = Math.max(.02, p.fish - dt * .6);
+  if (armSet('keeper') && !G.x.dead && p.hp < p.max) { if ((ARMHEAL += dt) >= 25) { ARMHEAL = 0; p.hp = Math.min(p.max, p.hp + 1); burst(p.x, p.y - 8, '#cfe8ff', 8, 20); sfx(900, .12, 'sine', .04, 200); } } else ARMHEAL = 0;
+  if ((armTick.t = (armTick.t || 0) - dt) <= 0) { armTick.t = .25; armHud(); }
+}
+const ARMSHI = pat(['BBBBBBB', 'BccBBBB', 'BcBBBBB', 'BBBBBBB', '.BBBBB.', '..BBB..', '...B...']);
+function armTop() { for (const n of ARMNUM) if (n.t < .6 || Math.floor(n.t * 20) % 2) ctx.drawImage(ARMSHI, Math.round(n.x - 4), Math.round(n.y - 4), 8, 8); }
+// ---- the small number after the hearts ----
+let ARMEL = null;
+function armHud() { const h = $('hearts'), v = armBlock(); if (!ARMEL) { ARMEL = document.createElement('span'); ARMEL.id = 'armn'; ARMEL.innerHTML = `<img src="${ARMSHI.toDataURL()}" alt=""><b></b>`; } if (!v) { if (ARMEL.parentNode) ARMEL.remove(); return; } if (ARMEL.parentNode !== h) h.appendChild(ARMEL); const t = v + '%'; if (ARMEL.lastChild.textContent !== t) { ARMEL.lastChild.textContent = t; ARMEL.title = `Armour blocks ${t} of damage`; } }
+
+// ---- the Armour tab ----
+const armTag = t => `<i class="atier" style="color:${['#6d675b', '#2f7d22', '#1f66b8', '#7b34bf', '#b06a00'][t]}">${LOOTN[t]}</i>`;
+function armHTML(row) {
+  const L = armLook(), v = armBlock(), full = Object.keys(ARMS).find(armSet), cnt = {}; for (const k of ARMSLOT) if (L[k]) cnt[L[k]] = (cnt[L[k]] || 0) + 1; const near = Object.keys(cnt).find(s => cnt[s] === 2), pic = armPortrait(L);
+  const slot = k => { const a = armWorn(k); return `<button class="aslot" data-aoff="${k}" ${a ? '' : 'disabled'} aria-label="${ARMSN[k]}: ${a ? a.n + ', take off' : 'empty'}"${a ? ` style="--tc:${LOOTC[a.t]}"` : ''}><span class="pic">${a ? `<img src="${armIconURL(a.s, k)}" alt="">` : ''}</span><span><b>${a ? a.n : ARMSN[k]}</b><small>${a ? `Blocks ${a.b}%. Tap to take off` : 'Nothing on'}</small></span></button>`; };
+  let h = `<div class="armtop"><div class="ahero">${pic ? `<img src="${pic}" alt="You, as you look now">` : ''}</div><div class="aslots">${ARMSLOT.map(slot).join('')}</div><div class="asum"><p class="ablk"><img src="${ARMSHI.toDataURL()}" alt=""><b>${v}%</b> of damage blocked${v >= ARMCAP ? ' (the most there is)' : ''}</p><p>${full ? `<b>Full set, ${ARMS[full].n}:</b> ${ARMS[full].s}.` : near ? `<b>One more ${ARMS[near].n} piece:</b> ${ARMS[near].s}.` : 'Wear three pieces of one set for its bonus.'}</p></div></div>`;
+  const own = Object.values(ARMP).filter(a => invCount(a.id)).sort((a, b) => b.t - a.t || b.b - a.b), dbl = own.some(a => invCount(a.id) - (armOn()[a.k] === a.id ? 0 : 1) > 0);
+  h += `<p><b>In your bag</b>${dbl ? ' <button class="btn small" data-adbl="1">Take all doubles apart</button>' : ''}</p>` + (own.map(a => { const w = armWorn(a.k), df = a.b - (w ? w.b : 0), n = invCount(a.id); return row(armIconURL(a.s, a.k), a.n + (n > 1 ? ` × ${n}` : ''), `${armTag(a.t)} Blocks ${a.b}%${df ? ` (${df > 0 ? '+' : ''}${df})` : ''}. ${ARMS[a.s].n} set`, '', `<div class="row"><button class="btn" data-aon="${a.id}">Wear</button>${armSpare(a.id) ? `<button class="btn" data-ascr="${a.id}">Scrap</button>` : ''}</div>`); }).join('') || '<p>No spare pieces. The dead drop them, and harder ones drop better ones.</p>');
+  h += '<p><b>Make your own</b></p>' + Object.values(ARMP).filter(a => a.c).map(a => row(armIconURL(a.s, a.k), a.n, `Blocks ${a.b}%`, costHTML(a.c), `<button class="btn" data-amk="${a.id}" ${has(a.c) ? '' : 'disabled'}>${armHas(a.id) ? 'Make another' : 'Make'}</button>`)).join('');
+  h += '<p><b>All sets</b></p>' + Object.keys(ARMS).map(s => { const A = ARMS[s], got = ARMSLOT.filter(k => armHas(armId(s, k))).length; return row(armIconURL(s, 'body'), `${A.n} <span class="acnt">${got}/3</span>`, `${armTag(A.t)} ${Math.min(ARMCAP, A.b[0] + A.b[1] + A.b[2])}%. Set: ${A.s}`, '', ''); }).join('');
+  return h;
+}
+function armBind(B) {
+  const on = (q, f) => B.querySelectorAll(`[${q}]`).forEach(b => b.onclick = () => { f(b.getAttribute(q)); renderMenu(); });
+  on('data-aon', id => armWear(id)); on('data-aoff', k => armOff(k)); on('data-ascr', id => armScrap(id)); on('data-adbl', () => { for (const id in ARMP) armScrap(id, 1); });
+  on('data-amk', id => { const a = ARMP[id]; if (!has(a.c)) return; pay(a.c); give(id, 1); sfx(660, .15, 'square', .05, 300); G.x.armMade = (G.x.armMade || 0) + 1; if (!armWorn(a.k)) armWear(id); else toast(`Made: ${a.n}`); });
+}
+{ const st = document.createElement('style'); st.textContent = `#armn{display:inline-flex;align-items:center;gap:2px;margin-left:4px;font-size:15px;line-height:24px;color:#cfe8ff;text-shadow:1px 1px 0 #1a1224}#armn img{width:16px;height:16px;image-rendering:pixelated}#armn b{font-weight:600}
+#menu #tabs [data-t=armour]::before{background-image:url(${armIconURL('scrap', 'body')})}
+.armtop{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1.2fr) minmax(0,1fr);gap:8px 12px;align-items:center;min-width:0}.ahero{width:104px;height:116px;display:grid;place-items:center;background:#b6d35b;border:2px solid #1a1224;border-radius:8px;overflow:hidden}.ahero img{width:auto;height:112px;image-rendering:pixelated}
+.aslots{display:grid;gap:4px}.aslot{display:grid;grid-template-columns:34px minmax(0,1fr);gap:8px;align-items:center;text-align:left;font:inherit;color:inherit;background:#fbf3df;border:0;border-left:5px solid var(--tc,#c9b68c);border-radius:4px;padding:2px 6px;min-height:36px;cursor:pointer}.aslot[disabled]{opacity:.7;cursor:default}.aslot .pic{width:32px;height:32px;display:grid;place-items:center;background:url(img/ui_slot.png) center/100% 100%}.aslot img{width:24px;height:24px;image-rendering:pixelated}.aslot b{display:block;font-size:14px;line-height:1.1}.aslot small{font:12px/1.2 system-ui,sans-serif;opacity:.8}
+.asum p{margin:0 0 4px;font:13px/1.3 system-ui,sans-serif}.asum .ablk b{font-size:22px}.asum .ablk img{width:20px;height:20px;image-rendering:pixelated;vertical-align:-3px;margin-right:4px}.atier{font-style:normal;font-weight:700}.acnt{opacity:.6;font-weight:400}
+@media(max-height:500px){.ahero{width:76px;height:92px}.ahero img{height:88px}.aslot{min-height:30px;padding:0 6px}.aslot .pic{width:26px;height:26px}.aslot img{width:20px;height:20px}.aslot b{font-size:12.5px}.aslot small{font-size:11px}.asum p{font-size:12px}.asum .ablk b{font-size:18px}#armn{font-size:12px;line-height:16px}#armn img{width:12px;height:12px}}`; document.head.appendChild(st); }
+TIPS.armour = ['Armour', 'Each piece blocks part of the damage. Three pieces of one set do something extra. Open the Armour tab to change what you wear or to make your own.'];
+ACH.push(['arm1', 'Dressed for it', 'Wear a full set of armour', () => Object.keys(G.x.armSets || {}).length >= 1], ['arm5', 'A wardrobe', 'Wear five different full sets', () => Object.keys(G.x.armSets || {}).length >= 5], ['armb', 'Did not feel that', 'Block 50 damage with armour', () => (G.x.blocked || 0) >= 50]);
+XT.arm = { sets: ARMS, parts: ARMP, wear: armWear, off: armOff, block: armBlock, set: armSet, soak: armSoak, scrap: armScrap, look: armLook, on: () => ({ ...armOn() }), full: s => { for (const k of ARMSLOT) { G.prog.arm = G.prog.arm || {}; G.prog.arm[k] = s ? armId(s, k) : undefined; } armHud(); }, hush: armHush, boat: armBoat, light: armLight, hits: () => ARMHITS, hurt: hurtPlayer, melee: (z, n) => { HITW = 'machete'; const b = z.bleed; hurtZombie(z, n, 1, 0, 1); z.bleed = 0; HITW = null; }, open: () => openMenu('armour'), sh: v => { ARMSH = v; }, heal: v => { ARMHEAL = v; } };
+
+// ---- x_zs_hold.js ----
+// ================= shipwrecks: the ships you walk on and the holds below (made by art/wreck_holds.py, edit there) =================
+// HDW: three ships. All numbers in world units from the wreck's centre at the waterline. deck and hull are masks, one letter per 2x2 units.
+// tie: where the boat lies at the rope ladder, up: the deck at its top, hatch: where you stand to go down, dspawn and dcrate: crew and crates on deck.
+const HDW = [{"k":"sloop","x0":-58,"y0":-28,"deck":["0000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000","0000000000000000001111111111111111100000011110000000000000","0000000000000000001111111111111111100000011111111000000000","0000000000000000001100111111111111111111110111111111000000","0000000000000000001000011111000000111111000001111111100000","0000000000000000001000011111000000111111000001111111100000","0000000000000000001100111111000000111111111111111111100000","0000000000000000001111111111000000111111111111111111100000","0000000000000000001111111111111111111111111111111111100000","0000000000000000001111111111111111111111111111111111000000","0000000000000000001111111111111111111111111111111110000000","0000000000000000001111111111111111111111111111110000000000","0000000000000000001111111111111111111111110000000000000000","0000000000000000001111111111111111111110000000000000000000","0000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000"],"hull":["0000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000011111111100000000000000000000","0000000011111111111111111111111111111111111111000000000000","0000011111111111111111111111111111111111111111111100000000","0000111111111111111111111111111111111111111111111111000000","0001111111111111111111111111111111111111111111111111110000","0001111111111111111111111111111111111111111111111111111000","0001111111111111111111111111111111111111111111111111111000","0001111111111111111111111111111111111111111111111111111000","0001111111111111111111111111111111111111111111111111111000","0001111111111111111111111111111111111111111111111111111000","0001111111111111111111111111111111111111111111111111111000","0001111111111111111111111111111111111111111111111111111000","0001111111111111111111111111111111111111111111111111111000","0001111111111111111111111111111111111111111111111111110000","0001111111111111111111111111111111111111111111111111100000","0001111111111111111111111111111111111111111111111111000000","0000111111111111111111111111111111111111111111111000000000","0000001111111111111111111111111111111111111111000000000000","0000000001111111111111111111111111111111000000000000000000","0000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000"],"hatch":[4.0,-3.2],"tie":[-8.0,24.1],"up":[-8.0,6.4],"mast":[-16.0,-9.9],"dspawn":[[-4.0,-0.1],[20.0,-4.2],[39.0,-5.6],[-10.0,-15.1]],"dcrate":[[25.0,-15.1],[-18.0,4.5]],"yb":-23,"yf":9.8,"w":104,"h":30},{"k":"hauler","x0":-78,"y0":-30,"deck":["000000000000000000000000000000000000000000000000000000000000000000000000000000","000000000000000000000000000000000000000000000000000000000000000000000000000000","000000000000000000000000000000000000000000000000000000000000000000000000000000","000000000000000000001000000000000000000000000000000000000000000000000000000000","000000000000000000001111111100000011111000000000011111100000000000000000000000","000000000000000000001111111111111111111000000000011111111110000000000000000000","000000000000000000001111111111111111111000000000011111000110000000000000000000","000000000000000000001111111111100001111111111111111100000000000000000000000000","000000000000000000001111111111100000001111111111111100000000000000000001000000","000000000000000000001111111111100000001111111111111110000010000000000001110000","000000000000000000001111111111100000001111111111111111111110000000000001110000","000000000000000000001111111111100000001111111111111111111111111111111111110000","000000000000000000001110000111111111111111111111111111111111111111111111110000","000000000000000000001110000111111111111111111111111111111111111111111111110000","000000000000000000001110000111111111111111111100111111111111111111111111100000","000000000000000000001111111111111111111111111000011111111111111111111110000000","000000000000000000001111111111111111111111111100111111111111111111110000000000","000000000000000000001111111111111111111111111111111111100000111110000000000000","000000000000000000001111111111111111111111111111111111000000000000000000000000","000000000000000000000000000000000000000000000000000000000000000000000000000000","000000000000000000000000000000000000000000000000000000000000000000000000000000","000000000000000000000000000000000000000000000000000000000000000000000000000000","000000000000000000000000000000000000000000000000000000000000000000000000000000","000000000000000000000000000000000000000000000000000000000000000000000000000000","000000000000000000000000000000000000000000000000000000000000000000000000000000","000000000000000000000000000000000000000000000000000000000000000000000000000000"],"hull":["000000000000000000000000000000000000000000000000000000000000000000000000000000","000000000000000000000000000000000000000000000000000000000000000000000000000000","000000000111111111111111111111111111000000000000000000000000000000000000000000","000011111111111111111111111111111111111111111111111111111000000000000000000000","000111111111111111111111111111111111111111111111111111111111111000000000000000","000111111111111111111111111111111111111111111111111111111111111111100000000000","000111111111111111111111111111111111111111111111111111111111111111111100000000","000111111111111111111111111111111111111111111111111111111111111111111111100000","000111111111111111111111111111111111111111111111111111111111111111111111110000","000111111111111111111111111111111111111111111111111111111111111111111111111000","000111111111111111111111111111111111111111111111111111111111111111111111111000","001111111111111111111111111111111111111111111111111111111111111111111111111100","001111111111111111111111111111111111111111111111111111111111111111111111111100","001111111111111111111111111111111111111111111111111111111111111111111111111100","001111111111111111111111111111111111111111111111111111111111111111111111111100","000111111111111111111111111111111111111111111111111111111111111111111111111000","000111111111111111111111111111111111111111111111111111111111111111111111111000","000111111111111111111111111111111111111111111111111111111111111111111111111000","000111111111111111111111111111111111111111111111111111111111111111111111110000","000111111111111111111111111111111111111111111111111111111111111111111111000000","000111111111111111111111111111111111111111111111111111111111111111111100000000","000111111111111111111111111111111111111111111111111111111111111111100000000000","000011111111111111111111111111111111111111111111111111111111110000000000000000","000000000111111111111111111111111111111111111111111111100000000000000000000000","000000000000000000000000000000000000000000000000000000000000000000000000000000","000000000000000000000000000000000000000000000000000000000000000000000000000000"],"hatch":[-9.0,-5.7],"tie":[0.5,26.2],"up":[0.5,6.7],"mast":[-28.0,-3.2],"dspawn":[[-15.0,2.1],[25.0,-6.5],[55.0,-1.4],[-20.0,-14.5],[30.0,-18.6]],"dcrate":[[-31.0,4.7],[26.0,-19.4],[59.0,-5.0]],"yb":-25,"yf":10.2,"w":146,"h":34},{"k":"galleon","x0":-94,"y0":-38,"deck":["0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000011100000000000000000000000000000000000","0000000000000000000000111111111111111000111111111111111111110000111111111110000000000000000000","0000000000000000000000111111111111111000111111111111111111110000111111111111111110000000000000","0000000000000000000000111111111111111111100000111111111111111111110000011111111111111000000000","0000000000000000000000111111111111111111100000111111111111111111100000001111111111111111000000","0000000000000000000000111111111111111111110001111111111111111111110000011111111111111111110000","0000000000000000000000111111111111111111111111111110000000111111111101111111111111111111110000","0000000000000000000000111111111111111111111111111110000000111111111111111111100001111111110000","0000000000000000000000111111111111111111111111111110000000111111111111111111100001111111110000","0000000000000000000000111111110000011111111111111110000000111111111111111111100001111111110000","0000000000000000000000111111110000011111111111111111111111111111111111111111111111111111100000","0000000000000000000000111111111000111111111111111111111111111111111111111111111111111111000000","0000000000000000000000111111111111111111111111111111111111111111111111111111111111111100000000","0000000000000000000000111111111111111111111111111111111111111111111111111111111111100000000000","0000000000000000000000111111111111111111111111111111111111111111111111111111111110000000000000","0000000000000000000000111111111111111111111111111111111111111111111000000011100000000000000000","0000000000000000000000111111111111111111111111111111111111111111110000000000000000000000000000","0000000000000000000000111111111111111111111111111111111111111111000000000000000000000000000000","0000000000000000000000111111111111111000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"],"hull":["0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000011111111111111111111111000000000000000000000000000","0000000000000001111111111111111111111111111111111111111111111111111111111111100000000000000000","0000000000011111111111111111111111111111111111111111111111111111111111111111111111100000000000","0000000001111111111111111111111111111111111111111111111111111111111111111111111111111100000000","0000000111111111111111111111111111111111111111111111111111111111111111111111111111111111000000","0000001111111111111111111111111111111111111111111111111111111111111111111111111111111111110000","0000011111111111111111111111111111111111111111111111111111111111111111111111111111111111111000","0001111111111111111111111111111111111111111111111111111111111111111111111111111111111111111000","0001111111111111111111111111111111111111111111111111111111111111111111111111111111111111111100","0001111111111111111111111111111111111111111111111111111111111111111111111111111111111111111100","0001111111111111111111111111111111111111111111111111111111111111111111111111111111111111111000","0011111111111111111111111111111111111111111111111111111111111111111111111111111111111111111000","0011111111111111111111111111111111111111111111111111111111111111111111111111111111111111111100","0011111111111111111111111111111111111111111111111111111111111111111111111111111111111111111100","0011111111111111111111111111111111111111111111111111111111111111111111111111111111111111111000","0001111111111111111111111111111111111111111111111111111111111111111111111111111111111111111000","0001111111111111111111111111111111111111111111111111111111111111111111111111111111111111111000","0001111111111111111111111111111111111111111111111111111111111111111111111111111111111111111000","0001111111111111111111111111111111111111111111111111111111111111111111111111111111111111110000","0000111111111111111111111111111111111111111111111111111111111111111111111111111111111111000000","0000011111111111111111111111111111111111111111111111111111111111111111111111111111111100000000","0000000111111111111111111111111111111111111111111111111111111111111111111111111111100000000000","0000000011111111111111111111111111111111111111111111111111111111111111111111111100000000000000","0000000000111111111111111111111111111111111111111111111111111111111111111110000000000000000000","0000000000000011111111111111111111111111111111111111111111111111111000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"],"hatch":[15.0,-7.3],"tie":[4.5,28.4],"up":[4.5,6.6],"mast":[-29.0,-7.6],"dspawn":[[-35.0,2.6],[0.0,-21.3],[30.0,-7.6],[54.0,-14.8],[-17.0,-5.1],[70.0,-16.4]],"dcrate":[[-42.0,-20.9],[56.0,-22.8],[30.0,2.4]],"yb":-27,"yf":10.3,"w":178,"h":39}];
+// HDL: their holds, in cave tiles. '#' wall, 'o' something solid, '.' floor. chest, crates, props and lamps are the foot of the picture (may be halves).
+const HDL = [{"k":"sloop","w":26,"h":13,"map":["##########################","##########################","##########################","##..ooo..#.oo.......######","##.......#.........oo.####","##.......#..............##","##......................##","##......................##","##..oo.................###","##.......#......ooo..#####","##....oo.#.oo.....########","##########################","##########################"],"spawn":[[13,7],[18,7],[21,7],[7,6]],"crates":[[20.0,4.75],[7.0,10.75]],"chest":[5.0,8.75],"exit":[15,3],"lamps":[[6.5,3.6],[13,3.6],[20.5,4.6]],"props":[["bunk",5.5,3.75],["barrels",12.0,10.75],["stack",17.5,9.75],["barrels",12.0,3.75],["bones",20.5,7],["ladder",15.5,3.35]]},{"k":"hauler","w":32,"h":15,"map":["################################","################################","################################","##...oo..#......ooo.oo.#...#####","##.......#.............#.ooo.###","##.......#.............#......##","##.....................#......##","##..............ooo...........##","##.oo..............oo.........##","##.......#....................##","##.......#.............#.....###","##.......#.............#..oo####","##....oo.#.oo.ooo...oo.#..######","################################","################################"],"spawn":[[12,8],[18,10],[21,6],[14,6],[26,7],[6,8]],"crates":[[7.0,12.75],[21.0,3.75],[27.0,11.75]],"chest":[4.0,8.75],"exit":[13,3],"lamps":[[4,3.6],[11,3.6],[19.2,3.6],[24.6,3.6]],"props":[["table",6.0,3.75],["stack",15.5,12.75],["stack",17.5,7.75],["crate",20.0,8.75],["barrels",21.0,12.75],["stack",17.5,3.75],["bunk",26.5,4.75],["barrels",12.0,12.75],["bones",4.5,11],["ladder",13.5,3.35]]},{"k":"galleon","w":36,"h":17,"map":["####################################","####################################","####################################","##....ooo.#.oo...oo.......#..#######","##........#...............#.ooo#####","##........#...............#.....####","##...oo...#...............#.......##","##................................##","##...........ooo..................##","##.oo..............ooo.........oo.##","##........#...............#.......##","##........#...............#......###","##........#...............#.....####","##........#...............#.oo######","##..oo.oo.#.oo..oo..oo..oo#.########","####################################","####################################"],"spawn":[[14,6],[17,9],[21,7],[24,10],[15,11],[29,7],[6,10]],"crates":[[8.0,14.75],[18.0,3.75],[29.0,13.75]],"chest":[4.0,9.75],"exit":[22,3],"lamps":[[4.4,3.6],[14.8,3.6],[20,3.6],[25,3.6],[32,6.6]],"props":[["table",6.0,6.75],["bunk",7.5,3.75],["barrels",5.0,14.75],["cannon",13.0,14.75],["cannon",17.0,14.75],["cannon",21.0,14.75],["stack",14.5,8.75],["stack",20.5,9.75],["barrels",13.0,3.75],["crate",25.0,14.75],["bunk",29.5,4.75],["barrels",32.0,9.75],["bones",17,11],["bones",28.5,8.6],["ladder",22.5,3.35]]}];
+const hdW = k => typeof k === 'number' ? HDW[k % HDW.length] : HDW.find(w => w.k === k) || HDW[0], hdL = l => typeof l === 'object' ? l : typeof l === 'number' ? HDL[l % HDL.length] : HDL.find(q => q.k === l) || HDL[0];
+const hdBit = (w, m, dx, dy) => { const j = Math.floor((dy - w.y0) / 2); if (j < 0 || j >= m.length) return false; const i = Math.floor((dx - w.x0) / 2); return i >= 0 && i < m[j].length && m[j].charCodeAt(i) === 49; };
+const hdDeck = (k, dx, dy) => { const w = hdW(k); return hdBit(w, w.deck, dx, dy); }, hdHull = (k, dx, dy) => { const w = hdW(k); return hdBit(w, w.hull, dx, dy); };
+// the ship in layers: hull and deck under everybody, the mast at its foot, the near rail in front
+function hdDrawWreck(k, x, y, L, st) {
+  const w = hdW(k), n = 'hd_' + w.k; x = Math.round(x); y = Math.round(y);
+  L.push([y + w.yb, () => wPivot(n, x, y)], [y + w.mast[1], () => wPivot(n + '_mast', x + w.mast[0], y + w.mast[1])], [y + w.yf, () => wPivot(n + '_rail', x, y)]);
+  w.dcrate.forEach(([a, b], i) => L.push([y + b, () => wPivot((st && st.crates >> i) & 1 ? 'hd_looto' : 'hd_loot', x + a, y + b)]));
+}
+// write a hold into the cave layer; tx, ty is its top left tile. Every tile of the box is set, so nothing leaks in or out
+const HDBOX = [], hdIn = (x, y) => { for (const b of HDBOX) if (x >= b[0] && y >= b[1] && x < b[2] && y < b[3]) return true; return false; }; // tiles the cave drawing leaves alone
+function hdCarve(l, tx, ty) { l = hdL(l); if (!HDBOX.some(b => b[0] === tx && b[1] === ty)) HDBOX.push([tx, ty, tx + l.w, ty + l.h]); for (let j = 0; j < l.h; j++) for (let i = 0; i < l.w; i++) { const n = (ty + j) * CW + tx + i; CAVE[n] = CAVE0[n] = l.map[j][i] === '.' ? 0 : 4; } }
+function hdDrawHold(l, tx, ty, L, st) {
+  l = hdL(l); const X = tx * CT, Y = ty * CT; if (X > camX + VW + 40 || Y > camY + VH + 40 || X + l.w * CT < camX - 40 || Y + l.h * CT < camY - 40) return; st = st || {};
+  L.push([-9e5, () => { wPivot('hd_hold' + HDL.indexOf(l), X, Y); }]); const put = (n, a, b, up) => L.push([Y + b * CT + (up || 0), () => wPivot('hd_' + n, X + a * CT, Y + b * CT)]);
+  for (const [n, a, b] of l.props) put(n, a, b, n === 'ladder' ? -8 : n === 'bones' ? -6 : 0);
+  l.crates.forEach(([a, b], i) => put((st.crates >> i) & 1 ? 'looto' : 'loot', a, b)); put(st.chest ? 'chesto' : 'chest', ...l.chest);
+  for (const [a, b] of l.lamps) { put('lamp', a, b, -8); if (Math.random() < .02) G.parts.push({ x: X + a * CT, y: Y + b * CT - 12, vx: (Math.random() - .5) * 5, vy: -6, life: .6, col: '#ffd98a', layer: 1 }); }
+}
+// lights for the dark: [x, y, radius]
+function hdLights(l, tx, ty, out) { l = hdL(l); const X = tx * CT, Y = ty * CT; for (const [a, b] of l.lamps) { const f = Math.sin(time * 5 + a) * 1.5; out.push([X + a * CT, Y + b * CT + 4, 52 + f], [X + a * CT, Y + b * CT + 34, 46 + f]); } out.push([X + (l.exit[0] + .5) * CT, Y + l.exit[1] * CT, 26]); }
+XT.hold = { W: HDW, L: HDL, deck: hdDeck, hull: hdHull, carve: hdCarve };
+
+// ---- x_zs_sea.js ----
+// ================= the open sea: five kinds of monsters in the water, and eight shipwrecks you can climb onto and into =================
+Object.assign(ZT, { finback: { hp: 5, spd: 64, dmg: 1, coin: 5 }, stinger: { hp: 2, spd: 9, dmg: 1, coin: 2 }, shellback: { hp: 9, spd: 20, dmg: 1, coin: 7 }, reacher: { hp: 8, spd: 46, dmg: 1, coin: 8 }, falselight: { hp: 80, spd: 38, dmg: 2, coin: 120 } });
+Object.assign(ZNAME, { finback: 'finbacks', stinger: 'bell jellies', shellback: 'shellbacks', reacher: 'reachers' }); BOSSN.falselight = 'The False Light';
+Object.assign(CAST, { finback: 1, stinger: 1, shellback: 1, reacher: 1, falselight: 1 });
+Object.assign(FXD, { finback: 'water', stinger: 'water', shellback: 'water', reacher: 'water', falselight: 'water' });
+if (typeof MOBLV !== 'undefined') Object.assign(MOBLV, { finback: 3, stinger: 1, shellback: 4, reacher: 4, falselight: 9 });
+const SEAM = { finback: 1, stinger: 1, shellback: 1, reacher: 1, falselight: 1 };
+var WKS = [], SMLAIR = null, SMROCK = [], SMT = 9, SMG = null, SMPUSH = null, SMSTING = 0, SMPARTS = new Map();
+const smTier = (x, y) => Math.max(0, Math.min(6, (Math.hypot(x - FIRE.x, y - FIRE.y) - 900) / 420)); // the sea gets worse the further out you go
+const smWet = (x, y) => x > 12 && y > 12 && x < WW - 12 && y < WH - 12 && tAt(x, y) <= 1 && !wkZone(x, y) && !dockAt(x, y);
+// ---- where things are: worked out from the map, so every save has the same sea ----
+const WKNAME = ['Patient Margaret', 'Second Helping', 'Grey Widow', 'Tin Duchess', 'Long Goodbye', 'Merry Debt', 'Cold Supper', 'Last Word'], WKLV = [2, 2, 3, 4, 5, 6, 7, 8];
+function wkGen() {
+  WKS = []; SMROCK = []; const land = (x, y, r) => { for (let q = 24; q <= r; q += 24) for (let a = 0; a < 32; a++) if (tAt(x + Math.cos(a * .1964) * q, y + Math.sin(a * .1964) * q) > 0) return true; return false; };
+  SMLAIR = [[300, 300], [WW - 300, 300], [300, WH - 300], [WW - 300, WH - 300]].filter(q => !land(q[0], q[1], 200)).map(q => [q, Math.min(...ISLES.map(s => Math.hypot(s.x - q[0], s.y - q[1])))]).sort((a, b) => b[1] - a[1])[0]?.[0] || [300, 300];
+  const at_ = [];
+  for (let k = 0; k < 4000 && at_.length < 8; k++) { const x = Math.round(220 + hash(k, 611) * (WW - 440)), y = Math.round(220 + hash(k, 733) * (WH - 440)), d = Math.hypot(x - FIRE.x, y - FIRE.y), want = [1000, 1150, 1300, 1700, 2050, 2350, 2650, 2950][at_.length];
+    if (Math.abs(d - want) > 170 || Math.hypot(x - SMLAIR[0], y - SMLAIR[1]) < 620 || at_.some(q => Math.hypot(q[0] - x, q[1] - y) < 900 - k * .1) || land(x, y, 168)) continue; at_.push([x, y]); }
+  at_.forEach(([x, y], i) => { const lv = WKLV[i], k = Math.min(HDW.length - 1, i < 3 ? 0 : i < 5 ? 1 : 2), l = k % HDL.length, D = HDW[k], H = HDL[l]; let P = null; // the hold lies in the cave layer, under open sea, away from every cave
+    for (let q = 0; q < 6000 && !P; q++) { const a = hash(q, 41 + i) * 6.283, r = q * .05, tx = Math.round(x / CS / CT + Math.cos(a) * r - H.w / 2), ty = Math.round(y / CS / CT + Math.sin(a) * r - H.h / 2); if (tx < 3 || ty < 3 || tx + H.w > CW - 3 || ty + H.h > CH - 3) continue;
+      if (WKS.some(w => Math.abs(w.tx - tx) < 36 && Math.abs(w.ty - ty) < 22) || TEMP && Math.abs(TEMP.tx - tx - H.w / 2) < 36 && Math.abs(TEMP.ty - ty - H.h / 2) < 26 || DENS.some(d => Math.abs(d.x / CT - tx - H.w / 2) < 32 && Math.abs(d.y / CT - ty - H.h / 2) < 22)) continue;
+      let dry = false; for (let v = -2; v <= H.h + 2 && !dry; v += 2) for (let u = -2; u <= H.w + 2; u += 2) if (tAt((tx + u) * CT * CS, (ty + v) * CT * CS) > 1) { dry = true; break; } if (!dry) P = [tx, ty]; }
+    if (!P) return; WKS.push({ i, x, y, lv, k: D.k, D, l, H, tx: P[0], ty: P[1], n: WKNAME[i] }); });
+  wkCarve();
+  ISLES.forEach((s, i) => { if (!i) return; for (let k = 0; k < 5; k++) { const a = (k + hash(i, k + 7) * .8) * 1.2566; let x = s.x + Math.cos(a) * 1150, y = s.y + Math.sin(a) * 1150; for (let q = 0; q < 220; q++) { x -= Math.cos(a) * 5; y -= Math.sin(a) * 5; if (tAt(x, y) === 1) break; } if (tAt(x, y) !== 1) continue; x += Math.cos(a) * 10; y += Math.sin(a) * 10; if (tAt(x, y) <= 1 && WKS.every(w => Math.hypot(w.x - x, w.y - y) > 150)) SMROCK.push({ x, y, i: SMROCK.length }); } });
+}
+function wkCarve() { for (const w of WKS) hdCarve(w.l, w.tx, w.ty); }
+// ---- reading the wrecks ----
+function wkAt(x, y, m = 0) { for (const w of WKS) if (Math.abs(x - w.x) < 2 - w.D.x0 + m && Math.abs(y - w.y) < 2 - w.D.y0 + m) return w; return null; }
+function wkZone(x, y) { const w = wkAt(x, y); return !w ? 0 : hdDeck(w.k, x - w.x, y - w.y) ? 2 : hdHull(w.k, x - w.x, y - w.y) ? 1 : 0; } // 0 water, 1 hull and rail, 2 deck
+const wkDeck = (x, y) => WKS.length > 0 && wkZone(x, y) === 2;
+const wkStop = (x, y, who) => { const a = wkZone(x, y), b = wkZone(who.x, who.y); return b === 1 ? false : a === 1 || (a === 2) !== (b === 2); }; // you go over the side at the ladder, not through it
+function wkHold(x, y) { for (const w of WKS) if (x >= w.tx * CT && y >= w.ty * CT && x < (w.tx + w.H.w) * CT && y < (w.ty + w.H.h) * CT) return w; return null; }
+const wkIn = o => o.layer === 1 ? wkHold(o.x, o.y) : null, wkOn = o => !o.layer && !o.boat && wkDeck(o.x, o.y) ? wkAt(o.x, o.y) : null;
+const wkPx = (w, t) => [(w.tx + t[0]) * CT + 4, (w.ty + t[1]) * CT + 6], wkPt = (w, t) => [(w.tx + t[0]) * CT, (w.ty + t[1]) * CT]; // a tile's middle; an exact spot
+const wkSt = w => { const s = G.x.wks = G.x.wks || {}; return s[w.i] = s[w.i] || {}; };
+const wkBit = (v, n) => ((v || 0) >> n) & 1;
+const wkFull = w => { const s = wkSt(w); return !s.o; };
+function wkTouch(w) { const s = wkSt(w); if (s.t == null) s.t = G.day; }
+const wkAll = () => [G.p, ...coopHumans()];
+// ---- climbing on, going down, getting back: there is always a way out ----
+function wkBoard(w) {
+  const p = G.p, s = wkSt(w), was = s.b; if (p.ride) getOff(true); if (p.boat) G.boat = { x: w.x + w.D.tie[0], y: w.y + w.D.tie[1], k: p.boat, face: 1 };
+  p.boat = 0; p.fish = 0; p.inv = Math.max(p.inv, 1.2); p.x = w.x + w.D.up[0]; p.y = w.y + w.D.up[1]; p.fx = 0; p.fy = -1; s.s = s.b = 1; sfx(200, .12, 'triangle', .05, 100); setTimeout(() => sfx(140, .3, 'sawtooth', .02, -30), 180); wkBanner(w); if (!was) { gainXP(10); autosave(); }
+}
+function wkBanner(w) { const s = wkSt(w), age = s.t != null ? 10 - (G.day - s.t) : 0; banner(`The ${w.n}`, s.o ? `You have been through this one. The sea will bring something new in ${Math.max(1, age)} day${age > 1 ? 's' : ''}.` : w.lv < 4 ? 'An old wreck, still afloat. Something is walking on the deck.' : w.lv < 7 ? 'A big wreck, a long way out. The crew never left.' : 'Nobody comes this far out. The crew has been waiting for someone who does.'); }
+function wkLeave(w) {
+  const p = G.p, tx = w.x + w.D.tie[0], ty = w.y + w.D.tie[1]; if (iced()) { p.x = tx; p.y = ty; return; }
+  let k = G.boat && Math.hypot(G.boat.x - tx, G.boat.y - ty) < 60 && invCount(G.boat.k) ? G.boat.k : invCount('sail') ? 'sail' : invCount('raft') ? 'raft' : null; if (!k) return;
+  p.boat = k; p.x = tx; p.y = ty; p.fish = 0; G.boat = null; sfx(300, .15, 'triangle', .05, -100);
+}
+function wkDown(w) { const p = G.p, [x, y] = wkPx(w, w.H.exit); p.layer = 1; p.x = x; p.y = y; p.inv = Math.max(p.inv, 1.2); for (const m of G.members) if (m.follow) m.aboard = 1; reveal(); sfx(120, .5, 'sine', .05, -40); if (!wkSt(w).o) toast(wkSt(w).k ? 'The captain is dead. The chest is yours' : 'The captain down here has the key to the big chest'); tip('hold'); }
+function wkUp(w) { const p = G.p, [x, y] = wkSpot(w, w.D.hatch[0], w.D.hatch[1] + 9); p.layer = 0; p.x = x; p.y = y; sfx(200, .2, 'triangle', .05, 200); }
+function wkSpot(w, dx, dy) { for (let r = 0; r < 40; r += 2) for (let a = 0; a < 12; a++) { const x = dx + Math.cos(a * .5236 + 1.57) * r, y = dy + Math.sin(a * .5236 + 1.57) * r * .7; if (hdDeck(w.k, x, y) && hdDeck(w.k, x - 2, y) && hdDeck(w.k, x + 2, y)) return [w.x + x, w.y + y]; } return [w.x + w.D.up[0], w.y + w.D.up[1]]; }
+function wkContext() {
+  const p = G.p; if (!WKS.length) return null;
+  if (p.boat) { const b = nearest(G.bags, p.x, p.y, 18, o => [o.x, o.y], o => o.layer === 0); if (b) return { t: 'Fish the bag out', fn: () => pickBag(b) }; const w = wkAt(p.x, p.y, 16); return w ? { t: `Tie up at the ${w.n}`, fn: () => wkBoard(w) } : null; }
+  if (p.layer === 1) { const w = wkHold(p.x, p.y); if (!w) return null; const s = wkSt(w), near = (t, r, f = wkPt) => { const [x, y] = f(w, t); return Math.hypot(p.x - x, p.y - y) < r; };
+    if (near(w.H.chest, 15)) return s.o ? { t: 'Empty', fn: attack } : { t: 'The captain\'s chest', fn: () => wkChest(w) };
+    for (let k = 0; k < w.H.crates.length; k++) if (!wkBit(s.c, k) && near(w.H.crates[k], 13)) return { t: 'Break it open', fn: () => wkCrate(w, 'c', k, wkPt(w, w.H.crates[k])) };
+    if (nearest(G.bags, p.x, p.y, 11, o => [o.x, o.y], o => o.layer === 1)) return null;
+    if (near(w.H.exit, 14, wkPx)) return { t: 'Climb up to the deck', fn: () => wkUp(w) }; return { t: 'Attack', fn: attack }; }
+  const w = wkAt(p.x, p.y, 14); if (!w) return null; const z = wkZone(p.x, p.y); if (z !== 2) return iced() ? { t: 'Climb aboard', fn: () => wkBoard(w) } : null;
+  const s = wkSt(w), dx = p.x - w.x, dy = p.y - w.y, D = w.D;
+  if (nearest(G.bags, p.x, p.y, 11, o => [o.x, o.y], o => o.layer === 0)) return null;
+  const opt = [], put = (x, y, r, t, fn) => { const q = Math.hypot(dx - x, dy - y); if (q < r) opt.push([q, t, fn]); }; // whatever is closest
+  D.dcrate.forEach((c, k) => { if (!wkBit(s.dc, k)) put(c[0], c[1], 13, 'Break it open', () => wkCrate(w, 'dc', k, [w.x + c[0], w.y + c[1]])); });
+  put(D.hatch[0], D.hatch[1], 14, 'Climb down into the hold', () => wkDown(w));
+  if (iced()) put(D.up[0], D.up[1], 15, 'Climb down onto the ice', () => wkLeave(w)); else if (invCount('sail') || invCount('raft')) put(D.up[0], D.up[1], 15, G.boat && Math.hypot(G.boat.x - w.x - D.tie[0], G.boat.y - w.y - D.tie[1]) < 60 ? 'Board boat' : 'Launch boat', () => wkLeave(w));
+  else put(D.up[0], D.up[1], 15, 'Lash loose planks into a raft', () => { give('raft', 1); G.tools.raft = 1; sfx(200, .2, 'square', .04, -60); toast('A raft. Not a good one, but it floats'); });
+  if (opt.length) { opt.sort((a, b) => a[0] - b[0]); return { t: opt[0][1], fn: opt[0][2] }; }
+  if (G.tools.rod && wkZone(p.x + p.fx * 12, p.y + p.fy * 12) !== 2) return { t: p.fish > 0 ? 'Fishing…' : 'Fish', fn: () => { if (p.fish <= 0) { p.fish = 1.4 + rand() * 1.4; sfx(500, .08, 'triangle', .04); } } };
+  return { t: 'Attack', fn: attack };
+}
+// ---- loot: ordinary things in the crates, one chest per wreck where the good things can be, and the chances are on the lid ----
+function wkMark(w, k, n) { const s = wkSt(w); if (k === 'o') s.o = 1; else s[k] = (s[k] || 0) | 1 << n; wkTouch(w); if (coopGuest()) evPush('wk', w.i, k, n); }
+function wkCrate(w, k, n, [x, y]) {
+  wkMark(w, k, n); burst(x, y - 5, '#99602f', 14, 40); burst(x, y - 5, '#e8a865', 6, 25); sfx(150, .12, 'square', .06, -60); const r = rand();
+  if (r < .1) return toast('Seawater. A whole crate of seawater'); if (r < .5) return toast(gain(pickOne([{ wood: 4, fiber: 2 }, { scrap: 2 }, { food: 3 }, { bandage: 1 }, { stone: 5 }, { coins: 5 + w.lv * 2 }, { fiber: 5 }])));
+  const t = lootGive(lootRoll(Math.max(0, w.lv - 3), 1)); toast(t); sfx(700, .12, 'triangle', .04, 200);
+}
+const wkKey = w => wkSt(w).k || !coopGuest() && !wkFoes(w, 1).some(z => z.cap) && wkSt(w).hs;
+const WKPULL = lv => 2 + (lv >= 5 ? 1 : 0);
+function wkOdds(lv) { const o = lootOdds(lv), f = v => v >= 10 ? Math.round(v) : v >= 1 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100; return o.map((v, i) => v > 0 ? `${LOOTN[i]} ${f(v)}%` : null).filter(Boolean).join(' · '); }
+function wkChest(w) {
+  const n = WKPULL(w.lv), key = wkKey(w);
+  say('The captain\'s chest', `The ${w.n}, danger ${w.lv} of 10`, `${n} things inside, and some coins. For each one the chances are: ${wkOdds(w.lv)}.${key ? '' : ' It is locked. The captain has the key, and is still using it as a paperweight.'}`, key ? [['Open it', () => wkOpen(w)], ['Leave it shut', null]] : [['Find the captain first', null]], 'chest');
+  faceOld(); const im = WART && WART.hd_chest, c = $('portrait'), g = c.getContext('2d'); if (im) { g.imageSmoothingEnabled = false; const s = WSPEC.hd_chest; g.clearRect(0, 0, c.width, c.height); g.drawImage(im.f[0], 0, 0, s[1], s[2], 0, 2, 14, 13); }
+}
+function wkOpen(w) {
+  if (wkSt(w).o) return; wkMark(w, 'o', 0); const l = lootRoll(w.lv, WKPULL(w.lv)), best = Math.max(0, ...l.map(q => q.tier || 0)), c = gain({ coins: 8 + w.lv * 6 }), t = lootGive(l), [x, y] = wkPt(w, w.H.chest);
+  G.x.wkOpened = (G.x.wkOpened || 0) + 1; gainXP(20 + w.lv * 6); fxAdd('gold', x, y); burst(x, y - 6, LOOTC[best], 20 + best * 10, 50); if (best >= 2) { jingle(); G.shake = .2; } else sfx(520, .2, 'triangle', .05, 200); banner(best >= 3 ? 'The captain kept the best for last' : best === 2 ? 'Something good at the bottom' : 'The captain\'s chest', `${t}, ${c}`); autosave();
+}
+// ---- who is still aboard ----
+function wkPlan(w, hold) { const lv = w.lv, h = n => hash(w.i * 31 + n, hold ? 5 : 9), P = lv < 3 ? ['drowned', 'crab', 'drowned'] : lv < 5 ? ['drowned', 'sailor', 'crab'] : lv < 7 ? ['sailor', 'sailor', 'ghost'] : ['sailor', 'ghost', 'sailor', 'crab']; const n = hold ? 3 + Math.round(lv * .55) : Math.min(w.D.dspawn.length, 2 + (lv >> 1)); return Array.from({ length: n }, (_, k) => P[Math.floor(h(k) * P.length)]); }
+const wkFoes = (w, L) => G.zs.filter(z => z.wk === w.i + 1 && z.layer === L && z.hp > 0);
+function wkCrew(w, L) {
+  const s = wkSt(w), key = L ? 'hk' : 'dk', plan = wkPlan(w, L), dead = s[key] || 0, at_ = L ? w.H.spawn.slice().sort((a, b) => Math.hypot(b[0] - w.H.exit[0], b[1] - w.H.exit[1]) - Math.hypot(a[0] - w.H.exit[0], a[1] - w.H.exit[1])).map(t => wkPx(w, t)) : w.D.dspawn.map(([x, y]) => [w.x + x, w.y + y]);
+  const put = (type, [x, y], hp) => { const z = addZombie(type, x, y, false, L, false); z.wk = w.i + 1; z.home0 = [x, y]; z.ai = false; z.boss = false; z.kbm = undefined; z.hp = z.max = Math.round(hp || z.hp * (1 + w.lv * .12)); z.dmg = ZT[type].dmg + (w.lv >= 7 && type !== 'captain' ? 1 : 0); z.cdA = 2 + rand() * 2; return z; };
+  plan.forEach((t, k) => { if (k >= dead) put(t, at_[k % at_.length]); });
+  if (L && !s.k) { const c = wkPt(w, w.H.chest), z = put('captain', wkSpotIn(w, c), 9 + w.lv * 4 + G.day * .6); z.cap = 1; z.dmg = w.lv >= 6 ? 2 : 1; z.kbm = .4; z.coin = 8 + w.lv * 2; s.hs = 1; }
+}
+function wkSpotIn(w, [x, y]) { for (const [u, v] of [[0, 1], [0, 2], [-1, 1], [1, 1], [-2, 0], [2, 0], [-3, 0], [3, 0], [0, -1]]) if (!cSolidPx(x + u * CT, y + v * CT) && !cSolidPx(x + u * CT, y + v * CT - 3)) return [x + u * CT, y + v * CT]; return [x, y + 8]; }
+function wkTick(dt) {
+  const p = G.p; if (SMG !== G) { SMG = G; SMT = 12; SMPUSH = null; SMSTING = 0; for (const w of WKS) { w.on = w.in = 0; w.quiet = 0; } wkCarve(); const inn = (x, y) => [-9, 0, 9].some(u => [-9, 0, 9].some(v => wkHold(x + u, y + v))); G.cchests = G.cchests.filter(c => !inn(c.x + 4, c.y + 4)); G.zs = G.zs.filter(z => z.layer !== 1 || z.wk || !inn(z.x, z.y)); /* nothing from the caves lives in a hold */ if (G.boat && wkZone(G.boat.x, G.boat.y)) G.boat.y += 40; }
+  if (p.boat && wkZone(p.x, p.y)) for (let r = 4; r < 120; r += 4) { let d = 0; for (let a = 0; a < 16; a++) { const x = p.x + Math.cos(a * .3927 + 1.57) * r, y = p.y + Math.sin(a * .3927 + 1.57) * r; if (!boatBlocked(x, y)) { p.x = x; p.y = y; d = 1; break; } } if (d) break; }
+  if (p.layer === 0 && !p.boat && !iced() && wkZone(p.x, p.y) === 1) { const w = wkAt(p.x, p.y); [p.x, p.y] = [w.x + w.D.up[0], w.y + w.D.up[1]]; }
+  for (const w of WKS) { const d = p.layer || G.home ? 1e9 : Math.hypot(p.x - w.x, p.y - w.y), s = d < 270 ? wkSt(w) : null;
+    if (s && !s.s) { s.s = 1; toast('A shipwreck, still afloat. It is on your map now'); jingle(); tip('wreck'); }
+    if (coopGuest() || G.visit) continue; const W = wkAll(), out = W.some(h => !h.layer && Math.hypot(h.x - w.x, h.y - w.y) < 300), inn = W.some(h => h.layer === 1 && wkHold(h.x, h.y) === w), far = !W.some(h => !h.layer && Math.hypot(h.x - w.x, h.y - w.y) < 460), st = G.x.wks?.[w.i];
+    if (!out && !inn && st && st.t != null && G.day - st.t >= 10) { G.x.wks[w.i] = { s: st.s, b: st.b }; w.on = w.in = 0; G.zs = G.zs.filter(z => z.wk !== w.i + 1); }
+    if (out && !w.on) { w.on = 1; wkCrew(w, 0); } else if (w.on && far && !inn) { w.on = 0; G.zs = G.zs.filter(z => !(z.wk === w.i + 1 && !z.layer)); }
+    if (inn) { w.gone = 0; if (!w.in) { w.in = 1; wkCrew(w, 1); } } else if (w.in && (w.gone = (w.gone || 0) + dt) > 6) { w.in = 0; G.zs = G.zs.filter(z => !(z.wk === w.i + 1 && z.layer)); } }
+}
+function wkKill(z) {
+  const w = WKS[z.wk - 1]; if (!w) return; const s = wkSt(w); wkTouch(w); if (z.cap) { s.k = 1; jingle(); G.shake = .3; const m = 'The captain drops a heavy iron key'; toast(m); if (z.layer !== G.p.layer) return; burst(z.x, z.y - 10, '#ffd24a', 24, 50); } else { const k = z.layer ? 'hk' : 'dk'; s[k] = (s[k] || 0) + 1; }
+}
+// the crew stays aboard: on deck they keep to the deck, below they find their way through the doors
+var WKF = new Map();
+function wkFlow(w, h) {
+  const tx = Math.floor(h.x / CT) - w.tx, ty = Math.floor((h.y - 1) / CT) - w.ty, W = w.H.w, key = ty * W + tx, o = WKF.get(w.i); if (o && o.key === key) return o.f; const f = new Int16Array(W * w.H.h).fill(-1), q = [key]; if (key < 0 || key >= f.length) return f; f[key] = 0;
+  for (let i = 0; i < q.length; i++) { const c = q[i], x = c % W, y = c / W | 0; for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + u, Y = y + v, n = Y * W + X; if (X >= 0 && Y >= 0 && X < W && Y < w.H.h && f[n] < 0 && cAt(w.tx + X, w.ty + Y) === 0) { f[n] = f[c] + 1; q.push(n); } } } WKF.set(w.i, { key, f }); return f;
+}
+function wkAI(z, dt, humans) {
+  const w = WKS[z.wk - 1]; if (!w) return false; if (z.stun > 0) { z.stun -= dt; return true; } const p = G.p, sl = (z.slowF || 1) * (z.numb > 0 ? .5 : 1) * dt, kn = Math.min(1, dt * 9), kx = z.kx * kn, ky = z.ky * kn; z.kx -= kx; z.ky -= ky; if (z.numb > 0) z.numb -= dt; let t = null, d = 170;
+  for (const h of humans) { const L = h === p ? p.layer : h.layer || 0; if (L !== z.layer || h.aboard || h === p && (G.x.dead || G.home) || (z.layer ? wkHold(h.x, h.y) !== w : wkZone(h.x, h.y) !== 2)) continue; const q = Math.hypot(h.x - z.x, h.y - z.y); if (q < d) { d = q; t = h; } }
+  const go = (vx, vy) => { let nx = z.x + vx, ny = z.y + vy; if (z.layer) { const fly = z.type === 'ghost', R = 18; if (fly) { nx = Math.max(w.tx * CT + R, Math.min((w.tx + w.H.w) * CT - R, nx)); ny = Math.max(w.ty * CT + R, Math.min((w.ty + w.H.h) * CT - R, ny)); } else { if (cSolidPx(nx, z.y) || cSolidPx(nx, z.y - 3)) nx = z.x; if (cSolidPx(nx, ny) || cSolidPx(nx, ny - 3)) ny = z.y; } } else { if (wkZone(nx, z.y) !== 2) nx = z.x; if (wkZone(nx, ny) !== 2) ny = z.y; } if (Math.abs(vx) > .02) z.face = vx > 0 ? 1 : -1; z.x = nx; z.y = ny; };
+  go(kx, ky); let steps = 0, f = null; if (t && z.layer && z.type !== 'ghost') { f = wkFlow(w, t); const a = Math.floor(z.x / CT) - w.tx, b = Math.floor((z.y - 1) / CT) - w.ty; steps = f[b * w.H.w + a]; if (steps < 0) steps = 99; if (!z.alert && steps > 15 && z.hp >= z.max) t = null; else z.alert = 1; }
+  if (t && !z.alert && (!z.layer || z.type === 'ghost')) { if (d > (z.layer ? 85 : 62) && z.hp >= z.max) t = null; else z.alert = 1; }
+  if (!t) { const [hx, hy] = z.home0, e = Math.hypot(hx - z.x, hy - z.y); if ((z.wt -= dt) <= 0) { z.wa = rand() * 6.28; z.wt = 1.5 + rand() * 2.5; z.idle = rand() < .5; } if (e > 40 && !z.layer) go((hx - z.x) / e * z.spd * .5 * sl, (hy - z.y) / e * z.spd * .5 * sl); else if (!z.idle) go(Math.cos(z.wa) * z.spd * .35 * sl, Math.sin(z.wa) * z.spd * .35 * sl); return true; }
+  let gx = t.x, gy = t.y; if (f && steps > 2) { const a = Math.floor(z.x / CT) - w.tx, b = Math.floor((z.y - 1) / CT) - w.ty; let best = steps < 99 ? steps : 999; for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) { const q = f[(b + v) * w.H.w + a + u]; if (q >= 0 && q < best && (!u || !v || f[b * w.H.w + a + u] >= 0 && f[(b + v) * w.H.w + a] >= 0)) { best = q; gx = (w.tx + a + u) * CT + 4; gy = (w.ty + b + v) * CT + 5; } } }
+  let vx = gx - z.x, vy = gy - z.y; const e = Math.hypot(vx, vy) || 1, sp = z.spd * (z.cap ? 1.15 : 1.25) * sl; vx = vx / e * sp; vy = vy / e * sp; for (const o of G.zs) if (o !== z && o.wk === z.wk && o.layer === z.layer) { const ex = z.x - o.x, ey = z.y - o.y, q = Math.hypot(ex, ey); if (q > 0 && q < 8) { vx += ex / q * 9 * dt; vy += ey / q * 9 * dt; } }
+  if (z.cap) { if (z.wind > 0) { z.wind -= dt; return true; } z.cdA -= dt; if (z.cdA <= 0 && d < 62) { z.cdA = 4.2; z.wind = .95; haz(t.x, t.y, 15, .95, z.layer, z.dmg + 1); z._adx = t.x - z.x; z._ady = t.y - z.y; later(.55, () => { if (z.hp > 0) v2play(z, 'captain_attack'); }); sfx(90, .4, 'sawtooth', .05, 40); return true; } }
+  if (d > 6.5) go(vx, vy); if (d < (z.cap ? 11 : 8.5)) cvBite(z, t); return true;
+}
+// ================= the monsters =================
+function smAdd(k, x, y, tr) { const z = addZombie(k, x, y, false, 0, false); z.elite = 0; z.ai = false; z.spd = ZT[k].spd; z.slv = tr; if (k !== 'falselight') { z.hp = z.max = Math.round(ZT[k].hp * (1 + .06 * (G.day - 1)) * (1 + .22 * tr)); z.dmg = 1 + (tr >= 3.6 && k !== 'stinger' ? 1 : 0); z.coin = Math.round(ZT[k].coin * (1 + tr * .2)); } z.rise = 1; z.kbm = { finback: .7, stinger: 1.2, shellback: .25, reacher: 0, falselight: .05 }[k]; z.st = ''; z.tm = 0; return z; }
+const smAfloat = h => !h.layer && (h.boat || tAt(h.x, h.y) <= 1 && !dockAt(h.x, h.y));
+function smTarget(z, humans, r, shore) { let t = null; const p = G.p; for (const h of humans) { if (h.aboard || (h === p ? p.layer || G.x.dead || G.home : h.layer) || !(h === p || h.remote || shore)) continue; if (!smAfloat(h) && !(shore && tAt(h.x, h.y) <= 5 && !wkZone(h.x, h.y)) && !(z.type === 'reacher' && wkZone(h.x, h.y) === 2)) continue; const d = Math.hypot(h.x - z.x, h.y - z.y); if (d < r) { r = d; t = h; } } return t ? [t, r] : [null, 1e9]; }
+function smMove(z, vx, vy) { let nx = z.x + vx, ny = z.y + vy; if (!smWet(nx, z.y)) nx = z.x; if (!smWet(nx, ny)) ny = z.y; const ok = nx !== z.x || ny !== z.y; z.x = nx; z.y = ny; if (Math.abs(vx) + Math.abs(vy) > .02) z.ha = Math.atan2(vy, vx); if (Math.abs(vx) > .02) z.face = vx > 0 ? 1 : -1; return ok; }
+function smShove(t, ax, ay, k) { if (t !== G.p || !G.p.boat) return; const d = Math.hypot(ax, ay) || 1; SMPUSH = { x: ax / d * k, y: ay / d * k, t: .35 }; }
+function smHurt(z, t) { if (t === G.p) { if (G.p.inv > 0) return false; if (G.relics.thorns) hurtZombie(z, 2, z.x - t.x, z.y - t.y, 5); hurtPlayer(z.dmg, z); return true; } if (t.remote) { coopBite(z); return true; } if (!(t.inv > 0)) { t.hp -= z.dmg; t.inv = 1; if (t.hp <= 0) humanLost(t); } return true; }
+const smNear = z => !G.p.layer && Math.hypot(z.x - G.p.x, z.y - G.p.y) < 190;
+function smSplash(x, y, n = 14, v = 45) { fxAdd('splash', x, y); burst(x, y - 2, '#eef9fb', n, v); burst(x, y - 2, '#6cc3e0', n >> 1, v * .7); ring(x, y, 1); }
+function smAI(z, dt, humans) {
+  if (z.layer) return false; z.rise = Math.max(0, (z.rise || 0) - dt * 1.4); if (z.stun > 0) { z.stun -= dt; return true; } if (z.numb > 0) z.numb -= dt; const k = z.type, sl = (z.slowF || 1) * (z.numb > 0 ? .5 : 1) * dt, kn = Math.min(1, dt * 9), kx = z.kx * kn, ky = z.ky * kn; z.kx -= kx; z.ky -= ky; if (kx || ky) { const h = z.ha; smMove(z, kx, ky); z.ha = h; } z.tm -= dt;
+  if (k === 'falselight') return smBoss(z, dt, sl, humans);
+  const [t, d] = smTarget(z, humans, k === 'shellback' ? 90 : 230, k === 'shellback'), a = t ? Math.atan2(t.y - z.y, t.x - z.x) : 0, idle = v => { if ((z.wt -= dt) <= 0) { z.wa = rand() * 6.28; z.wt = 2 + rand() * 3; } if (!smMove(z, Math.cos(z.wa) * v * sl, Math.sin(z.wa) * v * sl)) z.wa += 2; };
+  if (k === 'finback') { // the fin goes round you, stops, turns, and comes
+    if (!t) { z.st = ''; idle(26); return true; }
+    if (!z.st) { z.st = 'round'; z.tm = 2.2 + rand() * 1.8; z.dir = rand() < .5 ? 1 : -1; z.cir = Math.atan2(z.y - t.y, z.x - t.x); }
+    if (z.st === 'round') { z.cir += z.dir * dt * 1.15; const R = 46, gx = t.x + Math.cos(z.cir) * R, gy = t.y + Math.sin(z.cir) * R * .8, e = Math.hypot(gx - z.x, gy - z.y) || 1, v = Math.min(e, z.spd * (e > 40 ? 1.35 : 1) * sl); if (!smMove(z, (gx - z.x) / e * v, (gy - z.y) / e * v)) z.dir *= -1; if (z.tm <= 0) { if (d < 95) { z.st = 'aim'; z.tm = .6; if (smNear(z)) sfx(110, .5, 'sawtooth', .035, 60); } else z.tm = .5; } return true; }
+    if (z.st === 'aim') { z.ha = a; z._adx = t.x - z.x; z._ady = t.y - z.y; v2row(z, z._adx, z._ady); if (rand() < dt * 14) ring(z.x, z.y, 0); if (z.tm <= 0) { z.st = 'ram'; z.tm = .85; z.ra = a; v2play(z, 'finback_attack'); } return true; }
+    if (z.st === 'ram') { const v = 135 * sl; if (rand() < dt * 30) ring(z.x, z.y, 0); const ok = smMove(z, Math.cos(z.ra) * v, Math.sin(z.ra) * v); if (d < 13) { if (smHurt(z, t)) smShove(t, Math.cos(z.ra), Math.sin(z.ra), 90); if (smNear(z)) { G.shake = Math.max(G.shake, .25); sfx(80, .25, 'square', .07, -30); smSplash((z.x + t.x) / 2, (z.y + t.y) / 2); } z.tm = 0; } if (z.tm <= 0 || !ok) { z.st = 'rest'; z.tm = 1.1; } return true; }
+    smMove(z, Math.cos(z.ra || 0) * 16 * sl, Math.sin(z.ra || 0) * 16 * sl); if (z.tm <= 0) z.st = ''; return true; }
+  if (k === 'stinger') { // drifts your way and rings like a bell just before the shock
+    const q = Math.max(0, Math.sin(time * 1.9 + z.wob)), v = (4 + 15 * q * q) * (d < 130 ? 1 : .45); if (z.chg > 0) z.chg -= dt; else if (t && d < 130) smMove(z, Math.cos(a) * v * sl, Math.sin(a) * v * sl); else idle(v);
+    for (const o of G.zs) if (o !== z && o.type === 'stinger') { const ex = z.x - o.x, ey = z.y - o.y, e = Math.hypot(ex, ey); if (e > 0 && e < 17) smMove(z, ex / e * 8 * dt, ey / e * 8 * dt); }
+    if (t && d < 26 && z.tm <= 0) { z.tm = 3.4 + rand(); z.chg = 1; haz(z.x, z.y, 21, .85, 0, z.dmg); v2play(z, 'stinger_attack'); if (smNear(z)) sfx(1250, .8, 'sine', .035, 500); later(.85, () => { if (z.hp <= 0 || !G.zs.includes(z)) return; if (smNear(z)) sfx(2200, .12, 'square', .03, -1500); const p = G.p; if (!p.layer && Math.hypot(p.x - z.x, (p.y - z.y) * 1.2) < 23) SMSTING = 2.2; for (let i = 0; i < 10; i++) { const b = i * .628; G.parts.push({ x: z.x + Math.cos(b) * 12, y: z.y + Math.sin(b) * 9, vx: Math.cos(b) * 40, vy: Math.sin(b) * 30, life: .35, col: i % 2 ? '#fff6a8' : '#c8fff4', layer: 0 }); } }); } return true; }
+  if (k === 'shellback') { // a rock near the beach, until it is not
+    if (z.asleep) { if (t && d < 36 || z.hp < z.max) { z.asleep = 0; z.wk0 = .7; if (smNear(z)) { smSplash(z.x, z.y); sfx(90, .4, 'sawtooth', .06, -20); if (!G.x.shSeen) { G.x.shSeen = 1; toast('That rock has eyes. Hit it right after it swings'); } } } return true; }
+    if (z.wk0 > 0) { z.wk0 -= dt; return true; } if (z.open > 0) z.open -= dt; if (z.swing > 0) { z.swing -= dt; return true; }
+    if (!t || d > 85) { if (Math.hypot(z.x - z.rx, z.y - z.ry) > 6) smMove(z, (z.rx - z.x) / Math.hypot(z.x - z.rx, z.y - z.ry) * z.spd * sl, (z.ry - z.y) / Math.hypot(z.x - z.rx, z.y - z.ry) * z.spd * sl); else if (z.hp >= z.max || z.tm < -6) { z.asleep = 1; z.hp = z.max; } return true; }
+    if (d > 17) smMove(z, Math.cos(a) * z.spd * sl, Math.sin(a) * z.spd * sl); if (d < 23 && z.cd <= 0) { z.cd = 2.6; z.swing = .8; z.open = 2; z._adx = t.x - z.x; z._ady = t.y - z.y; haz(z.x + Math.cos(a) * 15, z.y + Math.sin(a) * 13, 11, .55, 0, z.dmg); HAZ[HAZ.length - 1].sm = z; later(.2, () => { if (z.hp > 0) v2play(z, 'shellback_attack'); }); smAlly(z, t, .55, 15); } return true; }
+  if (k === 'reacher') { // comes up beside you, marks a spot, and hits it
+    if (z.under > 0) { if (!t) { if (z.tm < -20) z.hp = 0; idle(14); return true; } if (z.tm > 0) return true;
+      const b = z.ba ?? (z.ba = rand() * 6.28), R = 32, gx = t.x + Math.cos(b) * R, gy = t.y + Math.sin(b) * R * .8, e = Math.hypot(gx - z.x, gy - z.y) || 1, v = Math.min(e, z.spd * 1.8 * sl); if (rand() < dt * 9) G.parts.push({ x: z.x + (rand() - .5) * 12, y: z.y + (rand() - .5) * 6, vx: 0, vy: -10, life: .5, col: '#eef9fb', layer: 0 });
+      if (!smMove(z, (gx - z.x) / e * v, (gy - z.y) / e * v)) z.ba += 1.3; if (e < 7 && smWet(z.x, z.y)) { z.under = 0; z.ba = null; z.n = 0; z.st = 'sway'; z.tm = 1.1; if (smNear(z)) { smSplash(z.x, z.y, 22, 60); G.shake = Math.max(G.shake, .2); sfx(70, .5, 'sawtooth', .06, 30); if (iced()) toast('The ice breaks open'); } } return true; }
+    if (z.st === 'sway') { if (t) { z._adx = t.x - z.x; z._ady = t.y - z.y; v2row(z, z._adx, z._ady); } if (z.tm <= 0) { if (!t || d > 62 || z.n >= 3) { z.under = 1; z.tm = 2.4 + rand() * 1.5; if (smNear(z)) smSplash(z.x, z.y, 10, 30); return true; } z.n++; z.st = 'slam'; z.tm = 1.9; const r = Math.min(d, 34); z._adx = Math.cos(a); z._ady = Math.sin(a); v2row(z, z._adx, z._ady); v2play(z, 'reacher_attack'); for (const q of [r, Math.max(10, r - 13)]) haz(z.x + Math.cos(a) * q, z.y + Math.sin(a) * q * .9, 11, .8, 0, z.dmg); smAlly(z, t, .8, 13); if (smNear(z)) { sfx(140, .7, 'sawtooth', .03, 120); later(.8, () => { if (z.hp > 0 && smNear(z)) { smSplash(z.x + Math.cos(a) * r, z.y + Math.sin(a) * r * .9, 20, 55); G.shake = Math.max(G.shake, .22); sfx(70, .3, 'square', .06, -30); } }); } } return true; }
+    if (z.tm <= 0) { z.st = 'sway'; z.tm = .9 + rand() * .5; } return true; }
+  return false;
+}
+function smAlly(z, t, s, r) { if (t === G.p || t.remote) return; const x = t.x, y = t.y; later(s, () => { if (z.hp > 0 && Math.hypot(t.x - x, t.y - y) < r) smHurt(z, t); }); } // haz only hurts players
+// ---- the False Light: it hangs a ship's lantern over the water and waits for boats ----
+function smBoss(z, dt, sl, humans) {
+  const [t, d] = smTarget(z, humans, 420), p = G.p, mad = z.hp < z.max * .4, half = z.hp < z.max * .7, a = t ? Math.atan2(t.y - z.y, t.x - z.x) : 0, near = smNear(z); if (!z.dir) z.dir = 1;
+  if (!t) { z.gone = (z.gone || 0) + dt; const e = Math.hypot(SMLAIR[0] - z.x, SMLAIR[1] - z.y); z.under = 0; if (e > 10) smMove(z, (SMLAIR[0] - z.x) / e * 30 * dt, (SMLAIR[1] - z.y) / e * 30 * dt); if (z.gone > 12) { z.hp = Math.min(z.max, z.hp + z.max * .02 * dt * 5); } return true; } z.gone = 0;
+  if (!z.st) { z.st = 'round'; z.tm = 2.6; z.cir = Math.atan2(z.y - t.y, z.x - t.x); }
+  if (z.st === 'round') { z.cir += z.dir * dt * .5; const R = 66, gx = t.x + Math.cos(z.cir) * R, gy = t.y + Math.sin(z.cir) * R * .8, e = Math.hypot(gx - z.x, gy - z.y) || 1, v = Math.min(e, z.spd * (e > 60 ? 2.4 : mad ? 1.5 : 1.15) * sl); if (!smMove(z, (gx - z.x) / e * v, (gy - z.y) / e * v)) z.dir *= -1;
+    if (z.tm <= 0 && d < 170) { const r = rand(); z.nx = z.nx === 'lunge' ? (half && r < .5 ? 'pull' : 'dive') : 'lunge'; if (!z.c1 && half || !z.c2 && mad) { if (z.c1) z.c2 = 1; z.c1 = 1; banner('The lantern flickers', 'Something else has seen it.'); for (let i = 0; i < (z.c2 ? 2 : 3); i++) { const b = i * 2.1 + rand(), x = z.x + Math.cos(b) * 70, y = z.y + Math.sin(b) * 60; if (smWet(x, y)) smAdd(z.c2 ? 'finback' : 'stinger', x, y, 3); } }
+      if (z.nx === 'lunge') { z.st = 'wind'; z.tm = 1; z.lx = t.x; z.ly = t.y; haz(t.x, t.y, 21, 1.25, 0, z.dmg); z._adx = t.x - z.x; z._ady = t.y - z.y; v2row(z, z._adx, z._ady); if (near) sfx(60, 1, 'sawtooth', .06, 40); }
+      else if (z.nx === 'dive') { z.st = 'dive'; z.tm = 2.2; z.under = 1; smSplash(z.x, z.y, 26, 60); sfx(90, .7, 'sine', .07, -50); }
+      else { z.st = 'pull'; z.tm = 3.4; if (near) { toast('It is pulling you in. Sail away from it!'); sfx(75, 3, 'sine', .06, 20); } } } return true; }
+  if (z.st === 'wind') { if (z.tm <= 0) { z.st = 'fly'; z.tm = .3; z.x0 = z.x; z.y0 = z.y; const e = Math.hypot(z.lx - z.x, z.ly - z.y) || 1; z.x1 = z.lx - (z.lx - z.x) / e * 12; z.y1 = z.ly - (z.ly - z.y) / e * 9; if (!smWet(z.x1, z.y1)) { z.x1 = z.x; z.y1 = z.y; } v2play(z, 'falselight_attack'); } return true; }
+  if (z.st === 'fly') { const q = 1 - Math.max(0, z.tm) / .3; z.x = z.x0 + (z.x1 - z.x0) * q; z.y = z.y0 + (z.y1 - z.y0) * q; if (z.tm <= 0) { smSplash(z.x, z.y, 26, 70); if (near) { G.shake = .4; sfx(60, .4, 'square', .08, -20); } if (d < 26) smShove(t, t.x - z.x, t.y - z.y, 110); z.st = 'rest'; z.tm = mad ? 1.3 : 2; } return true; }
+  if (z.st === 'dive') { const e = d || 1, v = Math.min(e, 105 * sl); if (z.tm > .95) smMove(z, (t.x - z.x) / e * v, (t.y - z.y) / e * v); else if (!z.up) { z.up = 1; haz(z.x, z.y, 25, .95, 0, z.dmg); if (near) sfx(50, .9, 'sawtooth', .06, 60); } if (z.tm <= 0) { z.up = 0; z.under = 0; smSplash(z.x, z.y, 34, 85); if (near) { G.shake = .5; sfx(55, .5, 'square', .08, -20); } v2play(z, 'falselight_attack'); if (d < 30) smShove(t, t.x - z.x || 1, t.y - z.y, 120); z.st = 'rest'; z.tm = mad ? 1.5 : 2.2; } return true; }
+  if (z.st === 'pull') { z._adx = t.x - z.x; z._ady = t.y - z.y; v2row(z, z._adx, z._ady); if (t === p && p.boat && d < 190) { const v = 46 * dt, x = p.x - Math.cos(a) * v, y = p.y - Math.sin(a) * v; if (!boatBlocked(x, p.y)) p.x = x; if (!boatBlocked(p.x, y)) p.y = y; } if (rand() < dt * 20) { const b = rand() * 6.28, R = 60 + rand() * 50; G.parts.push({ x: z.x + Math.cos(b) * R, y: z.y + Math.sin(b) * R * .8, vx: -Math.cos(b) * 60, vy: -Math.sin(b) * 48, life: .7, col: '#eef9fb', layer: 0 }); } if (d < 27) { z.tm = 0; v2play(z, 'falselight_attack'); if (smHurt(z, t)) smShove(t, t.x - z.x, t.y - z.y, 130); } if (z.tm <= 0) { z.st = 'rest'; z.tm = 1.4; } return true; }
+  if (z.tm <= 0) z.st = ''; return true;
+}
+const smBossUp = () => !iced() && !(G.x.flDay != null && G.day - G.x.flDay < 12);
+// ---- hits: the shell stops half, and the big one can be hit anywhere along its body ----
+function smHit(z, dmg) { if (z.type === 'shellback' && dmg > 0) { if (z.open > 0) return dmg + 1; if (z.layer === G.p.layer) sfx(900, .05, 'square', .03, -200); return Math.max(1, Math.floor(dmg / 2)); } return dmg; }
+function smProxies() { const o = []; for (const z of G.zs) if ((z.type === 'falselight' || z.type === 'finback' || z.type === 'shellback') && z.hp > 0 && !(z.under > 0) && !z.layer) { let P = SMPARTS.get(z); if (!P) { SMPARTS.set(z, P = [0, 1, 2, 3].map(() => ({ pz: z }))); if (SMPARTS.size > 60) for (const k of SMPARTS.keys()) if (!G.zs.includes(k)) SMPARTS.delete(k); } const big = z.type === 'falselight', a = z.ha ?? (z.face > 0 ? 0 : 3.14), off = big ? [16, 6, -8, -20] : [6, -5]; off.forEach((r, i) => { const q = P[i]; q.x = z.x + Math.cos(a) * r; q.y = z.y + Math.sin(a) * r * .8; if (big) { const dx = G.p.x - q.x, dy = G.p.y - q.y, e = Math.hypot(dx, dy) || 1, m = Math.min(e, 13); q.x += dx / e * m; q.y += dy / e * m; } /* its side is as far as you see it */ q.hp = z.hp; q.max = z.max; q.layer = 0; q.type = z.type; q.boss = z.boss; o.push(q); }); } return o; }
+const smFoes = l => { if (G.p.layer || !G.zs.some(z => SEAM[z.type])) return l; return l.concat(smProxies()); };
+function smProxyHit(q, dmg, dx, dy, d, kb) { const z = q.pz; if (z._pt > time - .1) return; hurtZombie(z, dmg, dx, dy, d, kb); }
+// ---- what lives where, and when ----
+function smTick(dt) {
+  const p = G.p; if (!G.x || !WKS.length) return; wkTick(dt); SMSTING = Math.max(0, SMSTING - dt);
+  if (SMPUSH) { SMPUSH.t -= dt; const f = dt * SMPUSH.t / .35 * 1.6; if (p.boat) { const x = p.x + SMPUSH.x * f, y = p.y + SMPUSH.y * f; if (!boatBlocked(x, p.y)) p.x = x; if (!boatBlocked(p.x, y)) p.y = y; } if (SMPUSH.t <= 0) SMPUSH = null; }
+  const ld = p.layer || G.home ? 1e9 : Math.hypot(p.x - SMLAIR[0], p.y - SMLAIR[1]); if (ld < 700 && !G.x.flSeen && p.boat && smBossUp()) { G.x.flSeen = 1; banner('A light, far out', 'There is no lighthouse out here. It is on your map, if you want to know.'); sfx(220, 1.6, 'sine', .04, 20); }
+  if (coopGuest() || G.visit || G.x.dead) return; const W = wkAll().filter(h => !h.layer), ice = iced();
+  const boss = G.zs.find(z => z.type === 'falselight'); if (!boss && smBossUp() && W.some(h => h.boat && Math.hypot(h.x - SMLAIR[0], h.y - SMLAIR[1]) < 250)) { const z = smAdd('falselight', SMLAIR[0], SMLAIR[1], 6); z.boss = true; z.trial = 1; z.hp = z.max = 90 + G.day * 4; z.dmg = 2; z.ha = 1.57; G.x.boss = z; G.x.flSeen = 1; banner('The False Light', 'So that is what the wrecks were looking at.'); G.shake = .3; sfx(55, 1.4, 'sawtooth', .07, -15); smSplash(z.x, z.y, 30, 70); }
+  if ((SMT -= dt) > 0) return; SMT = 1.2;
+  const dead = z => { if (z.wk || !SEAM[z.type]) return false; if (z.type === 'falselight') return !W.some(h => Math.hypot(h.x - z.x, h.y - z.y) < 620) || ice; if (ice && z.type !== 'reacher') return true; return !W.some(h => Math.hypot(h.x - z.x, h.y - z.y) < 430); }; if (G.zs.some(dead)) { if (boss && dead(boss) && G.x.boss === boss) G.x.boss = null; G.zs = G.zs.filter(z => !dead(z)); }
+  if (!ice) for (const r of SMROCK) { const D = Math.min(1e9, ...W.map(h => Math.hypot(h.x - r.x, h.y - r.y))); if (D > 330 || D < 130 || G.zs.some(z => z.rock === r.i + 1)) continue; const s = G.x.smk = G.x.smk || {}; if (s[r.i] && G.day - s[r.i] < 4) continue; const z = smAdd('shellback', r.x, r.y, smTier(r.x, r.y)); z.rock = r.i + 1; z.rx = r.x; z.ry = r.y; z.asleep = 1; z.rise = 0; z._r = hash(r.i, 3) * 8 | 0; }
+  for (const h of W) { if (!smAfloat(h) && !wkDeck(h.x, h.y)) continue; const tr = smTier(h.x, h.y), out = Math.hypot(h.x - FIRE.x, h.y - FIRE.y); if (out < 780 || G.day < 3 && out < 1500 || G.x.boss && G.x.boss.hp > 0) continue; h.smw = (h.smw ?? 7) - 1.2 * (G.phase === 'night' ? 1.5 : 1); if (h.smw > 0) continue;
+    const near = G.zs.filter(z => SEAM[z.type] && z.type !== 'shellback' && Math.hypot(z.x - h.x, z.y - h.y) < 260), cap = 2 + Math.floor(tr); if (near.length >= cap) { h.smw = 4; continue; } h.smw = 17 - tr * 1.2 + rand() * 9; smSpawn(h, tr); }
+}
+function smSpawn(h, tr, force) {
+  const ice = iced(), deck = wkDeck(h.x, h.y), r = rand(); let k = force || (ice ? 'reacher' : deck ? (tr >= 2 && r < .4 ? 'reacher' : null) : tr >= 1.6 && r < .24 ? 'reacher' : r < .6 ? 'finback' : 'stinger'); if (!k || ice && (k !== 'reacher' || tr < .8 || rand() < .4)) return 0;
+  const n = k === 'finback' ? 1 + (tr > 2.5 && rand() < .5 ? 1 : 0) : k === 'stinger' ? 3 + Math.min(2, tr / 2 | 0) : 1, F = h === G.p && h.boat && h.moving > 0 ? Math.atan2(h.fy, h.fx) : rand() * 6.28; let got = 0;
+  for (let q = 0; q < 40 && got < n; q++) { const a = F + (rand() - .5) * (1.2 + q * .15), D = k === 'reacher' ? 70 + rand() * 40 : k === 'stinger' ? 120 + rand() * 60 : 150 + rand() * 50, x = h.x + Math.cos(a) * D, y = h.y + Math.sin(a) * D; if (!smWet(x, y) || tAt(x, y) > 0 && k !== 'stinger') continue;
+    if (k === 'stinger') { for (let i = 0; i < n; i++) { const u = x + (rand() - .5) * 50, v = y + (rand() - .5) * 40; if (smWet(u, v)) { smAdd(k, u, v, tr); got++; } } break; } const z = smAdd(k, x, y, tr); if (k === 'reacher') { z.under = 1; z.tm = .4; } got++; }
+  if (got) tip('sea'); return got;
+}
+const smDrag = p => (SMSTING > 0 ? .45 : 1);
+function smHook(z, dt, humans) { return z.wk ? wkAI(z, dt, humans) : SEAM[z.type] ? smAI(z, dt, humans) : false; }
+// ---- when one dies ----
+function smKill(z) {
+  if (z.wk) wkKill(z); if (!SEAM[z.type]) return false; smSplash(z.x, z.y, 18, 50); if (z.type === 'shellback' && z.rock) (G.x.smk = G.x.smk || {})[z.rock - 1] = G.day;
+  if (z.type === 'falselight') { const x = G.x; x.flDay = G.day; x.flWon = (x.flWon || 0) + 1; x.bossKills = (x.bossKills || 0) + 1; if (x.boss === z) x.boss = null; HAZ = []; for (let k = 0; k < 5; k++) burst(z.x, z.y - 12, ['#fff2b0', '#ffc23e', '#ffffff', '#7af0e8', '#5f7c8c'][k], 20, 70); G.shake = .6; G.hs = .3; G.zs.forEach(q => { if (SEAM[q.type] && q !== z && q.type !== 'shellback' && Math.hypot(q.x - z.x, q.y - z.y) < 260) q.hp = Math.min(q.hp, 1); });
+    if (!G.noReward) { gainXP(150); const c = gain({ coins: 80 + G.day * 5, token: 4, moon: 1 }), lx = z.x, ly = z.y; setTimeout(() => { jingle(); if (!G) return; banner('The False Light goes out', `Out of its belly: ${c}. More is floating where it sank.`); lootDrop(lx, ly, 0, 9, 3); }, 900); } autosave(); return true; }
+  if (G.noReward) return false; if (z.type === 'finback' && rand() < .5) toast(gain({ food: 2 }) + ' (fish, mostly)'); if (z.type === 'shellback') toast(gain({ stone: 4, food: 2 })); if (z.type === 'reacher') toast(gain({ food: 3 }) + ' (you are not going to think about it)'); return false;
+}
+// ---- co-op: the friend sees the same wrecks in the same state ----
+function wkSend(o) { o.wk = []; const s = G.x.wks; if (!s || !REM) return; const l = WKS.filter(w => s[w.i] && (s[w.i].s || s[w.i].t != null)).map(w => { const q = s[w.i]; return [w.i, q.t ?? -1, q.c || 0, q.dc || 0, (q.o ? 1 : 0) | (q.k ? 2 : 0) | (q.hs ? 4 : 0)]; }); o.wk = l; }
+function wkMirror(pr) { if (!Array.isArray(pr.wk)) return; const x = G.x; x.wks = x.wks || {}; for (const a of pr.wk.slice(0, 12)) { if (!Array.isArray(a)) continue; const w = WKS.find(q => q.i === i16(a[0], 20)); if (!w) continue; const s = wkSt(w), t = Math.round(num(a[1], -1, 1e5)), same = (s.t ?? -1) === t || s.t == null; s.c = i16(a[2], 65535) | (same ? s.c || 0 : 0); s.dc = i16(a[3], 65535) | (same ? s.dc || 0 : 0); const f = i16(a[4], 7); s.o = f & 1 || same && s.o ? 1 : 0; s.k = f & 2 ? 1 : 0; s.hs = f & 4 ? 1 : 0; if (t >= 0) s.t = t; else if (!s.o && !s.c && !s.dc) delete s.t; s.s = 1; } }
+function wkApply(e) { if (e[1] !== 'wk') return false; if (COOP.role !== 'host') return true; const w = WKS.find(q => q.i === +e[2]), k = e[3], n = i16(e[4], 15); if (!w || !['c', 'dc', 'o'].includes(k) || !REM || (REM.layer ? wkHold(REM.x, REM.y) : wkAt(REM.x, REM.y, 40)) !== w) return true; const s = wkSt(w); if (k === 'o') { if (!wkKey(w)) return true; if (!s.o) toast('Your friend opened the captain\'s chest'); s.o = 1; } else s[k] = (s[k] || 0) | 1 << n; wkTouch(w); return true; }
+// ================= drawing =================
+function smDraw(z, L, layer) {
+  if (!SEAM[z.type]) return false; if (layer) return true; const k = z.type, big = k === 'falselight';
+  L.push([z.y + (big ? 4 : 0), () => { const ice = iced(); ctx.save();
+    if (z.under > 0) { const s = big ? 26 + Math.sin(time * 5) * 2 : 8; ctx.fillStyle = 'rgba(12,38,72,.38)'; ctx.beginPath(); ctx.ellipse(z.x, z.y, s, s * .55, 0, 0, 6.29); ctx.fill(); if (big) { ctx.globalCompositeOperation = 'lighter'; glow(ctx, z.x, z.y, 22, [[0, 'rgba(255,220,130,.55)'], [1, 'rgba(255,190,90,0)']]); } ctx.restore(); return; }
+    if (ice) { ctx.fillStyle = '#16395c'; ctx.beginPath(); ctx.ellipse(z.x, z.y + 1, 13, 7, 0, 0, 6.29); ctx.fill(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; ctx.stroke(); }
+    const atk = z._an && z._an.endsWith('_attack'), mv = v2move(z), aim = z._adx != null && (atk || z.st === 'aim' || z.st === 'sway' || z.st === 'slam' || z.st === 'wind' || z.st === 'pull'), row = aim ? v2row(z, z._adx, z._ady) : mv, rest = k === 'shellback' && z.asleep, base = rest ? 'shellback_rest' : k === 'shellback' && z._mv > 0 ? 'shellback_walk' : k + '_idle', [an, f] = v2frame(z, base);
+    ctx.globalAlpha = 1 - (z.rise || 0) * .9; const X = z.x + (z.st === 'wind' ? Math.sin(time * 40) * .6 : 0), Y = z.y + (big ? Math.sin(time * 1.6) * .8 : 0); const ok = V2READY && V2[an] && v2draw(an, f, row, X, Y, z.flash > 0); if (!ok) feet8('crab', z.x, z.y, 0, z.flash > 0, 7); ctx.globalAlpha = 1;
+    if (!ice && !rest) { const n = Math.floor(time * 3 + z.wob) % 3, w = (big ? 34 : k === 'reacher' ? 8 : 9) + n * 2; ctx.strokeStyle = `rgba(238,249,251,${.5 - n * .14})`; ctx.lineWidth = .5; ctx.beginPath(); ctx.ellipse(z.x, z.y + 1, w, w * .42, 0, .4, 2.75); ctx.stroke(); }
+    if (z.st === 'pull') { ctx.strokeStyle = 'rgba(238,249,251,.4)'; ctx.lineWidth = 1; for (let i = 0; i < 4; i++) { const R = 100 - ((time * 45 + i * 25) % 100) + 20; ctx.beginPath(); ctx.ellipse(z.x, z.y, R, R * .75, 0, i, i + 4.4); ctx.stroke(); } }
+    ctx.restore(); zExtras(z); const h = { finback: 14, stinger: 13, shellback: 21, reacher: 36 }[k]; if (!z.boss && !rest && z.hp < z.max) { ctx.fillStyle = '#2b2a33'; ctx.fillRect(Math.round(z.x) - 5, Math.round(z.y) - h - 3, 10, 3); ctx.fillStyle = '#e5484d'; ctx.fillRect(Math.round(z.x) - 4, Math.round(z.y) - h - 2, Math.max(1, Math.round(8 * z.hp / z.max)), 1); } z._e = { r: true, water: true }; }]);
+  return true;
+}
+const wkRope = (x0, y0, x1, y1) => { ctx.strokeStyle = '#3a2418'; ctx.lineWidth = 1.5; for (const [w, c] of [[1.5, '#3a2418'], [.75, '#d8b77c']]) { ctx.lineWidth = w; ctx.strokeStyle = c; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + 6, x1, y1); ctx.stroke(); } };
+function wkDraw(L) {
+  for (const w of WKS) { if (!vis(w.x, w.y, 130)) continue; const s = wkSt(w), D = w.D; hdDrawWreck(w.k, w.x, w.y, L, { crates: s.dc || 0 });
+    if (G.boat && Math.hypot(G.boat.x - w.x - D.tie[0], G.boat.y - w.y - D.tie[1]) < 60) L.push([G.boat.y - .1, () => wkRope(w.x + D.up[0] + 5, w.y + D.up[1] + 2, G.boat.x + 5, G.boat.y - 2)]);
+    if (Math.hypot(G.p.x - w.x, G.p.y - w.y) < 150) { const bob = Math.floor(time * 2) % 2; D.dcrate.forEach(([x, y], k) => { if (!wkBit(s.dc, k)) L.push([w.y + 200, () => at('b_ex', w.x + x - 4, w.y + y - 24 - bob)]); }); if (!s.o) L.push([w.y + 200, () => at('b_ex', w.x + D.hatch[0] - 4, w.y + D.hatch[1] - 18 - bob)]); } }
+  if (SMLAIR && smBossUp() && !G.zs.some(z => z.type === 'falselight') && vis(SMLAIR[0], SMLAIR[1], 60)) L.push([SMLAIR[1], () => { ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(ctx, SMLAIR[0], SMLAIR[1] - 20, 26 + Math.sin(time * 3) * 2, [[0, 'rgba(255,240,190,.9)'], [.3, 'rgba(255,200,100,.4)'], [1, 'rgba(255,170,60,0)']]); ctx.restore(); }]);
+}
+function wkHoldDraw(L) { const w = wkHold(G.p.x, G.p.y); if (!w) return; const s = wkSt(w); hdDrawHold(w.l, w.tx, w.ty, L, { chest: s.o ? 1 : 0, crates: s.c || 0 }); const bob = Math.floor(time * 2) % 2; w.H.crates.forEach((t, k) => { if (!wkBit(s.c, k)) { const [x, y] = wkPt(w, t); L.push([y + 60, () => at('b_ex', x - 4, y - 22 - bob)]); } }); if (!s.o && wkKey(w)) { const [x, y] = wkPt(w, w.H.chest); L.push([y + 60, () => at('b_coin', x - 5, y - 26 - bob)]); } }
+function wkHoldBg() { ctx.fillStyle = '#0a0810'; ctx.fillRect(camX - 4, camY - 4, VW + 8, VH + 8); return true; }
+function smCaveLights(l) { const w = wkHold(G.p.x, G.p.y); if (!w) return; hdLights(w.l, w.tx, w.ty, l); const [u, v] = wkPt(w, w.H.chest); l.push([u, v - 4, 22, 'warm']); }
+function smLights(l, fl) { if (SMLAIR && smBossUp() && !G.zs.some(z => z.type === 'falselight') && vis(SMLAIR[0], SMLAIR[1], 90)) l.push([SMLAIR[0], SMLAIR[1] - 20, 60 + fl, 'warm']); for (const z of G.zs) { if (z.layer || !SEAM[z.type] || !vis(z.x, z.y, 90)) continue; if (z.type === 'stinger') l.push([z.x, z.y - 6, z.chg > 0 ? 28 : 17, 'algae']); if (z.type === 'falselight') l.push([z.x + Math.cos(z.ha || 0) * 18, z.y - 20 + Math.sin(z.ha || 0) * 12, z.under > 0 ? 26 : 62 + fl, 'warm']); } for (const w of WKS) if (vis(w.x, w.y, 90)) l.push([w.x + w.D.hatch[0], w.y + w.D.hatch[1], 24 + fl * .6, 'warm'], [w.x + w.D.up[0], w.y + w.D.up[1], 16, 'warm']); }
+function wkMini(g) { const s = G.x.wks || {}; for (const w of WKS) { const q = s[w.i]; if (!q || !q.s) continue; const x = w.x / MMS | 0, y = w.y / MMS | 0; g.fillStyle = '#2b1a12'; g.fillRect(x - 3, y, 7, 3); g.fillRect(x - 1, y - 4, 3, 5); g.fillStyle = q.o ? '#8d7a6a' : '#e8a865'; g.fillRect(x - 2, y, 5, 2); g.fillRect(x, y - 3, 1, 4); }
+  if (G.x.flSeen && smBossUp() && SMLAIR) { const x = SMLAIR[0] / MMS | 0, y = SMLAIR[1] / MMS | 0; g.fillStyle = '#1a1224'; g.fillRect(x - 2, y - 2, 5, 5); g.fillStyle = Math.floor(time * 2) % 2 ? '#fff2b0' : '#ffc23e'; g.fillRect(x - 1, y - 1, 3, 3); } }
+Object.assign(TIPS, { wreck: ['A shipwreck', 'Sail up to it and press {act} to tie up. There are crates on deck, and a hatch down to the hold. It fills up again after about 10 days.'], hold: ['In the hold', 'The captain carries the key to the big chest. Its lid shows your chances before you open it. Further from home: better chances, worse crew.'], sea: ['Something in the water', 'A fin circles before it rams. Jellies ring before they sting. A marked patch of water means move. You can fight from the boat, or outrun most of it.'] });
+{ const m = mobLv; mobLv = z => z.wk ? Math.min(m(z), WKS[z.wk - 1].lv) : m(z); } // a crew is as good as its wreck
+XT.sea = { kill: z => { z.under = 0; hurtZombie(z, 9999, 1, 0); }, wrecks: () => WKS, lair: () => SMLAIR, rocks: () => SMROCK, st: i => wkSt(WKS[i]), tier: smTier, zone: wkZone, add: (k, x, y, tr = 2) => { const z = smAdd(k, x, y, tr); z.rise = 0; if (k === 'shellback') { z.rx = x; z.ry = y; } if (k === 'reacher') { z.under = 1; z.tm = 0; } return z; }, spawn: k => smSpawn(G.p, smTier(G.p.x, G.p.y), k), board: i => wkBoard(WKS[i]), down: i => wkDown(WKS[i]), open: i => wkOpen(WKS[i]), foes: (i, L) => wkFoes(WKS[i], L), px: (i, t) => wkPx(WKS[i], t), send: () => { const o = {}; wkSend(o); return o; }, mirror: wkMirror, apply: wkApply, sting: () => SMSTING, tick: smTick, odds: wkOdds };
+
+// ---- x_zt_crew.js ----
+// ================= the people of the camp: every one has a role and a task =================
+// m.role + m.task say what someone does all day (crSet is the only setter). They walk there and do it: a job is a place,
+// how long it takes and what comes of it. What they make goes into your bag or the stash, and is counted per person
+// (m.made today, m.madeY yesterday). At night they sleep, except guards, medics and builders.
+Object.assign(ROLES, {
+  herder: { spr: 'farmer', d: 'Herder: feeds your animals and collects what they make' },
+  hunter: { spr: 'scav', d: 'Hunter: brings home meat and hides' },
+  cook: { spr: 'trader', d: 'Cook: turns the stores into meals' },
+  fisher: { spr: 'scav', d: 'Fisher: fishes from the dock' },
+  woodcutter: { spr: 'trader', d: 'Woodcutter: brings in wood' },
+  miner: { spr: 'guard', d: 'Miner: brings in stone and metal' },
+});
+ROLES.farmer.d = 'Farmer: plants, waters and picks your crop beds'; ROLES.scav.d = 'Scavenger: searches the island and brings finds home at sunrise';
+const crIc = k => IMGP(`ic_${k}_32`), CRREST = ['rest', 'Take it easy', 'Sits by the fire and gets well again'];
+const crNoB = (k, t) => () => G.builds.some(b => !b.layer && k.includes(b.kind)) ? '' : t, crNoHerd = () => herd().length || G.builds.some(b => penKind(b) && penOf(b).n) ? '' : 'You have no tame animals yet';
+const crNoBeds = () => G.cells.length ? '' : 'Build a crop bed first', crNoSeed = k => () => crNoBeds() || (crCount('seed_' + k) || G.cells.some(c => c.crop === k) ? '' : `You have no ${k === 'herb' ? 'herb' : k} seeds`);
+// role: { n name, d what it is, ic picture, night works at night, spr the sprite, tint [hue, strength], tasks: [id, label, line, why it can't be done now] }
+const CRJ = {
+  farmer: { n: 'Farmer', d: 'Looks after the crop beds', ic: crIc('food'), tasks: [['mix', 'Keep the beds going', 'Plants again whatever grew there', crNoBeds], ['carrot', 'Grow carrots', 'Food for the camp', crNoBeds], ['corn', 'Grow corn', 'Needs corn seeds', crNoSeed('corn')], ['pumpkin', 'Grow pumpkins', 'Slow, but big. Needs seeds', crNoSeed('pumpkin')], ['herb', 'Grow herbs', 'For tea and healing. Needs seeds', crNoSeed('herb')]] },
+  herder: { n: 'Herder', d: 'Looks after your animals', ic: PIU.f_brush, spr: 'farmer', tint: [70, 1], tasks: [['all', 'A bit of everything', 'Feeds, waters and collects', crNoHerd], ['feed', 'Fill the troughs', 'Feed and water from your stores', crNoB(['trough', 'waterer', 'henhouse', 'goatpen'], 'Build a feed trough first')], ['collect', 'Collect', 'Eggs, milk, wool and honey', () => crNoHerd() && crNoB(['hive', 'smoker', 'nest'], 1)() ? 'You have no tame animals yet' : ''], ['breed', 'Raise young ones', 'Feeds a pair every day so they have a baby', crNoHerd]] },
+  hunter: { n: 'Hunter', d: 'Brings home meat and hides', ic: crIc('bow'), spr: 'scav', tint: [280, 1], tasks: [['any', 'Hunt anything', 'Whatever is closest. Leaves cows, sheep and ponies for you'], ['small', 'Small game', 'Rabbits, ducks and hens'], ['deer', 'Hunt deer', 'Three meat and two hides each'], ['boar', 'Hunt boar', 'The most meat, and they do not run']] },
+  cook: { n: 'Cook', d: 'Makes meals at the fire', ic: crIc('stew'), spr: 'trader', tint: [0, .2], tasks: [['any', 'Cook what we have', 'Whatever the stores allow'], ['camp', 'Breakfast for all', 'The camp eats less from your stores each morning'], ['meat', 'Steaks and stews', 'Needs raw meat'], ['soup', 'Bread, soup and tea', 'Needs corn, pumpkins or herbs'], ['feast', 'Feasts', 'The best meals. Needs a full pantry']] },
+  fisher: { n: 'Fisher', d: 'Fishes from the dock', ic: crIc('rod'), spr: 'scav', tint: [40, 1], tasks: [['fish', 'Fish from the dock', 'Steady food'], ['big', 'Wait for a big one', 'Slow. Often three food, now and then nothing'], ['drift', 'Walk the shore', 'Driftwood, fiber, and the odd coin']] },
+  woodcutter: { n: 'Woodcutter', d: 'Brings in wood', ic: crIc('axe'), spr: 'trader', tint: [90, 1], tasks: [['replant', 'Fell and replant', 'A new tree stands there two mornings later'], ['fell', 'Clear the land', 'A little faster. The trees stay gone'], ['stumps', 'Dig up stumps', 'Clears the ground, some wood too'], ['grass', 'Cut fiber', 'Tall grass, for rope and bandages']] },
+  miner: { n: 'Miner', d: 'Brings in stone and metal', ic: crIc('pick'), spr: 'guard', tint: [0, .2], tasks: [['stone', 'Break boulders', 'Good stone. The boulders stay gone'], ['pebble', 'Pick up stones', 'Small stones, quick and easy'], ['scrap', 'Look for metal', 'Slow, but it is scrap']] },
+  scav: { n: 'Scavenger', d: 'Finds things out on the island', ic: crIc('bag'), tasks: [['any', 'Bring anything', 'A surprise every sunrise'], ['metal', 'Look for metal', 'Scrap for tools'], ['seeds', 'Look for seeds', 'For your crop beds'], ['coins', 'Look for coins', 'Old pockets, mostly']] },
+  builder: { n: 'Builder', d: 'Looks after the walls, day and night', ic: crIc('hammer'), night: 1, tasks: [['repair', 'Repair walls', 'Uses your wood, stone and scrap'], ['upgrade', 'Make walls stronger', 'Stakes become stone, stone becomes metal. Uses your stores']] },
+  guard: { n: 'Guard', d: 'Fights the dead, day and night', ic: crIc('spear'), night: 1, tasks: [['gate', 'Stand at the gate', 'First to meet whatever comes'], ['patrol', 'Walk the fence', 'Round and round the camp'], ['farm', 'Protect the farm', 'Stays with the animals and beds', () => crFarmAt() ? '' : 'You have no farm yet'], ['spot', 'Guard this spot', 'Stands where you stand now', () => G.p.layer || G.p.boat || Math.hypot(G.p.x - FIRE.x, G.p.y - FIRE.y) > 320 ? 'You are too far from camp' : '']] },
+  medic: { n: 'Medic', d: 'Heals you and the others, day and night', ic: crIc('heart'), night: 1, tasks: [['heal', 'Look after the hurt', 'Heals anyone hurt in camp'], ['bandage', 'Make bandages', 'Three fiber each. Heals people first'], ['herbs', 'Look for herbs', 'Healing leaves from the island. Heals people first']] },
+};
+const CRK = Object.keys(CRJ), CRNET = []; for (const k of CRK) { CRJ[k].tasks.push(CRREST); for (const t of CRJ[k].tasks) CRNET.push([k, t[0]]); }
+const crOk = (role, t) => !!CRJ[role] && CRJ[role].tasks.some(q => q[0] === t);
+// what the ten named people turn out to be good at besides their old trade; others get one from their name
+const CRTAL = { mara: 'woodcutter', tobias: 'cook', pip: 'fisher', sefa: 'cook', brandt: 'fisher', iris: 'farmer', olen: 'miner', rook: 'miner', ada: 'builder', wren: 'herder' };
+const crFav = m => PPL[m.cid]?.role || (CRJ[m.fav] ? m.fav : m.role);
+function crBest(m) { const f = crFav(m); let t = CRTAL[m.cid]; if (!t) { let h = 7; for (const c of String(m.name)) h = (h * 31 + c.charCodeAt(0)) >>> 0; t = CRK[h % CRK.length]; if (t === f) t = CRK[(h + 1) % CRK.length]; } return [f, t]; }
+const crGood = m => crBest(m).includes(m.role), crSpd = m => (1 + .15 * ((m.lv || 1) - 1)) * (crGood(m) ? 1.3 : 1);
+function crFix(m) { if (!crOk(m.role, m.task)) m.task = CRJ[m.role].tasks[0][0]; if (m.role === 'guard' && m.post && m.task !== 'rest') m.task = 'spot'; else if (m.task === 'spot' && !m.post) m.task = 'gate'; m.made ||= {}; return m; }
+function crSet(m, role, task) {
+  if (coopGuest() || G.visit) { toast('Only the captain of this camp can do that'); return false; } if (!CRJ[role]) return false;
+  if (!m.fav) m.fav = m.role; if (m.task === 'spot') m.post = null; m.role = role; m.task = crOk(role, task) ? task : CRJ[role].tasks[0][0]; CRS.delete(m);
+  if (m.task === 'spot') { const p = G.p; if (!p.layer && !p.boat && Math.hypot(p.x - FIRE.x, p.y - FIRE.y) <= 320) m.post = [Math.round(p.x), Math.round(p.y)]; else m.task = 'gate'; } else if (role === 'guard') m.post = null;
+  const J = CRJ[role]; toast(`${m.name}, ${J.n.toLowerCase()}: ${J.tasks.find(t => t[0] === m.task)[1].toLowerCase()}`); sfx(620, .08, 'triangle', .05, 120); autosave(); return true;
+}
+// ---- stores: things go where there already is a pile of them, then into the bag (or the stash for odd things) ----
+const crBox = () => Array.isArray(G.x.box) ? G.x.box : [], crCount = k => invCount(k) + crBox().reduce((a, q) => a + (q && q.id === k ? q.n : 0), 0);
+function crTake(k, n) { const B = crBox(); for (let i = B.length - 1; i >= 0 && n > 0; i--) { const q = B[i]; if (q && q.id === k) { const a = Math.min(n, q.n); q.n -= a; n -= a; if (!q.n) B[i] = null; } } if (n > 0) invRemove(k, n); }
+function crBoxAdd(k, n) { const B = crBox(); for (const q of B) if (n > 0 && q && q.id === k && q.n < STACK(k)) { const a = Math.min(n, STACK(k) - q.n); q.n += a; n -= a; } for (let i = 0; i < (G.x.stash > 1 ? 40 : 20) && n > 0; i++) if (!B[i]) { const a = Math.min(n, STACK(k)); B[i] = { id: k, n: a }; n -= a; } return n; }
+const crRoom = k => k === 'coins' || G.inv.some(q => !q || q.id === k && q.n < STACK(k)) || (Array.isArray(G.x.box) && Array.from({ length: G.x.stash > 1 ? 40 : 20 }, (_, i) => G.x.box[i]).some(q => !q || q.id === k && q.n < STACK(k)));
+function crPut(k, n) { if (k === 'coins') { G.coins += n; return n; } let left = n; const inBag = RES.includes(k) || G.inv.some(q => q && q.id === k); if (!inBag && Array.isArray(G.x.box)) left = crBoxAdd(k, left); if (left > 0) left = invAdd(k, left); if (left > 0 && inBag && Array.isArray(G.x.box)) left = crBoxAdd(k, left); return n - left; }
+const crTally = (m, k, n = 1) => { m.made ||= {}; m.made[k] = (m.made[k] || 0) + n; G.x.crMade = (G.x.crMade || 0) + n; CRSUM[k] = (CRSUM[k] || 0) + n; }, CRSUM = {};
+function crGive(m, g) { let i = 0; for (const k in g) { const n = crPut(k, g[k]); if (n) { crTally(m, k, n); if (crSee(m)) dmgNum(m.x, m.y - 26 - 6 * i++, n, '#fff3c4', '+'); } } m.xp = (m.xp || 0) + .12; }
+const crSee = o => !G.p.layer && vis(o.x, o.y), crSnd = (o, ...a) => { if (crSee(o)) sfx(...a); };
+const CRW = { _fix: ['repair', 'repairs'], _up: ['wall made stronger', 'walls made stronger'], _heal: ['heart healed', 'hearts healed'], _kill: ['fight won', 'fights won'], _feed: ['trough filled', 'troughs filled'], _pair: ['pair brought together', 'pairs brought together'], _save: ['food saved', 'food saved'], _tend: ['bed watered or planted', 'beds watered or planted'], _hunt: ['animal hunted', 'animals hunted'], _stump: ['stump cleared', 'stumps cleared'] };
+const crName = (k, n) => { const w = (iname(k) || k).toLowerCase(); return n === 1 && /(egg|feather|herb|seed)s$/.test(w) ? w.slice(0, -1) : n > 1 && /(bandage|steak|cake|hide)$/.test(w) ? w + 's' : w; };
+const crWord = (k, n) => `${n} ${CRW[k] ? CRW[k][n > 1 ? 1 : 0] : crName(k, n)}`, crList = (o, max = 4) => Object.entries(o || {}).filter(e => e[1] > 0).sort((a, b) => (a[0][0] === '_') - (b[0][0] === '_') || b[1] - a[1]).slice(0, max).map(([k, n]) => crWord(k, n)).join(', ');
+const crMade = m => crList(m.made), crMadeY = m => crList(m.madeY);
+// ---- what someone is busy with right now (never saved) ----
+const CRS = new WeakMap(), crS = m => { let s = CRS.get(m); if (!s) CRS.set(m, s = { w: .3 + rand(), bad: new Set(), at: 0, why: '', say: '' }); return s; };
+const crBusy = (o, m) => G.members.some(q => q !== m && CRS.get(q)?.j?.o === o);
+const crSafe = (x, y, r = 75) => !G.zs.some(z => !z.layer && z.hp > 0 && !z.under && Math.abs(z.x - x) < r && Math.abs(z.y - y) < r);
+const crWalk = (x, y) => tAt(x, y) >= 3, crDry = (x0, y0, x1, y1) => { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 12); for (let i = 1; i <= n; i++) if (!crWalk(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n)) return false; return true; };
+const crTent = m => { const t = G.builds.filter(b => b.kind === 'tent'), b = t[G.members.indexOf(m) % Math.max(1, t.length)]; return b ? [b.x + 8, b.y + 16] : [FIRE.x + 8, FIRE.y + 6]; };
+function crFarmAt() { const b = G.builds.find(b => !b.layer && ['barn', 'trough', 'henhouse', 'goatpen'].includes(b.kind)); if (b) return [b.x + b.w / 2, b.y + b.h + 8]; const a = herd().find(a => a.mode === 'farm'); if (a) return [a.hx, a.hy]; const c = G.cells[0]; return c ? [c.x + 6, c.y + 20] : null; }
+function crNode(m, k, r, ok) { const s = crS(m); let b = null, bd = 1e9; nodeGrid.query(FIRE.x - r, FIRE.y - r, FIRE.x + r, FIRE.y + r, n => { if (n.k !== k || (ok ? !ok(n) : n.hp <= 0) || s.bad.has(n)) return; const d = Math.hypot(n.x - m.x, n.y - m.y) + Math.hypot(n.x - FIRE.x, n.y - FIRE.y) * .6; if (d < bd && Math.hypot(n.x - FIRE.x, n.y - FIRE.y) < r && crWalk(n.x, n.y + 4) && crSafe(n.x, n.y) && !crBusy(n, m) && crDry(FIRE.x, FIRE.y, n.x, n.y + 4)) { bd = d; b = n; } }); return b; }
+function crHit(n) { n.shake = .2; coopNode(n); if (crSee(n)) { if (!fxNode(n)) burst(n.x, n.y + (n.k === 'tree' ? 6 : 0), n.k === 'tree' ? '#8a4e2b' : n.k === 'rock' ? '#9095a8' : '#4fa04a', 4, 20); sfx(n.k === 'tree' ? 180 : 240, .05, 'square', .02); } }
+const crSpot = (m, lo, hi) => { for (let i = 0; i < 6; i++) { const s = landSpot(FIRE.x, FIRE.y, lo, hi); if (s && crSafe(s[0], s[1], 90) && crDry(FIRE.x, FIRE.y, s[0], s[1])) return s; } return null; };
+// walk out from the fire until the sea: a beach with a dry way to it
+function crShore() { for (let k = 0; k < 24; k++) { const a = rand() * 6.283, c = Math.cos(a), s = Math.sin(a); let d = 60; while (d < 900 && crWalk(FIRE.x + c * d, FIRE.y + s * d)) d += 4; const x = FIRE.x + c * (d - 8), y = FIRE.y + s * (d - 8); if (d < 860 && Math.hypot(x - DOCK.x0, y - DOCK.y0) > 60 && crSafe(x, y, 90)) return [x, y]; } return null; }
+const crFull = 'nowhere to put it, the bag and the stash are full';
+// a job: x, y (or at()), r how close, t seconds, n strikes on the way, hit(), ok(), done(), ic picture, go / now: what to say. A string means: can't, and why
+const CRW2 = {
+  farmer(m, T) {
+    if (!G.cells.length) return 'there is no crop bed to work on'; const s = crS(m), c = nearest(G.cells, m.x, m.y, 420, o => [o.x + 6, o.y + 6], o => farmerWants(o) && !s.bad.has(o) && !crBusy(o, m)); if (!c) return 'all the beds are fine for now';
+    const plantIt = was => { let k = T === 'mix' ? was || 'carrot' : T; const sd = CROPS[k].seed; if (sd && !invCount(sd)) { if (crCount(sd) && !invAdd(sd, 1)) crTake2box(sd, 1); else k = 'carrot'; } plant(c, k); crTally(m, '_tend'); };
+    return { o: c, x: c.x + 6, y: c.y + 10, r: 3, t: c.st === 3 ? 2.6 : 2, ic: c.st > 0 && c.st < 3 ? PIU.f_can : PIU.f_seed_corn, ok: () => farmerWants(c), go: 'off to the crop beds', now: c.st === 3 ? 'picking crops' : c.st ? 'watering the beds' : 'planting', done() {
+      if (c.st === 3) { const was = c.crop, real = G.res, got = {}; G.res = got; try { harvest(c, m); } finally { G.res = real; } crGive(m, got); plantIt(was); }
+      else if (c.st === 0) plantIt(null); else { c.wet = WET; burst(c.x + 6, c.y + 4, '#7fe0f0', 4, 10); coopCell(c); crTally(m, '_tend'); } } };
+  },
+  builder(m, T) {
+    const s = crS(m), night = G.phase !== 'day', R = night ? 160 : 300, near = o => !crSafe(o.x, o.y, 26); let w = null, up = null, lack = '';
+    wallGrid.query(FIRE.x - R, FIRE.y - R, FIRE.x + R, FIRE.y + R, o => { if (o.layer || s.bad.has(o) || crBusy(o, m) || near(o)) return;
+      if (o.hp < o.max) { if (crCount(wallMat(o)) < 1) lack = iname(wallMat(o)).toLowerCase(); else if (!w || o.hp / o.max < w.hp / w.max) w = o; }
+      if (T === 'upgrade' && !night && (o.kind === 'stake' && crCount('stone') >= 10 && crCount('wood') >= 4 || o.kind === 'stone' && crCount('scrap') >= 9 && crCount('stone') >= 8) && (!up || o.kind === 'stake' && up.kind !== 'stake' || o.kind === up.kind && Math.hypot(o.x - m.x, o.y - m.y) < Math.hypot(up.x - m.x, up.y - m.y))) up = o; });
+    const at = o => ({ o, x: o.x + o.w / 2, y: o.y + o.h + 3, r: 4, ic: CRJ.builder.ic, sw: 1 });
+    if (up && !(w && w.hp < w.max * .4)) return { ...at(up), t: 13, n: 6, go: 'off to make a wall stronger', now: 'making a wall stronger', ok: () => G.walls.includes(up), hit() { crSnd(m, 200, .05, 'square', .02); if (crSee(m)) burst(up.x + 4, up.y + 6, '#b0adbb', 3); }, done() { crUp(m, up); } };
+    if (w) return { ...at(w), t: 2.4, go: 'off to mend a wall', now: 'mending a wall', ok: () => G.walls.includes(w) && w.hp < w.max, done() { if (crCount(wallMat(w)) < 1) return; crTake(wallMat(w), 1); w.hp = Math.min(w.max, w.hp + wallFix(w)); coopWall(w); if (crSee(m)) burst(w.x + 4, w.y + 6, '#e8a865', 4); crTally(m, '_fix'); m.xp += .05; } };
+    return lack ? `walls are broken, but there is no ${lack}` : T === 'upgrade' ? night ? 'every wall is whole' : G.walls.some(o => o.kind === 'stake' || o.kind === 'stone') ? 'waiting for more stone and scrap in the stores' : 'no stake or stone walls to work on' : 'every wall is whole';
+  },
+  medic(m, T) {
+    const p = G.p, s = crS(m), hurt = [p, ...G.members].filter(h => h.hp < h.max && (h !== p || p.layer === 0 && !G.x.dead) && !h.aboard && Math.hypot(h.x - FIRE.x, h.y - FIRE.y) < 170).sort((a, b) => a.hp / a.max - b.hp / b.max)[0];
+    if (hurt) return { o: hurt, at: () => hurt === m ? [m.x, m.y] : [hurt.x + 6, hurt.y + 2], r: 10, t: Math.max(.3, 6 - (time - (s.ht || -9))), abs: 1, ic: CRJ.medic.ic, go: `off to help ${hurt === p ? 'you' : hurt.name}`, now: `looking after ${hurt === p ? 'you' : hurt === m ? 'a wound' : hurt.name}`, ok: () => hurt.hp < hurt.max && hurt.hp > 0 && (hurt === p ? !p.layer : G.members.includes(hurt)), done() { s.ht = time; hurt.hp = Math.min(hurt.max, hurt.hp + 1); burst(hurt.x, hurt.y - 10, '#ff8fb1', 6, 15); dmgNum(hurt.x, hurt.y - 16, 1, '#7dff8a', '+'); if (hurt === p) sfx(800, .1, 'triangle', .04, 200); crTally(m, '_heal'); m.xp += .1; } };
+    if (G.phase !== 'day') return 'nobody is hurt';
+    if (T === 'bandage') return crCount('fiber') < 5 ? 'not enough fiber for bandages' : !crRoom('bandage') ? crFull : { x: FIRE.x - 16, y: FIRE.y + 9, r: 4, t: 26, ic: crIc('bandage'), go: 'off to roll bandages', now: 'rolling bandages', done() { if (crCount('fiber') < 3) return; crTake('fiber', 3); crGive(m, { bandage: 1 }); } };
+    if (T === 'herbs') { const q = crRoom('herb') ? crSpot(m, 100, 260) : 0; return q === 0 ? crFull : !q ? 'no safe place to look for herbs' : { x: q[0], y: q[1], r: 4, t: 32, ic: PIU.f_herb, go: 'off to look for herbs', now: 'picking herbs', done() { crGive(m, { herb: 1 }); } }; }
+    return 'nobody is hurt';
+  },
+  herder(m, T) {
+    const R = 520, near = o => Math.hypot(o.x - FIRE.x, o.y - FIRE.y) < R, s = crS(m), H = herd().filter(a => a.mode === 'farm' && near(a) && !a.in), B = G.builds.filter(b => !b.layer && near(b) && !s.bad.has(b) && !crBusy(b, m)); let lack = '';
+    const spare = k => crCount(k) - (k === 'food' ? G.members.length * 2 + 3 : 0), at = b => ({ o: b, x: b.x + b.w / 2, y: b.y + b.h + 4, r: 4, ok: () => G.builds.includes(b) });
+    const feed = low => { for (const b of B) { if (b.kind === 'trough') { const q = bst(b); if ((q.f || 0) > (low ? 8 : FMAX - 6)) continue; const k = ['fiber', 'corn', 'food', 'pumpkin'].find(k => spare(k) >= 2); if (!k) { lack = 'nothing left to put in the trough'; continue; }
+        return { ...at(b), t: 5, ic: crIc('fiber'), go: 'off to the feed trough', now: 'filling the feed trough', done() { const n = Math.min(spare(k), Math.ceil((FMAX - (q.f || 0)) / FEED[k]), 5); if (n < 1) return; crTake(k, n); q.f = Math.min(FMAX, (q.f || 0) + n * FEED[k]); crSnd(m, 260, .1, 'square', .02, 60); if (crSee(m)) burst(b.x + 8, b.y + 2, '#ffe89a', 6, 14); crTally(m, '_feed'); m.xp += .1; } }; }
+      if (b.kind === 'waterer') { const q = bst(b); if ((q.w || 0) > (low ? 8 : 16)) continue; return { ...at(b), t: 4, ic: PIU.f_can, go: 'off to the water pump', now: 'pumping water', done() { q.w = Math.min(24, (q.w || 0) + 8); crSnd(m, 500, .18, 'sine', .02, -250); if (crSee(m)) burst(b.x + 4, b.y, '#7fe0f0', 8, 16); crTally(m, '_feed'); } }; }
+      const pk = penKind(b); if (pk) { const pn = penOf(b), P = RAN[pk]; if (!pn.n || pn.feed > 0 || !P.feed || spare(P.feed) < P.feedN) continue; return { ...at(b), t: 4, ic: crIc('fiber'), go: 'off to feed the animals', now: 'putting out feed', done() { if (pn.feed > 0 || spare(P.feed) < P.feedN) return; crTake(P.feed, P.feedN); pn.feed = 2; crTally(m, '_feed'); m.xp += .1; } }; } } return null; };
+    const collect = () => { const a = nearest(H, m.x, m.y, 1200, o => [o.x, o.y], o => o.pr > 0 && RAN[o.k].make && !s.bad.has(o) && !crBusy(o, m)); if (a) return { o: a, at: () => [a.x + (m.x < a.x ? -7 : 7), a.y + 1], r: 6, t: 3, ic: MAKEN[RAN[a.k].make]?.[1] ? PIU['f_' + RAN[a.k].make] : PIU.f_brush, go: `off to see ${a.nm}`, now: `busy with ${a.nm} the ${RAN[a.k].n}`, ok: () => a.mode === 'farm' && a.pr > 0 && !a.gone && !a.in, hold: a, done() { crCollect(m, a); } };
+      for (const b of B) { const q = FBK.has(b.kind) ? bst(b) : null, pn = penKind(b) ? penOf(b) : null, w = b.kind === 'nest' && q.e > 0 ? ['egg', q.e, () => { q.e = 0; }] : b.kind === 'hive' && q.o > 0 ? ['honey', q.o, () => { q.o = 0; }] : b.kind === 'smoker' && q.d > 0 ? ['smoked', q.d, () => { q.d = 0; }] : pn && pn.out > 0 ? [RAN[penKind(b)].make, pn.out, () => { pn.out = 0; }] : null;
+        if (w && crRoom(w[0])) return { ...at(b), t: 3, ic: PIU['f_' + w[0]], go: 'off to collect', now: `collecting ${iname(w[0]).toLowerCase()}`, done() { if (b.kind === 'nest' ? !q.e : false) return; w[2](); crGive(m, { [w[0]]: w[1] }); if (w[0] === 'egg') x2('eggsGot', w[1]); if (w[0] === 'milk') x2('milkGot', w[1]); } }; } return null; };
+    const breed = () => { if (herd().length >= HERDMAX - 2) { lack = 'the farm is full'; return null; } if ((m.made?._pair || 0) >= (m.lv >= 4 ? 2 : 1)) { lack = 'enough matchmaking for one day'; return null; }
+      if (s.mate) { const b = s.mate; s.mate = null; if (WILD.includes(b) && b.mode === 'farm') return fed(b, null); }
+      for (const a of H) { if (!canBreed(a) || s.bad.has(a)) continue; const b = H.find(o => o !== a && o.k === a.k && canBreed(o) && Math.hypot(o.x - a.x, o.y - a.y) < 85); if (!b) continue; const f = RAN[a.k].food.find(([k, n]) => spare(k) >= n * 2); if (!f) { lack = `nothing the ${RAN[a.k].n}s like to eat`; continue; } return fed(a, b, f); }
+      lack ||= 'no pair is ready today'; return null; };
+    const fed = (a, b, f0) => ({ o: a, at: () => [a.x + (m.x < a.x ? -8 : 8), a.y + 1], r: 7, t: 2.5, ic: crIc('heart'), go: `off to ${a.nm}`, now: `feeding ${a.nm} the ${RAN[a.k].n}`, hold: a, ok: () => a.mode === 'farm' && !a.gone && !a.in, done() { const f = f0 || RAN[a.k].food.find(([k, n]) => spare(k) >= n); if (!f || spare(f[0]) < f[1]) return; crTake(f[0], f[1]); a.peck = 1.2; a.love = 60; for (let i = 0; i < 5; i++) heartUp(a); beastSound(a.k); if (b) { s.mate = b; s.w = .1; } else { crTally(m, '_pair'); m.xp += .2; } } });
+    const j = T === 'feed' ? feed() : T === 'collect' ? collect() : T === 'breed' ? breed() : feed(1) || collect() || feed();
+    return j || lack || (T === 'collect' ? 'nothing to collect right now' : T === 'feed' ? B.some(b => b.kind === 'trough' || b.kind === 'waterer' || penKind(b)) ? 'every trough is full' : 'there is no trough to fill' : 'the animals have all they need');
+  },
+  hunter(m, T) {
+    const s = crS(m), cap = 2 + Math.floor((m.lv || 1) / 2) + (crGood(m) ? 1 : 0), want = { small: ['rabbit', 'duck', 'hen'], deer: ['deer'], boar: ['boar'] }[T] || Object.keys(RAN).filter(k => !['pony', 'cow', 'sheep'].includes(k));
+    if (s.carry) { const g = s.carry, [x, y] = [WORK.x - 8, WORK.y + 6]; return { x, y, r: 8, t: 2, ic: PIU.f_meat, icw: PIU.f_meat, go: 'carrying the catch home', now: 'hanging up the catch', done() { crHome(m); } }; }
+    if ((m.made?._hunt || 0) >= cap) return 'enough hunting for one day'; if (!crRoom('meat')) return crFull;
+    const n = {}; for (const a of WILD) if (a.mode === 'wild' && grown(a)) n[a.k] = (n[a.k] || 0) + 1;
+    const ag = s.again; s.again = null; const a = ag && WILD.includes(ag) && ag.mode === 'wild' && Math.hypot(ag.x - FIRE.x, ag.y - FIRE.y) < 700 ? ag : nearest(WILD, m.x, m.y, 700, o => [o.x, o.y], o => o.mode === 'wild' && !o.gone && grown(o) && want.includes(o.k) && n[o.k] > 2 && !s.bad.has(o) && !crBusy(o, m) && Math.hypot(o.x - FIRE.x, o.y - FIRE.y) < 640 && crSafe(o.x, o.y, 60) && crDry(m.x, m.y, o.x, o.y));
+    if (!a) return T === 'any' || T === 'small' ? 'no game close by today' : `no ${T} close by today`; const nm = RAN[a.k].n;
+    return { o: a, at: () => [a.x, a.y], r: 46, t: 1.5, abs: 1, ic: CRJ.hunter.ic, far: 1, go: `tracking a ${nm}`, now: `hunting a ${nm}`, ok: () => !a.gone && a.mode === 'wild', done() {
+      const dmg = 1 + Math.floor((m.lv || 1) / 2); crShot(m, a.x, a.y - 4); if (a.hp > dmg) { hurtBeast(a, dmg, a.x - m.x, a.y - m.y, 1, 3); a.fl = Math.min(a.fl || 0, .9); a.mad = 0; s.w = .1; s.again = a; return; }
+      a.gone = 1; WILD = WILD.filter(q => q !== a); s.carry = butcher(a); burst(a.x, a.y - 5, '#ffffff', 10, 26); crTally(m, '_hunt'); s.w = .6; } };
+  },
+  cook(m, T) {
+    if (T === 'camp') return { x: FIRE.x + 12, y: FIRE.y + 7, r: 4, t: 20, ic: CRJ.cook.ic, go: 'off to the fire', now: 'getting breakfast ready for everyone', done() {} };
+    const meals = Object.keys(m.made || {}).reduce((a, k) => a + (k.startsWith('meal_') ? m.made[k] : 0), 0), cap = 2 + Math.floor((m.lv || 1) / 2) + (crGood(m) ? 1 : 0); if (meals >= cap) return 'done cooking for today';
+    const L = { meat: ['meal_stew', 'meal_steak', 'meal_roastf'], soup: ['meal_soup', 'meal_bread', 'meal_tea'], feast: ['meal_feast', 'meal_roastf', 'meal_curry', 'meal_cake'] }[T] || ['meal_stew', 'meal_soup', 'meal_bread', 'meal_steak', 'meal_tea', 'meal_roast'];
+    const can = c => Object.entries(c).every(([k, n]) => crCount(k) - (k === 'food' ? G.members.length + 3 : 0) >= n), r = L.map(id => RECIPES.find(q => q[0] === id)).find(q => q && crCount(q[0]) < 5 && crRoom(q[0]) && can(q[1]));
+    if (!r) return L.every(id => crCount(id) >= 5) ? 'there are plenty of meals already' : 'the stores are too low to cook'; const nm = FOODS[r[0]].n.toLowerCase();
+    return { x: FIRE.x + 12, y: FIRE.y + 7, r: 4, t: 22, n: 5, ic: CRJ.cook.ic, go: 'off to the fire', now: `cooking ${nm}`, hit() { if (crSee(m)) G.parts.push({ x: FIRE.x + rand() * 6 - 3, y: FIRE.y - 8, vx: 0, vy: -10, life: .8, col: '#ffffff', layer: 0 }); }, done() { if (!can(r[1])) return; for (const k in r[1]) crTake(k, r[1][k]); crGive(m, { [r[0]]: 1 }); } };
+  },
+  fisher(m, T) {
+    if (!crRoom('food')) return crFull;
+    if (T === 'drift') { const q = crShore(); return q ? { x: q[0], y: q[1], r: 5, t: 17, ic: crIc('bag'), go: 'walking along the shore', now: 'picking through what the sea left', done() { const r = rand(); crGive(m, r < .45 ? { wood: 1 + (rand() * 2 | 0) } : r < .75 ? { fiber: 2 } : r < .87 ? { coins: 2 + (rand() * 3 | 0) } : r < .95 ? { scrap: 1 } : { food: 2 }); } } : 'no safe way to the shore right now'; }
+    const i = G.members.filter(q => q.role === 'fisher' && q.task !== 'drift').indexOf(m), side = i % 2, x = side ? DOCK.x1 - 3 : DOCK.x0 + 3, y = DOCK.y1 - 5 - (i >> 1) * 11;
+    return { x, y, r: 3, t: T === 'big' ? 40 : 18, n: T === 'big' ? 3 : 2, ic: CRJ.fisher.ic, fish: side ? 1 : -1, go: 'off to the dock', now: T === 'big' ? 'waiting for a big one' : 'fishing from the dock', hit() { if (crSee(m)) burst(m.x + (side ? 15 : -15), m.y - 1, '#cfe8ff', 3, 10); }, done() { crSnd(m, 500, .08, 'triangle', .03); const r = rand(); crGive(m, T === 'big' ? r < .7 ? { food: 3 } : r < .85 ? { food: 2, coins: 4 } : {} : { food: 1 }); } };
+  },
+  woodcutter(m, T) {
+    const ax = { ic: CRJ.woodcutter.ic, sw: 1 }; if (!crRoom(T === 'grass' ? 'fiber' : 'wood')) return crFull;
+    if (T === 'grass') { const n = crNode(m, 'fiber', 330); return n ? { o: n, x: n.x, y: n.y + 5, r: 5, t: 20, n: 3, ic: crIc('fiber'), go: 'off to cut grass', now: 'cutting tall grass', ok: () => n.hp > 0, hit() { crHit(n); }, done() { n.hp = 0; crHit(n); crGive(m, { fiber: 2 }); } } : 'no tall grass left close to camp'; }
+    if (T === 'stumps') { const n = crNode(m, 'tree', 330, n => n.hp <= 0 && n.hp > -9); return n ? { o: n, x: n.x + (m.x < n.x ? -8 : 8), y: n.y + 11, r: 4, t: 15, n: 4, ic: crIc('shovel'), sw: 1, go: 'off to dig up a stump', now: 'digging up a stump', ok: () => n.hp <= 0 && n.hp > -9, hit() { if (crSee(n)) burst(n.x, n.y + 9, '#8a4e2b', 4, 20); }, done() { n.hp = -9; coopNode(n); if (crSee(n)) burst(n.x, n.y + 9, '#8a4e2b', 12, 26); crGive(m, { wood: 1 }); crTally(m, '_stump'); } } : 'no stumps left close to camp'; }
+    const n = crNode(m, 'tree', 340); if (!n) return 'no trees left close to camp';
+    return { ...ax, o: n, x: n.x + (m.x < n.x ? -8 : 8), y: n.y + 13, r: 4, t: T === 'fell' ? 17 : 21, n: 6, go: 'off to fell a tree', now: 'chopping a tree', ok: () => n.hp > 0, hit() { crHit(n); }, done() { n.hp = 0; crHit(n); crGive(m, { wood: 2 }); if (T === 'replant') (G.x.crPlant ||= []).push([Math.round(n.x), Math.round(n.y), G.day + 2]); } };
+  },
+  miner(m, T) {
+    if (!crRoom(T === 'scrap' ? 'scrap' : 'stone')) return crFull;
+    if (T === 'pebble') { const n = crNode(m, 'pebble', 360); return n ? { o: n, x: n.x, y: n.y + 4, r: 5, t: 11, ic: crIc('stone'), go: 'off to pick up stones', now: 'picking up stones', ok: () => n.hp > 0, done() { n.hp = 0; crHit(n); crGive(m, { stone: 1 }); } } : 'no loose stones left close to camp'; }
+    const n = crNode(m, 'rock', 460); if (!n) return 'no boulders left close to camp'; const sc = T === 'scrap';
+    return { o: n, x: n.x + (m.x < n.x ? -10 : 10), y: n.y + 3, r: 4, t: sc ? 44 : 30, n: sc ? 12 : 8, ic: CRJ.miner.ic, sw: 1, go: 'off to a boulder', now: sc ? 'looking for metal' : 'breaking a boulder', ok: () => n.hp > 0, hit() { crHit(n); }, done() { if (sc) { crS(m).bad.add(n); crGive(m, { scrap: 1 }); return; } n.hp = 0; crHit(n); crGive(m, rand() < .15 ? { stone: 3, scrap: 1 } : { stone: 3 }); } };
+  },
+  scav(m) { const q = crSpot(m, 120, 330); return q ? { x: q[0], y: q[1], r: 5, t: 9, ic: CRJ.scav.ic, go: 'searching the island', now: 'going through something in the grass', done() { m.xp += .06; } } : 'the island is not safe right now'; },
+};
+const crTake2box = (k, n) => { const B = crBox(); for (let i = B.length - 1; i >= 0 && n > 0; i--) if (B[i] && B[i].id === k) { const a = Math.min(n, B[i].n); B[i].n -= a; n -= a; if (!B[i].n) B[i] = null; } };
+function crCollect(m, a) { const R = RAN[a.k], n = a.pr; a.pr = 0; let g; if (R.make === 'truffle') g = pickOne([{ seed_pumpkin: 2 }, { seed_corn: 2 }, { coins: 5 + n * 2 }, { scrap: 1 + n }, { herb: 1 + n }]); else if (R.make === 'forage') g = pickOne([{ herb: 1 + n }, { food: 1 + n }, { fiber: 3 + n }, { seed_herb: 2 }]); else g = { [R.make]: n };
+  if (a.k === 'sheep') a.shorn = 1; if ((a.k === 'hen' || a.k === 'duck') && rand() < .3) g.feather = 1; if (g.egg) x2('eggsGot', g.egg); if (g.milk) x2('milkGot', g.milk); crGive(m, g); if (crSee(a)) { burst(a.x, a.y - 6, '#fff6c2', 6, 16); beastSound(a.k); } }
+function crUp(m, o) { const to = o.kind === 'stake' ? 'stone' : 'metal', c = o.kind === 'stake' ? { stone: 4, wood: 1 } : { scrap: 3, stone: 2 }; for (const k in c) if (crCount(k) < c[k]) return; for (const k in c) crTake(k, c[k]); const i = G.walls.indexOf(o); if (i < 0) return; G.walls.splice(i, 1); wallGrid.remove(o); coopRemoved(o); addWall(o.x, o.y, 8, 8, to, WALLHP[to] + G.wallBonus, 0); if (COOP.role === 'host') evPush('wa', to, o.x, o.y, 0); if (crSee(m)) burst(o.x + 4, o.y + 4, '#ffffff', 8, 20); crSnd(m, 300, .12, 'triangle', .04, 120); crTally(m, '_up'); m.xp += .25; }
+function crShot(m, x, y) { const s = crS(m); s.shot = [m.x, m.y - 9, x, y, time]; m.face = x > m.x ? 1 : -1; crSnd(m, 900, .06, 'triangle', .03, -500); }
+function crHome(m) { const s = CRS.get(m); if (s && s.carry) { const g = s.carry; s.carry = null; crGive(m, g); } }
+// ---- guards ----
+function crGuard(m, T, dt) {
+  const s = crS(m), night = G.phase !== 'day', f = T === 'farm' ? crFarmAt() : null, C = T === 'spot' && m.post ? m.post : f || (T === 'patrol' ? [FIRE.x, FIRE.y] : [O.x + 64, O.y + 158]), r = T === 'patrol' ? 150 : T === 'gate' ? 140 : 85;
+  const z = nearest(G.zs, m.x, m.y, night ? 170 : 90, o => [o.x, o.y], o => !o.layer && o.hp > 0 && !o.under && !(o.shy && !o.alert) && Math.hypot(o.x - C[0], o.y - C[1]) < (night ? r : Math.min(r, 90)));
+  if (z) { s.say = 'fighting'; const d = Math.hypot(z.x - m.x, z.y - m.y); return [z.x, z.y, d < 11 && m.cd <= 0 ? () => { m.cd = .8 / Math.sqrt(crSpd(m)); m.xp += .06; hurtZombie(z, 1 + Math.floor((m.lv || 1) / 3) + ((G.x.hut || 1) >= 3 ? 1 : 0) + (lit('iron') ? 1 : 0) + (G.x.drill ? 1 : 0), z.x - m.x, z.y - m.y, 5); if (z.hp <= 0) crTally(m, '_kill'); G.zs = G.zs.filter(q => q.hp > 0); } : null, 1]; }
+  if (T === 'patrol') { const P = [[CAMP.x0 + 12, CAMP.y1 - 24], [CAMP.x0 + 12, CAMP.y0 + 34], [CAMP.x1 - 12, CAMP.y0 + 34], [CAMP.x1 - 12, CAMP.y1 - 24]], k = s.pt || 0, q = P[k % 4]; s.say = 'walking the fence'; if (Math.hypot(q[0] - m.x, q[1] - m.y) < 5) { s.pw = (s.pw || 0) + dt; if (s.pw > 2) { s.pw = 0; s.pt = k + 1; } } else { s.pk = (s.pk || 0) + dt; if (s.pk > 14) { s.pk = 0; s.pt = k + 1; } } return [q[0], q[1], null]; }
+  const i = G.members.filter(q => q.role === 'guard' && q.task === T).indexOf(m); s.say = T === 'farm' ? 'keeping an eye on the farm' : T === 'spot' ? 'guarding the spot you chose' : 'standing at the gate'; return [C[0] + (T === 'spot' ? 0 : i * 11 * (i % 2 ? 1 : -1)), C[1], null];
+}
+// ---- one person, one frame: called for everyone who is not following you ----
+// people use the gate: which point to walk to first when the camp fence is in the way
+const crIn4 = (x, y) => x > O.x - 1 && x < O.x + 130 && y > O.y + 58 && y < O.y + 174;
+const crCross = (x0, y0, x1, y1) => { let a = 0, b = 1; for (const [p, d, lo, hi] of [[x0, x1 - x0, O.x - 1, O.x + 130], [y0, y1 - y0, O.y + 58, O.y + 174]]) { if (Math.abs(d) < 1e-9) { if (p <= lo || p >= hi) return false; continue; } const u = (lo - p) / d, v = (hi - p) / d; a = Math.max(a, Math.min(u, v)); b = Math.min(b, Math.max(u, v)); } return b > a; };
+function crRoute(x, y, tx, ty) {
+  const a = crIn4(x, y), b = crIn4(tx, ty), gx = O.x + 64, B = O.y + 187; if (a && b) return null;
+  if (a) return Math.abs(x - gx) < 6 && y > O.y + 155 ? [gx, B] : [gx, O.y + 160];
+  if (b) { if (Math.abs(x - gx) < 6 && y > O.y + 170 && y < B + 8) return [gx, O.y + 160]; tx = gx; ty = B; }
+  if (!crCross(x, y, tx, ty)) return b ? [tx, ty] : null;
+  const K = [[O.x - 16, O.y + 42], [O.x + 145, O.y + 42], [O.x + 145, B], [O.x - 16, B]], D = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]), t = [tx, ty]; let w = null, wd = 1e9; // round the corners, the short way
+  for (let i = 0; i < 4; i++) { const c = K[i]; if (crCross(x, y, ...c)) continue; let d = 1e9, nx = t; if (!crCross(...c, tx, ty)) d = D(c, t); else for (const j of [i + 1 & 3, i + 3 & 3]) { const e = K[j], f = crCross(...e, tx, ty) ? 400 + D(e, t) : D(e, t); if (D(c, e) + f < d) { d = D(c, e) + f; nx = e; } } const m = D([x, y], c); if (m + d < wd) { wd = m + d; w = m < 3 ? nx : c; } }
+  return w || [x < O.x + 64 ? O.x - 16 : O.x + 145, y];
+}
+// a spot you can walk straight to from here that has a dry way to the fire; the remembered one if it still will do
+function crWayOut(m, c) {
+  if (c && Math.hypot(c[0] - m.x, c[1] - m.y) > 3 && crDry(m.x, m.y, c[0], c[1])) return c; let b = null, bd = 1e9;
+  for (let a = 0; a < 6.28; a += .26) for (let r = 24; r < 720; r += 24) { const x = m.x + Math.cos(a) * r, y = m.y + Math.sin(a) * r; if (!crWalk(x, y) || !crWalk(x - Math.cos(a) * 12, y - Math.sin(a) * 12)) break; const d = r + Math.hypot(x - FIRE.x, y - FIRE.y); if (d < bd && crDry(x, y, FIRE.x, FIRE.y)) { b = [x, y]; bd = d; } }
+  return b || c;
+}
+// water in the way: every place people work has a dry way to the fire, so go back towards it until the way is clear
+function crAround(m, q, dt) {
+  const s = crS(m); if (!crWalk(m.x, m.y) && !dockAt(m.x, m.y) && !dockAt(q[0], q[1])) { // wet feet: the nearest dry ground first
+    for (let r = 4; r < 60; r += 4) for (let a = 0; a < 6.28; a += .39) { const x = m.x + Math.cos(a) * r, y = m.y + Math.sin(a) * r; if (crWalk(x, y)) { const k = Math.min(r, 24 * dt) / r; m.x += (x - m.x) * k; m.y += (y - m.y) * k; s.vt = 0; return [x, y, null, q[3]]; } } }
+  if ((s.vt = (s.vt || 0) - dt) <= 0) { s.vt = .3; const fire = crDry(m.x, m.y, FIRE.x, FIRE.y); if (fire) s.cr = [m.x, m.y];
+    s.via = Math.hypot(q[0] - m.x, q[1] - m.y) < 30 || dockAt(m.x, m.y) || dockAt(q[0], q[1]) || crDry(m.x, m.y, q[0], q[1]) ? 0 : fire ? 1 : (s.cr = crWayOut(m, s.cr)) ? 2 : 0; }
+  if (s.via) { s.mt = 0; const t = s.via === 1 ? [FIRE.x + 6, FIRE.y + 9] : s.cr; return [t[0], t[1], q[2], q[3]]; } return q;
+}
+function crPlan(m, dt) { // long ways are jogged, and the dock counts as ground
+  let q = crPlan1(m, dt); if (!q) return q; if (!q[3] || Math.hypot(q[0] - FIRE.x, q[1] - FIRE.y) < 12) q = crAround(m, q, dt); if (!q[3]) { const w = crRoute(m.x, m.y, q[0], q[1]); if (w) { q = [w[0], w[1], q[2]]; crS(m).mt = 0; } } const dx = q[0] - m.x, dy = q[1] - m.y, d = Math.hypot(dx, dy), dk = dockAt(m.x, m.y) || dockAt(q[0], q[1]); if (d > 2 && (d > 45 || dk)) { const k = Math.min(d, 20 * dt * (dockAt(m.x, m.y) && !crWalk(m.x, m.y) ? 1.6 : 1)) / d, x = m.x + dx * k, y = m.y + dy * k; if (crWalk(x, y) || dockAt(x, y)) { m.x = x; m.y = y; } }
+  return q;
+}
+function crPlan1(m, dt) {
+  if (G.visit || coopGuest() || !CRJ[m.role]) return null; crFix(m); const s = crS(m), T = m.task, J = CRJ[m.role], night = G.phase !== 'day', out = !(m.x > CAMP.x0 - 6 && m.x < CAMP.x1 + 6 && m.y > CAMP.y0 - 6 && m.y < CAMP.y1 + 10); s.ic = null;
+  const dF = Math.hypot(m.x - FIRE.x, m.y - FIRE.y), go = q => [q[0], q[1], null];
+  if (!night && m.hp <= 1 && out && m.role !== 'guard') { m.inv = Math.max(m.inv || 0, .25); s.j = null; s.say = 'hurt, on the way home'; return [FIRE.x + 6, FIRE.y + 9, null, 1]; }
+  if (T === 'rest' || !night && m.hp <= 1 && m.role !== 'medic' && m.role !== 'guard') { s.j = null; if (night) { s.say = 'asleep'; return go(crTent(m)); } s.say = T === 'rest' ? 'resting by the fire' : 'getting well by the fire'; if (m.hp < m.max && dF < 40) { s.hl = (s.hl || 0) + dt; if (s.hl > 18) { s.hl = 0; m.hp++; } } const a = G.members.indexOf(m) * 1.3; return [FIRE.x + Math.cos(a) * 17, FIRE.y + 3 + Math.sin(a) * 10, null]; }
+  if (m.role === 'guard') return crGuard(m, T, dt);
+  if (night && !J.night) { s.j = null; crHome(m); const t = crTent(m); s.say = Math.hypot(t[0] - m.x, t[1] - m.y) < 8 ? 'asleep' : 'going to bed'; return go(t); }
+  if (!night && out) { // the dead come close: run. A hunter shoots first
+    const z = nearest(G.zs, m.x, m.y, 55, o => [o.x, o.y], o => !o.layer && o.hp > 0 && !o.under && !(o.shy && !o.alert));
+    if (z && m.role === 'hunter' && m.hp > 1) { s.say = 'shooting at the dead'; s.ic = J.ic; return [m.x + (m.x - z.x) * .5, m.y + (m.y - z.y) * .5, m.cd <= 0 ? () => { m.cd = 1.5 / crSpd(m); crShot(m, z.x, z.y - 6); hurtZombie(z, 1 + Math.floor((m.lv || 1) / 2), z.x - m.x, z.y - m.y, 8); if (z.hp <= 0) crTally(m, '_kill'); G.zs = G.zs.filter(q => q.hp > 0); } : null, 1]; }
+    if (z) { s.fl = 4; if (s.j) s.bad.add(s.j.o); s.j = null; } if (s.fl > 0) { s.fl -= dt; s.say = 'running home from the dead'; return [FIRE.x, FIRE.y + 8, null, 1]; } }
+  if (!night && (G.dayLen - G.t - 3) * 40 < dF - 50) { s.j = null; s.say = 'heading home before dark'; if (s.carry) s.ic = PIU.f_meat; return [FIRE.x + 6, FIRE.y + 9, null]; }
+  let j = s.j; if (j && (s.k !== m.role + T || j.ok && !j.ok())) { j = s.j = null; s.w = .2; }
+  if (!j) { if ((s.w -= dt) <= 0) { if (s.badD !== G.day) { s.badD = G.day; s.bad.clear(); } const q = CRW2[m.role](m, T); if (q && typeof q === 'object') { j = s.j = q; s.k = m.role + T; s.e = 0; s.h = 0; s.why = ''; s.md = 1e9; s.mt = 0; j.t = Math.max(.2, j.abs ? j.t : j.t / crSpd(m)); } else { s.why = q || ''; s.w = 2.5 + rand() * 2; } } }
+  if (!j) { s.say = s.why || 'looking around'; if (night) return m.role === 'medic' ? [FIRE.x - 10, FIRE.y + 10, null] : go(crTent(m)); s.iw = (s.iw || 0) - dt; if (s.iw <= 0) { s.iw = 3 + rand() * 4; m.tx = O.x + 10 + rand() * 110; m.ty = O.y + 110 + rand() * 50; } return [m.tx, m.ty, null]; }
+  const [x, y] = j.at ? j.at() : [j.x, j.y], d = Math.hypot(x - m.x, y - m.y);
+  if (d > j.r) { s.say = j.go; if (j.icw) s.ic = j.icw; // walking; give up on what can't be reached
+    if (d < s.md - 2) { s.md = d; s.mt = 0; } else if ((s.mt += dt) > (j.far ? 14 : 5)) { if (j.o) s.bad.add(j.o); if (s.carry && s.mt) crHome(m); s.j = null; s.w = .5; s.why = 'could not get there'; } return [x, y, null]; }
+  s.say = j.now; s.ic = j.ic; s.sw = j.sw; s.fish = j.fish; s.e += dt; s.md = 1e9; s.mt = 0; if (j.hold) { j.hold.busy = 1; j.hold.moving = 0; j.hold.tx = j.hold.x; j.hold.ty = j.hold.y; }
+  const tx = j.o && j.o.x != null ? j.o.x + (j.o.w || 0) / 2 : j.fish ? m.x + j.fish : x; if (Math.abs(tx - m.x) > 1) m.face = tx > m.x ? 1 : -1;
+  if (j.n && s.h < j.n && s.e >= j.t * (s.h + 1) / (j.n + 1)) { s.h++; j.hit && j.hit(); }
+  if (s.e >= j.t) return [m.x, m.y, () => { s.j = null; s.w = .4 + rand() * .8; j.done(); }];
+  return [m.x, m.y, null];
+}
+function crDoing(m) {
+  if (!CRJ[m.role]) return ''; if (coopGuest() || G.visit) return m.task === 'rest' ? 'taking it easy' : crTaskN(m).toLowerCase();
+  if (m.follow) return 'walking with you'; if (m.post && m.task !== 'spot' && G.phase !== 'day') return 'guarding the spot you chose'; return CRS.get(m)?.say || crTaskN(m).toLowerCase();
+}
+const crTaskN = m => (CRJ[m.role]?.tasks.find(t => t[0] === m.task) || CRJ[m.role]?.tasks[0] || ['', ''])[1];
+// ---- mornings ----
+// scavengers empty their pockets; true means: let the old morning find happen
+function crScavDawn(m, msgs) {
+  crFix(m); if (m.task === 'rest') return false; const g = { ...pickOne({ metal: [{ scrap: 1 }, { scrap: 2 }, { scrap: 1, stone: 1 }], seeds: [{ seed_corn: 2 }, { seed_pumpkin: 1 }, { seed_herb: 2 }, { fiber: 2 }], coins: [{ coins: 6 }, { coins: 4 }, { coins: 9 }] }[m.task] || [{ wood: 3 }, { stone: 3 }, { fiber: 3 }, { scrap: 1 }, { food: 2 }, { coins: 6 }]) };
+  if (rand() < .12 * ((m.lv || 1) - 1) + (crGood(m) ? .25 : 0)) for (const k in g) g[k] += Math.ceil(g[k] / 2); const got = {}; for (const k in g) { const n = crPut(k, g[k]); if (n) { got[k] = n; crTally(m, k, n); } } const t = crList(got); if (t) msgs.push(`${m.name} found ${t}`); return false;
+}
+// a cook on breakfast makes the food go further
+function crBreakfast(msgs) {
+  if (G.visit || coopGuest()) return; const n = G.members.length, c = G.members.filter(m => m.role === 'cook' && m.task === 'camp' && !m.follow).sort((a, b) => crSpd(b) - crSpd(a))[0]; if (!c || n < 2 || crCount('food') < 1) return;
+  const s = Math.min(n - 1, Math.max(1, Math.round(n * (.25 + .15 * crSpd(c))))), k = s - invAdd('food', s); if (k > 0) { crTally(c, '_save', k); msgs.push(`${c.name}'s breakfast saved ${k} food`); }
+}
+function crDawn(msgs) {
+  if (G.visit || coopGuest()) return; const L = [], all = {}; for (const m of G.members) { crFix(m); const t = crList(m.made, 2), shown = m.role === 'scav' || m.made._save && !Object.keys(m.made).some(k => k !== '_save'); m.madeY = m.made; m.made = {}; const s = CRS.get(m); if (s) { s.j = null; s.w = rand() * 2; } if (t && !shown) { L.push(`${m.name}: ${t}`); for (const k in m.madeY) if (k !== '_tend') all[k] = (all[k] || 0) + m.madeY[k]; } }
+  if (L.length > 3) msgs.push(`Your people brought in ${crList(all, 5) || 'nothing much'}`); else if (L.length) msgs.push(...L);
+  // new trees where the woodcutter felled one, unless you built there
+  const P = G.x.crPlant || []; G.x.crPlant = P.filter(([x, y, d]) => { if (d > G.day) return true; let n = null, no = 0; nodeGrid.query(x - 2, y - 2, x + 2, y + 2, q => { if (q.k === 'tree' && Math.abs(q.x - x) < 1.5 && Math.abs(q.y - y) < 1.5) n = q; }); if (!n || n.hp > 0) return false;
+    buildGrid.query(x - 10, y - 4, x + 10, y + 18, b => { if (!b.layer && b.x < x + 9 && b.x + b.w > x - 9 && b.y < y + 17 && b.y + b.h > y - 2) no = 1; }); wallGrid.query(x - 10, y - 4, x + 10, y + 18, b => { if (!b.layer && b.x < x + 9 && b.x + b.w > x - 9 && b.y < y + 17 && b.y + b.h > y - 2) no = 1; }); if (no) return false; if (Math.hypot(G.p.x - x, G.p.y - y - 10) < 14) return true; n.hp = n.max; n.fd = 0; coopNode(n); return false; });
+}
+// ---- saving, co-op ----
+keepX.push('crPlant', 'crMade');
+const crCnt = o => { const r = {}; if (o && typeof o === 'object') for (const k of Object.keys(o).slice(0, 24)) if (/^\w{1,20}$/.test(k) && +o[k] > 0 && (CRW[k] || ITEMDEF[k] || RNAME[k])) r[k] = Math.min(9999, +o[k] | 0); return r; };
+const crSave = m => ({ task: m.task, fav: m.fav, made: crCnt(m.made), madeY: crCnt(m.madeY) });
+const crLoad = (ex, role) => ({ task: role === 'guard' && ex?.post && ex.task !== 'rest' ? 'spot' : crOk(role, ex?.task) ? ex.task : CRJ[role].tasks[0][0], fav: CRJ[ex?.fav] ? ex.fav : undefined, made: crCnt(ex?.made), madeY: crCnt(ex?.madeY) });
+const crNet = m => { crFix(m); const i = CRNET.findIndex(q => q[0] === m.role && q[1] === m.task); return Math.max(0, i) * 2 + (CRS.get(m)?.ic && !m.follow ? 1 : 0); };
+function crIn(o, v) { v = Math.max(0, Math.min(CRNET.length * 2 - 1, +v | 0)); const q = CRNET[v >> 1]; if (!q || q[0] !== o.role) return; o.task = q[1]; const s = crS(o); s.ic = v & 1 ? CRJ[o.role].ic : null; s.sw = ['woodcutter', 'miner', 'builder'].includes(o.role); s.fish = v & 1 && o.role === 'fisher' && dockAt(o.x, o.y) ? (o.x > (DOCK.x0 + DOCK.x1) / 2 ? 1 : -1) : 0; }
+// ---- looks ----
+const CRIMG = {}, crImg = u => { let i = CRIMG[u]; if (!i) { i = CRIMG[u] = new Image(); i.src = u; } return i.complete && i.naturalWidth ? i : null; };
+function crSpr(m) { const J = CRJ[m.role]; if (!J || !J.tint) return ROLES[m.role].spr; tintCast('cr_' + m.role, J.spr, ...J.tint); return CAST['cr_' + m.role] && V2['cr_' + m.role + '_idle'] ? 'cr_' + m.role : J.spr; }
+function crDraw(m) {
+  if (!castDraw(m, crSpr(m), m.x, m.y)) return false; const s = CRS.get(m); if (!s) return true;
+  if (s.shot && time - s.shot[4] < .22) { const [x0, y0, x1, y1, t] = s.shot, k = (time - t) / .22, X = x0 + (x1 - x0) * k, Y = y0 + (y1 - y0) * k, d = Math.hypot(x1 - x0, y1 - y0) || 1; for (let i = 0; i < 6; i++) px(X - (x1 - x0) / d * i, Y - (y1 - y0) / d * i, i ? '#8a4e2b' : '#ffffff'); }
+  if (!s.ic || m.follow) return true;
+  if (s.fish && m.moving <= 0) { const f = s.fish, bx = m.x + f * 15, by = m.y - 1 + Math.sin(time * 2.4) * .8; for (let i = 0; i <= 10; i++) px(m.x + f * (4 + 9 * i / 10), m.y - 9 - 7 * Math.sin(i / 10 * 1.57), '#6b4327'); for (let i = 0; i < 9; i++) px(m.x + f * 13 + f * i / 4, m.y - 16 + i * (by - m.y + 16) / 9, 'rgba(255,255,255,.7)'); px(bx, by, '#e5484d'); px(bx, by - 1, '#ffffff'); }
+  const im = crImg(s.ic); if (!im) return true; const y = Math.round(m.y) - 34 + (s.sw ? 0 : Math.round(Math.sin(time * 3 + m.x) * 1)), x = Math.round(m.x);
+  ctx.fillStyle = '#4a2f1c'; ctx.fillRect(x - 6, y - 2, 12, 14); ctx.fillRect(x - 7, y - 1, 14, 12); ctx.fillRect(x - 2, y + 12, 4, 1); ctx.fillStyle = '#f7ebcb'; ctx.fillRect(x - 6, y - 1, 12, 12); ctx.fillRect(x - 1, y + 11, 2, 1);
+  const k = Math.min(10 / im.naturalWidth, 10 / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k; ctx.save(); ctx.translate(x, y + 5); if (s.sw) ctx.rotate(Math.sin(time * 7) * .35); ctx.drawImage(im, -w / 2, -h / 2, w, h); ctx.restore(); return true;
+}
+const CRPIC = {};
+function crPic(m) { const k = crSpr(m); if (CRPIC[k]) return CRPIC[k]; const s = V2READY && V2[k + '_idle']; if (!s || !s.img) return url(S[ROLES[m.role].spr]);
+  const c = mk(s.fw, s.fh, g => g.drawImage(s.img, 0, 0, s.fw, s.fh, 0, 0, s.fw, s.fh)), d = c.getContext('2d').getImageData(0, 0, s.fw, s.fh).data; let x0 = 999, y0 = 999, x1 = 0, y1 = 0; for (let y = 0; y < s.fh; y++) for (let x = 0; x < s.fw; x++) if (d[(y * s.fw + x) * 4 + 3] > 40) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const n = Math.max(x1 - x0, y1 - y0) + 3; return CRPIC[k] = mk(n, n, g => g.drawImage(c, Math.round((n - x1 - x0 - 1) / 2), Math.round((n - y1 - y0 - 1) / 2))).toDataURL(); }
+// ---- talking ----
+const crTalk = (m, opts) => { if (typeof ppOpen === 'function' && !coopGuest() && !G.visit) opts.push(['Change your job', () => ppOpen(m)]); };
+TIPS.member = ['A new member', 'Talk to people to choose their role and task, or open Community in the menu. Each eats 1 food every morning.'];
+ACH.push(['crew5', 'Many hands', 'Have 5 people in camp, all in different roles', () => G.members.length >= 5 && new Set(G.members.map(m => m.role)).size >= 5], ['crmade', 'The camp provides', 'Your people bring in or do 300 things', () => (G.x.crMade || 0) >= 300]);
+XT.crew = { ...XT.crew, fire: () => FIRE, zombie: (x, y) => addZombie('walker', x, y, false, 0, false), run: sec => { for (let i = 0; i < sec * 20 && !paused; i++) { time += .05; update(.05); } }, set: (i, r, t) => crSet(G.members[i], r, t), add: (name, role, o) => { G.members.push({ name, role, x: FIRE.x + 10, y: FIRE.y + 14, hp: 4, max: 4, cd: 0, face: 1, infected: false, tx: FIRE.x, ty: FIRE.y, wt: 0, lv: 1, xp: 0, ...o }); return G.members.length - 1; },
+  doing: i => crDoing(G.members[i]), made: () => ({ ...CRSUM }), day: () => { G.day++; sunrise(); }, st: i => { const s = crS(G.members[i]); return { say: s.say, ic: !!s.ic, why: s.why, job: s.j && [Math.round(s.j.at ? s.j.at()[0] : s.j.x), Math.round(s.j.at ? s.j.at()[1] : s.j.y), s.j.t] }; }, best: i => crBest(G.members[i]), today: i => crMade(G.members[i]), yest: i => crMadeY(G.members[i]), pic: i => crPic(G.members[i]), J: CRJ, count: crCount, put: crPut, net: i => crNet(G.members[i]), plants: () => (G.x.crPlant || []).length };
+
+// ---- x_zt_people.js ----
+// ================= the People page: who does what in your camp =================
+// Reads the job tables in x_zt_crew.js: CRJ (jobs and tasks), crSet, crFav, crMade, crDoing, crPic. Nothing is worked out here.
+{ const st = document.createElement('style'); st.textContent = `
+#menubody .recipes>.pphead{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:10px;align-items:center;margin:0}
+.pphead .pic{width:48px;height:48px;display:flex;align-items:center;justify-content:center;background:url(img/ui_slot.png) center/48px 48px}
+.pphead img{image-rendering:pixelated;width:36px;height:36px;object-fit:contain}
+.pphead b{font-size:18px}.pphead small{display:block;font-family:system-ui,sans-serif;font-size:13.5px;color:#4a4652;line-height:1.35}
+.pphead .side{display:flex;gap:6px}.pphead .side .btn{min-width:44px;min-height:44px;padding:4px 10px}
+#menubody .recipes>.ppg{display:grid;gap:6px;margin:0}
+.ppjobs{grid-template-columns:repeat(4,minmax(0,1fr))}.pptasks{grid-template-columns:repeat(2,minmax(0,1fr))}
+.card .ppg .btn{min-height:44px;padding:4px 8px;display:flex;align-items:center;justify-content:flex-start;gap:7px;font-size:15px;text-align:left;line-height:1.1}
+.card .ppg .btn img{width:24px;height:24px;object-fit:contain;image-rendering:pixelated;flex:0 0 auto}
+.card .ppg .btn span{min-width:0}.card .ppg .btn small{display:block;font-family:system-ui,sans-serif;font-weight:400;font-size:12.5px;line-height:1.25;color:#ffeccb;text-shadow:none}
+.card .ppg .btn.on,.card .ppg .btn.on:disabled{background:linear-gradient(#5f9f4a,#467a38);box-shadow:inset 0 2px 0 #8fcf74,inset 0 -3px 0 #2f5626;color:#fff;opacity:1;outline:2px solid #ffd24a;outline-offset:-1px}
+.card .ppg .btn:disabled:not(.on){opacity:1;background:#ddcda6;box-shadow:inset 0 -2px 0 #bfa878;color:#6a5238;text-shadow:none}.card .ppg .btn:disabled:not(.on) small{color:#6a5238}
+@media (min-height:521px) and (min-width:900px){.card .ppg .btn{min-height:50px;font-size:16px}.card .ppg .btn small{font-size:13.5px}}
+.ppst{color:#c4402f;font-weight:600}.ppjobs .fav{margin-left:auto;color:#ffd24a;font-size:16px}
+@media (max-height:520px) and (min-width:700px){.card .ppg .btn{min-height:42px;font-size:14px;gap:5px;padding:3px 7px}.ppjobs{grid-template-columns:repeat(6,minmax(0,1fr))}.card .ppjobs .btn{font-size:13px;position:relative}.ppjobs .fav{position:absolute;right:4px;top:2px;font-size:12px;line-height:1}.card .ppjobs .btn img{width:18px;height:18px}.pptasks{grid-template-columns:repeat(3,minmax(0,1fr))}#menubody .recipes>.ppg{gap:5px}.card .ppg .btn small{font-size:12px}}
+@media (max-width:620px){.ppjobs{grid-template-columns:repeat(3,minmax(0,1fr))}}`; document.head.appendChild(st); }
+const ppWhy = t => { try { return t[3] ? t[3]() || '' : ''; } catch (e) { return ''; } };
+const ppBest = m => { try { const b = typeof crBest === 'function' ? crBest(m) : [crFav(m)]; return b.filter(k => CRJ[k]); } catch (e) { return []; } };
+const ppMade = m => { const t = ppSafe(() => crMade(m)), y = t || typeof crMadeY !== 'function' ? '' : ppSafe(() => crMadeY(m)); return t ? `today: ${esc(t)}` : y ? `yesterday: ${esc(y)}` : ''; };
+const ppTask = m => { const j = CRJ[m.role]; return j && (j.tasks.find(t => t[0] === m.task) || j.tasks[0]); };
+const ppUrl = k => /^(data:|img\/|blob:)/.test(k) ? k : IC[k] || PIU[k] || url(wIcon(k) || S[k] || VPOST[2]), ppIc = k => ppUrl(k || 'i_food');
+const ppSafe = f => { try { return String(f() ?? ''); } catch (e) { return ''; } };
+const ppLine = m => { const t = ppTask(m), n0 = m.follow ? 'With you today' : ppSafe(() => crDoing(m)), now = t && n0.toLowerCase() === t[1].toLowerCase() ? '' : n0, a = now ? `<span class="${/^(not |nowhere|walls are broken|there is no|could not|the stores are too low|no (safe|trees|stumps|loose|boulders|tall|game))/i.test(now) ? 'ppst' : ''}">${esc(now[0].toUpperCase() + now.slice(1))}</span>` : ''; return [a, ppMade(m)].filter(Boolean).join(' · '); };
+const ppPic = m => ppUrl(ppSafe(() => crPic(m)) || (ROLES[m.role] || ROLES.farmer).spr);
+const ppName = m => { const j = CRJ[m.role], t = ppTask(m); return `${j ? j.n : m.role}${t ? ': ' + t[1].toLowerCase() : ''}`; };
+// one row per person, for the Community tab and for the list page
+function ppHTML(row) {
+  const M = G.members, g = coopGuest(); if (!M.length) return '<p><b>No one has joined yet.</b> Look for people with a speech bubble out on the island. When someone joins, you choose their role and task here.</p>';
+  const gd = M.filter(m => m.role === 'guard' && m.task !== 'rest').length, need = Math.ceil(M.length / 4), warn = !g && M.length > 2 && gd < need ? `<p class="ppst">${gd ? 'Only one guard' : 'Nobody'} stands watch at night. ${M.length} people need ${need} guard${need > 1 ? 's' : ''}, and a builder and a medic help a lot.</p>`.replace('Only one guard', gd > 1 ? `Only ${gd} guards` : 'Only one guard').replace(/(guards) stands/, '$1 stand') : '';
+  return (g ? `<p>These are your friend's people. Only they can change jobs.</p>` : warn) + M.map((m, i) => row(ppPic(m), `${esc(m.name)}`, `<b style="font-size:14px">${esc(ppName(m))}</b>`, `<small>${ppLine(m) || `Health ${Math.ceil(m.hp)}/${m.max}`}</small>`, g ? '' : `<button class="btn" data-pp="${i}">Change</button>`)).join('');
+}
+function ppBind(B) { B.querySelectorAll('[data-pp]').forEach(b => b.onclick = () => ppOpen(G.members[+b.dataset.pp])); }
+const ppRow = (pic, name, d, extra, btn) => `<div class="rec"><div class="pic"><img src="${pic}" alt=""></div><div><b>${name}</b><small>${d}</small>${extra || ''}</div>${btn}</div>`;
+function ppOpen(m) {
+  if (G.visit) return;
+  if (!m || coopGuest()) return openPanel('People', () => ppHTML(ppRow), ppBind);
+  const idx = () => G.members.indexOf(m), done = () => { if (idx() < 0) { closeMenu(); return true; } return false; };
+  openPanel(m.name, () => {
+    const J = CRJ[m.role], best = ppBest(m), n = G.members.length, lv = m.lv || 1;
+    return `<div class="pphead"><div class="pic"><img src="${ppPic(m)}" alt=""></div><div><b>${esc(ppName(m))}</b><small>Level ${lv}, health ${Math.ceil(m.hp)}/${m.max}${best.length ? `. ${best.includes(m.role) ? 'Good at this job' : `Better as ${best.map(k => CRJ[k].n.toLowerCase()).join(' or ')}`} ★` : ''}<br>${ppLine(m)}</small></div><div class="side">${n > 1 ? '<button class="btn small" data-ppn="-1" aria-label="Person before">◀</button><button class="btn small" data-ppn="1" aria-label="Next person">▶</button><button class="btn small" data-ppb="list">Everyone</button>' : ''}<button class="btn small" data-ppb="away">Send away</button></div></div>
+      <div class="ppg ppjobs" role="group" aria-label="Job">${Object.keys(CRJ).map(k => `<button class="btn${k === m.role ? ' on' : ''}" data-ppr="${k}" aria-pressed="${k === m.role ? 'true' : 'false'}"><img src="${ppIc(CRJ[k].ic)}" alt=""><span>${CRJ[k].n}</span>${best.includes(k) ? '<i class="fav" aria-label="favourite">★</i>' : ''}</button>`).join('')}</div>
+      <div class="ppg pptasks" role="group" aria-label="Task">${J.tasks.map(t => { const w = ppWhy(t), on = t === ppTask(m); return `<button class="btn${on ? ' on' : ''}" data-ppt="${t[0]}" ${w && !on ? 'disabled' : ''}><span>${t[1]}<small>${w || t[2]}</small></span></button>`; }).join('')}</div>`; }, B => {
+    B.querySelectorAll('[data-ppr]').forEach(b => b.onclick = () => { if (done() || b.dataset.ppr === m.role) return; crSet(m, b.dataset.ppr); refreshPanel(); });
+    B.querySelectorAll('[data-ppt]').forEach(b => b.onclick = () => { if (done() || b.dataset.ppt === m.task) return; crSet(m, m.role, b.dataset.ppt); refreshPanel(); });
+    B.querySelectorAll('[data-ppn]').forEach(b => b.onclick = () => { if (done()) return; const n = G.members.length; ppOpen(G.members[(idx() + +b.dataset.ppn + n) % n]); });
+    const li = B.querySelector('[data-ppb="list"]'); if (li) li.onclick = () => ppOpen(); const aw = B.querySelector('[data-ppb="away"]');
+    aw.onclick = () => { if (done()) return; if (aw.dataset.sure) { ppAway(m); ppOpen(); } else { aw.dataset.sure = 1; aw.textContent = 'Really?'; } };
+  });
+}
+function ppAway(m) { const i = G.members.indexOf(m); if (i < 0) return; G.members.splice(i, 1); toast(`${m.name} packed their things and left`); hudUpdate(); autosave(); }
+XT.people = { open: i => ppOpen(i == null ? null : G.members[i]) };
+
+// ---- x_zu_meet.js ----
+// ================= strangers: now and then somebody runs up to you and wants something =================
+// You can help, say no, or attack them. They fight back. Some of them are not what they seem, and the line under the name is the hint.
+//
+// MEETS is a plain list: another file can MEETS.push({...}) more strangers. Fields:
+//   id      short unique key                    kind   what the task is (below)
+//   lv      0..6 how hard it is (pay and loot grow with it; a point is added every four days)
+//   day     first day it can happen (2)         ok()   optional extra condition
+//   role    text under the name                 nm / look   fixed name / look 0..9 (both optional)
+//   bad     '' or 'rob' or 'spy': what this stranger sometimes turns out to be. odds: how often (.3)
+//   ask     [text, ...] one is picked           yes, no    button labels       bye   what they say when you decline
+//   go      banner text when you accept         line   text of the tracking line (count and seconds are added for you)
+//   n       how many, or fn(day)                thing  the thing it is about, for the text
+//   trap    what a robber says when the trap closes      wait   what a waiting stranger says ('bring')
+//   end     { role, t, o: [[label, RES, ok?], ...] } the last talk. Without o there is one button that pays
+//   to      { nm, role, t, o } the person at the marked place (parcel, help)
+//   o       kind 'talk' only: [[label, RES, ok?], ...] straight away, no task
+//   Texts can use {n} {nm} {thing} {to}. Every text can be a function (m) => string.
+// Kinds: kill (types, boss, prop) clear a marked group · bring (items: { food: 4 }) · parcel (to) carry it there in time
+//   find (thing, guards) search a marked spot · hold (secs, types, every) keep them alive · hunt (n) wild animals · fish (n)
+//   race · dig walk to an X together · help (to, need: { bandage: 1 }, guards) · bait (secs) survive with a sack that smells
+//   light (n) candles at marked spots · duel a fair fight, nobody dies · talk no task, only choices
+// RES: { pay: 1 (times the coins), loot: 1 (rolls), up: 0 (added to lv), rep: 1, gain: {}, take: {}, say: 'a last page', foe: 1 (they attack), spy: 1,
+//        note: [days, title, role, text, gain] something that comes back later } or a function (m) => RES
+const MEETS = [];
+const MTLOOK = [['scav', 40, 1, 'machete'], ['builder', 200, 1, 'club'], ['farmer', 280, .8, 'machete'], ['guard', 120, 1, 'baxe'], ['medic', 90, .8, 'machete'], ['trader', 60, 1, 'machete'], ['scav', 160, 1.1, 'club'], ['guard', 300, .9, 'baxe'], ['farmer', 150, 1, 'club'], ['builder', 320, .9, 'baxe']];
+MTLOOK.forEach(([spr, h, s], i) => { const k = 'foe' + i; OUTFIT[k] = [spr, h, s]; ZT[k] = { hp: 10, spd: 40, dmg: 1, coin: 6 }; ZNAME[k] = 'armed strangers'; FXD[k] = 'rust'; if (typeof MOBLV !== 'undefined') MOBLV[k] = 2; });
+FXC.rust = '#c0504a';
+const MTCOL = '#8fffc1', MTTIMED = { hold: 1, race: 1, duel: 1, bait: 1, parcel: 1 }, MTDROPS = { hold: 1, race: 1, duel: 1, bait: 1 };
+var MT = { g: null };
+const mtFresh = () => ({ g: G, t: 24 + rand() * 18, w: null, r: null, foes: [], shots: [], grp: null, away: [], pf: 0, pfood: 0, lost: 0 });
+const mtD = () => (G.x.meetD = G.x.meetD || { d: 0, n: 0, seen: [], rv: [], done: 0, slain: 0, spared: 0 });
+const mtT = m => m ? MEETS.find(t => t.id === m.id) : null;
+const mtF = (t, m) => String(typeof t === 'function' ? t(m) : t || '').replace(/\{(\w+)\}/g, (a, k) => k === 'to' ? m.rn || 'them' : m[k] ?? a);
+const mtNear = (o, r) => !!o && !G.p.layer && !G.home && Math.hypot(o.x - G.p.x, o.y - G.p.y) < r;
+const mtQuiet = (r = 85) => !G.zs.some(z => !z.layer && z.hp > 0 && !z.mt?.beg && !z.wander && Math.hypot(z.x - G.p.x, z.y - G.p.y) < r);
+const mtFree = () => running && !paused && !talking && !G.build && !G.x.dead && !G.x.grab && !G.x.trial && !G.p.boat && !G.p.layer && !G.home;
+// a talk that opens by itself waits half a second before it takes a press, so that a swing cannot answer for you
+function mtSay(name, role, text, opts, look) { say(name, role, text, opts, MTLOOK[look]?.[0] || look || 'farmer'); const B = [...$('topts').querySelectorAll('button')]; B.forEach(b => b.disabled = true); setTimeout(() => { B.forEach(b => b.disabled = false); if (!$('talk').hidden && B[0]?.isConnected) B[0].focus({ preventScroll: true }); }, 450); }
+// ---- rewards ----
+function mtLoot(lv, n) { return n > 0 && typeof lootRoll === 'function' ? lootGive(lootRoll(Math.max(0, Math.min(10, lv)), n)) : ''; }
+function mtDrop(x, y, lv, n) { if (typeof lootDrop === 'function') lootDrop(x, y, 0, Math.max(0, Math.min(10, lv)), n); }
+const mtCoins = m => Math.round(8 + m.lv * 7 + G.day * 1.5);
+// "+48 coins, +5 coins" reads better as "+53 coins"
+function mtSum(t) { let c = 0, n = 0; const r = t.replace(/\+?(\d+) coins?(?=,|$)/g, (a, k) => { c += +k; return n++ ? '' : '@'; }); return n < 2 ? t : r.split(', ').filter(Boolean).join(', ').replace('@', `+${c} coins`); }
+function mtRes(m, R) {
+  const D = mtD(); if (typeof R === 'function') R = R(m); R = { pay: 1, loot: 1, up: 0, rep: 1, ...R };
+  if (R.foe) return mtFight(m, 0);
+  if (R.take) for (const k in R.take) G.res[k] = Math.max(0, G.res[k] - R.take[k]);
+  const got = []; if (R.pay > 0) got.push(gain({ coins: Math.max(1, Math.round(mtCoins(m) * R.pay)) })); if (R.gain) got.push(gain(R.gain)); const l = mtLoot(m.lv + R.up, R.loot); if (l) got.push(l);
+  if (R.rep) rep(R.rep); if (R.note) dueIn(R.note[0], 'mtNote', R.note.slice(1)); if (R.rep >= 0) { D.done++; gainXP(14 + m.lv * 6 + G.day); jingle(); }
+  if (R.spy || m.bad === 'spy' && m.k !== 'talk') { G.x.spied = G.day; const g = G; setTimeout(() => G === g && toast('There is white paint on your sleeve, where they touched it. The Choir may know your fence'), 5200); }
+  const txt = mtSum(got.filter(Boolean).join(', ')); mtClear(true); if (R.say) mtSay(m.nm, 'Before they go', `"${mtF(R.say, m)}"` + (txt ? ` (${txt})` : ''), [['Take care', () => autosave()]], m.lk); else if (txt) toast(`${m.nm}: ${txt}`); autosave();
+}
+DUE.mtNote = a => { if (!Array.isArray(a)) return; const g = a[3] ? gain(a[3]) : ''; tellSoon(a[0], a[1], [a[2] + (g ? ` (${g})` : '')], 'survivor'); };
+// ---- people on foot: they walk around what is in the way ----
+const mtOpen = (x, y, o) => tAt(x, y) >= 3 && !blockedSurface(x, y, o);
+function mtWalk(o, gx, gy, sp, dt, stop = 2) {
+  const dx = gx - o.x, dy = gy - o.y, d = Math.hypot(dx, dy); if (d <= stop) { o.moving = 0; o.stuck = 0; return d; } const s = Math.min(d, sp * dt), a0 = Math.atan2(dy, dx), side = o.side || (o.side = 1); let ok = false;
+  for (const t of [0, .5, 1, 1.5, 2.1, -.5, -1, -1.5, -2.1]) { const a = a0 + t * side, x = o.x + Math.cos(a) * s, y = o.y + Math.sin(a) * s, X = o.x + Math.cos(a) * 4, Y = o.y + Math.sin(a) * 4; if (mtOpen(x, y, o) && mtOpen(X, Y, o)) { if (t < 0) o.side = -side; o.x = x; o.y = y; ok = true; if (Math.abs(Math.cos(a)) > .2) o.face = Math.cos(a) > 0 ? 1 : -1; break; } }
+  o.moving = ok ? (o.moving || 0) + dt : 0; if (d < (o.best ?? 1e9) - 3) { o.best = d; o.stuck = 0; } else o.stuck = (o.stuck || 0) + dt; return d;
+}
+const mtPerson = (m, x, y, mode, o) => ({ name: m.nm, nm: m.nm, lk: m.lk, spr: 'foe' + m.lk, x, y, face: 1, hp: 10, max: 10, inv: 0, moving: 0, mode, layer: 0, ...o });
+function mtOffscreen(lo = 130, hi = 330) { const p = G.p, i = Math.max(0, isleAt(p.x, p.y)); for (let k = 0; k < 260; k++) { const a = rand() * 6.283, d = lo + rand() * (hi - lo), x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d; if (tAt(x, y) >= 4 && isleAt(x, y) === i && !vis(x, y, 4) && !blockedSurface(x, y, { x, y }) && lavaAt(x, y, 10) < 0) return [Math.round(x), Math.round(y)]; } return null; }
+// a marked place: the most open one of a few tries, so that nobody waits for you under a tree where you cannot see them
+const mtSpot = (lo, hi) => { const p = G.p, i = Math.max(0, isleAt(p.x, p.y)); let b = null, bn = 1e9; for (let k = 0; k < 9 && bn > 0; k++) { const s = landSpot(p.x, p.y, lo, hi, i); if (!s) break; let n = 0; nodeGrid.query(s[0] - 34, s[1] - 14, s[0] + 34, s[1] + 52, o => { if (o.hp > 0 && (/tree|palm/i.test(o.k) || o.y > s[1] && o.y < s[1] + 24)) n++; }); if (n < bn) { bn = n; b = s; } } return b || landSpot(p.x, p.y, 60, hi * 1.4, i); };
+const mtLeave = w => { if (w) { w.mode = 'go'; w.gt = 9; w.best = null; const a = Math.atan2(w.y - G.p.y, w.x - G.p.x); w.gx = w.x + Math.cos(a) * 420; w.gy = w.y + Math.sin(a) * 420; MT.away.push(w); } };
+// ---- who comes, and when ----
+const mtBusy = () => G.x.qst || dayBusy() || dayN().some(e => !e.st && (e.k === 'flare' || e.k === 'raid')) || TELLQ.length || (G.x.boss && G.x.boss.hp > 0);
+const mtCan = () => !G.visit && !coopGuest() && mtFree() && G.phase === 'day' && G.day >= 2 && G.x.toured && !G.x.meet && !mtBusy() && G.t < G.dayLen - 34 && tAt(G.p.x, G.p.y) >= 4 && isleAt(G.p.x, G.p.y) >= 0 && mtQuiet(120);
+const MTHINT = { ok: ['Out of breath', 'Mud up to the knees', 'One shoe', 'Has been crying, hides it well', 'Sleeves rolled up, hands shaking', 'Talks to you and watches the trees'],
+  rob: ['Looks at your bag more than at you', 'New boots, old story', 'Two sets of footprints behind them', 'One hand stays behind their back', 'Not out of breath at all'],
+  spy: ['Humming, and does not seem to notice', 'White paint along the jaw', 'Asks how many of you there are', 'Never once blinks at the sun', 'Smells of lamp oil'] };
+function mtMake(id) {
+  const D = mtD(), first = !D.seen.length; let L = MEETS.filter(t => G.day >= (t.day || 2) && (!t.ok || t.ok())); if (id) L = MEETS.filter(t => t.id === id); else { const f = L.filter(t => !D.seen.includes(t.id)); if (f.length) L = f; } const T = pickOne(L); if (!T) return null;
+  const used = MT.away.map(w => w.lk), m = { id: T.id, k: T.kind, nm: T.nm || freeName(), lk: T.look ?? pickOne(MTLOOK.map((_, i) => i).filter(i => !used.includes(i))), st: 'come', lv: Math.min(8, (T.lv || 0) + Math.max(0, (G.day - 2) / 4 | 0)), bad: '', dth: G.x.deaths || 0, got: 0 };
+  if (T.bad && !first && G.day > 2 && !(T.bad === 'spy' && choirOff()) && rand() < (T.odds ?? .3)) m.bad = T.bad;
+  m.n = typeof T.n === 'function' ? T.n(G.day) : T.n || 0; if (T.thing) m.thing = Array.isArray(T.thing) ? pickOne(T.thing) : T.thing; m.ai = rand() * (T.ask?.length || 1) | 0; m.hint = pickOne(MTHINT[m.bad || 'ok']); return m;
+}
+function mtSend(m, near) {
+  const at = near ? [G.p.x + 16, G.p.y + 4] : mtOffscreen(); if (!m || !at) return false; G.x.meet = m; MT.w = mtPerson(m, at[0], at[1], 'come', { t: 0 }); const D = mtD(); if (D.d !== G.day) { D.d = G.day; D.n = 0; } D.n++;
+  if (m.id !== 'feud') { D.seen.push(m.id); if (D.seen.length > Math.max(6, MEETS.length - 4)) D.seen.shift(); } if (!near) { toast(m.id === 'feud' ? 'Somebody is walking straight at you' : pickOne(['Somebody is running towards you', '"Hey! You there! Wait!"', 'Somebody is waving both arms at you'])); sfx(620, .12, 'triangle', .05, 140); } return true;
+}
+// ---- the first talk ----
+function mtAsk() {
+  const m = G.x.meet, T = mtT(m); if (!m) return; if (m.id === 'feud') return mtFeud(m); if (!T) return mtClear();
+  const o = []; if (T.kind === 'talk') for (const [l, R, ok] of T.o) { if (!ok || ok(m)) o.push([mtF(l, m), () => mtRes(m, R)]); } else if (T.kind === 'bring' && has(T.items)) o.push([`Here, take it (${costTxt(T.items)})`, () => { pay(T.items); mtDone(); }]); else o.push([mtF(T.yes || 'I\'ll help', m), mtAccept]);
+  o.push(['Attack them', () => mtFight(m, 1)], [mtF(T.no || 'Not today', m), () => { toast(`${m.nm}: "${mtF(T.bye || 'Fair enough. I would have asked me to go away too.', m)}"`); mtClear(true); }]);
+  mtSay(m.nm, [mtF(T.role, m), m.hint].filter(Boolean).join('. '), `"${mtF(T.ask[m.ai % T.ask.length], m)}"`, o, m.lk);
+}
+function mtAccept() {
+  const m = G.x.meet, T = mtT(m), p = G.p; if (!m) return; const K = MTK[T.kind]; m.st = 'task'; m.due = G.day + 1; m.x = Math.round(MT.w ? MT.w.x : p.x); m.y = Math.round(MT.w ? MT.w.y : p.y);
+  if (K.start && K.start(m, T) === false) { toast(`${m.nm}: "Actually, forget it. I don't know the way myself."`); return mtClear(true); }
+  if (!K.stay) { mtLeave(MT.w); MT.w = null; } if (T.kind !== 'duel') banner(mtF(T.go || T.line, m), mtF(K.tip, m)); sfx(520, .2, 'triangle', .05, 120); autosave();
+}
+// ---- the task is done: they come back to you, unless they are standing next to you already ----
+function mtDone() {
+  const m = G.x.meet, T = mtT(m); if (!m || !T) return; mtGrpOff(true); if (m.bad === 'rob') return mtAmbush(m);
+  if (T.kind === 'bring' || T.kind === 'parcel' || T.kind === 'help') return mtEnd();
+  m.st = 'back'; m.left = 0; jingle(); if (MT.w && mtNear(MT.w, 150)) { MT.w.mode = 'come'; MT.w.t = 0; MT.w.best = null; } else { MT.w = null; toast(`Done. ${m.nm} will come and find you`); } autosave();
+}
+function mtEnd() {
+  const m = G.x.meet, T = mtT(m); if (!m || !T) return mtClear(); const there = T.kind === 'parcel' || T.kind === 'help', E = there ? T.to : T.end || {};
+  const o = (E.o || [['Any time', {}]]).filter(q => !q[2] || q[2](m)).map(([l, R]) => [mtF(l, m), () => mtRes(m, R)]);
+  mtSay(there ? m.rn : m.nm, mtF(E.role || 'You did it', m), `"${mtF(E.t || 'I did not think that anybody would.', m)}"`, o, T.kind === 'help' && T.to.look == null ? 'hurt' : there ? m.rl : m.lk);
+}
+function mtFail(t) { const m = G.x.meet; if (!m) return; mtGrpOff(); toast(t || `${m.nm} has stopped waiting for you`); sfx(200, .5, 'sine', .05, -80); mtClear(true); autosave(); }
+function mtDropTask() { const m = G.x.meet; if (!m) return; mtGrpOff(); toast(`You let ${m.nm} down gently`); mtClear(true); autosave(); }
+function mtGrpOff(keep) { if (MT.grp && !keep) G.zs = G.zs.filter(z => !MT.grp.includes(z)); MT.grp = null; }
+function mtClear(leave) {
+  if (leave) { if (MT.w) mtLeave(MT.w); if (MT.r && !MT.r.sits) mtLeave(MT.r); else if (MT.r) { const r = MT.r; r.mode = 'go'; r.gt = 14; r.gx = r.x; r.gy = r.y; MT.away.push(r); } }
+  MT.w = MT.r = null; MT.foes = []; MT.shots = []; G.x.meet = null; MT.t = Math.max(MT.t, 38 + rand() * 45);
+}
+// ---- what each kind of task does ----
+function mtGroup(m, T, n, types) { const L = types || [dangerType('walker'), 'walker', dangerType('drowned')]; MT.grp = guardRing(m.to[0], m.to[1], Math.max(1, n), 24, L, true); if (T.boss && MT.grp[0] && !m.bossOff) { const b = MT.grp[0]; b.elite = 1; b.hp = b.max = b.hp * 4; b.dmg = Math.max(b.dmg, G.day > 6 ? 2 : 1); } return MT.grp; }
+// guards appear when you get close and go again when you wander off
+function mtGuards(m, T, n, dt) {
+  if (m.clear) return true; if (!MT.grp) { if (nearHumans(m.to[0], m.to[1], 165)) { mtGroup(m, T, n - (m.got || 0), T.types); if (!MT.grp.length) { MT.grp = null; m.clear = 1; return true; } } return false; }
+  const a = alive(MT.grp).length; m.got = Math.max(m.got || 0, n - a); if (T.boss && !(MT.grp[0].hp > 0)) m.bossOff = 1; if (!a) { MT.grp = null; m.clear = 1; autosave(); return true; } if (!nearHumans(m.to[0], m.to[1], 480)) mtGrpOff(); return false;
+}
+const mtWave = (types, x, y, k) => { for (let i = 0; i < k; i++) { const z = spawnNear(types ? pickOne(types) : dangerType(rand() < .6 ? 'walker' : 'drowned'), x, y, 105, false); if (z) z.pack = time; } };
+const mtGn = T => T.guards === 0 ? 0 : (T.guards || 2) + Math.min(4, G.day / 4 | 0);
+const MTK = {
+  kill: { tip: 'The green arrow leads there.', start: m => { m.to = mtSpot(170, 330); if (!m.n) m.n = 3; return !!m.to; }, tick: (m, T, dt) => { if (mtGuards(m, T, m.n, dt)) mtDone(); }, mark: m => m.to, prog: 1 },
+  bring: { stay: 1, tip: m => `They will wait here for you. Needs ${costTxt(mtT(m).items)}.`, start: () => { if (MT.w) MT.w.mode = 'stay'; }, tick: () => {}, mark: m => [m.x, m.y] },
+  parcel: { tip: 'The green arrow shows where. The clock is running.', start: (m, T) => { m.to = mtSpot(260, 460); if (!m.to) return false; m.rn = T.to.nm || freeName(); m.rl = T.to.look ?? (m.lk + 3) % MTLOOK.length; m.left = Math.round(Math.hypot(m.to[0] - G.p.x, m.to[1] - G.p.y) / 50 * 1.7 + 16); },
+    tick: (m, T, dt) => { mtOther(m, T); if ((m.left -= dt) <= 0) mtFail(`Too late. ${m.rn} is not waiting there any more`); }, mark: m => m.to },
+  find: { tip: 'Search the marked spot. You may not be alone there.', start: m => { m.to = mtSpot(170, 340); return !!m.to; }, tick: (m, T, dt) => { const n = mtGn(T); if (n) mtGuards(m, T, n, dt); else m.clear = 1; }, mark: m => m.to },
+  hold: { stay: 1, tip: 'Stay close. They are coming for both of you.', start: (m, T) => { m.left = T.secs || 30; if (!MT.w) return false; MT.w.mode = 'hold'; MT.w.hp = MT.w.max = 10 + G.day; MT.wv = 1.5; MT.lost = 0; },
+    tick: (m, T, dt) => { const w = MT.w; if (!w) return mtFail(); m.left -= dt; MT.wv -= dt; if (MT.wv <= 0 && m.left > 4) { MT.wv = T.every || 5; mtWave(T.types, w.x, w.y, 2 + Math.min(3, G.day / 5 | 0)); } if (Math.hypot(w.x - G.p.x, w.y - G.p.y) > 210 || G.p.layer || G.p.boat || G.home) { MT.lost += dt; if (MT.lost > 5) return mtFail(`${m.nm} looks round, and you are not there`); } else MT.lost = 0; if (m.left <= 0) mtDone(); }, mark: () => MT.w && [MT.w.x, MT.w.y] },
+  hunt: { tip: 'Any wild animal will do. They run when they see you.', start: m => { m.base = G.x.hunted || 0; const ks = ['hen', 'duck', 'rabbit', 'goat'].filter(k => RAN[k] && RAN[k].drop); let have = WILD.filter(a => a.mode === 'wild' && !RAN[a.k].mean && Math.hypot(a.x - G.p.x, a.y - G.p.y) < 420).length; for (let i = 0; have < m.n + 1 && i < 8; i++) { const s = mtSpot(130, 300); if (s) { WILD.push(beast(pickOne(ks), s[0], s[1], 'wild')); have++; } } },
+    tick: m => { m.got = (G.x.hunted || 0) - m.base; if (m.got >= m.n) mtDone(); }, mark: () => { const a = nearest(WILD, G.p.x, G.p.y, 900, o => [o.x, o.y], o => o.mode === 'wild' && !RAN[o.k].mean); return a && [a.x, a.y]; }, prog: 1 },
+  fish: { tip: 'Stand at the water with your rod and press act.', start: m => { m.got = 0; m.to = mtWater(); MT.pf = 0; }, tick: () => {}, mark: m => m.to, prog: 1 },
+  race: { stay: 1, tip: 'First to touch the flag wins.', start: m => { m.to = mtSpot(300, 440); if (!m.to || !MT.w) return false; m.left = 3; MT.w.mode = 'race'; MT.w.best = null; MT.go = 0; },
+    tick: (m, T, dt) => { const w = MT.w, p = G.p; if (!w) return mtFail(); if (!MT.go) { const a = Math.ceil(m.left); m.left -= dt; if (Math.ceil(m.left) !== a) { sfx(m.left <= 0 ? 880 : 440, .15, 'square', .05); if (m.left <= 0) { MT.go = 1; m.left = 0; toast('Go!'); } } return; }
+      const d = mtWalk(w, m.to[0], m.to[1], Math.min(48, 43 + G.day * .3), dt, 7); if (w.stuck > 3) { w.stuck = 0; w.best = null; w.side = -(w.side || 1); w.x += (m.to[0] - w.x) * .05; w.y += (m.to[1] - w.y) * .05; }
+      if (mtNear({ x: m.to[0], y: m.to[1] }, 11)) { if (Math.hypot(w.x - p.x, w.y - p.y) > 140) { const s = mtOffscreen(60, 260); if (s) { w.x = s[0]; w.y = s[1]; } } toast('You touch the flag first!'); return mtDone(); } if (d <= 8) mtFail(`${m.nm} touches the flag first. "Same time tomorrow?"`); }, mark: m => m.to },
+  dig: { stay: 1, tip: 'Walk there together. They will follow you.', start: m => { m.to = mtSpot(210, 380); if (!m.to) return false; if (MT.w) MT.w.mode = 'follow'; }, tick: m => { if (!MT.w) MT.w = mtPerson(m, G.p.x - 12, G.p.y, 'follow'); }, mark: m => m.to },
+  help: { tip: 'The green arrow leads to them.', start: (m, T) => { m.to = mtSpot(190, 340); if (!m.to) return false; m.rn = T.to.nm || freeName(); m.rl = T.to.look ?? (m.lk + 3) % MTLOOK.length; }, tick: (m, T, dt) => { mtOther(m, T); const n = mtGn(T); if (n) mtGuards(m, T, n, dt); else m.clear = 1; }, mark: m => m.to },
+  bait: { tip: 'Do not stop moving.', start: (m, T) => { m.left = T.secs || 40; MT.wv = 2; MT.lost = 0; }, tick: (m, T, dt) => { if (G.p.layer || G.p.boat || G.home) { if (!MT.lost) toast('The smell does not wait. Come back out'); MT.lost = 1; return; } MT.lost = 0; m.left -= dt; MT.wv -= dt; if (MT.wv <= 0 && m.left > 4) { MT.wv = T.every || 5; mtWave(T.types, G.p.x, G.p.y, 2 + Math.min(3, G.day / 5 | 0)); } if (m.left <= 0) mtDone(); }, mark: () => null },
+  light: { tip: 'Follow the green arrow from one to the next.', start: m => { m.pts = []; for (let i = 0; i < 14 && m.pts.length < (m.n || 3); i++) { const s = mtSpot(110, 300); if (s && m.pts.every(q => Math.hypot(q[0] - s[0], q[1] - s[1]) > 80)) m.pts.push([s[0], s[1], 0]); } m.n = m.pts.length; return m.n > 1; }, tick: m => { m.got = m.pts.filter(q => q[2]).length; if (m.got >= m.n) mtDone(); }, mark: m => { const q = nearest(m.pts.filter(q => !q[2]), G.p.x, G.p.y, 9999, o => [o[0], o[1]]); return q && [q[0], q[1]]; }, prog: 1 },
+  duel: { stay: 1, tip: '', start: m => { m.duel = 1; mtFight(m, 0); }, tick: () => {}, mark: () => null },
+  talk: { tip: '', tick: () => {}, mark: () => null },
+};
+function mtWater() { const p = G.p; for (let d = 20; d < 900; d += 12) for (let k = 0; k < 20; k++) { const a = k / 20 * 6.283, x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d; if (tAt(x, y) <= 1) return [Math.round(x - Math.cos(a) * 8), Math.round(y - Math.sin(a) * 8)]; } return null; }
+function mtOther(m, T) { if (!MT.r && nearHumans(m.to[0], m.to[1], 320)) MT.r = mtPerson(m, m.to[0], m.to[1], 'wait', { name: m.rn, nm: m.rn, lk: m.rl, spr: T.kind === 'help' && T.to.look == null ? 'hurt' : 'foe' + m.rl, sits: T.kind === 'help' }); }
+// ---- every frame ----
+function meetTick(dt) {
+  if (!G || !G.x) return; if (MT.g !== G) { MT = mtFresh(); const m = G.x.meet; if (m && (m.st === 'come' || m.st === 'foe' || m.st === 'task' && MTDROPS[m.k] || !mtT(m))) G.x.meet = null; }
+  if (G.visit || coopGuest() || !running) return; for (const w of MT.away) { w.gt -= dt; if (!w.sits) mtWalk(w, w.gx, w.gy, 50, dt); } MT.away = MT.away.filter(w => w.gt > 0 && (w.sits || vis(w.x, w.y, 30)));
+  mtShots(dt); const m = G.x.meet, p = G.p, T = mtT(m); if (!m) return mtClock(dt);
+  if (!T && m.id !== 'feud') return mtClear(); if ((G.x.deaths || 0) !== m.dth && (m.st === 'foe' || m.st === 'task' && MTTIMED[m.k])) { if (m.st === 'foe') { G.zs = G.zs.filter(z => !z.mt); toast(m.duel ? `${m.nm} helped to carry you home` : 'They went through your pockets and left'); return mtClear(); } return mtFail(); } m.dth = G.x.deaths || 0;
+  if (m.st === 'foe') return mtFoeTick(m, dt);
+  if (m.st === 'come' || m.st === 'back') return mtCome(m, dt);
+  if (G.phase !== 'day' && G.day >= m.due) return mtFail();
+  if (T.kind === 'bring' && !MT.w && mtNear(m, 330)) MT.w = mtPerson(m, m.x, m.y, 'stay'); const w = MT.w; if (w) { w.inv = Math.max(0, w.inv - dt); mtStand(w, dt); }
+  if (T.kind === 'fish') { const hit = MT.pf > 0 && p.fish <= 0 && G.res.food > MT.pfood; MT.pf = p.fish; MT.pfood = G.res.food; if (hit) { m.got++; if (m.got >= m.n) return mtDone(); toast(`${m.got} of ${m.n} fish for ${m.nm}`); } }
+  MTK[T.kind].tick(m, T, dt);
+}
+function mtClock(dt) {
+  if (!mtCan()) return; const D = mtD(), today = D.d === G.day ? D.n : 0, rv = D.rv[0]; MT.t -= dt; if (MT.t > 0) return; MT.t = 40 + rand() * 45;
+  if (rv && G.day >= rv.d) { if (mtSend({ id: 'feud', k: 'feud', nm: freeName(), who: rv.nm, lk: rv.lk, st: 'come', lv: Math.min(8, 2 + (G.day / 4 | 0)), bad: '', n: Math.min(3, 2 + (G.day / 9 | 0)), dth: G.x.deaths || 0, hint: '' })) D.rv.shift(); return; }
+  if (today >= 2 || today === 1 && rand() < .35) return; mtSend(mtMake());
+}
+function mtCome(m, dt) {
+  const p = G.p; if (G.phase !== 'day') { if (m.st === 'come') mtClear(true); else MT.w = null; return; } if (!MT.w) { if (!mtFree() || !mtQuiet(110)) return; const s = mtOffscreen(); if (!s) return; MT.w = mtPerson(m, s[0], s[1], 'come', { t: 0 }); }
+  const w = MT.w; w.t = (w.t || 0) + dt; if (p.layer || p.boat || G.home) { if (m.st === 'back') { if (w.t > 20) MT.w = null; } else if (w.t > 30) mtClear(true); return; }
+  const d = mtWalk(w, p.x, p.y, p.ride ? 80 : 58, dt, 15); if (d > 420) { const s = mtOffscreen(); if (s) { w.x = s[0]; w.y = s[1]; w.best = null; } }
+  if (w.stuck > 2.2 && d > 26) { w.stuck = 0; w.best = null; w.hops = (w.hops || 0) + 1; const s = w.hops > 2 ? landSpot(p.x, p.y, 18, 60, Math.max(0, isleAt(p.x, p.y))) : mtOffscreen(); if (s) { w.x = s[0]; w.y = s[1]; } } // walled in: try another way round
+  if ((d < 17 || w.stuck > 2.2 && d < 30) && mtFree() && mtQuiet()) { w.face = p.x > w.x ? 1 : -1; m.st === 'come' ? mtAsk() : mtEnd(); }
+}
+function mtStand(w, dt) {
+  const p = G.p; if (w.mode === 'stay') { w.moving = 0; if (mtNear(w, 70)) w.face = p.x > w.x ? 1 : -1; return; }
+  if (w.mode === 'hold') { const z = nearest(G.zs, w.x, w.y, 60, o => [o.x, o.y], o => !o.layer && o.hp > 0); w.cd = Math.max(0, (w.cd || 0) - dt); w.sw = Math.max(0, (w.sw || 0) - dt); if (z) { w.face = z.x > w.x ? 1 : -1; const e = Math.hypot(z.x - w.x, z.y - w.y) || 1; w.fx = (z.x - w.x) / e; w.fy = (z.y - w.y) / e; if (e < 15 && w.cd <= 0) { w.cd = .95; w.sw = .22; hurtZombie(z, 1 + (G.day / 6 | 0), z.x - w.x, z.y - w.y, 5); G.zs = G.zs.filter(q => q.hp > 0); } } w.moving = 0; return; }
+  if (w.mode === 'follow') { if (p.boat || p.layer || G.home) return; const d = mtWalk(w, p.x - p.fx * 14, p.y - p.fy * 10, Math.hypot(p.x - w.x, p.y - w.y) > 50 ? 66 : 48, dt, 5); if (d > 240 || w.stuck > 3 && d > 40) { w.x = p.x - p.fx * 12; w.y = p.y - p.fy * 9; w.best = null; w.stuck = 0; } if (d < 60) w.best = null; }
+}
+// people the dead can go for: whoever is standing next to you
+const meetHumans = a => { const w = MT.w; if (MT.g === G && w && G.x.meet?.st === 'task' && (w.mode === 'hold' || w.mode === 'follow') && w.hp > 0) a.push(w); };
+function meetLost(o) { if (!o || o !== MT.w && o !== MT.r) return false; burst(o.x, o.y - 6, '#c0392b', 12, 30); G.x.lost = (G.x.lost || 0) + 1; mtGrpOff(true); toast(`${o.name} is gone. You were close`); mtClear(); autosave(); return true; }
+// ---- the action button ----
+function meetContext() {
+  const m = G.x.meet, p = G.p; if (!m || MT.g !== G || p.layer || p.boat || coopGuest()) return null; const w = MT.w, T = mtT(m);
+  if (m.st === 'foe') { const z = MT.foes.find(z => z.mt?.beg && Math.hypot(z.x - p.x, z.y - p.y) < 26); return z ? { t: `Decide about ${m.nm}`, fn: () => mtBeg(z) } : null; }
+  if ((m.st === 'come' || m.st === 'back') && w && mtNear(w, 22)) return { t: `Talk to ${m.nm}`, fn: () => m.st === 'come' ? mtAsk() : mtEnd() };
+  if (m.st !== 'task' || !T) return null; const at = m.to ? Math.hypot(m.to[0] - p.x, m.to[1] - p.y) : 1e9;
+  if (T.kind === 'bring' && w && mtNear(w, 18)) return { t: has(T.items) ? `Give ${m.nm} ${costTxt(T.items)}` : `Talk to ${m.nm}`, fn: () => mtWaiting(m, T) };
+  if (T.kind === 'find' && at < 16) return m.clear ? { t: `Look for the ${m.thing}`, fn: () => { if (m.bad !== 'rob') toast(`You found the ${m.thing}`); burst(m.to[0], m.to[1], '#ffd24a', 12, 30); mtDone(); } } : null;
+  if (T.kind === 'dig' && at < 17) return { t: 'Dig here', fn: () => { burst(m.to[0], m.to[1], '#8a4e2b', 18, 34); sfx(180, .3, 'square', .05, -60); mtDone(); } };
+  if (T.kind === 'parcel' && at < 20) return { t: `Talk to ${m.rn}`, fn: () => mtDone() };
+  if (T.kind === 'help' && at < 20 && m.clear) return m.bad === 'rob' || !T.need || has(T.need) ? { t: `Talk to ${m.rn}`, fn: () => mtDone() } : { t: `${m.rn} needs ${costTxt(T.need)}`, fn: () => toast(`Bring ${costTxt(T.need)}`) };
+  if (T.kind === 'light') { const q = m.pts.find(q => !q[2] && Math.hypot(q[0] - p.x, q[1] - p.y) < 16); if (q) return { t: 'Light the candle', fn: () => { q[2] = 1; sfx(700, .25, 'sine', .05, 200); burst(q[0], q[1] - 6, '#ffd24a', 8, 18); mtWave(T.types, q[0], q[1], 1 + Math.min(2, G.day / 6 | 0)); autosave(); } }; }
+  return null;
+}
+function mtWaiting(m, T) { if (has(T.items)) { pay(T.items); return mtDone(); } mtSay(m.nm, 'Still waiting', `"${mtF(T.wait || 'Any luck? I can wait. I am good at it by now.', m)}"`, [['I can\'t do it, sorry', mtDropTask], ['Attack them', () => mtFight(m, 1)], ['I\'m working on it', null]], m.lk); }
+// ---- the tracking line, the job board and the arrow ----
+function meetLine() {
+  const m = G.x.meet, T = mtT(m); if (!m || coopGuest() || G.visit) return ''; if (m.st === 'foe') { const l = MT.foes.find(z => z.mt?.lead); return m.duel ? `Fair fight with ${m.nm}` : l?.mt.beg ? `${m.nm} gives up` : l?.mt.flee ? `${m.nm} runs` : `${m.nm} is fighting you`; } if (m.st === 'back') return `${m.nm} is on the way to you`; if (m.st !== 'task' || !T) return '';
+  const K = MTK[T.kind], s = m.left > 0 ? ` · ${Math.ceil(m.left)}s` : ''; return mtF(T.line, m) + (T.kind === 'bring' ? ` (${Object.entries(T.items).map(([k, n]) => `${Math.min(n, G.res[k] || 0)}/${n}`).join(', ')})` : K.prog && m.n ? ` ${Math.min(m.got || 0, m.n)}/${m.n}` : '') + s;
+}
+const meetRow = () => { const m = G.x.meet; return m && (m.st === 'task' || m.st === 'back') && !coopGuest() ? `<div class="rec"><div class="pic"><img src="${url(S.x_board)}" alt=""></div><div><b>${esc(meetLine())}</b><small>You promised ${esc(m.nm)}. Follow the green arrow${m.left > 0 ? '' : '. They wait until tomorrow evening'}</small></div>${m.st === 'task' ? '<button class="btn small" data-md="1">Give up</button>' : ''}</div>` : ''; };
+const meetBind = B => { const b = B.querySelector('[data-md]'); if (b) b.onclick = () => { mtDropTask(); refreshPanel(); }; };
+function meetMark() { const m = G.x.meet; if (!m || MT.g !== G) return null; if (m.st === 'task') return MTK[mtT(m)?.kind]?.mark(m) || null; if (m.st === 'foe') { const z = MT.foes.find(z => z.mt?.lead) || MT.foes[0]; return z ? [z.x, z.y] : null; } return MT.w ? [MT.w.x, MT.w.y] : null; }
+// the arrow at the edge of the screen, but never behind the hotbar and what stands on top of it
+let MTBAR = null, MTBART = 0;
+function mtBar() { const n = performance.now(); if (MTBAR && n - MTBART < 600) return MTBAR; MTBART = n; const f = cv.getBoundingClientRect(), L = ['hot', 'wpn', 'act'].map(i => $(i)).filter(e => e && !e.hidden).map(e => e.getBoundingClientRect()).filter(r => r.width && r.top - f.top > f.height * .6); return MTBAR = L.length ? { l: Math.min(...L.map(r => r.left)) - f.left, r: Math.max(...L.map(r => r.right)) - f.left, t: Math.min(...L.map(r => r.top)) - f.top } : { l: 0, r: 0, t: 1e9 }; }
+function mtArrow(x, y, col) {
+  if (!camActive()) return edgeArrow(x, y, col, true);
+  const B = mtBar(), M = 14 * SC, w = CAM.fw, h = CAM.fh, [px, py] = camW2S(x, y), under = (sx, sy) => sx > B.l - M && sx < B.r + M && sy > B.t - M * .7;
+  let a = Math.atan2(y - G.p.y, x - G.p.x); const ux = Math.cos(a), uy = Math.sin(a), [qx, qy] = camW2S(G.p.x, G.p.y - 6), on = px > M && px < w - M && py > M * 1.7 && py < h - M; if (on && !under(px, py)) return edgeArrow(x, y, col, true);
+  let k = on ? Math.hypot(px - qx, py - qy) : Math.min((ux > 0 ? w - M - qx : qx - M) / Math.abs(ux || 1e-6), (uy > 0 ? h - M - qy : qy - M) / Math.abs(uy || 1e-6)); if (!under(qx + ux * k, qy + uy * k)) return edgeArrow(x, y, col, true);
+  const [ex, ey] = camS2W(qx + ux * k, B.t - M * .8); arrowAt(ex, ey, a, col); drawNum(Math.round(Math.hypot(x - G.p.x, y - G.p.y) / 8), ex - ux * 12, ey - uy * 12 - 3, col);
+}
+function meetTop() { if (G.p.layer || G.build || coopGuest()) return; const q = meetMark(), m = G.x.meet; if (!q) return; const d = Math.hypot(q[0] - G.p.x, q[1] - G.p.y); if (m.st === 'task' ? d > 34 : !vis(q[0], q[1], 0)) mtArrow(q[0], q[1] - 12, m.st === 'foe' ? '#ff5a4a' : MTCOL); }
+function meetMini(g) { const m = G.x.meet; if (!m || coopGuest()) return; const L = m.st === 'task' && m.pts ? m.pts.filter(q => !q[2]) : [meetMark()]; for (const q of L) { if (!q) continue; const x = q[0] / MMS | 0, y = q[1] / MMS | 0; g.fillStyle = '#1a1224'; g.fillRect(x - 2, y - 2, 5, 5); g.fillStyle = Math.floor(time * 3) % 2 ? (m.st === 'foe' ? '#ff5a4a' : MTCOL) : '#ffffff'; g.fillRect(x - 1, y - 1, 3, 3); } }
+const meetSend = (P, o) => { if (MT.g !== G) return; for (const w of [MT.w, MT.r, ...MT.away]) if (w) P.push([w, w.spr === 'hurt' ? 'hurt' : MTLOOK[w.lk][0]]); const q = G.x.meet && meetMark(); if (q && !G.x.qst) o.k = [Math.round(q[0]), Math.round(q[1])]; };
+// ================= the fight =================
+// They circle, sidestep your swings, show where they will lunge or throw, and get faster when they are hurt. Close to the end they give up, and you decide.
+function mtFoe(m, x, y, o) {
+  const lk = o.lk ?? m.lk; tintCast('foe' + lk, ...OUTFIT['foe' + lk]); const z = addZombie('foe' + lk, x, y, false, 0, false), D = G.day, big = o.lead ? 1 : .62; let hp = Math.round((9 + D * 1.5 + m.lv * 1.5) * big); z.max = hp; z.kbm = .7; z.dmg = 1 + (D >= 10 ? 1 : 0); z.pack = time;
+  const q = z.mt = { st: 'circ', t: .7 + rand() * .5, dir: rand() < .5 ? 1 : -1, dt: 1, step: 0, mad: 0, beg: 0, lk, kit: MTLOOK[lk][3], ...o }, low = Math.max(2, Math.round(hp * .3));
+  Object.defineProperty(z, 'hp', { enumerable: true, configurable: true, get: () => hp, set: v => { if (q.fin || v > hp) { hp = v; return; } if (q.beg || q.flee) return; if (v <= low && !q.done) { q.done = 1; if (q.lead) { hp = low; q.beg = 1; q.t = 0; return mtYield(z); } if (rand() < .5) { hp = low; return mtRun(z); } } hp = v; if (!q.mad && hp > 0 && hp < z.max * .6) mtMad(z); } });
+  MT.foes.push(z); return z;
+}
+const MTYELL = ['Right. If that is how it is!', 'That hurt. My turn!', 'You picked the wrong person!', 'I have fought worse than you before breakfast!'];
+function mtMad(z) { z.mt.mad = 1; burst(z.x, z.y - 14, '#e5484d', 8, 26); sfx(130, .3, 'sawtooth', .05, 60); if (z.mt.lead) toast(`${z.mt.nm}: "${pickOne(MTYELL)}"`); }
+function mtFight(m, mine) {
+  const p = G.p, w = MT.w || MT.r || { x: p.x + 20, y: p.y }; if (!MT.w && MT.r) { m.nm = m.rn; m.lk = m.rl; } m.st = 'foe'; m.left = 0; m.dth = G.x.deaths || 0; MT.lost = 0; mtGrpOff(true); MT.foes = []; m.inno = mine && !m.bad && !m.duel ? 1 : 0; const z = mtFoe(m, w.x, w.y, { lead: 1, nm: m.nm }); z.kx = (w.x - p.x) * .5; z.ky = (w.y - p.y) * .5; MT.w = MT.r = null;
+  if (m.inno) rep(-1); if (!m.duel) { const t = m.bad === 'rob' ? ['Two knives', `Honest people do not carry two. ${m.nm} smiles at you.`] : m.bad === 'spy' ? ['The face comes off', 'There is another one under it, white and smooth.'] : [`${m.nm} fights back`, 'Step aside when you see the red mark.']; banner(...t); if (m.bad === 'spy') choirHum(); } else banner('A fair fight', `${m.nm} raises both fists. Step aside when you see the red mark.`); sfx(140, .4, 'sawtooth', .06, -30);
+}
+function mtAmbush(m) { // it was a trap all along
+  const p = G.p, T = mtT(m), n = G.day >= 8 ? 2 : 1, purse = Math.min(G.coins, 15 + G.day * 2), near = () => { for (let k = 0; k < 60; k++) { const t = rand() * 6.283, d = 40 + rand() * 36, x = p.x + Math.cos(t) * d, y = p.y + Math.sin(t) * d; if (mtOpen(x, y, { x, y })) return [x, y]; } return [p.x + 20, p.y]; };
+  if (!MT.w || !mtNear(MT.w, 120)) { MT.w = null; MT.r = null; MT.w = mtPerson(m, ...near(), 'stay'); }
+  mtSay(m.nm, 'Not alone', `"${mtF(T.trap || 'There is no {thing}. There never was. Put the bag down and nobody gets hurt.', m)}"`, [['Come and take it', () => { mtFight(m, 0); for (let i = 0; i < n; i++) mtFoe(m, ...near(), { lk: (m.lk + 4 + i * 3) % MTLOOK.length, nm: 'The other one' }); }], [`Drop your purse (${purse} coins)`, () => { G.coins -= purse; toast('They are gone before the coins stop rolling'); mtClear(true); autosave(); }]], m.lk);
+}
+function mtFoeTick(m, dt) {
+  const p = G.p; MT.foes = MT.foes.filter(z => z.hp > 0 && G.zs.includes(z)); if (!MT.foes.length) { mtClear(); return autosave(); } const lead = MT.foes.find(z => z.mt.lead);
+  if (p.layer || p.boat || G.home || !MT.foes.some(z => nearHumans(z.x, z.y, 330))) { MT.lost += dt; if (MT.lost > 9) { G.zs = G.zs.filter(z => !z.mt); toast(m.duel ? `${m.nm}: "I will count that as a win"` : `${m.nm} has lost your trail`); mtClear(); return autosave(); } } else MT.lost = 0;
+  if (lead && lead.mt.beg) { const q = lead.mt; q.t += dt; if (q.t > .9 && !q.shown && mtFree() && mtNear(lead, 120) && !G.zs.some(z => !z.layer && z.hp > 0 && !z.wander && !z.mt && Math.hypot(z.x - p.x, z.y - p.y) < 60)) { q.shown = 1; mtBeg(lead); } else if (q.t > 25) { toast(`${m.nm} crawls away while you look elsewhere`); mtRun(lead); } }
+}
+function mtYield(z) { for (const o of MT.foes) if (o !== z && o.hp > 0) mtRun(o); MT.shots = []; z.kx = z.ky = 0; sfx(300, .4, 'triangle', .05, -140); toast(`${z.mt.nm} drops to one knee`); }
+function mtRun(z) { const q = z.mt; if (q.flee) return; q.flee = 1; q.beg = 0; q.t = 0; if (!q.lead) { mtDrop(z.x, z.y, 0, 1); toast(`${q.nm} runs for it`); } }
+function mtBeg(z) {
+  const m = G.x.meet, q = z.mt, D = mtD(); if (!m || talking) return; const go = () => mtRun(z);
+  if (m.duel) { G.zs = G.zs.filter(o => o !== z); MT.foes = []; MT.w = mtPerson(m, z.x, z.y, 'stay'); m.duel = 0; m.st = 'back'; return mtEnd(); }
+  const t = m.bad === 'spy' ? 'You can stop. She said that you would be angry. She says that everybody is, at first.' : m.bad === 'rob' ? 'All right, all right! It is only business. I have a system. Had a system.' : m.id === 'feud' ? `${m.who} would have hated this. All of it. Please.` : pickOne(['Please. I only wanted help.', 'Enough. Please. Whatever I did, I am sorry.', 'Why? What did I do?']);
+  mtSay(m.nm, 'On one knee, hands open', `"${t}"`, [
+    ['Leave what you carry and go', () => { D.spared++; const g = gain({ coins: 6 + m.lv * 3 }), l = mtLoot(m.lv - 1 + (m.bad ? 1 : 0), 1); if (m.inno) rep(-1); toast([g, l].filter(Boolean).join(', ')); go(); }],
+    ['Finish it', () => { q.beg = 0; q.fin = 1; hurtZombie(z, 9999, z.x - G.p.x, z.y - G.p.y, 4); G.zs = G.zs.filter(o => o.hp > 0); }],
+    ['Get up. Go home', () => { D.spared++; if (m.bad || m.id === 'feud') rep(1); if (m.inno) dueIn(2, 'mtNote', ['A note under a stone', `Signed: ${m.nm}`, '"I tell everybody what you did. Then I tell them what you did not do. They always ask about the second part."', 0]); else if (rand() < .6) dueIn(2, 'mtNote', [`${m.nm}, at the gate`, 'Keeps both hands where you can see them', '"I put it down. The other life. Somebody has to be first." They leave this on the post and go.', { coins: 18 + G.day }]); toast(`${m.nm} looks back once, then runs`); go(); }]], m.lk);
+}
+// somebody died: what it means depends on who they were
+function meetKill(z) {
+  const q = z.mt; if (!q) return; const m = G.x.meet, D = mtD(); burst(z.x, z.y - 6, '#c0504a', 18, 34); if (!m || !q.lead) { mtDrop(z.x, z.y, (m?.lv || 1) - 1, 1); return; }
+  for (const o of MT.foes) if (o !== z && o.hp > 0) mtRun(o);
+  if (m.inno) { rep(-2); D.slain++; D.rv.push({ d: G.day + 1, nm: m.nm, lk: (m.lk + 5) % MTLOOK.length }); mtDrop(z.x, z.y, m.lv - 1, 2); banner(`${m.nm} is dead`, 'Nobody made you do it. Somebody will come asking.'); mtCamp(); }
+  else { if (m.bad) rep(1); mtDrop(z.x, z.y, m.lv + 1, 3); banner(m.bad === 'spy' ? 'One mask fewer' : m.bad === 'rob' ? 'Good eye' : 'It is over', m.bad === 'spy' ? 'In the coat: a drawing of your fence, with every post counted.' : m.bad === 'rob' ? 'There are three other purses in the bag, and none of them match.' : `Nobody else is going to come for ${m.who || m.nm}.`); }
+}
+function mtCamp() { for (const c of G.members) if (PPL[c.cid]) pOf(c.cid).b -= 1; const g = G, c = pickOne(G.members); if (c) setTimeout(() => G === g && toast(`${c.name}: "${pickOne(['They asked for help. I saw it. I was at the fence.', 'I am going to pretend that I did not see that. I am bad at pretending.', 'That could have been any of us, the day we met you.', 'We heard. Nobody is hungry tonight.'])}"`), 6500); }
+// a day later somebody comes for the one you killed
+function mtFeud(m) {
+  const c = 30 + G.day * 4, fight = () => { mtFight(m, 0); for (let i = 1; i < m.n; i++) { const s = mtOffscreen(100, 260) || [G.p.x + 40, G.p.y]; mtFoe(m, s[0], s[1], { lk: (m.lk + 3 * i) % MTLOOK.length, nm: 'The other one' }); } banner(`For ${m.who}`, `${m.n === 2 ? 'Two' : 'Three'} of them. They have not slept either.`); };
+  mtSay(m.nm, `Came here because of ${m.who}`, `"You are the one with the fence. ${m.who} was going to ask you for help. That is what the note said. So tell me how it went."`, [...(G.coins >= c ? [[`It was wrong. Take this (${c} coins)`, () => { G.coins -= c; rep(1); toast(`${m.nm} takes it without counting. "It isn't enough. It's something."`); mtClear(true); autosave(); }]] : []), ['It went quickly', fight], ['I am sorry', () => { if (rand() < .5) { toast(`${m.nm} looks at you for a long time, and goes home`); mtClear(true); autosave(); } else fight(); }]], m.lk);
+}
+// ---- how they move ----
+function mtSlide(z, vx, vy) { let ok = 0; if (mtOpen(z.x + vx, z.y, z)) { z.x += vx; ok = 1; } if (mtOpen(z.x, z.y + vy, z)) { z.y += vy; ok = 1; } return ok; }
+function mtHurt(z, t) { if (t === G.p) { if (G.p.inv > 0) return; hurtPlayer(z.dmg, z); if (G.relics.thorns) hurtZombie(z, 2, z.x - t.x, z.y - t.y, 5); } else if (t.remote) coopBite(z); else if (!(t.inv > 0)) { t.hp -= z.dmg; t.inv = 1; if (t.hp <= 0) humanLost(t); } }
+const mtLine = (a, b) => { const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 7); for (let i = 1; i < n; i++) if (wallAt(a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n, false, 0)) return false; return true; };
+function meetAI(z, dt, humans) {
+  const q = z.mt, p = G.p; if (!q || z.layer) return false; const kx = z.kx * Math.min(1, dt * 10), ky = z.ky * Math.min(1, dt * 10); z.kx -= kx; z.ky -= ky; mtSlide(z, kx, ky); q.sw = Math.max(0, (q.sw || 0) - dt);
+  if (q.beg) { z.moving = 0; return true; }
+  if (q.flee) { q.t += dt; const a = Math.atan2(z.y - p.y, z.x - p.x); mtWalk(z, z.x + Math.cos(a) * 200, z.y + Math.sin(a) * 200, 66, dt); z.best = null; if (q.t > 8 || q.t > 1 && !vis(z.x, z.y, 14)) G.zs = G.zs.filter(o => o !== z); return true; }
+  if (z.stun > 0) { q.st = 'circ'; q.t = Math.max(q.t, .5); return false; }
+  let t = null, d = 300; for (const h of humans) { if (h.scare || h.an || (h === p ? p.layer || (p.boat ? 1 : 0) : h.layer || 0) !== 0) continue; const e = Math.hypot(h.x - z.x, h.y - z.y) * (h === p ? .75 : 1); if (e < d) { d = e; t = h; } } if (!t) { z.moving = 0; return true; }
+  const dx = t.x - z.x, dy = t.y - z.y, D = Math.hypot(dx, dy) || 1, mad = q.mad, sl = (z.slowF || 1) * (z.numb > 0 ? .55 : 1), sp = (mad ? 50 : 41) * sl; q.dt -= dt; q.t -= dt; q.dg = Math.max(0, (q.dg || 0) - dt); z.face = dx > 0 ? 1 : -1; q.fx = dx / D; q.fy = dy / D;
+  if (q.step > 0) { q.step -= dt; mtSlide(z, q.sx * 150 * dt, q.sy * 150 * dt); return true; }
+  if (q.st === 'wind') { if (q.t <= 0) { if (q.how === 'throw') { MT.shots.push({ x: z.x, y: z.y - 7, vx: q.ax * 125, vy: q.ay * 125, t: 0, z, k: q.kit === 'club' ? 0 : 1 }); q.sw = .2; sfx(420, .1, 'square', .04, -160); q.st = 'circ'; q.t = mad ? .9 + rand() * .5 : 1.5 + rand() * .7; } else { q.st = 'lunge'; q.t = .3; q.hit = 0; q.sw = .3; sfx(260, .12, 'sawtooth', .05, 160); } } return true; }
+  if (q.st === 'lunge') { const s = 165 * dt; if (!mtSlide(z, q.ax * s, q.ay * s)) q.t = 0; if (!q.hit) for (const h of humans) { if (h.an || h.scare || (h === p ? p.layer : h.layer || 0)) continue; if (Math.hypot(h.x - z.x, h.y - z.y) < 10) { q.hit = 1; mtHurt(z, h); q.t = 0; z.kx = -q.ax * 14; z.ky = -q.ay * 14; break; } } if (q.t <= 0) { q.st = 'rest'; q.t = q.hit ? .35 : mad ? .55 : .8; } return true; }
+  if (q.st === 'rest') { if (q.t <= 0) { q.st = 'circ'; q.t = mad ? .7 + rand() * .5 : 1.2 + rand() * .7; } z.moving = 0; return true; } // out of breath after a miss: your chance
+  // sidestep a swing or a shot they can see coming
+  if (q.dg <= 0 && t === p) { const swing = p.atk > .1 && D < 34 && (p.fx * -dx + p.fy * -dy) / D > .3, shot = G.shots.some(s => Math.hypot(s.x - z.x, s.y - z.y) < 42); if (swing || shot) { q.dg = mad ? 1.1 : 1.6; if (rand() < (mad ? .6 : .45)) { const s = rand() < .5 ? 1 : -1; q.sx = -dy / D * s - dx / D * .4; q.sy = dx / D * s - dy / D * .4; q.step = .17; burst(z.x, z.y, '#e8e2cc', 4, 14); return true; } } }
+  if (q.dt <= 0) { q.dt = 1 + rand() * 1.6; if (rand() < .55) q.dir *= -1; }
+  const k = Math.max(-1, Math.min(1, (D - 34) / 14)), a = Math.atan2(dy, dx), e = q.dir * (1 - Math.abs(k) * .6), ux = Math.cos(a) * k - Math.sin(a) * e, uy = Math.sin(a) * k + Math.cos(a) * e, n = Math.hypot(ux, uy) || 1;
+  if (D > 75) { mtWalk(z, t.x, t.y, sp * 1.15, dt); z.best = null; } else if (!mtSlide(z, ux / n * sp * dt, uy / n * sp * dt)) q.dir *= -1; z.face = dx > 0 ? 1 : -1;
+  if (q.t <= 0 && D < (G.x.meet?.duel ? 52 : 120)) { if (!mtLine(z, t)) { q.t = .4; return true; } q.how = !G.x.meet?.duel && (D > 52 || rand() < .28) ? 'throw' : 'lunge'; q.st = 'wind'; q.t0 = q.t = (mad ? .42 : .58) + (q.how === 'throw' ? .08 : 0); const ahead = q.how === 'throw' && t.moving > 0 ? D / 125 * 22 : 0, tx = t.x + (t.fx || 0) * ahead, ty = t.y + (t.fy || 0) * ahead, l = Math.hypot(tx - z.x, ty - z.y) || 1; q.ax = (tx - z.x) / l; q.ay = (ty - z.y) / l; sfx(880, .08, 'square', .035); }
+  return true;
+}
+function mtShots(dt) {
+  const p = G.p; for (const s of MT.shots) { s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt; if (wallAt(s.x, s.y + 6, false, 0)) { s.t = 9; burst(s.x, s.y, '#8d8a99', 4, 18); continue; }
+    for (const h of [p, ...G.members, ...coopHumans(), ...questHumans()]) if ((h === p ? p.layer : h.layer || 0) === 0 && Math.hypot(h.x - s.x, h.y - 6 - s.y) < 7) { s.t = 9; mtHurt(s.z, h); break; } } MT.shots = MT.shots.filter(s => s.t < 1.15);
+}
+// ---- drawing ----
+const mtWeapon = (o, k, sw, fx, fy) => drawWeapon({ ...G.p, x: o.x, y: o.y, face: o.face, fx, fy, atk: sw > 0 ? Math.min(.2, sw) : 0, fish: 0, boat: 0, ride: null }, 0, WBY[k]);
+function meetDraw(L) {
+  if (G.p.layer) return; const bob = Math.floor(time * 2) % 2, m = G.x.meet, T = mtT(m);
+  for (const z of G.zs) if (z.type.startsWith('foe') && !z.layer && vis(z.x, z.y)) { const i = +z.type.slice(3) || 0, q = z.mt; tintCast(z.type, ...OUTFIT[z.type]);
+    L.push([z.y + .2, () => { if (q && !q.beg && G.x.meet?.duel) return; if (!q?.beg) mtWeapon(z, MTLOOK[i][3], q?.sw || 0, q?.fx || z.face, q?.fy || 0); else { ctx.fillStyle = '#2b2a33'; ctx.fillRect(Math.round(z.x) + 5, Math.round(z.y) - 24, 1, 14); ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(z.x) + 6, Math.round(z.y) - 24 + bob, 7, 5); } }]);
+    if (q?.st === 'wind') { L.push([z.y - 30, () => { const k = 1 - Math.max(0, q.t / q.t0), th = q.how === 'throw', len = th ? 84 : 48, h = th ? 2 : 6; ctx.save(); ctx.translate(z.x, z.y - (th ? 5 : 0)); ctx.rotate(Math.atan2(q.ay, q.ax)); ctx.fillStyle = 'rgba(229,72,77,.22)'; ctx.fillRect(6, -h, len, h * 2); ctx.fillStyle = 'rgba(229,72,77,.6)'; ctx.fillRect(6, -h, len * k, h * 2); ctx.restore(); }]); L.push([z.y + 40, () => at('b_ex', z.x - 5, z.y - 33 - Math.floor(time * 14) % 2)]); } }
+  if (MT.g !== G || coopGuest()) return;
+  for (const w of [MT.w, MT.r, ...MT.away]) if (w && vis(w.x, w.y) && !(w.mode === 'stay' && G.phase !== 'day')) L.push([w.y, () => { if (w.inv > 0 && Math.floor(time * 20) % 2) return; drawPerson(w, w.spr, w.x, w.y); if (w.mode === 'hold') mtWeapon(w, MTLOOK[w.lk][3], w.sw || 0, w.fx || w.face, w.fy || 0); if (w.mode === 'hold' || w.mode === 'follow') lifeBar(w); if (w.mode === 'come' || w.mode === 'wait' || w.mode === 'stay') at(w.mode === 'stay' ? 'b_coin' : 'b_ex', w.x - 5, w.y - 32 - bob); }]);
+  for (const s of MT.shots) L.push([s.y + 8, () => { ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.t * 18); ctx.fillStyle = '#2b2a33'; ctx.fillRect(-3.5, -1.5, 7, 3); ctx.fillStyle = s.k ? '#e8edf2' : '#a8a4b4'; ctx.fillRect(-2.5, -.5, 5, 1.5); ctx.restore(); }]);
+  if (!m || m.st !== 'task' || !T) return; const to = m.to;
+  if (to && vis(to[0], to[1], 60)) { const [x, y] = to;
+    if (T.kind === 'kill' && T.prop) L.push([y, () => { wPivot(T.prop, x, y); if (T.prop === 'crate') wPivot('barrel', x + 15, y + 2); }]);
+    if (T.kind === 'find') L.push([y - 3, () => { ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fillRect(x - 6, y - 1, 12, 3); if (Math.floor(time * 3) % 3 === 0) { px(x, y - 3, '#ffffff'); px(x - 1, y - 2, '#ffd24a'); px(x + 1, y - 2, '#ffd24a'); } if (m.clear) at('b_ex', x - 5, y - 22 - bob); }]);
+    if (T.kind === 'race') L.push([y, () => flagAt(x, y, true)]);
+    if (T.kind === 'dig') L.push([y - 8, () => { for (let i = -5; i <= 5; i++) { ctx.fillStyle = '#7a1f24'; ctx.fillRect(x + i, y + i * .7 + 1, 3, 2); ctx.fillRect(x + i, y - i * .7 + 1, 3, 2); } for (let i = -5; i <= 5; i++) { ctx.fillStyle = '#e5484d'; ctx.fillRect(x + i, y + i * .7, 2.5, 1.5); ctx.fillRect(x + i, y - i * .7, 2.5, 1.5); } }]); }
+  if (m.pts) for (const q of m.pts) if (vis(q[0], q[1])) L.push([q[1], () => { const x = q[0], y = q[1]; ctx.fillStyle = '#6a6778'; ctx.fillRect(x - 4, y - 2, 9, 3); ctx.fillStyle = '#2b2a33'; ctx.fillRect(x - 2, y - 9, 5, 8); ctx.fillStyle = '#f0e6cc'; ctx.fillRect(x - 1, y - 8, 3, 6); if (q[2]) { px(x, y - 10, '#ff9a2e'); px(x, y - 11 - bob, '#ffd24a'); } else at('b_ex', x - 5, y - 26 - bob); }]);
+  if (T.kind === 'bait' && !G.p.boat) L.push([G.p.y + (G.p.fy < -.3 ? .3 : -.3), () => camHero(G.p, () => { const x = Math.round(G.p.x - G.p.face * 6), y = Math.round(G.p.y - 9); ctx.fillStyle = '#2b2a33'; ctx.fillRect(x - 5, y - 5, 10, 10); ctx.fillStyle = '#8a6a3a'; ctx.fillRect(x - 4, y - 4, 8, 8); ctx.fillStyle = '#b08a4e'; ctx.fillRect(x - 4, y - 4, 4, 3); if (rand() < .3) G.parts.push({ x: x + (rand() - .5) * 8, y: y - 5, vx: 0, vy: -9, life: .7, col: '#a8c84a', layer: 0 }); })]);
+}
+// ================= the strangers themselves =================
+MEETS.push(
+  { id: 'cart', kind: 'kill', lv: 1, prop: 'crate', bad: 'rob', n: d => 3 + Math.min(4, d / 3 | 0), thing: 'cart', role: 'Lost a cart to a picnic', yes: 'Show me where', line: 'Clear the dead off the cart',
+    ask: ['My whole life is on a handcart over there, and {n} of them are standing round it like it is a stall. I sell buttons. They do not even wear buttons.', 'I left my cart for one minute. One. Now {n} of the dead are queueing at it, and I cannot serve them.'], bye: 'No, no, you are right. It is only everything I own.',
+    trap: 'You did all the work and I did not even have to push. Now the bag, please. My friend does the pushing.',
+    end: { role: 'Pushing a cart', t: 'Every button is still here. I counted. I owe you. The purse, or the box that I have never managed to open?', o: [['The purse', { pay: 1.6, loot: 0 }], ['The box', { pay: .3, loot: 2 }], ['Keep both. Sew something', { pay: 0, loot: 0, rep: 2, note: [2, 'A coat on the gate', 'It has buttons on it, all of them', '"For the one with the fence. It closes properly. Nothing here closes properly any more."', { bandage: 3, coins: 25 }] }]] } },
+  { id: 'bigone', kind: 'kill', lv: 3, day: 4, boss: 1, n: () => 3, thing: 'coat', role: 'Has been following one of the dead for a week', yes: 'I\'ll put it down', line: 'Put down the big one in the coat',
+    ask: ['There is a big one out there in a green coat. That is my brother\'s coat. My brother is in it. I have had seven chances this week and I waved at every one of them.', 'You see the tall one, over the hill? It used to sing in the kitchen. I need somebody who never heard it sing.'], bye: 'I understand. I say the same thing every morning.',
+    end: { role: 'Holding a green coat', t: 'Did it say anything? No. No, of course not. It is a good coat. Would it be strange to wear it?', o: [['Wear it. It is a good coat', { up: 1 }], ['I\'d bury it', { up: 1, say: 'Yes. Somewhere that you can hear a kitchen from.' }], ['It said your name', { loot: 2, say: 'You are a terrible liar. Thank you. Thank you.' }]] } },
+  { id: 'soup', kind: 'bring', lv: 0, bad: 'spy', items: { food: 4 }, role: 'A pot, a spoon, no soup', yes: 'I\'ll find you some food', line: 'Bring food for the soup',
+    ask: ['I have a pot. I have a spoon. I have hot water and I have been calling it soup for three days. Could you spare 4 food?', 'There are three of us behind that hill, and one of us told the others that I am good at this. 4 food would make it true.'], bye: 'Hot water is fine. It is very clear, for a soup.',
+    end: { role: 'Stirring already', t: 'Look at that. It has a colour. Wait, take this for it.', o: [['Take the payment', {}], ['Keep it. Eat', { pay: 0, loot: 0, rep: 2, note: [2, 'A jar on the fence post', 'Still warm', '"It needed salt. We cried in it a bit and then it was fine."', { food: 6, heartfruit: 1 }] }], ['Can I have a bowl?', { pay: .7, say: 'You can have the first one. If you live, we all eat.' }]] } },
+  { id: 'raft', kind: 'bring', lv: 1, items: { wood: 10, fiber: 4 }, role: 'Building something with a hole in it', yes: 'I\'ll get you the wood', line: 'Bring wood and fiber for the raft',
+    ask: ['I built a raft. Then I built the hole in it. I can fix it, but I would need 10 wood and 4 fiber, and about a week without questions.', 'It floats on the left. If I had 10 wood and 4 fiber it would float on the right as well, and then we could talk about the middle.'], wait: 'It has gone down a bit more on the left.', bye: 'I will just lean the other way.',
+    end: { role: 'Hammering', t: 'That is a raft. That is honestly a raft. I found some things when I was looking for nails. Pick a pocket.', o: [['The left pocket', { pay: 1.5, loot: 1 }], ['The right pocket', { pay: .4, loot: 2 }]] } },
+  { id: 'bandages', kind: 'bring', lv: 2, day: 3, items: { bandage: 2 }, role: 'Sleeve tied round one arm', yes: 'I\'ll bring you some', line: 'Bring 2 bandages',
+    ask: ['It is a scratch from a branch. I know that everybody says a branch. This one was an actual branch. Do you have 2 bandages?', 'Two bandages. One for the arm and one for the other arm. Please don\'t ask how I did the other arm.'], wait: 'Still a branch.', bye: 'It has nearly stopped. That is good or bad, one of the two.',
+    end: { role: 'Holding out both arms', t: 'Go on, look at it properly. You want to. Everybody wants to.', o: [['Looks like a branch to me', { say: 'Thank you. I kept the branch, for proof. I am much better now.' }], ['Come and tell me if you get hungry', { loot: 2, pay: .6, say: 'That is the kindest awful thing that anybody ever said to me.' }]] } },
+  { id: 'parcel', kind: 'parcel', lv: 2, bad: 'spy', odds: .35, thing: 'parcel', role: 'A parcel under one arm', yes: 'Give it here', line: 'Take the parcel to {to}', no: 'I don\'t carry parcels',
+    ask: ['Can you run? I can\'t any more. This has to be with somebody before they give up and leave. Don\'t shake it. Don\'t hold it by the string either.', 'One parcel, one person, not much time. I promised to be there and I stopped to tie my shoe and then I got old.'], bye: 'Then I will walk quickly. It is a sort of running.',
+    to: { role: 'Has been looking at the sun for an hour', t: m => m.bad === 'spy' ? 'You brought it. We felt you coming. Give it to me, and she will know your kindness, and also your address.' : 'You came! I had one foot out of the door. There is no door, but I had one foot out of it.',
+      o: [['Hand it over', m => m.bad === 'spy' ? { up: 1, rep: 0, say: 'White wax and a white face. It fits perfectly. We will see you soon.' } : { say: 'It is a clock. It still goes. Now there are two of us who know what time it is.' }], ['Open it first', m => m.bad === 'spy' ? { foe: 1 } : { pay: .6, rep: 0, say: 'It was a surprise. Now it is only a clock. Well. It still goes.' }], ['I\'m keeping it', m => m.bad === 'spy' ? { foe: 1 } : { pay: 0, loot: 2, rep: -2, note: [2, 'A small sound in your bag', 'Tick', 'The parcel was a clock. It says ten past four. It is always right about how late it is.', 0] }]] } },
+  { id: 'locket', kind: 'find', lv: 2, bad: 'rob', thing: ['locket', 'wedding ring', 'tin whistle', 'glass eye'], role: 'Keeps patting empty pockets', yes: 'I\'ll go and look', line: 'Find the {thing}',
+    ask: ['I ran, and when I stopped running I had both my legs and no {thing}. It is back there somewhere. So are they.', 'You would think that I\'d let it go. It is only a {thing}. I have let go of everything else, that is why.'], bye: 'It is only a thing. That is what I would tell somebody else.',
+    trap: 'There is no {thing}. Lovely of you to look so hard, though. We almost felt bad. The bag, please.',
+    end: { role: 'Trying not to look at your hands', t: 'Did you find it? You can just say no. I practised hearing no on the way here.', o: [['Here it is', {}], ['No. I\'m sorry (keep it)', { pay: 1.2, loot: 0, rep: -2, say: 'No. Yes. That went better in practice.' }], ['Here. And no charge', { pay: 0, loot: 1, rep: 2 }]] } },
+  { id: 'behind', kind: 'hold', lv: 3, day: 3, secs: 32, role: 'Running, and pointing back', yes: 'Get behind me', line: 'Keep {nm} alive', go: 'They were not lying',
+    ask: ['They are behind me! They have been behind me since breakfast! I will stand, I promise, I will stand, only not on my own!', 'Good, you have a weapon, stand there! No, there! There are more than I said! I have not said how many yet!'], bye: 'Then I will keep running! It is going very well!',
+    end: { role: 'Sitting down for the first time today', t: 'Is that all of them? I had names for some of them by the end. Take what I have, it is heavy anyway.', o: [['You did well', {}], ['What did you do to them?', { say: 'I rang a bell. It was a very nice bell. I am not going to tell you where I put it.' }]] } },
+  { id: 'pot', kind: 'hunt', lv: 1, n: d => 2 + (d > 7 ? 1 : 0), role: 'A bow with no string', yes: 'I\'ll hunt for you', line: 'Hunt wild animals for {nm}',
+    ask: ['I am a hunter. It says so on the hat. But the string went on my bow, and then the hat went as well. Get me {n} animals and I will share what I trapped before.', 'My family has hunted here for forty years, and last night a hen looked me in the eye and I said sorry to it. {n} animals. I will not watch.'], bye: 'The hen will be pleased.',
+    end: { role: 'Not looking at the meat', t: 'They look smaller when you did it. Good. Good. Keep the meat, I only had to come home with a story.', o: [['Say that you did it', { say: 'With one shot. In the wind. I am going to be unbearable.' }], ['Try growing corn', { gain: { seed_corn: 3 }, say: 'Here, then. I have been carrying these around like a secret.' }]] } },
+  { id: 'fish', kind: 'fish', lv: 1, ok: () => !!G.tools.rod, n: () => 3, role: 'Smells of the sea, looks angry at it', yes: 'Three fish. Easy', line: 'Catch fish for {nm}',
+    ask: ['Thirty years I fished here, and since the lamp went out they will not bite for me. For me! Catch 3 and show me that it is personal.', 'I bet a man that there are still fish in this bay. He bet me that there are not. He is dead now but I would like to win. Catch 3.'], bye: 'Of course. Nobody wants to stand between a person and the sea.',
+    end: { role: 'Staring at the water', t: 'Three. So it is personal. I called it flat once. Only once. Take this, and never tell it that you know me.', o: [['It misses you', {}], ['It is a bit flat', { pay: 1.3, rep: 0, say: 'Shh! Not here!' }]] } },
+  { id: 'race', kind: 'race', lv: 1, role: 'Bouncing on both feet', yes: 'You\'re on', line: 'Beat {nm} to the flag', no: 'I only run when chased',
+    ask: ['See that flag? I put it there. Nobody has raced me since the world ended, and I have got so fast, and there is nobody to tell. First one there. Please.', 'I was second in everything at school. Everyone who was first is slower now, if you see what I mean. Race me to the flag.'], bye: 'That is what second place says.',
+    end: { role: 'Hands on knees, very happy', t: 'Second! I am second again! Do you know how good that feels? There is a prize. I made one in case I won it.', o: [['Good race', {}], ['You slowed down at the end', { pay: 1.2, say: 'I did not. All right. The flag looked lonely, and I wanted to see somebody get there.' }]] } },
+  { id: 'xmark', kind: 'dig', lv: 3, day: 3, bad: 'rob', odds: .4, thing: 'treasure', role: 'Half of a map, held upside down', yes: 'Half each. Lead on', line: 'Walk to the X with {nm}',
+    ask: ['I have the half of the map with the X. It took me a year to find out that it was the good half. I need somebody to walk with, and to dig, and to split it with. In that order.', 'There is a box buried close to here. I can\'t dig, with my back. I can\'t fight, with my front. Half of it is yours.'], bye: 'I will ask the dead, then. They have the hands for it.',
+    trap: 'And that is a lovely hole. Just your size. You would not believe how often this works. The bag, please.',
+    end: { role: 'Kneeling next to an open box', t: 'There is a real box. I made up the box! I mean, I hoped. I always hoped. Half each, that is what we said.', o: [['Half each', { pay: 1.2, loot: 1 }], ['I dug. It\'s all mine', { pay: 2, loot: 2, rep: -2, note: [3, 'A map, torn in half', 'Pushed under the gate', '"This is the half without the X. I kept it, so that I remember the shape of you."', 0] }], ['You keep it. You found it', { pay: 0, loot: 0, rep: 2, note: [3, 'A small box', 'The same one, with less mud on it', '"I bought a boat with my half. This is your half. I told you that I can count."', { coins: 70, mapfrag: 1 }] }]] } },
+  { id: 'partner', kind: 'help', lv: 2, day: 3, bad: 'rob', odds: .25, need: { bandage: 1 }, thing: 'partner', role: 'Blood on the shirt, not their own', yes: 'I\'ll go. Stay here', line: 'Bring a bandage to {to}',
+    ask: ['They got my partner\'s leg. I pulled and I pulled and then I ran, and I do not want to talk about the running. A bandage, that is all it needs. Please go.', 'We have a rule: whoever can still walk goes for help. I hate that rule. I need somebody with a bandage and more nerve than me.'], bye: 'Then I will go back. I should have gone back already.',
+    trap: 'The leg? The leg is fine. It is the oldest one there is, and people still bring a bandage. Leave the bag next to it.',
+    to: { role: 'One leg stretched out, very still', t: 'You came because of a stranger? It is only a scratch. Don\'t look so closely. It is only a scratch.', o: [['Bandage it', { take: { bandage: 1 }, up: 1 }], ['That\'s a bite. You both should know', { take: { bandage: 1 }, rep: 2, pay: .6, note: [2, 'Two people at the gate', 'One of them is leaning on the other', '"It was a rat. A big one. You were right to scare us. We are still scared, so we brought you this."', { coins: 30, bandage: 2 }] }], ['Take the bandage. I was never here', { take: { bandage: 1 }, pay: 0, loot: 0, rep: 2 }]] } },
+  { id: 'sack', kind: 'bait', lv: 3, day: 3, secs: 38, thing: 'sack', role: 'Holding a wet sack at arm\'s length', yes: 'Give me the sack', line: 'Carry the sack', go: 'Something is wrong with this sack',
+    ask: ['Hold this for me. Just hold it. If anybody comes, keep walking. If anybody dead comes, walk faster. I have to go through there and they can all smell it.', 'I need the dead to look at you and not at me, for as long as it takes to be brave. Take the sack. Don\'t breathe through your nose.'], bye: 'Nobody ever wants the sack.',
+    end: { role: 'Clean hands, wide smile', t: 'You still have it! I got through. I got my things. You can put it down now. You can put it down anywhere, really.', o: [['What is in it?', { say: 'Cheese. My mother\'s. We were never close to the neighbours either.' }], ['I\'m keeping the sack', { pay: 1.3, gain: { food: 3 }, say: 'You are the first person who ever said that.' }]] } },
+  { id: 'candles', kind: 'light', lv: 2, bad: 'spy', n: () => 3, role: 'Pockets full of candle ends', yes: 'I\'ll light them', line: 'Light the candles',
+    ask: ['Every year I light a candle for each of them, where they fell. My knees stopped at the first one. There are {n} left. It should be somebody\'s job.', 'There are {n} candles out there and it is nearly their day. The dead come to look when you light one. I like to think that they remember what it is for.'], bye: 'They have waited for a year. They are very good at it.',
+    end: { role: 'Counting lights in the distance', t: m => m.bad === 'spy' ? 'All of them in a line. You can see them from the water, you know. She will find the way so easily now.' : 'I can see all of them from here. That one was the loud one. You would have liked the loud one.', o: [['Tell me about them', m => m.bad === 'spy' ? { rep: 0, say: 'There is nothing to tell. They are all still with us. They hum the low part.' } : { rep: 2, say: 'The loud one could whistle with a full mouth. The others put up with it. That was the whole trick.' }], ['Who is she?', { foe: 1 }, m => m.bad === 'spy'], ['Good night, then', {}]] } }
+);
+ACH.push(['meet1', 'Somebody asked', 'Help a stranger who runs up to you', () => (G.x.meetD?.done || 0) >= 1], ['meet10', 'The one with the fence', 'Help 10 strangers', () => (G.x.meetD?.done || 0) >= 10], ['mercy', 'Get up. Go home', 'Spare 3 people who gave up', () => (G.x.meetD?.spared || 0) >= 3]);
+// ---- for tests: start(id, bad) puts that stranger next to you, done() ends the task the normal way, fail() lets the time run out ----
+XT.meet = { list: () => MEETS.map(t => t.id), kinds: () => Object.keys(MTK), tpl: id => MEETS.find(t => t.id === id), start: (id, bad) => { if (G.x.meet) XT.meet.clear(); const m = mtMake(id); if (!m) return false; m.bad = bad ?? ''; m.hint = pickOne(MTHINT[m.bad || 'ok']); return mtSend(m, true); }, send: id => mtSend(mtMake(id)),
+  state: () => G.x.meet && { ...G.x.meet, line: meetLine(), mark: meetMark(), w: MT.w && [MT.w.x | 0, MT.w.y | 0, MT.w.mode], r: MT.r && [MT.r.x | 0, MT.r.y | 0], foes: MT.foes.map(z => ({ hp: z.hp, max: z.max, st: z.mt.st, mad: z.mt.mad, beg: z.mt.beg, flee: z.mt.flee || 0, lead: z.mt.lead || 0, x: z.x, y: z.y })), grp: MT.grp ? alive(MT.grp).length : -1 },
+  done: () => mtDone(), fail: () => { const m = G.x.meet; if (m?.left > 0 && m.k === 'parcel') m.left = .01; else if (m?.st === 'task') mtFail(); }, clear: () => { G.zs = G.zs.filter(z => !z.mt); mtGrpOff(); mtClear(); MT.away = []; }, foes: () => MT.foes, group: () => MT.grp || [], mt: () => MT, data: () => mtD(), can: () => mtCan(), busy: () => mtBusy(), timer: v => { if (v != null) MT.t = v; return MT.t; }, feud: (n = 'Nell') => mtSend({ id: 'feud', k: 'feud', nm: freeName(), who: n, lk: 3, st: 'come', lv: 2, bad: '', n: 2, dth: G.x.deaths || 0, hint: '' }, true), drop: mtDropTask, tick: dt => meetTick(dt) };
+
+// ---- x_zu_meet2.js ----
+// ================= more strangers: pure data for x_zu_meet.js (the fields are explained at the top of that file) =================
+MEETS.push(
+  { id: 'mtdiver', kind: 'find', lv: 2, look: 6, thing: ['diving helmet', 'net full of spoons', 'ship\'s bell'], types: ['drowned'], role: 'Dripping, and proud of it', yes: 'I\'ll fetch it', line: 'Find the {thing}',
+    ask: ['I dive for what ships drop. Yesterday a wave took my {thing} and put it on the grass, over there. The drowned came up to bring it home. I can hold my breath, but not on land.', 'Everybody else ran inland. I went down. It is quiet there and nobody asks how you are. Now my {thing} is up here, with the drowned round it, and I am bad at up here.'], bye: 'I can wait four minutes. After that I get dizzy.',
+    end: { role: 'Holding it like a baby', t: 'There you are. It has been in a wreck for forty years and in the sun for one day, and look at it. Do you want something from the bottom? Close your eyes.', o: [['Close your eyes', { pay: .4, loot: 2 }], ['Keep them open', { pay: 1.4, say: 'Coins, then. The eel was optional.' }], ['Is it safe down there?', { loot: 1, say: 'The lights are safe. If a light asks you to follow it, that is not a light.' }]] } },
+  { id: 'mttax', kind: 'talk', lv: 1, look: 5, bad: 'rob', odds: .4, role: 'A clean collar and a very small book', no: 'I don\'t pay tax',
+    ask: ['Good day. Island tax, 12 coins. You have a fence, a roof and a fire, and that is three of the four things we count.', 'I collect the tax. There is nobody to give it to any more, but I find that if one of us stops, we all stop. That will be 12 coins.'], bye: 'I will write down that you were polite about it.',
+    o: [['Pay the tax (12 coins)', m => m.bad === 'rob' ? { take: { coins: 12 }, pay: 0, loot: 0, rep: 0, say: 'Thank you. And the late fee, and the fee for the fee. I am joking. Lovely purse.' } : { take: { coins: 12 }, pay: 0, loot: 0, rep: 1, note: [3, 'An official letter', 'Stamped, with a potato', '"You are the only person who paid this year. That makes you the government. Here is the budget."', { coins: 45, scrap: 2 }] }, () => G.res.coins >= 12],
+      ['What is the fourth thing?', m => m.bad === 'rob' ? { foe: 1 } : { pay: 0, loot: 1, rep: 1, say: 'A neighbour. Nobody has all four. I will put you down as nearly.' }],
+      ['Show me the book', m => m.bad === 'rob' ? { foe: 1 } : { pay: .6, loot: 0, rep: 1, say: 'It is my shopping. It is from before. I just like to hold it when I talk to people.' }]] },
+  { id: 'mttwin', kind: 'help', lv: 2, day: 3, look: 1, bad: 'spy', odds: .3, guards: 0, thing: 'twin', role: 'Keeps finishing their own sentences', yes: 'I\'ll find your twin', line: 'Find the twin, {to}',
+    ask: ['Have you seen me? Not me. My twin. Same face, worse haircut. We were running, and I looked left, and I was on my own.', 'We are never more than a room apart. It has been two days. I keep starting to say something and then nobody ends it.'], bye: 'It is fine. We always',
+    to: { look: 1, role: 'The same face, a worse haircut', t: m => m.bad === 'spy' ? 'Another one of me sent you? How nice. There are a great many of me. We were told that you are kind, and that you come alone.' : 'Did I send you? The other me? Typical. I am the one who is lost, and that one is the one who gets help.',
+      o: [['Your twin is waiting for you', m => m.bad === 'spy' ? { up: 1, rep: 0, say: 'Yes. All of them. Mind the paint, it comes off on people.' } : { up: 1, say: 'Then I had better go and be rude about it. Take this. We have two of everything.' }],
+        ['Step back. I know that paint', { foe: 1 }, m => m.bad === 'spy'], ['Who has the better haircut?', m => m.bad === 'spy' ? { up: 1, rep: 0, say: 'Hair? We gave that up. It would not lie flat under the wax.' } : { pay: 1.4, say: 'Me! Finally! I am going to walk back very, very slowly.' }]] } },
+  { id: 'mtmush', kind: 'dig', lv: 1, look: 2, thing: 'mushrooms', role: 'A basket, and a map drawn by somebody in a hurry', yes: 'Lead on. I\'ll dig', line: 'Walk to the mushroom place with {nm}',
+    ask: ['There is a place where the good mushrooms grow. Not the ones that made me see my aunt. I drew the map just after those ones, so walk with me, and tell me if I greet anybody.', 'I sell mushrooms. I have three customers left, and one of them is a goose. Come with me to my secret place, and dig where I point.'], bye: 'My aunt says that you will be sorry. I will tell her to be nice.',
+    end: { role: 'Sniffing at the hole', t: 'These are not the good ones. These are not even mushrooms. Somebody buried their kitchen here! Did you want half of a kitchen?', o: [['Half of a kitchen, please', { pay: .8, loot: 1, gain: { scrap: 2 } }], ['I only want mushrooms', { gain: { food: 3, herb: 2 }, say: 'A serious person. Here. These are the good ones. I am nearly sure.' }], ['Say hello to your aunt', { rep: 2, say: 'She says that you are taller than she thought. She says that to everybody.' }]] } },
+  { id: 'mtboxer', kind: 'duel', lv: 3, day: 4, look: 9, role: 'Broken nose, neat hands', yes: 'All right. A fair fight', no: 'I don\'t want to hurt you', line: 'A fair fight with {nm}',
+    ask: ['I used to box. Forty-one fights, and I shook every hand after. The dead don\'t shake hands. Would you go one round with somebody who misses it? Nobody gets killed. I stop at one knee.', 'Everyone I hit these days is dead already. It is bad for my form. One round, you and me, and then we shake hands. Please say yes.'], bye: 'That is a good answer too. I should have said it more.',
+    end: { role: 'On one knee, laughing', t: 'Oh, that was lovely. Did you see that left? That was a real left! Give me your hand. No, properly. There. That is what I came for.', o: [['Shake hands', { up: 1, rep: 1 }], ['You let me win', { pay: 1.4, say: 'Forty-one fights and nobody ever caught me doing it. Say nothing.' }], ['Teach me that left', { pay: .5, loot: 2, say: 'You look at the hand and not at the face. The face lies. Take this, it is what I used to win.' }]] } },
+  { id: 'mtpost', kind: 'hold', lv: 3, day: 3, look: 7, secs: 28, every: 5, role: 'A postbag, and a very old hat', yes: 'Stay close to me', line: 'Keep {nm} and the post safe', go: 'The post is late, and so are they',
+    ask: ['Letter for you! It says "the one with the fence". I would hand it over, but you must sign for it, and there are some dead right behind me who never learned to queue.', 'I still carry the post. Nobody told me to stop. There is one here for you, and I have been chased with it since the beach. A minute, that is all I need!'], bye: 'Then it goes back to the sender. I hope that the sender is still somewhere.',
+    end: { role: 'Holding out a letter and half of a pencil', t: 'Sign here. And here. That one is only for me, I collect them. Here is your letter. It has been on its way for three years.', o: [['Read it', { loot: 1, say: 'It says: "Whoever lives here now, the key is under the flat stone. Be kind to the kettle." The key was in the letter. So was this.' }], ['Read it to me', { pay: 1.2, rep: 2, say: '"Dear you. We are fine, and we hope that you are. Come when you can." It isn\'t signed. I think it may be for everybody.' }], ['Send it on to somebody lonely', { pay: 0, loot: 0, rep: 2, note: [3, 'Post for the one with the fence', 'The old hat waves from the hill', '"Delivered. They cried, so it was the right address. The answer is in the parcel."', { coins: 35, honey: 1 }] }]] } },
+  { id: 'mtfence', kind: 'talk', lv: 0, look: 4, bad: 'rob', odds: .35, role: 'Carrying some planks that look familiar', no: 'I have a fence',
+    ask: ['Planks! Lovely planks! One owner, never bitten! They came off a fence just over there, and the owner hardly uses that side. 8 coins and they are yours!', 'You look like a person who loses planks. I have planks. 8 coins. Please don\'t look at the paint on the back.'], bye: 'You will want them when you see your fence. I mean, a fence.',
+    o: [['Buy them (8 coins)', { take: { coins: 8 }, gain: { wood: 12 }, pay: 0, loot: 0, rep: 0, say: 'A pleasure! Same time next week? I know where to get more.' }, () => G.res.coins >= 8],
+      ['Those are my planks', m => m.bad === 'rob' ? { foe: 1 } : { gain: { wood: 8 }, pay: 0, loot: 0, rep: 1, say: 'Are they? Ah. I thought that they were a bit friendly. Take them. I was only going to build a very small house.' }],
+      ['Help me put them back', m => m.bad === 'rob' ? { foe: 1 } : { gain: { wood: 6 }, pay: 0, loot: 0, rep: 1, note: [2, 'A small fence by the path', 'Knee high, very straight', '"I made one of my own. It keeps nothing out. I stood inside it all evening. Thank you."', { wood: 10, coins: 20 }] }]] },
+  { id: 'mtmask', kind: 'hold', lv: 4, day: 6, look: 8, bad: 'spy', odds: .35, secs: 30, every: 6, types: ['stalker', 'walker'], ok: () => !choirOff(), role: 'Scrubbing white paint off with sand', yes: 'Stand behind me', line: 'Keep {nm} from the Choir', go: 'They want this one back',
+    ask: ['I walked out in the middle of a song. You can\'t do that. They are coming to walk me back in. I don\'t want to be anybody\'s low note any more.', 'It took me a year to learn the words and one night to understand them. They are behind me. They don\'t run. Have you noticed that? They never need to.'], bye: 'No, you are right. I would not trust this face either.',
+    end: { role: 'Half of a face still white', t: m => m.bad === 'spy' ? 'You fought for me. I will tell them that. I will tell them where you stand, and which arm you favour. They will be so pleased for me.' : 'It is quiet. I had forgotten that it could be quiet. Ask me anything. I only know one thing, but ask me.',
+      o: [['What does the Choir want?', m => m.bad === 'spy' ? { up: 1, rep: 0, say: 'You. But not in a hurry.' } : { up: 1, say: 'To be heard by something that has never listened. Keep your fire lit. It hates that. I took this from the vestry.' }],
+        ['Which arm do I favour?', { foe: 1 }, m => m.bad === 'spy'], ['Learn a new song', m => m.bad === 'spy' ? { pay: .6, rep: 0, say: 'I don\'t need a new one. You have been humming it since I came.' } : { pay: .6, rep: 2, note: [3, 'Somebody is singing on the hill', 'Badly, and all by themselves', '"I made this one up. It has no low part at all. I left you what I had from before."', { coins: 40, herb: 3 }] }]] } }
+);
+
+// ---- x_zv_stump.js ----
+// ================= tree stumps: they rot away by themselves, or you dig them up =================
+// A felled tree has hp 0 and leaves a stump. A stump that is gone has hp -9: the tree still never grows back.
+// n.fd: the first morning the stump was there. After three nights it has rotted away.
+const STUMPROT = 2; let STDAY = 0;
+const isStump = n => n.k === 'tree' && n.hp <= 0 && n.hp > -9;
+function stumpTick() {
+  if (!G || G.visit || STDAY === G.day) return; STDAY = G.day;
+  for (const n of G.nodes) if (isStump(n)) { if (!(n.fd > 0) || n.fd > G.day + 1) n.fd = G.day; else if (G.day - n.fd >= STUMPROT) n.hp = -9; }
+}
+const stumpNear = (x, y, r) => { let b = null, bd = r; nodeGrid.query(x - 20, y - 26, x + 20, y + 14, n => { if (!isStump(n)) return; const d = Math.hypot(n.x - x, n.y + 10 - y); if (d < bd) { bd = d; b = n; } }); return b; };
+function digStump(n) {
+  const p = G.p, a0 = p._wa; if (!isStump(n) || a0 && a0.k === 'hero_shovel-dig' && time < a0.end) return;
+  const done = () => { if (!isStump(n)) return; n.hp = -9; coopNode(n); const g = { wood: 2 }, r = rand(); if (r < .12) g.scrap = 1; else if (r < .2) g.coins = 3; toast(`Stump out. ${gain(g)}`); fxAdd('dirt', n.x, n.y + 10) || burst(n.x, n.y + 9, '#8a4e2b', 12, 26); sfx(120, .2, 'sawtooth', .05, -40); hudUpdate(); };
+  if (!toolStart(p, 'hero_shovel-dig')) return done(); const a = p._wa; sfx(180, .1, 'sawtooth', .03, -60); later(a.end - a.t0, () => { if (p._wa === a) done(); });
+}
+function stumpContext(p) {
+  if (!G.tools.shovel || p.layer || p.boat || p.ride || G.visit) return null; const n = stumpNear(p.x, p.y, 12); if (!n || G.zs.some(z => !z.layer && z.hp > 0 && Math.hypot(z.x - p.x, z.y - p.y) < 60)) return null;
+  return { t: 'Dig up the stump', fn: () => digStump(n) };
+}
+// on its last day the stump sinks into the grass
+function drawStump(n) { if (n.hp <= -9) return; if (n.fd && G.day - n.fd >= STUMPROT - 1) { ctx.save(); ctx.beginPath(); ctx.rect(n.x - 12, n.y - 8, 24, 18.5); ctx.clip(); at('stump', n.x, n.y + 11); ctx.restore(); } else at('stump', n.x, n.y + 9); }
+// something was built here: no stump sticking through the floor
+function stumpClear(r) { nodeGrid.query(r.x - 6, r.y - 16, r.x + r.w + 6, r.y + r.h + 6, n => { if (isStump(n) && over(r, { x: n.x - 5, y: n.y + 5, w: 10, h: 8 })) { n.hp = -9; coopNode(n); } }); }
+XT.stump = { near: () => stumpNear(G.p.x, G.p.y, 20), left: () => G.nodes.filter(isStump).length, gone: () => G.nodes.filter(n => n.k === "tree" && n.hp <= -9).length };
+
+// ---- x_zw_faces.js ----
+// ================= faces in the talk window: the person as they really look in the game =================
+const FACEW = 26, FACEH = 28, FACES = {}, KID = { minnow: .76 };
+OUTFIT.minnow = ['builder', 0, 1];
+// head and shoulders from the first frame that looks at you
+function faceOf(spr) {
+  if (FACES[spr]) return FACES[spr]; if (!V2READY) return null; if (OUTFIT[spr]) tintCast(spr, ...OUTFIT[spr]);
+  const s = V2[spr + '_idle'] || OUTFIT[spr] && V2[OUTFIT[spr][0] + '_idle']; if (!s || !s.img || !s.img.width) return null;
+  try {
+    const c = mk(s.fw, s.fh, g => g.drawImage(s.img, 0, 0, s.fw, s.fh, 0, 0, s.fw, s.fh)), d = c.getContext('2d').getImageData(0, 0, s.fw, s.fh).data; let x0 = s.fw, x1 = 0, y0 = s.fh, y1 = 0;
+    for (let y = 0; y < s.fh; y++) for (let x = 0; x < s.fw; x++) if (d[(y * s.fw + x) * 4 + 3] > 60) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    if (x1 < x0) return null; const mid = Math.round((x0 + x1 + 1) / 2), top = y1 - y0 + 1 > FACEH + 4 ? y0 - 2 : y0 - Math.max(2, Math.floor((FACEH - (y1 - y0 + 1)) / 2));
+    return FACES[spr] = mk(FACEW, FACEH, g => g.drawImage(c, mid - FACEW / 2, top, FACEW, FACEH, 0, 0, FACEW, FACEH));
+  } catch (e) { return null; }
+}
+function facePic(spr) {
+  const c = $('portrait'), f = faceOf(spr); c.width = f ? FACEW : 14; c.height = f ? FACEH : 16; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; if (f) return void g.drawImage(f, 0, 0);
+  const s = S[spr]; if (s) g.drawImage(s.img, Math.round((14 - s.o.w) / 2), 16 - s.o.h);
+}
+const faceOld = () => { const c = $('portrait'); if (c.width !== 14) { c.width = 14; c.height = 16; } };
+XT.face = { of: s => !!faceOf(s), size: () => [$('portrait').width, $('portrait').height] };
+
 // ================= boot =================
 let CAVE0;
 const hot = window.claude?.hot;
@@ -7800,7 +10397,7 @@ function boot(d) {
     const t0 = performance.now(); let r;
     do { r = gen.next(); } while (!r.done && performance.now() - t0 < 30);
     if (!r.done) { btn.textContent = `Building the island… ${Math.round(r.value * 100)}%`; requestAnimationFrame(step); return; }
-    genCave(); CAVE0 = CAVE.slice(); worldReady(); templeGen(); storyGen(); marksGen(); buildMini(); ready = true;
+    genCave(); CAVE0 = CAVE.slice(); worldReady(); templeGen(); storyGen(); marksGen(); harborGen(); denGen(); wkGen(); buildMini(); ready = true;
     newGame(1); setPlayLabel(); if (d && d.day) { $('login').hidden = true; start(d.day, d.carry); }
     requestAnimationFrame(frameLoop);
   };

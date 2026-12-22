@@ -57,7 +57,7 @@ function shadowLights() {
   add(O.x + 55, O.y + 163, 38, .38); add(O.x + 72, O.y + 163, 38, .38);
   for (const b of G.builds) if (b.layer === 0 && (b.kind === 'bonfire' || b.kind === 'torch')) add(b.x + (b.kind === 'bonfire' ? 8 : 4), b.y + (b.kind === 'bonfire' ? 8 : 3), b.kind === 'torch' ? 44 : 70, b.kind === 'torch' ? .38 : .5);
   if (G.x && (G.x.final || G.x.won)) add(PYRE.x, PYRE.y - 2, 90, .55);
-  if (G.tools.lantern) add(p.x, p.y - 1, 64 * (G.relics.owl ? 1.4 : 1), .42);
+  if (G.tools.lantern) add(p.x, p.y - 1, 64 * (G.relics.owl ? 1.4 : 1) * armLight(), .42);
   out.sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y));
   return (bl ? [bl, ...out.filter(q => q !== bl)] : out).slice(0, 6);
 }

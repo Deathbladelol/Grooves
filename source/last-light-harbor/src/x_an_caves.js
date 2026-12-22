@@ -56,6 +56,7 @@ function cvRock(cx, ty) {
 }
 // floor, walls and decorations on screen. Walls go into the y-sorted list L, so they cover what stands behind them.
 function caveGround(L, t0, t1, u0, u1) {
+  if (wkHold(G.p.x, G.p.y)) return wkHoldBg();
   if (!CVOK) return false;
   const mined = G.x.mined || []; if (CVMN !== mined.length || !CVMINED) { CVMINED = new Set(mined); CVMN = mined.length; }
   if (CVA.seed !== SEED) { CVA.seed = SEED; CVG.clear(); CVR.clear(); }

@@ -31,7 +31,7 @@ function nightType(type) {
 }
 function pickNight() {
   const d = G.day, r = rand();
-  if (G.x.final || G.x.nightPick === 'final') return 'final';
+  if ((G.x.final || G.x.nightPick === 'final') && !G.x.won && !G.x.fin) return 'final';
   if (d >= 4 && r < .14) return 'siege';
   if (d >= 3 && r < .3) return 'blood';
   if (d >= 2 && r < .52) return 'fog';
@@ -51,10 +51,10 @@ function xNightStart() {
   if (x.night === 'siege') G.queue = Math.round(G.queue * 1.25);
   if (x.night === 'final') { G.queue = Math.round(G.queue * 1.6) + 16; x.nightMax = 300; }
   if (bossTonight()) x.nightMax = Math.max(x.nightMax, 240);
-  G.waveTotal = G.queue; choirNight(); raidNight();
+  repNight(); G.queue = Math.round(G.queue * harborWave()); G.waveTotal = G.queue; choirNight(); raidNight(); dayNight(); breakNight();
   if (x.night !== 'normal' && !G.p.layer) toast(NIGHTS[x.night][0] + '!');
 }
-const xNightBusy = () => !!(G.x.boss && G.x.boss.hp > 0 && !G.x.boss.trial) || (G.x.night === 'final' && G.x.bossSpawned < 2);
+const xNightBusy = () => !!(G.x.boss && G.x.boss.hp > 0 && !G.x.boss.trial) || (G.x.night === 'final' && G.x.bossSpawned < 2) || (bossTonight() && !G.x.bossSpawned && G.nightT < 30);
 function xDawn() {
   const x = G.x; x.nightsOk = (x.nightsOk || 0) + 1; const wasFinal = x.night === 'final'; x.night = 'normal'; choirDawn(); postDawn(); setTimeout(() => gainXP(Math.min(40, 10 + G.day * 2)), 1800);
   for (const z of G.zs) if (z.boss && !z.trial) z.hp = 0;
@@ -151,6 +151,7 @@ function updateAcid(dt) {
 }
 function updateNight(dt) {
   const x = G.x;
+  if (G.phase === 'night' && x.night === 'final' && G.p.layer && x.bossSpawned < 2 && G.nightT > 25 && x.upTold !== G.day) { x.upTold = G.day; toast('Something is waiting above. This night will not end down here'); }
   if (G.phase === 'night' && bossTonight() && !G.p.layer) {
     if (x.night === 'final') { if (x.bossSpawned === 0 && G.nightT > 20) spawnBoss('king'); if (x.bossSpawned === 1 && G.nightT > 90 && !(x.boss && x.boss.hp > 0)) spawnBoss('hive'); }
     else if (!x.bossSpawned && G.nightT > 25) spawnBoss(G.day % 10 === 0 ? 'hive' : 'king');
@@ -161,7 +162,7 @@ function updateNight(dt) {
 // ---- camp members' jobs ----
 function xMember(mb, dt, tx, ty, act) {
   const night = G.phase !== 'day', p = G.p, hut = G.x.hut || 1;
-  mb.max = hut >= 3 ? 6 : 4; const mp = memberPlan(mb, dt); if (mp) return mp;
+  mb.max = hut >= 3 ? 6 : 4; const mp = memberPlan(mb, dt); if (mp) return mp; const cp = crPlan(mb, dt); if (cp) return cp;
   if (mb.role === 'medic') {
     mb.ht = (mb.ht || 0) - dt;
     const hurt = [p, ...G.members].filter(h => h.hp < h.max && (h !== p || p.layer === 0) && Math.hypot(h.x - FIRE.x, h.y - FIRE.y) < 170);
@@ -190,10 +191,11 @@ function xMember(mb, dt, tx, ty, act) {
 // ---- getting hurt, falling ----
 function hurtPlayer(d, z) {
   const p = G.p; if (p.inv > 0 || G.visit || G.x.dead) return false; if (G.x.grab && z === G.x.grab.z) return false;
+  d = armSoak(d, z); if (d <= 0) return false;
   p.hp -= d; p.inv = 1 + perkN('tough') * .35; G.x.hurtT = .4; G.x.lastHurt = time;
   if (G.build) { stopBuild(); toast('You are under attack!'); }
   G.shake = .22; sfx(120, .2, 'sawtooth', .07, -60); burst(p.x, p.y - 6, '#e5484d', 6, 30); dmgNum(p.x, p.y - 18, d, '#ff5a5f');
-  const warm = G.x.buffs?.warm > 0;
+  const warm = G.x.buffs?.warm > 0 || armSet('frost');
   if (z && z.type === 'frost' && !warm) { p.slow = 1.8; toast('Frozen! You slow down'); }
   if (z && z.type === 'spitter' && !warm) p.slow = Math.max(p.slow || 0, .6);
   if (p.hp <= 0) { gameOver(); return true; }

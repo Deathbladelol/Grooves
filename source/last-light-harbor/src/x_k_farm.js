@@ -112,7 +112,7 @@ const farmerWants = c => c.st === 3 || c.st === 0 || (c.st > 0 && !(c.wet > 0));
 function updateHunger(dt) {
   const x = G.x, p = G.p; if (G.visit) return;
   if (x.food == null) x.food = 80;
-  const before = x.food, drain = (G.phase === 'day' ? .19 : .24) * (p.boat ? .7 : 1) * seasonHunger() * restHunger();
+  const before = x.food, drain = (G.phase === 'day' ? .19 : .24) * (p.boat ? .7 : 1) * seasonHunger() * restHunger() * armHunger();
   x.food = Math.max(0, x.food - drain * dt);
   if (before >= 25 && x.food < 25) { toast('You\'re getting hungry. Eat (F) or cook something at the camp fire'); tip('hunger'); }
   if (before > 0 && x.food <= 0) toast('Starving! You move slower until you eat');

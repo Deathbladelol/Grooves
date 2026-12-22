@@ -8,6 +8,50 @@ const V2META = { // every sheet from the sprite handoff (v1-v9), then the bosses
   'warden_idle': { file: 'warden_idle_sheet.png', fw: 96, fh: 96, n: 2, fps: 2, once: false, px: 48, py: 80 },
   'warden_walk': { file: 'warden_walk_sheet.png', fw: 96, fh: 96, n: 4, fps: 6, once: false, px: 48, py: 80 },
   'warden_attack': { file: 'warden_attack_sheet.png', fw: 96, fh: 96, n: 6, fps: 10, once: true, px: 48, py: 80 },
+'lurker_idle': { file: 'lurker_idle_sheet.png', fw: 48, fh: 40, n: 2, fps: 2, once: false, px: 24, py: 27 },
+  'lurker_walk': { file: 'lurker_walk_sheet.png', fw: 48, fh: 40, n: 4, fps: 14, once: false, px: 24, py: 27 },
+  'lurker_attack': { file: 'lurker_attack_sheet.png', fw: 48, fh: 40, n: 4, fps: 12, once: true, px: 24, py: 27, combat: {"active_frames": [3], "reach_px": 22} },
+  'geode_idle': { file: 'geode_idle_sheet.png', fw: 72, fh: 72, n: 2, fps: 2, once: false, px: 36, py: 58 },
+  'geode_walk': { file: 'geode_walk_sheet.png', fw: 72, fh: 72, n: 4, fps: 5, once: false, px: 36, py: 58 },
+  'geode_attack': { file: 'geode_attack_sheet.png', fw: 72, fh: 72, n: 6, fps: 13, once: true, px: 36, py: 58, combat: {"active_frames": [4], "reach_px": 30} },
+  'glowslime_idle': { file: 'glowslime_idle_sheet.png', fw: 40, fh: 40, n: 2, fps: 2, once: false, px: 20, py: 31 },
+  'glowslime_walk': { file: 'glowslime_walk_sheet.png', fw: 40, fh: 40, n: 4, fps: 6, once: false, px: 20, py: 31 },
+  'glowslime_attack': { file: 'glowslime_attack_sheet.png', fw: 40, fh: 40, n: 4, fps: 12, once: true, px: 20, py: 31, combat: {"active_frames": [3], "reach_px": 22} },
+  'miner_idle': { file: 'miner_idle_sheet.png', fw: 56, fh: 56, n: 2, fps: 2, once: false, px: 28, py: 46 },
+  'miner_walk': { file: 'miner_walk_sheet.png', fw: 56, fh: 56, n: 4, fps: 7, once: false, px: 28, py: 46 },
+  'miner_attack': { file: 'miner_attack_sheet.png', fw: 56, fh: 56, n: 6, fps: 13, once: true, px: 28, py: 46, combat: {"active_frames": [4], "reach_px": 22} },
+  'geode_rest': { file: 'geode_rest_sheet.png', fw: 72, fh: 72, n: 1, fps: 1, once: false, px: 36, py: 58 },
+  'gloombat_idle': { file: 'gloombat_idle_sheet.png', fw: 48, fh: 56, n: 4, fps: 11, once: false, px: 24, py: 46 },
+  'gloombat_attack': { file: 'gloombat_attack_sheet.png', fw: 48, fh: 56, n: 4, fps: 14, once: true, px: 24, py: 46, combat: {"active_frames": [3], "reach_px": 20} },
+'an_cow': { file: 'an_cow_sheet.png', fw: 64, fh: 60, n: 13, fps: 1, once: false, px: 32, py: 42 },
+  'an_cow2': { file: 'an_cow2_sheet.png', fw: 64, fh: 60, n: 13, fps: 1, once: false, px: 32, py: 42 },
+  'an_sheep': { file: 'an_sheep_sheet.png', fw: 52, fh: 48, n: 13, fps: 1, once: false, px: 26, py: 34 },
+  'an_sheep2': { file: 'an_sheep2_sheet.png', fw: 52, fh: 48, n: 13, fps: 1, once: false, px: 26, py: 34 },
+  'an_shorn': { file: 'an_shorn_sheet.png', fw: 52, fh: 48, n: 8, fps: 1, once: false, px: 26, py: 34 },
+  'an_pig': { file: 'an_pig_sheet.png', fw: 52, fh: 48, n: 13, fps: 1, once: false, px: 26, py: 34 },
+  'an_pig2': { file: 'an_pig2_sheet.png', fw: 52, fh: 48, n: 13, fps: 1, once: false, px: 26, py: 34 },
+  'an_boar': { file: 'an_boar_sheet.png', fw: 52, fh: 48, n: 13, fps: 1, once: false, px: 26, py: 34 },
+  'an_deer': { file: 'an_deer_sheet.png', fw: 56, fh: 64, n: 13, fps: 1, once: false, px: 28, py: 46 },
+  'an_rabbit': { file: 'an_rabbit_sheet.png', fw: 32, fh: 32, n: 13, fps: 1, once: false, px: 16, py: 22 },
+  'an_rabbit2': { file: 'an_rabbit2_sheet.png', fw: 32, fh: 32, n: 13, fps: 1, once: false, px: 16, py: 22 },
+  'an_pony': { file: 'an_pony_sheet.png', fw: 72, fh: 72, n: 13, fps: 1, once: false, px: 36, py: 50 },
+  'an_pony2': { file: 'an_pony2_sheet.png', fw: 72, fh: 72, n: 13, fps: 1, once: false, px: 36, py: 50 },
+  'an_goat': { file: 'an_goat_sheet.png', fw: 52, fh: 48, n: 5, fps: 1, once: false, px: 26, py: 34 },
+  'an_duck': { file: 'an_duck_sheet.png', fw: 32, fh: 36, n: 13, fps: 1, once: false, px: 16, py: 26 },
+  'an_duck2': { file: 'an_duck2_sheet.png', fw: 32, fh: 36, n: 13, fps: 1, once: false, px: 16, py: 26 },
+  'an_hen': { file: 'an_hen_sheet.png', fw: 24, fh: 24, n: 5, fps: 1, once: false, px: 12, py: 17 },
+  'finback_idle': { file: 'finback_idle_sheet.png', fw: 72, fh: 72, n: 4, fps: 6, once: false, px: 36, py: 42 },
+  'finback_attack': { file: 'finback_attack_sheet.png', fw: 72, fh: 72, n: 4, fps: 5, once: true, px: 36, py: 42, combat: {"active_frames": [3], "reach_px": 40} },
+  'stinger_idle': { file: 'stinger_idle_sheet.png', fw: 44, fh: 48, n: 4, fps: 4, once: false, px: 22, py: 26 },
+  'stinger_attack': { file: 'stinger_attack_sheet.png', fw: 44, fh: 48, n: 4, fps: 3.4, once: true, px: 22, py: 26, combat: {"active_frames": [3], "reach_px": 40} },
+  'shellback_idle': { file: 'shellback_idle_sheet.png', fw: 72, fh: 68, n: 4, fps: 3, once: false, px: 36, py: 42 },
+  'shellback_walk': { file: 'shellback_walk_sheet.png', fw: 72, fh: 68, n: 4, fps: 7, once: false, px: 36, py: 42 },
+  'shellback_attack': { file: 'shellback_attack_sheet.png', fw: 72, fh: 68, n: 4, fps: 7, once: true, px: 36, py: 42, combat: {"active_frames": [3], "reach_px": 40} },
+  'shellback_rest': { file: 'shellback_rest_sheet.png', fw: 72, fh: 68, n: 1, fps: 1, once: false, px: 36, py: 42 },
+  'reacher_idle': { file: 'reacher_idle_sheet.png', fw: 148, fh: 148, n: 4, fps: 4, once: false, px: 74, py: 90 },
+  'reacher_attack': { file: 'reacher_attack_sheet.png', fw: 148, fh: 148, n: 5, fps: 2.6, once: true, px: 74, py: 90, combat: {"active_frames": [3], "reach_px": 68} },
+  'falselight_idle': { file: 'falselight_idle_sheet.png', fw: 156, fh: 156, n: 4, fps: 4, once: false, px: 78, py: 96 },
+  'falselight_attack': { file: 'falselight_attack_sheet.png', fw: 156, fh: 156, n: 4, fps: 6, once: true, px: 78, py: 96, combat: {"active_frames": [3], "reach_px": 60} },
   'hound_idle': { file: 'hound_idle_sheet.png', fw: 56, fh: 48, n: 2, fps: 2, once: false, px: 28, py: 36 },
   'hound_walk': { file: 'hound_walk_sheet.png', fw: 56, fh: 48, n: 4, fps: 11, once: false, px: 28, py: 36 },
   'hound_attack': { file: 'hound_attack_sheet.png', fw: 56, fh: 48, n: 4, fps: 14, once: true, px: 28, py: 36, combat: {"active_frames": [3], "reach_px": 20} },
@@ -138,6 +182,7 @@ const V2PX = .5; // world units per sprite pixel
 }
 // white copies for hit flashes, and a recoloured hero for the co-op friend (blue jacket to red, like before)
 function v2Derived() {
+  V2.gloombat_walk = V2.gloombat_idle; for (const k of ['idle', 'walk', 'attack']) V2['brood_' + k] = V2['lurker_' + k];
   for (const k of ['stalker_float', 'stalker_lunge']) { const s = V2[k]; s.white = whiteOf(s.img); }
   for (const k of ['hero_idle', 'hero_walk']) try { const s = V2[k], c = mk(s.img.width, s.img.height, g => g.drawImage(s.img, 0, 0)), g = c.getContext('2d'), im = g.getImageData(0, 0, c.width, c.height), d = im.data;
     for (let i = 0; i < d.length; i += 4) { const r = d[i], gg = d[i + 1], b = d[i + 2]; if (d[i + 3] && b > r + 30 && b > gg) { d[i] = b; d[i + 1] = Math.round(gg * .75); d[i + 2] = Math.round(r * .7); } }
@@ -167,6 +212,7 @@ function v2draw(k, f, row, x, y, white) {
   const s = V2[k]; if (!s || !V2READY) return false;
   const w = s.fw * V2PX, h = s.fh * V2PX, dx = Math.round((x - s.px * V2PX) * RS) / RS, dy = Math.round((y - s.py * V2PX) * RS) / RS;
   ctx.drawImage(white ? (s.white || (s.white = whiteOf(s.img))) : s.img, f * s.fw, row * s.fh, s.fw, s.fh, dx, dy, w, h);
+  if (!white && ALH[k]) alDraw(k, f, row, dx, dy);
   return true;
 }
 // soft dark ellipse on the ground at the pivot (the sheets have no shadow of their own)

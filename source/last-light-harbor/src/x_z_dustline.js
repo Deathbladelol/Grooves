@@ -17,7 +17,7 @@ function openArcPick() {
 }
 function openDustline() {
   paused = true; G.x.dustPlays = (G.x.dustPlays || 0) + 1; const mv = window.Music ? Music.volume : 0; if (window.Music) Music.volume = 0;
-  Dustline.open({ muted, sfx: SET.sfx, touch: document.body.classList.contains('touch') || matchMedia('(pointer:coarse)').matches, onPrize: place => { if (G.x.dustDay === G.day) return 'You already won coins here today. Come back tomorrow'; G.x.dustDay = G.day; const n = [40, 25, 15][place - 1]; G.res.coins += n; gainXP(15); return `Your camp wins ${n} coins!`; },
+  Dustline.open({ muted, sfx: SET.sfx, touch: document.body.classList.contains('touch') || matchMedia('(pointer:coarse)').matches, onPrize: place => { const tk = raceTokens(place); if (G.x.dustDay === G.day) return tk ? tk.trim() : 'You already won coins here today. Come back tomorrow'; G.x.dustDay = G.day; const n = [40, 25, 15][place - 1]; G.res.coins += n; gainXP(15); return `Your camp wins ${n} coins!${tk}`; },
     onExit: () => { paused = false; last = performance.now(); if (window.Music) Music.volume = muted ? 0 : SET.music; hudUpdate(); window.focus(); autosave(); } });
 }
 function closeDustline() { Dustline.close(); }

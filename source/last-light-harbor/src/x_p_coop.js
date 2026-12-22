@@ -99,7 +99,7 @@ function coopPeers(ch) {
   if (!COOP.mate) { const q = ch.peers.find(q => !q.isMe && q.presence && q.presence.r === want && q.presence.c === COOP.code); if (q) coopMeet(q); }
 }
 async function coopMeet(q) {
-  COOP.mate = q.peer; COOP.mp = q.presence; COOP.seen = 0;
+  COOP.mate = q.peer; COOP.mp = q.presence; COOP.seen = 0; if (COOP.role === 'host') COOP.ev = [];
   if (COOP.role === 'host') {
     toast(`${cleanName(q.presence.n)} joined your island!`); G.x.cooped = 1; tip('coop'); autosave();
     try { await window.Account?.settled?.(); } catch (e) {}
@@ -118,7 +118,7 @@ async function guestLoad(hp) {
   const carry = mine ? mine.carry : null, food = mine?.x?.food;
   ['title', 'paused', 'coopov', 'board', 'menu'].forEach(i => $(i).hidden = true);
   COOP.joining = true; applySave({ ...sv, carry: carry || { inv: Array(INV).fill(null), coins: 0, hp: 5, max: 5 } }); COOP.joining = false;
-  G.coop = { guest: 1 }; G.x.food = food ?? 80; G.x.cooped = 1; G.npcs = []; G.members = []; G.zs = []; G.x.trial = null; G.x.boss = null; G.x.tips = { ...(mine?.x?.tips || {}) };
+  G.coop = { guest: 1 }; G.x.food = food ?? 80; G.x.cooped = 1; G.npcs = []; G.members = []; G.zs = []; G.x.qst = null; G.x.dev = null; G.x.trial = null; G.x.boss = null; G.x.tips = { ...(mine?.x?.tips || {}) };
   G.p.x = FIRE.x + 10; G.p.y = FIRE.y + 16; G.p.layer = 0; G.p.boat = 0;
   COOP.loaded = true; paused = false; running = true; tip('coop');
   banner(`On ${cleanName(hp.n)}'s island`, 'Fight side by side. What you gather goes home with you.'); coopUI();
@@ -144,16 +144,16 @@ function coopSend(force) {
   const p = G.p, me = [Math.round(p.x), Math.round(p.y), p.face, p.moving > 0 ? 1 : 0, p.layer, p.boat ? 1 : 0, p.atk > 0 ? 1 : 0, G.weapon || 'spear', Math.ceil(p.hp), p.max];
   if (COOP.role === 'host') {
     const o = { r: 'h', c: COOP.code, n: myName(), a: window.Account?.id || null, rdy: COOP.rdyFor, p: me, ev: COOP.ev };
-    o.t = [G.phase === 'day' ? 0 : G.phase === 'night' ? 1 : 2, Math.round(G.phase === 'day' ? G.t : G.phase === 'night' ? G.nightT : G.dawn * 10), G.day, Math.round(G.dark * 100), G.x.night || 'normal'];
+    o.t = [G.phase === 'day' ? 0 : G.phase === 'night' ? 1 : 2, Math.round(G.phase === 'day' ? G.t : G.phase === 'night' ? G.nightT : G.dawn * 10), G.day, Math.round(G.dark * 100), G.x.night || 'normal']; o.z = o.m = o.wl = []; o.d = null; storySend(o); herdSend(o); wkSend(o);
     if (REM) {
       const zs = G.zs.filter(z => z.hp > 0 && !z.under && Math.abs(z.x - REM.x) < 260 && Math.abs(z.y - REM.y) < 200 && z.layer === REM.layer).sort((a, b) => Math.hypot(a.x - REM.x, a.y - REM.y) - Math.hypot(b.x - REM.x, b.y - REM.y)).slice(0, 40);
-      o.z = zs.map(z => [z.nid || (z.nid = ++COOP.nid), z.type, Math.round(z.x), Math.round(z.y), z.hp, z.max || z.hp, z.face, z.flash > 0 ? 1 : 0]);
-      o.m = G.members.filter(m => Math.abs(m.x - REM.x) < 300 && Math.abs(m.y - REM.y) < 240).slice(0, 10).map(m => [m.role, Math.round(m.x), Math.round(m.y), m.face, m.moving > 0 ? 1 : 0]);
+      o.z = zs.map(z => [z.nid || (z.nid = ++COOP.nid), z.type, Math.round(z.x), Math.round(z.y), z.hp, z.max || z.hp, z.face, z.flash > 0 ? 1 : 0, zFlags(z), z.crew != null ? z.crew + 1 : 0]);
+      o.m = G.members.filter(m => Math.abs(m.x - REM.x) < 300 && Math.abs(m.y - REM.y) < 240).slice(0, 10).map(m => [m.role, Math.round(m.x), Math.round(m.y), m.face, m.moving > 0 ? 1 : 0, m.cid || 0, cleanName(m.name), crNet(m)]);
       o.d = DOG && G.x.dog ? [Math.round(DOG.x), Math.round(DOG.y), DOG.face, DOG.moving > 0 ? 1 : 0, DOG.mode === 'dig' ? 1 : 0] : null;
-      const wl = []; wallGrid.query(REM.x - 200, REM.y - 160, REM.x + 200, REM.y + 160, w => { if (w.hp < w.max && wl.length < 80) wl.push([w.x, w.y, w.hp]); }); o.wl = wl;
-      o.cl = G.cells.map(c => [c.st, c.crop ? Object.keys(CROPS).indexOf(c.crop) : 0, c.wet > 0 ? 1 : 0]);
+      const wl = []; wallGrid.query(REM.x - 200, REM.y - 160, REM.x + 200, REM.y + 160, w => { if (w.hp < w.max) wl.push([w.x, w.y, Math.ceil(w.hp), w.hp / w.max]); }); o.wl = wl.sort((a, b) => a[3] - b[3]).slice(0, 80).map(a => a.slice(0, 3));
+      o.cl = G.cells.slice(0, 600).map(c => ((c.st & 3) | Math.max(0, c.crop ? Object.keys(CROPS).indexOf(c.crop) : 0) << 2 | (c.wet > 0 ? 16 : 0)).toString(36)).join('');
     }
-    let s = JSON.stringify(o); while (s.length > 3900 && o.z && o.z.length) { o.z.length = Math.floor(o.z.length * .7); s = JSON.stringify(o); }
+    coopFit(o);
     n.presence(o).catch(() => {});
   } else n.presence({ r: 'g', c: COOP.code, n: myName(), p: COOP.loaded ? me : null, ev: COOP.ev }).catch(() => {});
 }
@@ -169,11 +169,11 @@ function coopTick(dt) {
   const q = Array.isArray(pr.p) ? pr.p : null;
   if (q) { const x = num(q[0], 0, WW), y = num(q[1], 0, WH);
     if (!REM) REM = { x, y, hp: 99, max: 99, inv: 0, remote: 1 };
-    Object.assign(REM, { tx: x, ty: y, face: q[2] < 0 ? -1 : 1, moving: q[3] ? 1 : 0, layer: q[4] === 1 ? 1 : 0, boat: !!q[5], atk: !!q[6], w: WBY[q[7]] ? q[7] : 'spear', php: num(q[8], 0, 99), pmax: num(q[9], 1, 99, 5) });
+    Object.assign(REM, { tx: x, ty: y, face: q[2] < 0 ? -1 : 1, moving: q[3] ? 1 : 0, layer: q[4] === 1 ? 1 : 0, boat: !!q[5], atk: !!q[6], w: own(WBY, q[7]) ? q[7] : 'spear', php: num(q[8], 0, 99), pmax: num(q[9], 1, 99, 5) });
     if (Math.hypot(REM.x - x, REM.y - y) > 120) { REM.x = x; REM.y = y; } }
   // events, in order, each once
   const evs = Array.isArray(pr.ev) ? pr.ev.filter(e => Array.isArray(e) && +e[0] > COOP.seen).sort((a, b) => a[0] - b[0]) : [];
-  for (const e of evs) { COOP.seen = +e[0]; try { coopApply(e); } catch (er) {} }
+  for (const e of evs.map(evClean)) { COOP.seen = +e[0]; try { coopApply(e); } catch (er) {} }
   if (COOP.role === 'guest') guestMirror(pr);
   const bar = $('coopbar'); bar.hidden = false; const t = `Playing with ${cleanName(pr.n)}`; if (bar.textContent !== t) bar.textContent = t;
 }
@@ -182,16 +182,16 @@ const byNid = id => G.zs.find(z => z.nid === id);
 function nodeAt(x, y) { let r = null; nodeGrid.query(x - 24, y - 24, x + 24, y + 24, n => { if (n.x === x && n.y === y) r = n; }); return r; }
 function goneId(id) { for (const k of ['crates', 'gold', 'spots', 'cchests']) { const i = G[k].findIndex(o => o.id === id); if (i >= 0) G[k].splice(i, 1); } }
 function coopApply(e) {
-  const t = e[1], host = COOP.role === 'host';
+  if (wkApply(e)) return; if (storyApply(e) || lootApply(e)) return; const t = e[1], host = COOP.role === 'host'; if (farmEv(t, e, host)) return;
   if (t === 'n') { const n = nodeAt(+e[2], +e[3]); if (n) { n.hp = num(e[4], -9, 9); n.shake = .2; } }
   else if (t === 'g') goneId(String(e[2]));
-  else if (host && t === 'h') { const z = byNid(+e[2]); if (z && z.hp > 0) { const before = z.hp; G.noReward = 1; hurtZombie(z, num(e[3], 0, 30), num(e[4], -50, 50), num(e[5], -50, 50), 5); G.noReward = 0; if (z.hp <= 0 && before > 0) { evPush('kc', z.coin || 1); xKill(z); } G.zs = G.zs.filter(q => q.hp > 0); } }
+  else if (host && t === 'h') { const z = byNid(+e[2]); if (z && z.hp > 0) { const before = z.hp; G.noReward = 1; hurtZombie(z, num(e[3], 0, 30), num(e[4], -50, 50), num(e[5], -50, 50), 5); G.noReward = 0; if (z.hp <= 0 && before > 0) { evPush('kc', z.coin || 1); } G.zs = G.zs.filter(q => q.hp > 0); } }
   else if (host && t === 'wr') { let w = null; wallGrid.query(+e[2], +e[3], +e[2], +e[3], s => { if (s.x === +e[2] && s.y === +e[3]) w = s; }); if (w) w.hp = num(e[4], 0, w.max); }
   else if (host && t === 'cell') { const c = G.cells[+e[2]]; if (c) { c.st = num(e[3], 0, 3) | 0; c.crop = Object.keys(CROPS)[num(e[4], 0, 3) | 0]; if (c.crop === 'carrot') c.crop = null; c.wet = e[5] ? WET : c.wet; c.g = 0; } }
   else if (!host && t === 'bt') { if (!G.x.dead) hurtPlayer(num(e[2], 0, 6), { type: String(e[3]) }); }
   else if (!host && t === 'kc') { G.res.coins += num(e[2], 0, 50) | 0; G.kills++; gainXP(4); }
-  else if (!host && t === 'b') { const B = BUILDS.find(b => b.id === e[2]); if (B) { const o = { kind: B.id, x: +e[3], y: +e[4], w: B.w, h: B.h, layer: e[5] ? 1 : 0, hp: buildHP(B.id), cd: 0, ht: 0 }; G.builds.push(o); buildGrid.add(o, o.x, o.y, o.x + o.w - 1, o.y + o.h - 1); if (B.id === 'plot') for (const [dx, dy] of [[0, 2], [12, 2], [0, 13], [12, 13]]) G.cells.push({ x: o.x + dx, y: o.y + dy, st: 0, g: 0 }); } }
-  else if (!host && t === 'wa') { if (WALLHP[e[2]]) addWall(+e[3], +e[4], 8, 8, e[2], WALLHP[e[2]] + G.wallBonus, e[5] ? 1 : 0, e[2] === 'gate' ? { gate: true } : {}); }
+  else if (!host && t === 'b') { const B = BUILDS.find(b => b.id === e[2]); if (B && onMap(e[3], e[4]) && !G.builds.some(q => q.kind === B.id && q.x === +e[3] && q.y === +e[4])) { const o = { kind: B.id, x: +e[3], y: +e[4], w: B.w, h: B.h, layer: e[5] ? 1 : 0, hp: buildHP(B.id), cd: 0, ht: 0 }; G.builds.push(o); buildGrid.add(o, o.x, o.y, o.x + o.w - 1, o.y + o.h - 1); if (B.id === 'plot') for (const [dx, dy] of [[0, 2], [12, 2], [0, 13], [12, 13]]) G.cells.push({ x: o.x + dx, y: o.y + dy, st: 0, g: 0 }); } }
+  else if (!host && t === 'wa') { if (own(WALLHP, e[2]) && onMap(e[3], e[4]) && !G.walls.some(q => q.x === +e[3] && q.y === +e[4])) addWall(+e[3], +e[4], 8, 8, e[2], WALLHP[e[2]] + G.wallBonus, e[5] ? 1 : 0, String(e[2]).endsWith('gate') ? { gate: true } : {}); }
   else if (!host && t === 'rm') { const x = +e[2], y = +e[3]; const w = G.walls.find(s => s.x === x && s.y === y); if (w) { G.walls.splice(G.walls.indexOf(w), 1); wallGrid.remove(w); } else { const b = G.builds.find(s => s.x === x && s.y === y); if (b) { G.builds.splice(G.builds.indexOf(b), 1); buildGrid.remove(b); if (b.kind === 'plot') G.cells = G.cells.filter(c => !inR(b, c.x + 1, c.y + 1)); } } }
 }
 function guestMirror(pr) {
@@ -199,22 +199,23 @@ function guestMirror(pr) {
   if (Array.isArray(pr.t)) { const [ph, v, day, dark, nt] = pr.t; G.phase = ph === 0 ? 'day' : ph === 1 ? 'night' : 'dawn'; if (ph === 0) G.t = num(v, 0, G.dayLen); else if (ph === 1) G.nightT = num(v, 0, 999); else G.dawn = num(v, 0, 40) / 10; G.day = num(day, 1, 9999, G.day) | 0; G.dark = num(dark, 0, 100) / 100; G.x.night = ['normal', 'fog', 'blood', 'siege', 'final'].includes(nt) ? nt : 'normal'; }
   // zombies: the host's are the real ones, these follow them
   if (Array.isArray(pr.z)) { const keep = new Set();
-    for (const a of pr.z) { if (!Array.isArray(a)) continue; const id = +a[0], type = ZT[a[1]] ? a[1] : 'walker'; keep.add(id); let z = byNid(id);
+    for (const a of pr.z) { if (!Array.isArray(a)) continue; const id = +a[0], type = own(ZT, a[1]) ? a[1] : 'walker'; keep.add(id); let z = byNid(id);
       if (!z) { z = addZombie(type, num(a[2], 0, WW), num(a[3], 0, WH), false, REM ? REM.layer : G.p.layer, true); z.nid = id; }
-      z.tx = num(a[2], 0, WW); z.ty = num(a[3], 0, WH); z.hp = num(a[4], 0, 999); z.max = num(a[5], 1, 999); z.face = a[6] < 0 ? -1 : 1; if (a[7]) z.flash = Math.max(z.flash, .08); }
+      z.tx = num(a[2], 0, WW); z.ty = num(a[3], 0, WH); z.hp = num(a[4], 0, 999); z.max = num(a[5], 1, 999); z.face = a[6] < 0 ? -1 : 1; if (a[7]) z.flash = Math.max(z.flash, .08); zFlagsIn(z, a); }
     G.zs = G.zs.filter(z => z.nid && keep.has(z.nid)); }
   // members, the dog, walls and farm beds
-  if (Array.isArray(pr.m)) G.members = pr.m.filter(Array.isArray).map((a, i) => { const role = ROLES[a[0]] ? a[0] : 'farmer', old = G.members[i];
-    const o = old && old.role === role ? old : { name: '', role, x: num(a[1], 0, WW), y: num(a[2], 0, WH), hp: 4, max: 4, cd: 0, face: 1, tx: 0, ty: 0, wt: 0 };
-    o.tx2 = num(a[1], 0, WW); o.ty2 = num(a[2], 0, WH); o.face = a[3] < 0 ? -1 : 1; o.mv2 = !!a[4]; return o; });
+  if (Array.isArray(pr.m)) G.members = pr.m.filter(Array.isArray).map((a, i) => { const role = own(ROLES, a[0]) ? a[0] : 'farmer', nk = cleanName(a[6]) + (a[5] || ''), old = G.members.find(m => m.nk === nk && Math.hypot(m.x - num(a[1], 0, WW), m.y - num(a[2], 0, WH)) < 120);
+    const o = old && old.role === role ? old : { name: '', nk, role, x: num(a[1], 0, WW), y: num(a[2], 0, WH), hp: 4, max: 4, cd: 0, face: 1, tx: 0, ty: 0, wt: 0 };
+    o.tx2 = num(a[1], 0, WW); o.ty2 = num(a[2], 0, WH); o.face = a[3] < 0 ? -1 : 1; o.mv2 = !!a[4]; crIn(o, a[7]); return o; });
   if (Array.isArray(pr.d)) { const [x, y, f, mv, dig] = pr.d; if (!DOG || !DOG.mirror) DOG = { x: num(x, 0, WW), y: num(y, 0, WH), face: 1, mode: 'follow', t: 0, moving: 0, mirror: 1 };
     DOG.tx = num(x, 0, WW); DOG.ty = num(y, 0, WH); DOG.face = f < 0 ? -1 : 1; DOG.mv = !!mv; DOG.mode = dig ? 'dig' : 'follow'; } else if (DOG && DOG.mirror) DOG = null;
   if (Array.isArray(pr.wl)) { const m = new Map(pr.wl.filter(Array.isArray).map(a => [a[0] + ',' + a[1], num(a[2], 0, 99)])); const p = G.p; wallGrid.query(p.x - 190, p.y - 150, p.x + 190, p.y + 150, w => { const v = m.get(w.x + ',' + w.y); w.hp = v == null ? w.max : Math.min(w.max, v); }); }
-  if (Array.isArray(pr.cl)) pr.cl.forEach((a, i) => { const c = G.cells[i]; if (!c || !Array.isArray(a)) return; if (c.st !== a[0]) c.g = 0; c.st = num(a[0], 0, 3) | 0; const k = Object.keys(CROPS)[num(a[1], 0, 3) | 0]; c.crop = k === 'carrot' ? null : k; c.wet = a[2] ? Math.max(c.wet || 0, 1) : 0; });
+  if (typeof pr.cl === 'string') [...pr.cl.slice(0, 600)].forEach((h, i) => { const c = G.cells[i], v = parseInt(h, 36); if (!c || !(v >= 0)) return; const a = [v & 3, v >> 2 & 3, v & 16]; if (c.st !== a[0]) c.g = 0; c.st = num(a[0], 0, 3) | 0; const k = Object.keys(CROPS)[num(a[1], 0, 3) | 0]; c.crop = k === 'carrot' ? null : k; c.wet = a[2] ? Math.max(c.wet || 0, 1) : 0; });
+  storyMirror(pr); herdMirror(pr); wkMirror(pr);
 }
 // smooth movement between updates, every frame
 function coopFrame(dt) {
-  coopMove(dt); if (!coopGuest()) return; const k = Math.min(1, dt * 12);
+  coopMove(dt); if (!coopGuest()) return; friendsMove(dt); herdGuest(dt); const k = Math.min(1, dt * 12);
   for (const z of G.zs) { if (z.tx != null) { const mx = z.tx - z.x; z.x += mx * k; z.y += (z.ty - z.y) * k; z.moving = Math.abs(mx) > .05 ? 1 : 0; } z.flash = Math.max(0, z.flash - dt); z.wob += dt; }
   for (const m of G.members) if (m.tx2 != null) { m.x += (m.tx2 - m.x) * k; m.y += (m.ty2 - m.y) * k; m.moving = m.mv2 ? (m.moving || 0) + dt : 0; }
   if (DOG && DOG.mirror && DOG.tx != null) { DOG.x += (DOG.tx - DOG.x) * k; DOG.y += (DOG.ty - DOG.y) * k; DOG.moving = DOG.mv ? DOG.moving + dt : 0; DOG.t += dt; }

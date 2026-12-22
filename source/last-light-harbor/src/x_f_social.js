@@ -1,15 +1,16 @@
 // ================= saving the world, leaderboard, visiting friends =================
-const keepX = ['tags', 'woke', 'crewDay', 'toured', 'beacons', 'visited', 'q', 'jobs', 'offers', 'offerDay', 'kt', 'hut', 'stash', 'box', 'work', 'wlv', 'rare', 'scouted', 'casDay', 'casN', 'deaths', 'signal', 'final', 'won', 'bossKills', 'nightsOk', 'frostHeart', 'jobsDone', 'grave', 'wx', 'food', 'buffs', 'plantPref', 'harvests', 'waters', 'cooked', 'meals', 'stepV', 'tips', 'guideOff', 'pins', 'pinN', 'pinsMade', 'ach', 'caved', 'dog', 'feasts', 'cooped', 'loads', 'dogSpot', 'barks', 'seasons', 'years', 'pens', 'flock', 'animals', 'eggsGot', 'milkGot', 'tamed', 'lostAnimals', 'wildGen', 'choir', 'mined', 'posts', 'postSeen', 'fence', 'wallv', 'ppl', 'logs', 'raid', 'captive', 'fin', 'finPick', 'ending', 'templeOpen', 'templeDone', 'templeHint', 'adaTold', 'drill', 'once', 'dustDay'];
+const keepX = ['meet', 'meetD', 'tags', 'woke', 'crewDay', 'toured', 'beacons', 'visited', 'q', 'jobs', 'offers', 'offerDay', 'kt', 'hut', 'stash', 'box', 'work', 'wlv', 'rare', 'scouted', 'casDay', 'casN', 'deaths', 'signal', 'final', 'won', 'bossKills', 'nightsOk', 'frostHeart', 'jobsDone', 'grave', 'wx', 'food', 'buffs', 'plantPref', 'harvests', 'waters', 'cooked', 'meals', 'stepV', 'tips', 'guideOff', 'pins', 'pinN', 'pinsMade', 'ach', 'caved', 'dog', 'feasts', 'cooped', 'loads', 'dogSpot', 'barks', 'seasons', 'years', 'pens', 'flock', 'animals', 'eggsGot', 'milkGot', 'tamed', 'lostAnimals', 'wildGen', 'choir', 'mined', 'posts', 'postSeen', 'fence', 'wallv', 'ppl', 'logs', 'raid', 'captive', 'fin', 'finPick', 'ending', 'templeOpen', 'templeDone', 'templeHint', 'adaTold', 'drill', 'once', 'dustDay', 'dustPlays', 'dev', 'qst', 'due', 'rep', 'picked', 'helped', 'lost', 'mail', 'spied', 'harb', 'harbDone', 'harbTold', 'mkt', 'mktDay', 'mktCoins', 'podium', 'first', 'tokDay', 'tokN', 'casAll', 'vtale', 'prize', 'wonWas', 'aftSeen', 'ends', 'shipDay', 'duesDay', 'passDay', 'dens', 'geoSeen', 'denHint', 'geos', 'minnow', 'herd', 'farmB', 'born', 'hunted', 'tkinds', 'ldrops', 'lootN', 'lootL', 'blocked', 'armSets', 'armWore', 'armMade', 'rode', 'wks', 'wkOpened', 'smk', 'flDay', 'flWon', 'flSeen', 'shSeen'];
 function xSave() {
-  const x = G.x, o = {}; for (const k of keepX) if (x[k] !== undefined) o[k] = x[k];
+  const x = G.x, o = {}; if (!G.visit && !G.coop?.guest) x.herd = herdSave(); for (const k of keepX) if (x[k] !== undefined) o[k] = x[k];
   const now = { crates: new Set(G.crates.map(c => c.id)), gold: new Set(G.gold.map(c => c.id)), spots: new Set(G.spots.map(c => c.id)), cchests: new Set(G.cchests.map(c => c.id)), npcs: new Set(G.npcs.map(c => c.id)) };
   o.gone = []; for (const k in x.ids0) for (const id of x.ids0[k]) if (!now[k].has(id)) o.gone.push(id);
-  o.nodes = G.nodes.filter(n => n.hp < n.max).map(n => [Math.round(n.x), Math.round(n.y), Math.max(0, n.hp)]); // chopped, broken and half-chopped
+  o.nodes = G.nodes.filter(n => n.hp < n.max).map(n => { const a = [Math.round(n.x), Math.round(n.y), n.hp <= -9 ? -9 : Math.max(0, n.hp)]; if (isStump(n)) a.push(n.fd || G.day + 1); return a; }); // chopped, broken and half-chopped
   o.holes = G.holes.map(h => [h.x, h.y]); o.treasures = G.treasures.map(t => [t.x, t.y]);
   o.bags = G.bags.filter(b => b.items.length).slice(-30).map(b => [b.x | 0, b.y | 0, b.layer, b.items.map(i => [i.id, i.n]), b.grave ? 1 : 0]);
   o.cells = G.cells.map(c => [c.st, Math.round(c.g), c.crop || 0, Math.round(c.wet || 0)]); o.camp = campWalls().map(w => w.hp);
   o.tam = G.builds.filter(b => b.kind === 'turret').map(b => b.ammo ?? 40);
   if (G.boat) o.boat = [G.boat.x | 0, G.boat.y | 0, G.boat.k]; o.t = Math.round(G.phase === 'day' ? G.t : 0);
+  if (o.dev) o.dev = { d: o.dev.d, plan: o.dev.plan, ev: o.dev.ev.map(({ live, ...e }) => e) }; if (o.qst) { const { _an, _at, _r, _adx, _ady, ...q } = o.qst; o.qst = q; }
   if (o.captive) o.captive = { m: o.captive.m, s: o.captive.s }; return o;
 }
 function xLoad(s, sv) {
@@ -23,7 +24,7 @@ function xLoad(s, sv) {
   for (const [hx, hy] of s.holes || []) { const tx = Math.max(2, Math.min(CW - 3, Math.floor(hx / CS / CT))), ty = Math.max(2, Math.min(CH - 3, Math.floor(hy / CS / CT)));
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) CAVE[(ty + j) * CW + tx + i] = 0; G.holes.push({ x: hx, y: hy, cx: tx * CT + 4, cy: ty * CT + 6 }); }
   for (const [tx, ty] of s.treasures || []) G.treasures.push({ x: tx, y: ty });
-  if (s.nodes && s.nodes.length) { const hp = new Map(s.nodes.map(([x, y, h]) => [x + ',' + y, h])); for (const n of G.nodes) { const h = hp.get(Math.round(n.x) + ',' + Math.round(n.y)); if (h != null) n.hp = Math.min(n.max, h); } }
+  if (s.nodes && s.nodes.length) { const hp = new Map(s.nodes.map(([x, y, h, f]) => [x + ',' + y, [h, f]])); for (const n of G.nodes) { const h = hp.get(Math.round(n.x) + ',' + Math.round(n.y)); if (h) { n.hp = Math.min(n.max, h[0]); n.fd = +h[1] || 0; } } } STDAY = 0;
   for (const i of x.mined || []) if (i >= 0 && i < CAVE.length) CAVE[i] = 0;
   for (const [bx, by, layer, items, grave] of s.bags || []) G.bags.push({ x: bx, y: by, layer, items: items.map(([id, n]) => ({ id, n })), grave: !!grave });
   (s.cells || []).forEach(([st, g, cr, wet], i) => { if (G.cells[i]) { G.cells[i].st = st; G.cells[i].g = g; G.cells[i].crop = cr && CROPS[cr] ? cr : null; G.cells[i].wet = wet || 0; } });
@@ -34,7 +35,7 @@ function xLoad(s, sv) {
   if (s.boat) G.boat = { x: s.boat[0], y: s.boat[1], k: s.boat[2], face: 1 };
   if (s.t) G.t = Math.min(G.dayLen - 20, s.t);
   if (x.frostHeart && G.p.max < 6) {} // the heart is already part of the saved max
-  if (x.final && !x.won) x.nightPick = 'final';
+  if (x.final && !x.won && !x.fin) x.nightPick = 'final';
   dogInit(); ranchInit();
 }
 // ---- leaderboard ----

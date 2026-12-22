@@ -16,10 +16,10 @@ function xUpdate(dt) {
   p.slow = Math.max(0, (p.slow || 0) - dt); x.hurtT = Math.max(0, (x.hurtT || 0) - dt);
   for (const n of x.nums) { n.t += dt; n.y -= dt * 14; } x.nums = x.nums.filter(n => n.t < .9);
   applySeason(); if (G.dayLen !== SE().day && G.phase === 'day' && G.t < SE().day - 1) G.dayLen = SE().day; seasonHud();
-  updateWeather(dt); updateHunger(dt); updateDefence(dt); updateTips(dt); updateAch(dt); updateDog(dt); updateRanch(dt); updateGroans(dt); updateBackup(dt); coopFrame(dt); updateAcid(dt); updateTele(dt); updateTrial(dt); updateNight(dt); updateShip(dt);
+  updateWeather(dt); updateHunger(dt); updateDefence(dt); updateTips(dt); updateAch(dt); updateDog(dt); updateRanch(dt); herdTick(dt); lootTick(dt); armTick(dt); stumpTick(); updateGroans(dt); updateBackup(dt); coopFrame(dt); updateAcid(dt); updateTele(dt); updateTrial(dt); updateNight(dt); updateShip(dt);
   // lava
   p.lava = false;
-  if (LAVA.length && p.layer === 0 && !p.boat && G.isle > 0 && ISLES[G.isle].kind === 'iron' && lavaAt(p.x, p.y) >= 0) { p.lava = true; if (p.inv <= 0) { toast('Lava! Get out!'); hurtPlayer(1, null); } }
+  if (LAVA.length && !armSet('ember') && p.layer === 0 && !p.boat && G.isle > 0 && ISLES[G.isle].kind === 'iron' && lavaAt(p.x, p.y) >= 0) { p.lava = true; if (p.inv <= 0) { toast('Lava! Get out!'); hurtPlayer(1, null); } }
   if (lit('jungle') && G.phase === 'day') for (const c of G.cells) if (c.st > 0 && c.st < 3) c.g += dt * .5;
   if ((goalT -= dt) <= 0) { goalT = .5; if (!G.visit && !coopGuest()) checkGoal(); }
   if (x.bannerT > 0 && (x.bannerT -= dt) <= 0) $('banner').classList.remove('on');
@@ -31,14 +31,16 @@ function xSunrise(msgs) {
   if ((x.hut || 1) >= 2 && G.p.hp < G.p.max) G.p.hp++;
   if (lit('palm') || lit('reef')) msgs.push('the beacons bring gifts');
   if (x.offerDay !== G.day) { x.offerDay = G.day; x.offers = makeOffers(); }
-  wxSunrise(); seasonSunrise(msgs); ranchSunrise(msgs); setTimeout(() => backupNow('morning'), 50);
+  dayDawn(msgs); harborDawn(msgs); luckyDawn(); wxSunrise(); seasonSunrise(msgs); ranchSunrise(msgs); crDawn(msgs); farmDawn(msgs); setTimeout(() => backupNow('morning'), 50);
 }
 function xIsle(i) {
   G.x.visited[i] = 1;
   for (const j of G.x.jobs) if (j.t === 'scout' && j.i === i && !G.x.scouted.includes(j.id)) { G.x.scouted.push(j.id); toast(`Scouted ${ISLES[i].name}! Report to the job board`); }
 }
 function xKill(z) {
-  const x = G.x; x.kt[z.type] = (x.kt[z.type] || 0) + 1; choirKill(z); crewKill(z);
+  if (!G.noReward && armSet('watch')) G.res.coins += Math.ceil(z.coin * .5);
+  const x = G.x; x.kt[z.type] = (x.kt[z.type] || 0) + 1; choirKill(z); meetKill(z); crewKill(z); if (z.type !== 'falselight') lootKill(z); if (smKill(z)) return;
+  if (CAVEM[z.type]) { caveKill(z); if (z.type === 'brood') { x.bossKills = (x.bossKills || 0) + 1; if (x.boss === z) x.boss = null; for (let k = 0; k < 4; k++) burst(z.x, z.y - 10, ['#cfc6e6', '#f0708a', '#ffffff', '#b6f05a'][k], 16, 60); G.shake = .5; G.hs = .25; setTimeout(jingle, 300); } return; }
   if (z.type === 'magma') { tele(z.x, z.y - 2, 16, .35, 'lava', 1, z); }
   if (z.type === 'mother' || z.type === 'warden') { x.bossKills = (x.bossKills || 0) + 1; if (x.boss === z) x.boss = null; for (let k = 0; k < 5; k++) burst(z.x, z.y - 14, ['#fff3c4', '#ffd24a', '#ffffff', '#cfe8ff', '#ff9a2e'][k], 18, 65); G.shake = .5; G.hs = .3; setTimeout(jingle, 300); return z.type === 'mother' ? motherDown() : wardenDown(); }
   if (z.boss) {
@@ -58,11 +60,12 @@ function xHit(z, dmg) {
 function dmgNum(x, y, v, col, pre) { if (!SET.nums || !G.x) return; G.x.nums.push({ x: x + (rand() - .5) * 6, y, v, col, t: 0, pre }); }
 function xUse(k) {
   if (FOODS[k] && k !== 'food') return eatThing(k);
+  if (luckyUse(k) || armUse(k)) return true;
   if (XRES[k]) { toast(`${iname(k)}: ${XRES[k][1]}`); return true; }
   return false;
 }
 function xContext() {
-  const hc = hutContext(); if (hc) return hc;
+  if (coopGuest()) return guestHere(); const hc = hutContext(); if (hc) return hc;
   const p = G.p; if (p.layer !== 0 || p.boat) return null;
   for (let i = 1; i < ISLES.length; i++) { const s = ISLES[i], B = s.bc; if (!B || Math.abs(p.x - B.x) > 60 || Math.abs(p.y - B.y) > 60) continue;
     const tr = G.x.trial;
@@ -73,7 +76,7 @@ function xContext() {
       const c = BEACON_COST[s.kind]; return { t: `${has(c) ? 'Light the beacon' : 'Beacon needs'}: ${costTxt(c)}`, fn: () => startTrial(i) }; }
   }
   const dg = dogContext(); if (dg) return dg;
-  const rc = ranchContext(); if (rc) return rc;
+  const rc = farmContext() || (p.ride ? null : ranchContext()); if (rc) return rc;
   const dc = defContext(); if (dc) return dc;
   const ck = cookContext(); if (ck) return ck;
   if (Math.abs(p.x - FIRE.x) < 200 && Math.abs(p.y - FIRE.y) < 200) {
@@ -90,10 +93,11 @@ function banner(t, d) { const b = $('banner'); b.querySelector('b').textContent 
 // ---- drawing ----
 function drawZombies(L, layer) {
   for (const z of G.zs) { z._e = null; if (z.layer !== layer || !vis(z.x, z.y, z.boss ? 60 : 40)) continue;
+    if (smDraw(z, L, layer)) continue;
     if (z.under > 0) { L.push([z.y, () => { ctx.fillStyle = '#8a4e2b'; ctx.fillRect(Math.round(z.x) - 4, Math.round(z.y) - 1, 8, 2); ctx.fillStyle = '#6b3a22'; ctx.fillRect(Math.round(z.x) - 2, Math.round(z.y) - 2 - Math.floor(time * 8) % 2, 4, 1); }]); continue; }
     if (z.type === 'creeper' && !z.awake) { L.push([z.y, () => at('bush', z.x - 6, z.y - 8)]); continue; }
     L.push([z.y, () => {
-      const water = layer === 0 && tAt(z.x, z.y) <= 1 && !z.boss && !iced(), hy = Math.round(z.hy || 0);
+      const water = layer === 0 && tAt(z.x, z.y) <= 1 && !wkDeck(z.x, z.y) && !z.boss && !iced(), hy = Math.round(z.hy || 0);
       if (z.type === 'ghost') ctx.globalAlpha = .45 + Math.sin(time * 5 + z.wob) * .15;
       if (z.boss) { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(z.x, z.y, 14, 4, 0, 0, 6.29); ctx.fill(); }
       if (hy) { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(Math.round(z.x) - 4, Math.round(z.y) - 1, 8, 2); }
@@ -109,6 +113,7 @@ function drawZombies(L, layer) {
     }]); }
 }
 function xDrawTop(layer) {
+  armTop();
   const x = G.x, p = G.p, bob = Math.floor(time * 2) % 2;
   if (layer === 0) {
     for (const o of x.tele) { const k = Math.min(1, o.t / o.dur); if (o.kind === 'slam' || o.kind === 'lava' && o.dur < .5) continue;
@@ -122,15 +127,15 @@ function xDrawTop(layer) {
     if (vis(BOARD.x, BOARD.y) && x.jobs.some(j => jobProg(j) >= jobGoal(j))) at('b_coin', BOARD.x - 5, BOARD.y - 26 - bob); else if (vis(BOARD.x, BOARD.y) && x.offerDay !== G.day && G.phase === 'day') at('b_ex', BOARD.x - 5, BOARD.y - 26 - bob);
     const tr = x.trial; if (tr && tr.hp != null && tr.kind !== 'jungle' && tr.kind !== 'reef') { const B = ISLES[tr.i].bc, w = 24; ctx.fillStyle = '#2b2a33'; ctx.fillRect(B.x - w / 2 - 1, B.y - 41, w + 2, 4); ctx.fillStyle = '#ffd24a'; ctx.fillRect(B.x - w / 2, B.y - 40, Math.max(0, Math.round(w * tr.hp / tr.max)), 2); }
   }
-  if (layer === 0) drawGuides();
+  if (layer === 0) { dayTop(); questTop(); meetTop(); harborTop(); friendsTop(); drawGuides(); } else cavesTop();
   for (const n of x.nums) { if (n.t > .6 && Math.floor(n.t * 20) % 2) continue; drawNum(n.v, n.x, n.y, n.col); if (n.pre === '+') { ctx.fillStyle = n.col; const w = String(n.v).length * 4; ctx.fillRect(Math.round(n.x - w / 2) - 4, Math.round(n.y) + 2, 3, 1); ctx.fillRect(Math.round(n.x - w / 2) - 3, Math.round(n.y) + 1, 1, 3); } }
 }
 function xLights(lights, fl) {
-  wxLights(lights); defLights(lights, fl); dogLights(lights);
+  wxLights(lights); defLights(lights, fl); dogLights(lights); lootLights(lights);
   const x = G.x, p = G.p;
   if (lit('light') && lights[3]) lights[3][2] *= 1.4;
   for (let i = 1; i < ISLES.length; i++) { const B = ISLES[i].bc; if (B && x.beacons[i] && !ISLES[i].lh) lights.push([B.x, B.y - 16, 64 + fl, 'fire']); if (ISLES[i].lh && x.beacons[i]) lights.push([B.x, B.y - 44, 90 + fl, 'warm']); }
-  markLights(lights, fl);
+  markLights(lights, fl); dayLights(lights); harborLights(lights, fl); afterLights(lights, fl); smLights(lights, fl);
   for (const l of LAVA) if (Math.abs(l.x - p.x) < 300 && Math.abs(l.y - p.y) < 300) lights.push([l.x, l.y, l.r * 2.2 + fl, 'fire']);
   if (x.work) lights.push([WORK.x - 8, WORK.y - 8, 20 + fl, 'fire']);
   if ((x.hut || 1) >= 3) lights.push([O.x + 43, O.y + 101, 22 + fl, 'fire']);
@@ -159,7 +164,7 @@ function xAtmos() {
 function hurtFlash() { postFx(); wxFlash(); const t = G.x && G.x.hurtT; if (!t) return; ctx.save(); ctx.globalAlpha = Math.min(1, t * 2.2) * .45; ctx.drawImage(redVig(), 0, 0); ctx.restore(); }
 let rv = null; function redVig() { if (!rv || rv.width !== VW || rv.height !== VH) { rv = mk(VW, VH, g => { const m = Math.max(VW, VH), gr = g.createRadialGradient(VW / 2, VH / 2, m * .25, VW / 2, VH / 2, m * .7); gr.addColorStop(0, 'rgba(229,72,77,0)'); gr.addColorStop(1, 'rgba(229,72,77,1)'); g.fillStyle = gr; g.fillRect(0, 0, VW, VH); }); } return rv; }
 function xMini(g) {
-  const x = G.x; dogMini(g); miniPins(g); coopMini(g); choirMini(g); postsMini(g); storyMini(g); if (TEMP && x.templeOpen && x.templeDone !== 2) { g.fillStyle = '#1a1224'; g.fillRect((TEMP.x / MMS | 0) - 2, (TEMP.y / MMS | 0) - 2, 5, 5); g.fillStyle = '#cfe8ff'; g.fillRect((TEMP.x / MMS | 0) - 1, (TEMP.y / MMS | 0) - 1, 3, 3); }
+  const x = G.x; harborMini(g); herdMini(g); wkMini(g); dayMini(g); questMini(g); meetMini(g); dogMini(g); miniPins(g); coopMini(g); choirMini(g); postsMini(g); storyMini(g); if (TEMP && x.templeOpen && x.templeDone !== 2) { g.fillStyle = '#1a1224'; g.fillRect((TEMP.x / MMS | 0) - 2, (TEMP.y / MMS | 0) - 2, 5, 5); g.fillStyle = '#cfe8ff'; g.fillRect((TEMP.x / MMS | 0) - 1, (TEMP.y / MMS | 0) - 1, 3, 3); }
   for (let i = 1; i < ISLES.length; i++) { const B = ISLES[i].bc; if (!B) continue; g.fillStyle = '#2b2a33'; g.fillRect((B.x / MMS | 0) - 2, (B.y / MMS | 0) - 2, 5, 5); g.fillStyle = x.beacons[i] ? (Math.floor(time * 3) % 2 ? '#ffd24a' : '#ff9a2e') : '#b0adbb'; g.fillRect((B.x / MMS | 0) - 1, (B.y / MMS | 0) - 1, 3, 3); }
   if (litCount() > 0) { g.fillStyle = x.signal ? '#ff9a2e' : '#8d8a99'; g.fillRect((PYRE.x / MMS | 0) - 1, (PYRE.y / MMS | 0) - 1, 2, 2); }
   if (x.grave) { g.fillStyle = '#ffffff'; g.fillRect((x.grave.x / MMS | 0) - 1, (x.grave.y / MMS | 0), 3, 1); g.fillRect((x.grave.x / MMS | 0), (x.grave.y / MMS | 0) - 1, 1, 3); }
@@ -178,6 +183,7 @@ function xHud() {
   if (G.visit) { g.hidden = true; } else { const s = STEPS[x.q] || STEPS[STEPS.length - 1], tr = x.trial; let t;
     if (tr) t = tr.dur ? `${TRIAL[tr.kind][0]}: ${Math.max(0, Math.ceil(tr.dur - tr.t))}s` : tr.kind === 'jungle' ? `${TRIAL[tr.kind][0]}: round ${tr.round}/3` : TRIAL[tr.kind][0];
     else t = `★ ${s.t}${s.p ? ' ' + s.p() : ''}`;
+    const ml = !tr && meetLine(); if (ml) t = ml;
     const jd = x.jobs.filter(j => jobProg(j) >= jobGoal(j)).length; if (!tr && jd) t += ` · ${jd} job${jd > 1 ? 's' : ''} to claim`;
     g.hidden = false; if (g.textContent !== t) g.textContent = t; g.classList.toggle('trial', !!tr); }
   const b = x.boss, bb = $('bossbar');
@@ -229,8 +235,8 @@ function xHud() {
   $('again').onclick = () => { const b = $('again'); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Erase your save? Tap again'; return; } delete b.dataset.sure; b.textContent = 'Start over'; start(); autosave(); };
   const ov = el('div', { class: 'over', id: 'win', hidden: '' }, $('frame'));
   ov.innerHTML = `<div class="card win"><h2>Rescued!</h2><p>The ship drops anchor by your dock. Your people climb aboard, singing. Last Light Harbor kept its light.</p><ul id="winstats" class="stats"></ul>
-    <div class="row"><button class="btn" id="wincont">Keep playing</button><button class="btn" id="wintitle">Back to title</button></div><p class="fine">Keep playing to take on jobs, bosses and the leaderboard. Your camp stays as it is.</p></div>`;
-  $('wincont').onclick = () => { ov.hidden = true; paused = false; G.x.ship = null; toast('The ship will wait in the harbor of your heart. Back to work!'); autosave(); };
+    <div class="row"><button class="btn" id="wincont">Keep playing</button><button class="btn" id="wintitle">Back to title</button></div><p class="fine">The game goes on after this: ships come to your dock, the harbor can be rebuilt, and the nights stay dangerous.</p></div>`;
+  $('wincont').onclick = () => { ov.hidden = true; paused = false; G.x.ship = null; G.x.aftSeen = 0; autosave(); };
   $('wintitle').onclick = () => { ov.hidden = true; G.x.ship = null; autosave(); running = false; paused = false; pendingSave = homeSave(); showTitle(pendingSave); };
 }
 XT.startTrial = startTrial; XT.trialWin = () => trialWin(); XT.spawnBoss = t => spawnBoss(t); XT.openJobs = () => openJobs(); XT.openStash = () => openStash(); XT.openWorkshop = () => openWorkshop();

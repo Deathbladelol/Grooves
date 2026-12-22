@@ -36,7 +36,7 @@ const TIPS = {
   map: ['Map pins', 'Tap or click the big map to drop a pin. Your newest pin shows an arrow on screen. Tap a pin again to remove it.'],
   turret: ['Turrets need ammo', 'Each load of 2 scrap gives 40 shots. Stand by a turret and press {act} to load it.'],
   pad: ['Controller connected', 'Move with the left stick, {act} to act, Ⓑ to go back, Start to pause. Menus: D-pad or stick to move, Ⓐ to pick, LB/RB to switch tabs.'],
-  animals: ['Animals', 'Lead it to a henhouse or goat pen (Build menu, after the farm plot). Each morning, collect eggs or milk with {act}. Put out feed for double. Keep pens inside your walls: the dead go for them at night.'],
+  animals: ['Your farm', 'Walk up to the animal and press {act} to tell it to live here. Hold its favourite food and feed two grown ones to get a baby. Troughs, a water pump and a barn (Build menu) keep the herd fed, busy and safe at night.'],
   coop: ['Playing together', 'Your friend fights at your side. Zombies go for either of you. What your friend gathers goes home with them.'],
 };
 {
@@ -60,7 +60,7 @@ function updateTips(dt) {
   if (tipNow && (tipT -= dt) <= 0) tipNow = null;
   const p = G.p, x = G.x;
   if (G.phase === 'day' && G.t > G.dayLen - 30 && G.day === 1) tip('night');
-  if (G.build) tip('build'); if (p.layer === 1) tip('cave'); if (p.boat) tip('boat');
+  if (G.build) tip('build'); if (p.layer === 1 && !wkHold(p.x, p.y)) tip('cave'); if (p.boat) tip('boat');
   if (['seed_corn', 'seed_pumpkin', 'seed_herb'].some(k => invCount(k))) tip('seed');
   if (G.members.length) tip('member');
   if (G.builds.some(b => b.kind === 'turret')) tip('turret');
@@ -123,6 +123,21 @@ function miniPins(g) {
 }
 // ---- achievements ----
 const ACH = [
+  ['wreck1', 'Finders keepers', 'Open a captain\'s chest on a shipwreck', () => (G.x.wkOpened || 0) >= 1],
+  ['wreck8', 'The whole fleet', 'Open 8 captain\'s chests', () => (G.x.wkOpened || 0) >= 8],
+  ['flight', 'Lights out', 'Defeat the False Light', () => (G.x.flWon || 0) >= 1],
+  ['save1', 'Not on my island', 'Save someone who called for help', () => (G.x.rep || 0) >= 1 || (G.x.helped || 0) >= 1],
+  ['help10', 'The one they send for', 'Finish 10 rescues and escorts', () => (G.x.helped || 0) >= 10],
+  ['hb1', 'First nail', 'Rebuild part of the harbor', () => harborN() >= 1],
+  ['hb8', 'Harbor master', 'Rebuild the whole harbor', () => harborN() >= 8],
+  ['brood', 'Nest cleaner', 'Defeat a Brood Mother', () => Object.keys(G.x.dens || {}).length >= 1],
+  ['born1', 'It\'s a calf!', 'See an animal born on your farm', () => (G.x.born || 0) >= 1],
+  ['born10', 'Full barn', 'See 10 animals born', () => (G.x.born || 0) >= 10],
+  ['kinds', 'Two by two', 'Tame 6 kinds of animal', () => Object.keys(G.x.tkinds || {}).length >= 6],
+  ['ride', 'Hold on', 'Ride a pony', () => G.x.rode],
+  ['geo', 'Not a rock', 'Defeat a geode', () => (G.x.kt.geode || 0) >= 1],
+  ['cass', 'The Lucky Tide', 'Hear all of Vesna\'s story', () => (G.x.vtale || 0) >= 5],
+  ['ends3', 'Every way home', 'See all three endings', () => Object.keys(G.x.ends || {}).length >= 3],
   ['blood', 'First blood', 'Defeat a zombie', () => G.kills >= 1],
   ['k100', 'Horde breaker', 'Defeat 100 zombies', () => G.kills >= 100],
   ['k500', 'Dead tired', 'Defeat 500 zombies', () => G.kills >= 500],
@@ -137,7 +152,7 @@ const ACH = [
   ['isles', 'Island hopper', 'Set foot on all seven islands', () => Object.keys(G.x.visited).length >= 7 || ISLES.every((_, i) => i === 0 || G.x.visited[i])],
   ['crew3', 'Community', 'Have 3 members in camp', () => G.members.length >= 3],
   ['crew8', 'Village', 'Have 8 members in camp', () => G.members.length >= 8],
-  ['cave', 'Down below', 'Dig down into the caves', () => G.p.layer === 1 || !!G.x.caved],
+  ['cave', 'Down below', 'Dig down into the caves', () => !!G.x.caved],
   ['relic', 'Curio', 'Find a relic', () => Object.keys(G.relics).length >= 1],
   ['relic5', 'Collector', 'Find 5 relics', () => Object.keys(G.relics).length >= 5],
   ['abil', 'Learned', 'Learn an ability from a scroll', () => Object.keys(G.abil).length >= 1],
@@ -161,8 +176,8 @@ const ACH = [
 ];
 let achT = 0;
 function updateAch(dt) {
-  if ((achT -= dt) > 0 || G.visit) return; achT = 1;
-  const x = G.x; x.ach = x.ach || {}; if (G.p.layer === 1) x.caved = 1;
+  if ((achT -= dt) > 0 || G.visit || coopGuest()) return; achT = 1;
+  const x = G.x; x.ach = x.ach || {}; if (G.p.layer === 1 && !wkHold(G.p.x, G.p.y)) x.caved = 1;
   for (const [id, n, d, test] of ACH) if (!x.ach[id]) { let ok = false; try { ok = test(); } catch (e) {} if (ok) { x.ach[id] = G.day; achPop(n, d); break; } }
 }
 { el('div', { id: 'achpop', class: 'panel', hidden: '', role: 'status', html: '<img class="ico" alt=""><div><b></b><span></span></div>' }, $('frame').querySelector('.hud')); }

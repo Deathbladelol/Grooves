@@ -329,7 +329,7 @@ body.pad #touch,body.pad #qbtn{display:none}
 #matetag{position:absolute;left:0;top:0;pointer-events:none;font-size:12px;color:#fff;background:rgba(43,42,51,.72);border-radius:4px;padding:0 5px;white-space:nowrap;z-index:1}
 #matetag[hidden]{display:none}
 #coopbar{position:absolute;left:50%;top:6px;transform:translateX(-50%);font-size:12px;padding:.15em .6em;background:#ffe3c9;color:#2b2a33;text-shadow:none;box-shadow:inset 0 -3px 0 #ff9a2e}
-#coopbar[hidden]{display:none}
+#coopbar[hidden],#toast.on~#coopbar,.hud:has(#toast.on) #coopbar{display:none}
 #coopov #ccodeshow{font-size:44px;line-height:1.1;letter-spacing:.18em;text-align:center;margin:.2em 0;color:#a35f2e;font-weight:700}
 /* season badge under the day */
 #season{display:flex;align-items:center;gap:5px;font-size:12px;padding:.2em .55em}
