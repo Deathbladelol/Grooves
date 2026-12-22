@@ -394,8 +394,8 @@ html.standalone :is(#tlogout,#plogout,#pboard,#tboard,#acctbar){display:none!imp
 .lh{margin:12px 0 2px;font-size:17px;color:#a35f2e}
 .card .lp{margin:0 0 6px;font-family:system-ui,sans-serif;font-size:14px;line-height:1.45}
 .card .why{font-style:italic;color:#6b4a2a}
-#wake{position:absolute;inset:0;z-index:30;background:#05070f;pointer-events:none;transition:opacity 2.8s ease-out}
-#wake.open{opacity:0}
+#wakefade{position:absolute;inset:0;z-index:30;background:#05070f;pointer-events:none;transition:opacity 2.8s ease-out}
+#wakefade.open{opacity:0}
 /* cinematic intro */
 #intro{position:fixed;inset:0;z-index:100;background:#000;overflow:hidden;cursor:pointer;transition:opacity .2s}
 #intro[hidden]{display:none}

@@ -7459,8 +7459,8 @@ function recapSave() {
 }
 // ---- the first morning: a new game starts with you waking up on the beach ----
 var wakeOff = 0; try { wakeOff = +localStorage.getItem('llh-nointro') || 0; } catch (e) {}
-function wakeUp() {
-  if (G.x.woke) return; G.x.woke = 1; const F = el('div', { id: 'wake', 'aria-hidden': 'true' }, $('frame')); setTimeout(() => F.classList.add('open'), 60); setTimeout(() => F.remove(), 3200);
+function firstWake() {
+  if (G.x.woke) return; G.x.woke = 1; const F = el('div', { id: 'wakefade', 'aria-hidden': 'true' }, $('frame')); setTimeout(() => F.classList.add('open'), 60); setTimeout(() => F.remove(), 3200);
   const short = window.STORYSEEN;
   pages('Captain\'s log', 'Harbor Isle, the first morning', [
     ...(short ? [] : ['I was captain of the Petrel, the forty-first ship sent to find out what happened to these islands. In the storm we followed a light. It was a woman with a lantern, walking on the water, and she led us onto the rocks.']),
@@ -7468,8 +7468,8 @@ function wakeUp() {
     'I got the fire going with my last dry match. If I can hold this place, I can light the harbor again and bring a ship in safely. First, the fence. It will be dark by tonight.',
   ], 'survivor', () => { coachHud(true); autosave(); });
 }
-function wakeTick() { if (wakeOff || !crewOK() || !running || paused || window.INTRO_ON || G.x.woke || G.day > 1 || G.x.q > 0 || G.x.nightsOk || G.t > 20) return; wakeUp(); }
-XT.wake = f => { wakeOff = 0; G.x.woke = 0; if (f) window.STORYSEEN = 0; wakeUp(); };
+function wakeTick() { if (wakeOff || !crewOK() || !running || paused || window.INTRO_ON || G.x.woke || G.day > 1 || G.x.q > 0 || G.x.nightsOk || G.t > 20) return; firstWake(); }
+XT.wake = f => { wakeOff = 0; G.x.woke = 0; if (f) window.STORYSEEN = 0; firstWake(); };
 function logTick(dt) { crewTick(dt); wakeTick(); }
 
 // ================= boot =================
