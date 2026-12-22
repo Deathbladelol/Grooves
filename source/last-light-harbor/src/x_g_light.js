@@ -50,6 +50,7 @@ function coverAt(X, Y) {
 function shadowLights() {
   if (G.p.layer !== 0) return [];
   const p = G.p, out = [], fl = Math.sin(time * 9), k = G.dark, bl = wxBoltLight();
+  if (llOn()) return out;
   if (bl) out.push(bl);
   if (G.dark <= 0) return out;
   const add = (x, y, r, a) => { if (vis(x, y, r)) out.push([x, y, r, a * k, fl]); };

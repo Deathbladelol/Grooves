@@ -141,7 +141,7 @@ function evPush(...a) { if (!COOP.mate && COOP.role !== 'guest') return; COOP.ev
 const r1 = v => Math.round(v * 10) / 10;
 function coopSend(force) {
   const n = COOP.named; if (!n) return;
-  const p = G.p, me = [Math.round(p.x), Math.round(p.y), p.face, p.moving > 0 ? 1 : 0, p.layer, shBoat(p), p.atk > 0 ? 1 : 0, G.weapon || 'spear', Math.ceil(p.hp), p.max, shWear(), shRide(p)];
+  const p = G.p, me = [Math.round(p.x), Math.round(p.y), p.face, p.moving > 0 ? 1 : 0, p.layer, shBoat(p), p.atk > 0 ? 1 : 0, G.weapon || 'spear', Math.ceil(p.hp), p.max, shWear(), shRide(p), G.tools.lantern ? 2 : 1];
   if (COOP.role === 'host') {
     const o = { r: 'h', c: COOP.code, n: myName(), a: window.Account?.id || null, rdy: COOP.rdyFor, p: me, ev: COOP.ev };
     o.t = [G.phase === 'day' ? 0 : G.phase === 'night' ? 1 : 2, Math.round(G.phase === 'day' ? G.t : G.phase === 'night' ? G.nightT : G.dawn * 10), G.day, Math.round(G.dark * 100), G.x.night || 'normal']; o.z = o.m = o.wl = []; o.d = null; storySend(o); herdSend(o); wkSend(o); shareSend(o);

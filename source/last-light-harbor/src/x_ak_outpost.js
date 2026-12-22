@@ -44,7 +44,7 @@ function postsDraw(L) {
   for (const o of POSTS) { if (!vis(o.x, o.y, 70)) continue; const done = postDone(o);
     for (let k = 0; k < 16; k++) { if (k === 4 || k === 5) continue; const a = k / 16 * 6.283, x = Math.round(o.x + Math.cos(a) * 34), y = Math.round(o.y + Math.sin(a) * 25); L.push([y + 8, () => at(done ? 'f1' : 'f2', x - 4, y - 8)]); }
     postDecor(o, L, done); L.push([o.y - 6, () => at('tent', o.x - 14, o.y - 12)]);
-    L.push([o.y + 14, () => { at('crate', o.x + 14, o.y + 6); at('crate', o.x + 20, o.y + 10); }]);
+    L.push([o.y + 14, () => { at('crate', o.x + 14, o.y + 6); at('barrel', o.x + 21, o.y + 11); }]);
     L.push([o.y + 18, () => { if (!wPivot('bonfire', o.x - 12, o.y + 14, 0)) at('fire', o.x - 20, o.y + 10); else if (!done) wBottom('bigflame', o.x - 12, o.y + 12.5); }]);
     L.push([o.y + 2, () => flagAt(postKind(o) === 'camp' ? o.x + 6 : o.x - 2, o.y - 2, done, G.x.posts && G.x.posts[o.id] === 2)]);
   }

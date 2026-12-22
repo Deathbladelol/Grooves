@@ -131,7 +131,7 @@ function xDrawTop(layer) {
   for (const n of x.nums) { if (n.t > .6 && Math.floor(n.t * 20) % 2) continue; drawNum(n.v, n.x, n.y, n.col); if (n.pre === '+') { ctx.fillStyle = n.col; const w = String(n.v).length * 4; ctx.fillRect(Math.round(n.x - w / 2) - 4, Math.round(n.y) + 2, 3, 1); ctx.fillRect(Math.round(n.x - w / 2) - 3, Math.round(n.y) + 1, 1, 3); } }
 }
 function xLights(lights, fl) {
-  wxLights(lights); defLights(lights, fl); dogLights(lights); lootLights(lights);
+  wxLights(lights); defLights(lights, fl); dogLights(lights); lootLights(lights); mateLight(lights);
   const x = G.x, p = G.p;
   if (lit('light') && lights[3]) lights[3][2] *= 1.4;
   for (let i = 1; i < ISLES.length; i++) { const B = ISLES[i].bc; if (B && x.beacons[i] && !ISLES[i].lh) lights.push([B.x, B.y - 16, 64 + fl, 'fire']); if (ISLES[i].lh && x.beacons[i]) lights.push([B.x, B.y - 44, 90 + fl, 'warm']); }

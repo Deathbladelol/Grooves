@@ -24,5 +24,5 @@ function hdDrawHold(l, tx, ty, L, st) {
   for (const [a, b] of l.lamps) { put('lamp', a, b, -8); if (Math.random() < .02) G.parts.push({ x: X + a * CT, y: Y + b * CT - 12, vx: (Math.random() - .5) * 5, vy: -6, life: .6, col: '#ffd98a', layer: 1 }); }
 }
 // lights for the dark: [x, y, radius]
-function hdLights(l, tx, ty, out) { l = hdL(l); const X = tx * CT, Y = ty * CT; for (const [a, b] of l.lamps) { const f = Math.sin(time * 5 + a) * 1.5; out.push([X + a * CT, Y + b * CT + 4, 52 + f], [X + a * CT, Y + b * CT + 34, 46 + f]); } out.push([X + (l.exit[0] + .5) * CT, Y + l.exit[1] * CT, 26]); }
+function hdLights(l, tx, ty, out) { l = hdL(l); const X = tx * CT, Y = ty * CT; for (const [a, b] of l.lamps) { const f = Math.sin(time * 5 + a) * 1.5; const n = llOn(); out.push([X + a * CT, Y + b * CT + (n ? -6 : 4), 52 + f, undefined, 24, 'warm'], [X + a * CT, Y + b * CT + (n ? 22 : 34), 46 + f, undefined, 40, 'warm']); } out.push([X + (l.exit[0] + .5) * CT, Y + l.exit[1] * CT, 26, undefined, 20, 'sky']); }
 XT.hold = { W: HDW, L: HDL, deck: hdDeck, hull: hdHull, carve: hdCarve };

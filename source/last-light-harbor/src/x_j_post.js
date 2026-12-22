@@ -35,8 +35,8 @@ function rimDraw(img, x, y) {
 // the sorted world pass, with rim light added to each sprite as it is drawn
 function drawSorted(L) {
   L.sort((a, b) => a[0] - b[0]);
-  RIMS = OFF('rim') ? null : rimState(); if (!RIMS || !NOSH) { for (const f of L) f[1](); return; }
-  ctx.drawImage = function (img, x, y) { PDI.apply(ctx, arguments); if (arguments.length === 3) rimDraw(img, x, y); };
+  const ll = llBegin(); RIMS = OFF('rim') ? null : rimState(); const rim = RIMS && NOSH; if (!rim && !ll) { for (const f of L) f[1](); return; }
+  ctx.drawImage = function (img, x, y) { PDI.apply(ctx, arguments); if (ll) llAdd(img, arguments); if (rim && arguments.length === 3) rimDraw(img, x, y); };
   try { for (const f of L) f[1](); } finally { delete ctx.drawImage; }
 }
 // dappled tree shadows: sunlight leaks through gaps in the leaves

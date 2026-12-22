@@ -23,7 +23,7 @@ function camHero(p, draw) {
   const h = camHC; if (h.canvas.width !== S2) h.canvas.width = h.canvas.height = S2; h.setTransform(1, 0, 0, 1, 0, 0); h.clearRect(0, 0, S2, S2); h.imageSmoothingEnabled = false;
   const own = Object.prototype.hasOwnProperty.call(ctx, 'drawImage') ? ctx.drawImage : null, M0 = ctx.getTransform(), hx = Math.round(M0.a * ix + M0.e) - S2 / 2, hy = Math.round(M0.d * iy + M0.f) - S2 * .6 | 0, dx = (x - ix) * M0.a, dy = (y - iy) * M0.d;
   ctx.save(); ctx.translate(x - ix, y - iy); p.x = ix; p.y = iy;
-  ctx.drawImage = function () { const m = ctx.getTransform(); h.setTransform(m.a, m.b, m.c, m.d, m.e - dx - hx, m.f - dy - hy); h.globalAlpha = ctx.globalAlpha; h.globalCompositeOperation = ctx.globalCompositeOperation; h.drawImage.apply(h, arguments); };
+  ctx.drawImage = function () { const m = ctx.getTransform(); h.setTransform(m.a, m.b, m.c, m.d, m.e - dx - hx, m.f - dy - hy); h.globalAlpha = ctx.globalAlpha; h.globalCompositeOperation = ctx.globalCompositeOperation; h.drawImage.apply(h, arguments); llAdd(arguments[0], arguments); };
   try { draw(); } finally { p.x = x; p.y = y; if (own) ctx.drawImage = own; else delete ctx.drawImage; ctx.restore(); }
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = true; CanvasRenderingContext2D.prototype.drawImage.call(ctx, h.canvas, hx + dx, hy + dy); ctx.restore();
 }

@@ -11,7 +11,7 @@ const shRide = p => p.ride ? (BKEYS.indexOf(p.ride.k) + 1) * 2 + (p.ride.v ? 1 :
 const shBoat = p => p.boat ? p.boat === 'raft' ? 1 : 2 : 0;
 function shMate(R, q) {
   const c = typeof q[10] === 'string' ? q[10] : '', set = i => SHSET[parseInt(c[i], 36) - 1] || null, l = { head: set(0), body: set(1), feet: set(2) };
-  R.look = l.head || l.body || l.feet ? l : null; R.boat = i16(q[5], 2);
+  R.look = l.head || l.body || l.feet ? l : null; R.boat = i16(q[5], 2); R.lamp = i16(q[12], 2);
   const r = i16(q[11], 99), k = BKEYS[(r >> 1) - 1]; R.ride = k === 'pony' && !R.boat && !R.layer ? { k, v: r & 1 && RAN[k].col.length > 1 ? 1 : 0 } : null;
 }
 function shRider(R, fx, fy) {

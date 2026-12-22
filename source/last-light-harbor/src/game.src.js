@@ -133,7 +133,7 @@ function* genWorld() {
     if (gy % 300 < 10) yield .8 + gy / WH * .15;
   }
   prop('hut', O.x + 4, O.y + 70, O.y + 104); prop('arcade', ARC.x, ARC.y, ARC.y); prop('casino', CAS.x, CAS.y, CAS.y);
-  stamp('barrel', O.x + 41, O.y + 82); stamp('barrelw', O.x + 41, O.y + 92); stamp('crate', O.x + 49, O.y + 95);
+  prop('barrel', O.x + 51, O.y + 83, O.y + 92); prop('barrelw', O.x + 41, O.y + 91, O.y + 100); prop('crate', O.x + 50, O.y + 96, O.y + 105);
   let dy = O.y + 186; while (dy < WH - 40 && tAt(O.x + 64, dy) >= 3) dy++;
   stamp('dock', O.x + 58, dy - 6); DOCK = { x0: O.x + 58, x1: O.x + 70, y0: dy - 8, y1: dy + 34 };
   // shipwrecks around every island's shore
@@ -1497,6 +1497,9 @@ function darkness(alpha, lights, ox, oy) {
   ctx.globalCompositeOperation = 'lighter';
   for (const L of lights) if (L[3] && vis(L)) glow(ctx, L[0] + ox, L[1] + oy, L[2] * .45, [[0, `rgba(${LCOL[L[3]]},${.16 * alpha / .76})`], [1, `rgba(${LCOL[L[3]]},0)`]]);
   ctx.restore();
+  nightEyes(ox, oy);
+}
+function nightEyes(ox, oy) {
   ctx.save(); ctx.translate(ox, oy);
   for (const z of G.zs) { const e = z._e; if (!e) continue; for (const [x, y] of (e.r && e.r.img && e.r.img.eyes || [])) { if (e.water && y > 6) continue; px(e.r.dx + x, e.r.dy + y + (e.water ? S[z.type].o.h - 7 : 0), '#ff5a5f'); } }
   ctx.restore();
@@ -1590,15 +1593,15 @@ function render() {
     for (const b of G.builds) if (b.layer === 1 && vis(b.x, b.y)) L.push([b.y + 8, () => at('torch', b.x + 4, b.y - 2)]);
     for (const b of G.bags) if (b.layer === 1 && vis(b.x, b.y)) L.push([b.y, () => ctx.drawImage(P.bag, b.x - 4, b.y - 7)]);
     templeCave(L); cavesDraw(L); wkHoldDraw(L); lootDraw(L); hitDraw(L); drawZombies(L, 1); drawPlayer(L);
-    L.sort((a, b) => a[0] - b[0]).forEach(f => f[1]());
+    drawSorted(L);
     for (const q of G.parts) if (q.layer === 1) px(q.x, q.y, q.col);
     bossFx(1);
     const bobY = Math.floor(time * 2) % 2;
     for (const c of G.cchests) if (vis(c.x, c.y)) at('b_ex', c.x, c.y - 12 - bobY);
     drawShots(1); drawFx(1); xDrawTop(1); drawCursor();
     ctx.restore();
-    const lights = [[p.x, p.y - 6, (G.tools.lantern ? 56 : 30) * (G.relics.owl ? 1.5 : 1) * armLight()], ...(G.flare && G.flare.layer === 1 ? [[G.flare.x, G.flare.y, 40]] : []), ...(G.build ? [[G.cur.x, G.cur.y, 26]] : []), ...G.holes.map(h => [h.cx, h.cy - 6, 20]), ...G.builds.filter(b => b.layer === 1).map(b => [b.x + 4, b.y, 34]), ...caveLights()];
-    templeLights(lights); caveMobLights(lights); smCaveLights(lights); lootLights(lights); darkness(.93, lights, ox, oy); caveEyes(ox, oy);
+    const lights = [[p.x, p.y - 6, (G.tools.lantern ? 56 : 30) * (G.relics.owl ? 1.5 : 1) * armLight(), undefined, 8, G.tools.lantern ? 'warm' : 'dim'], ...(G.flare && G.flare.layer === 1 ? [[G.flare.x, G.flare.y, 40, undefined, 6, 'red']] : []), ...(G.build ? [[G.cur.x, G.cur.y, 26, undefined, 10, 'white']] : []), ...G.holes.map(h => [h.cx, h.cy - 6, 20, undefined, 20, 'sky']), ...G.builds.filter(b => b.layer === 1).map(b => [b.x + 4, b.y, 34, undefined, 12, 'fire']), ...caveLights()];
+    templeLights(lights); caveMobLights(lights); smCaveLights(lights); lootLights(lights); mateLight(lights); if (!llNight(1, lights, ox, oy)) darkness(.93, lights, ox, oy); caveEyes(ox, oy);
   } else {
     const c0 = Math.max(0, Math.floor(camX / CHK)), c1 = Math.min(Math.ceil(WW / CHK) - 1, Math.floor((camX + VW) / CHK)), r0 = Math.max(0, Math.floor(camY / CHK)), r1 = Math.min(Math.ceil(WH / CHK) - 1, Math.floor((camY + VH) / CHK));
     for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) ctx.drawImage(chunkCanvas(cx, cy), cx * CHK, cy * CHK, CHK, CHK);
@@ -1616,6 +1619,7 @@ function render() {
       else if (s.kind === 'stone') L.push([s.y + 8, () => wBox('swall' + st, s.x, s.y) || ctx.drawImage(STONEW[st], s.x - 1, s.y - 3)]);
       else if (s.kind === 'gate') L.push([s.y + 8, () => ctx.drawImage(GATEB[st], s.x - 1, s.y - 3)]);
       else if (s.kind === 'stake') L.push([s.y + 8, () => at('f' + st, s.x, s.y - 2)]);
+      else if (s.kind === 'campgate' && campGate(s, st, L)) {} // the front gate opens by itself
       else L.push([s.y + 10, () => drawFence(s, st) || at((s.gate ? 'g' : 'f') + st, s.x + (s.gate ? 3 : 0), s.y)]);
     });
     buildGrid.query(camX - 24, camY - 30, camX + VW + 24, camY + VH + 30, b => { if (b.layer !== 0) return;
@@ -1629,7 +1633,7 @@ function render() {
     });
     for (const g of G.gold) if (vis(g.x, g.y)) L.push([g.y + 6, () => at('goldchest', g.x, g.y)]);
     for (const b of G.bags) if (b.layer === 0 && vis(b.x, b.y)) L.push([b.y, () => ctx.drawImage(P.bag, b.x - 4, b.y - 7)]);
-    for (const f of G.flot) if (vis(f.x, f.y)) { const bob = Math.floor(time * 1.5 + f.ph) % 2; ctx.drawImage(P.barrel, Math.round(f.x - 4), Math.round(f.y - 4 + bob)); px(f.x - 5, f.y + 2, '#eef9fb'); px(f.x + 4, f.y + 2, '#eef9fb'); }
+    for (const f of G.flot) if (vis(f.x, f.y)) { const bob = Math.floor(time * 1.5 + f.ph) % 2; if (wPivot('barrelf', f.x, f.y + 1, Math.floor(time * 3 + f.ph * 4) % 4)) continue; ctx.drawImage(P.barrel, Math.round(f.x - 4), Math.round(f.y - 4 + bob)); px(f.x - 5, f.y + 2, '#eef9fb'); px(f.x + 4, f.y + 2, '#eef9fb'); }
     if (G.boat && vis(G.boat.x, G.boat.y)) L.push([G.boat.y, () => drawBoat(G.boat.x, G.boat.y, G.boat.k, G.boat.face, null)]);
     L.push([O.y + 169, () => at('torch', O.x + 55, O.y + 164)], [O.y + 169, () => at('torch', O.x + 72, O.y + 164)]);
     L.push([FIRE.y + 1, () => { at('fire', O.x + 58, O.y + 128); at('flame' + (Math.floor(time * 6) % 2), O.x + 56, O.y + 123); }]);
@@ -1641,7 +1645,7 @@ function render() {
       else if (n.hp > 0 && (n.k === 'fiber' || n.k === 'berry')) L.push([n.y + 3, () => swayAt(n.k === 'fiber' ? 'fibergrass' : 'berry', n.x + sh - (n.k === 'fiber' ? 3 : 0), n.y, n.k === 'fiber' ? 1.6 : .7)]);
       else if (n.hp > 0) L.push([n.y + 3, () => at(n.k === 'rock' ? 'bigrock' : n.k === 'fiber' ? 'fibergrass' : n.k, n.x + sh - (n.k === 'rock' ? 5 : n.k === 'fiber' ? 3 : n.k === 'pebble' ? 2 : 0), n.y - (n.k === 'rock' ? 3 : 0))]);
     });
-    for (const c of G.crates) if (vis(c.x, c.y)) L.push([c.y + 8, () => at('crate', c.x, c.y)]);
+    for (const c of G.crates) if (vis(c.x, c.y)) L.push([c.y + 8, () => c.chest && wBox('wchest', c.x, c.y) || at('crate', c.x, c.y)]);
     for (const n of G.npcs) if (vis(n.x, n.y)) L.push([n.y, () => { if (OUTFIT[n.spr]) drawPerson(n, n.spr, n.x, n.y); else if (!(n.spr === 'elder' && drawElder(n)) && !castDraw(n, n.spr, n.x, n.y)) feet8(n.spr, n.x, n.y, heading(n)); }]);
     for (const m of G.members) if (!m.aboard && vis(m.x, m.y)) L.push([m.y, () => { if (m.inv > 0 && Math.floor(time * 20) % 2) return; if (crDraw(m)) return; feet8(ROLES[m.role].spr, m.x, m.y - (m.moving ? Math.floor(m.moving * 8) % 2 : 0), heading(m)); }]);
     xDrawWorld(L); drawZombies(L, 0); drawPlayer(L);
@@ -1661,17 +1665,17 @@ function render() {
     if (!night && Math.hypot(p.x - HUTDOOR.x, p.y - HUTDOOR.y) < 22) at('coin', HUTDOOR.x - 2, HUTDOOR.y + 1 - bobY);
     drawCursor();
     ctx.restore();
-    { const t0 = performance.now(); atmosphere(ox, oy); PROF.atm += performance.now() - t0; }
+    { const t0 = performance.now(); atmosphere(ox, oy); llDay(); PROF.atm += performance.now() - t0; }
     if (G.dark > 0) {
       const fl = Math.sin(time * 9) * 1.2;
-      const lights = [[FIRE.x, FIRE.y - 4, 44 + fl * 1.5, 'fire'], [O.x + 55, O.y + 162, 20 + fl, 'fire'], [O.x + 72, O.y + 162, 20 - fl, 'fire'], [p.x, p.y - 6, (G.tools.lantern ? 50 : 20) * (G.relics.owl ? 1.6 : 1) * armLight(), G.tools.lantern ? 'warm' : null]];
-      for (const b of G.builds) if (b.layer === 0 && (b.kind === 'torch' || b.kind === 'tower' || b.kind === 'bonfire')) lights.push([b.x + (b.kind === 'bonfire' ? 8 : 4), b.y + (b.kind === 'bonfire' ? 6 : 0), b.kind === 'torch' ? 30 + fl : b.kind === 'bonfire' ? 58 + fl * 1.5 : 18, b.kind === 'tower' ? 'warm' : 'fire']);
-      for (const s of ISLES) if (s.lh) lights.push([s.lh.x, s.lh.y - 43, 54 + fl, 'warm'], [s.lh.x + Math.cos(time) * 60, s.lh.y - 30 + Math.sin(time) * 30, 24, 'white']);
-      lights.push([ARC.x, ARC.y - 12, 22 + fl, 'arc'], [CAS.x, CAS.y - 12, 22 - fl, 'cas']);
+      const lights = [[FIRE.x, FIRE.y - 4, 44 + fl * 1.5, 'fire'], [O.x + 55, O.y + 162, 20 + fl, 'fire', 15], [O.x + 72, O.y + 162, 20 - fl, 'fire', 15], [p.x, p.y - 6, (G.tools.lantern ? 50 : 20) * (G.relics.owl ? 1.6 : 1) * armLight(), G.tools.lantern ? 'warm' : null]];
+      for (const b of G.builds) if (b.layer === 0 && (b.kind === 'torch' || b.kind === 'tower' || b.kind === 'bonfire')) lights.push([b.x + (b.kind === 'bonfire' ? 8 : 4), b.y + (b.kind === 'bonfire' ? 6 : 0), b.kind === 'torch' ? 30 + fl : b.kind === 'bonfire' ? 58 + fl * 1.5 : 18, b.kind === 'tower' ? 'warm' : 'fire', b.kind === 'bonfire' ? 6 : b.kind === 'torch' ? 12 : 18]);
+      for (const s of ISLES) if (s.lh) lights.push([s.lh.x, s.lh.y - 43, 54 + fl, 'warm', 43], [s.lh.x + Math.cos(time) * 60, s.lh.y - 30 + Math.sin(time) * 30, 24, 'white']);
+      lights.push([ARC.x, ARC.y - 12, 22 + fl, 'arc', 14], [CAS.x, CAS.y - 12, 22 - fl, 'cas', 14]);
       if (G.flare && G.flare.layer === 0) lights.push([G.flare.x, G.flare.y, 48 + fl * 2, 'red']);
       if (G.build) lights.push([G.cur.x, G.cur.y, 32, 'white']);
       xLights(lights, fl);
-      darkness(nightAlpha() * G.dark, lights, ox, oy);
+      if (llNight(G.dark, lights, ox, oy)) nightEyes(ox, oy); else darkness(nightAlpha() * G.dark, lights, ox, oy);
       ctx.save(); ctx.translate(ox, oy); at('flame' + (Math.floor(time * 6) % 2), O.x + 56, O.y + 123); ctx.restore();
     }
   }

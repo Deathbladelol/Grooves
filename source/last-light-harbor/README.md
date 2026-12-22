@@ -40,4 +40,6 @@ One artifact version holds at most 512 files, so its world, cave and effect spri
 - `x_zt_crew.js` roles and tasks of camp people, `x_zt_people.js` their page. `x_zw_faces.js` faces in the talk window.
 - `x_zx_share.js` what two players share in co-op: armour, pony and boat (short codes in `p`), dropped bags (the host owns them, a friend asks
   for one), dug holes, mined cave walls, dug-up treasure, the host's weather and lightning.
+- `x_ar_yard.js` the front gate that opens by itself; `x_as_reallight.js` lamps and shadows with WebGL (falls back to `darkness()`);
+  `x_zy_lightfit.js` what the real light needs for loot, wrecks and a co-op friend (both modules come from the art handoff, versions 15 and 16)
 - What a new part keeps between days goes in `G.x`, and its name in `keepX` (`x_f_social.js`), or it is lost after a load.
