@@ -1,5 +1,5 @@
 {
- "handoff_version": 13,
+ "handoff_version": 14,
  "handoff_url": "https://github.com/Deathbladelol/Grooves/pull/1",
  "status": {
   "checked_against_live_game": "2026-12-21, commit 47731a4",
@@ -59,7 +59,12 @@
    }
   ],
   "older_data": "v1-v9/ has every file of versions 1 to 9, as a backup.",
-  "to_do": []
+  "to_do": [
+   {
+    "version": 14,
+    "what": "Smooth camera: the player and the world no longer shake against each other"
+   }
+  ]
  },
  "trees": {
   "changed_in": 10,
@@ -652,5 +657,13 @@
    "previews/cave_before_after.png",
    "previews/effects.gif"
   ]
+ },
+ "smooth_camera_v14": {
+  "modules": [
+   "v14/x_aq_camera.js"
+  ],
+  "edits": "v14/hooks.json",
+  "script": "v14/apply_hooks.py",
+  "sprites": "none"
  }
 }
