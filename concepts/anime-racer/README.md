@@ -17,18 +17,31 @@ The five shots are still scenes. The playable game is separate, below.
 
 Serve this folder (`npx serve .`) and open `play.html`. Race three laps against two rivals, or roam the open city. Start with three cars and win four more. Each has its own speed, acceleration, grip and boost.
 
-| Control | Keyboard | Gamepad |
+These are the usual keys. Any of them can be changed in the Controls menu.
+
+| Control | Keyboard | Controller |
 | --- | --- | --- |
 | Drive, brake, steer | WASD or arrows | Triggers, left stick |
 | Drift | Hold Space while turning | A |
-| Boost | Shift | X or right bumper |
-| Reset, pause, sound | R, P, M | |
-| Free roam: start or quit an activity | F | |
-| Free roam: city map | Tab or N | |
-| Next radio station | T | |
-| Free roam: photo mode | C | |
+| Boost | Shift | X |
+| Reset, pause | R, P | B, Menu |
+| Sound on or off | M | |
+| Free roam: start, race, use | F | Y |
+| Free roam: city map | Tab or N | View |
+| Next radio station | T | D-pad right |
+| Free roam: photo mode | C | D-pad down |
+| Free roam: replay | V | D-pad up |
 
 ### Free roam
+
+- A guided start teaches driving, drifting and the map. It can be skipped from the pause menu
+- Garage: walk around it, see every car you own, your trophies and your crew posters. Change cars, rest until another time of day, tune the set-up and design your own livery with patterns, stickers and text
+- Race club: a drag strip with six opponents, four championships, and ghosts of your best sprints. A ghost can be shared as a code
+- Replays with several cameras, which can save a video clip
+- Crew scenes and phone calls, rivals who roam the streets, street events and changing weather
+- A mountain pass, airport, subway line and storm drain
+- Day and night cycle: sunrise, day, sunset and night, with a clock
+- Speed in mph or km/h
 
 - Places: downtown streets with shops, people, parked cars and breakable props; a multi-storey car park, plaza, park, drift lot, elevated bay highway and a hill road
 - 24 medal challenges: 6 timed sprints, 6 speed cameras, 5 drift zones and 7 jumps. There are also 24 hidden records
@@ -41,7 +54,7 @@ Serve this folder (`npx serve .`) and open `play.html`. Race three laps against 
 - Reckless driving brings the police. The longer the chase, the bigger the payout for escaping. Long chases add roadblocks, spike strips and a helicopter, which loses you under a roof
 - Money buys paint, wheels, boost colours, spoilers, body kits, underglow, window tint and upgrades. Number plates are free. Crashes dent the car and slow it until it is repaired. Upgrades and damage count only in free roam.
 - Photo mode has filters and saves a picture. The radio has five stations, and can play your own files (they never leave your device). Progress is saved in the browser
-- The big map sets a marker, and arrows on the road lead there. Time of day and rain are in the Controls menu
+- The big map sets a marker, and arrows on the road lead there. Time of day, rain, units, vibration and keys are in the Controls menu
 
 The Controls menu (title screen and pause) changes how it drives:
 
@@ -57,6 +70,10 @@ The Controls menu (title screen and pause) changes how it drives:
 - `life.js`: sprints, races, cameras, zones, jumps, police, combos. `citylife.js` draws their gates, arrows and police cars
 - `story.js`: crews, reputation, jobs, drift battles, the car meet and the daily challenge
 - `view.js`: skips everything the camera cannot see. The Graphics option has Automatic, Low, Medium and High
+- `sky.js`: time of day. `drama.js`: guided start, scenes, calls, roaming rivals and events
+- `racing.js`, `club.js`: drag races, championships and ghosts. `replay.js`: replays and clips
+- `den.js`: the garage you walk in. `art.js`, `livery.js`: the livery editor
+- `keys.js`: key and controller settings, controller menus, vibration
 - `shop.js`: money, prices, upgrades and saving
 - `sound.js`: the engine is the project owner's own V8 recording (`sounds/engine_*.wav`, cut for the Dustline Rally project), played in five bands that follow the revs. Tyres and music are synthesised
 - Car figures are in `CARS` in `game.js`
