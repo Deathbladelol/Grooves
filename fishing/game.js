@@ -60,7 +60,7 @@ function swim(dt) {
 
 // ---------- small effects ----------
 const bits = [];
-const ring = (X, D, amp = 1) => { R.ripples.push({ X, D, age: 0, amp }); if (R.ripples.length > 10) R.ripples.shift(); };
+const ring = (X, D, amp = 1) => water.hit(X, D, amp);
 function drops(X, D, n, pow) { for (let i = 0; i < n; i++)bits.push({ X, D, h: 0, vx: rand(-1, 1) * pow, vd: rand(-.6, .6) * pow, vh: rand(1, 4) * pow, r: rand(.012, .04), t: 0 }); }
 
 // ---------- one cast ----------
@@ -141,7 +141,7 @@ function begin(d = {}) {
   Object.assign(G, { state: 'idle', time: d.time || 0, spot: d.spot || 0, bag: d.bag || [], rares: d.rares || rollRares(), lure: d.lure ?? 1, L: null, on: null, tension: 0, hold: false, power: 0, seenRare: 0 }); const b0 = d.boat || SPOTS[G.spot].x && SPOTS[G.spot] || SPOTS[0]; head.to = R.look = 0; Object.assign(boat, { x: b0.x, y: b0.y, h: b0.h || 0, v: 0, turn: 0 }); document.body.classList.remove('driving'); stock(); for (const e of document.querySelectorAll('.sheet')) e.classList.remove('on'); document.body.classList.add('playing'); say(IDLE); hud();
 }
 function move() { // take the wheel
-  if (G.state !== 'idle') return; G.state = 'drive'; G.near = -1; G.lean = 0; head.idle = 2; G.hold = false; boat.v = 0; R.ripples = []; document.body.classList.add('driving'); flash = 0; if (S.motor) { S.motor.g.gain.setTargetAtTime(.35, S.a.currentTime, .3); } say(touchy ? 'Hold the boat to go, slide to steer. Swipe the sky to look.' : 'Hold to go and steer. Drag the sky to look.'); flash = 5;
+  if (G.state !== 'idle') return; G.state = 'drive'; G.near = -1; G.lean = 0; head.idle = 2; G.hold = false; boat.v = 0; document.body.classList.add('driving'); flash = 0; if (S.motor) { S.motor.g.gain.setTargetAtTime(.35, S.a.currentTime, .3); } say(touchy ? 'Hold the boat to go, slide to steer. Swipe the sky to look.' : 'Hold to go and steer. Drag the sky to look.'); flash = 5;
 }
 function stop() {
   if (G.state !== 'drive') return; const n = spotAt(boat.x, boat.y), moved = Math.hypot(boat.x - G.at[0], boat.y - G.at[1]) > 45; G.state = 'idle'; G.hold = false; G.lean = 0; boat.v = 0; document.body.classList.remove('driving'); if (n !== G.spot || moved) { G.spot = n; G.seenRare = 0; stock(); } if (S.motor) S.motor.g.gain.setTargetAtTime(0, S.a.currentTime, .4); say(n === G.birds && G.rares.some(k => SPECIES[k].at === n) ? 'Birds are working here. Something is up.' : SPOTS[n].name); flash = 2.8; hud();
@@ -206,7 +206,7 @@ function overlay() {
   }
   for (const b of bits) { const [x, y] = toScreen(b.X, b.D), q = FOC / range(b); if (b.mist) { c.strokeStyle = `rgba(${236 * dim | 0},${216 * dim | 0},${190 * dim | 0},${clamp(.6 - b.t * .7)})`; c.lineWidth = b.r * q; c.beginPath(); c.moveTo(x, y - b.h * q); c.lineTo(x - b.vx * q * .035, y - (b.h - b.vh * .035) * q - 3); c.stroke(); continue; } c.fillStyle = `rgba(${240 * dim | 0},${222 * dim | 0},${196 * dim | 0},${clamp(.85 - b.t * .7)})`; c.beginPath(); c.ellipse(x, y - b.h * q, Math.max(.8, b.r * q), Math.max(.9, b.r * q * 1.25), 0, 0, 7); c.fill(); }
   const z = R.sf / R.s; if (!L) { const T = R.tip; if (T && R.stow < .02) { c.strokeStyle = 'rgba(214,226,170,.5)'; c.lineWidth = 1; c.beginPath(); c.moveTo(...T); c.lineTo(T[0] + Math.sin(R.t * 1.3) * 3, T[1] + 46 * z); c.stroke(); drawLure(c, LURES[G.lure].id, T[0] + Math.sin(R.t * 1.3) * 3, T[1] + 54 * z, 26 * z, 1.4); } return; }
-  const px = FOC / range(L); let [x, y] = toScreen(L.X, L.D); const F = G.F; let fishAt = null;
+  const px = FOC / range(L); let [x, y] = toScreen(L.X, L.D); if (G.state !== 'fly') y -= water.height(L.X, L.D) * px; const F = G.F; let fishAt = null;
   if (G.state === 'fly') y -= L.h * px; else if (G.state === 'fight' && F.air > 0) { const u = 1 - F.air / F.airT, h = Math.sin(u * Math.PI) * 1.15; fishAt = [x + F.jd * (u - .5) * px * 1.2, y - h * px - 2, u, y]; }
   // line
   const T = R.tip, tight = G.state === 'fight' ? clamp(G.tension * 2) : G.state === 'work' ? (G.hold ? .8 : .35) : .2, ex = fishAt ? fishAt[0] - F.jd * -8 : x, ey = fishAt ? fishAt[1] : y, far = Math.hypot(ex - T[0], ey - T[1]);
@@ -237,7 +237,7 @@ function pose(dt) {
   spring('bend', bend, stiff * 1.6, 9); spring('ga', ga, stiff, 15); spring('len', len, stiff, 17); q.gx += (gx - q.gx) * Math.min(1, dt * 8); q.gy += (gy - q.gy) * Math.min(1, dt * 8);
   const crank = (st === 'work' && G.hold && G.held > .14) || (st === 'fight' && G.hold && G.need <= 0); q.crankAmp += ((crank ? 1 : 0) - q.crankAmp) * Math.min(1, dt * 9);
   if (crank) { const o = q.crank; q.crank += dt * (st === 'fight' ? 13 - 6 * clamp(G.tension) : 14); if (Math.floor(o / 1.05) !== Math.floor(q.crank / 1.05)) S.blip(2300, .012, .035); }
-  const sway = calm ? 0 : 1; R.bob = [sway * (Math.sin(R.t * .62) * .0022 + Math.sin(R.t * 1.07) * .0012), sway * (Math.sin(R.t * .85) * 2.6 + 1.5 * Math.sin(R.t * 1.4)) + (st === 'drive' ? Math.sin(R.t * 13) * 2.4 * boat.v - 9 * boat.v : 0)]; if (st === 'drive') R.bob[0] += boat.turn * .02 * sway;
+  const B = water.body, sway = calm ? 0 : 1; R.bob = [sway * clamp(-B.roll * .55, -.05, .05), sway * clamp(-B.z * 150 - B.pitch * 330 + (st === 'drive' ? Math.sin(R.t * 13) * 1.2 * boat.v : 0), -34, 34)];
   R.stow += ((st === 'drive' ? 1 : 0) - R.stow) * Math.min(1, dt * 4.5); if (st !== 'drive' && R.stow < .004) R.stow = 0;
 }
 
@@ -251,6 +251,19 @@ function turnHead(dt) {
   R.look += (head.to - R.look) * Math.min(1, dt * 13);
 }
 
+// ---------- water ----------
+let lastV = 0, lastL = null;
+function waves(dt) {
+  const L = G.state !== 'fly' ? G.L : null, v = G.state === 'drive' ? boat.v * 23 : 0, accel = clamp((v - lastV) / Math.max(dt, .004), -9, 9) * .1; lastV = v;
+  if (L && lastL && lastL.L === L && dt > 0) { // whatever is on the line shoulders water aside as it moves, less the deeper it is
+    const sp = Math.min(4, Math.hypot(L.X - lastL.X, L.D - lastL.D) / dt), near = clamp(1 - L.z / .9), w = G.state === 'fight' ? Math.min(3, .8 + G.on.w * .12) : LURES[G.lure].id === 'frog' ? 1 : .6;
+    if (near && sp > .2) water.push(L.X, L.D, sp * w * near * 1.5, dt, G.state === 'fight' ? .5 : .34);
+  }
+  lastL = L && { L, X: L.X, D: L.D };
+  const pull = G.state === 'fight' && L ? Math.sin(angle(L) + .487) * clamp(G.tension) * .02 : 0;
+  water.step(dt, { h: boat.h, speed: v, accel, turn: G.state === 'drive' ? boat.turn : 0, lean: -pull, follow: L });
+}
+
 // ---------- loop ----------
 function step(dt) {
   R.t += dt; const st = G.state, live = !['menu', 'card', 'over', 'log'].includes(st); if (flash > 0) { flash -= dt; if (flash <= 0) say(G.state === 'idle' ? IDLE : G.state === 'work' ? LURES[G.lure].tip : ''); }
@@ -258,7 +271,7 @@ function step(dt) {
   if (st === 'charge') { G.ct += dt; G.power = .5 - .5 * Math.cos(G.ct * 1.9); G.power = Math.max(G.power, (reach(0) - MIN) / (MAX - MIN)); }
   if (st === 'fly') { const L = G.L; L.t += dt; const u = clamp((L.t - .1) / L.dur); L.X = mix(L.X0, L.X1, u); L.D = mix(L.D0, L.D1, u); L.h = mix(3.2, 0, u) + Math.sin(u * Math.PI) * (1.4 + range({ X: L.X1, D: L.D1 }) * .09); if (u >= 1) { G.state = 'work'; L.z = 0; L.still = 0; G.held = 0; ring(L.X, L.D, 1.1); drops(L.X, L.D, 12, .8); S.splash(.45); say(LURES[G.lure].tip); } }
   if (G.state === 'work') work(dt); else if (G.state === 'bite') { if ((G.bt -= dt) <= 0) { G.on.rest = 6; G.on = null; G.state = 'work'; shout('Missed it. Keep fishing', 1.6); } else if (Math.random() < dt * 9) S.blip(80, .08, .35, 'sine', 45); } else if (G.state === 'fight') fight(dt);
-  for (const r of R.ripples) r.age += dt; R.ripples = R.ripples.filter(r => r.age < 6); for (const b of bits) { b.t += dt; b.X += b.vx * dt; b.D += b.vd * dt; b.h += b.vh * dt; b.vh -= 9.8 * dt; } for (let i = bits.length; i--;) if (bits[i].h < 0) bits.splice(i, 1);
+  waves(dt); for (const b of bits) { b.t += dt; b.X += b.vx * dt; b.D += b.vd * dt; b.h += b.vh * dt; b.vh -= 9.81 * dt; const k = 1 - Math.min(.5, dt * (b.mist ? 1.6 : .25)); b.vx *= k; b.vd *= k; } for (let i = bits.length; i--;) if (bits[i].h < 0) { const b = bits[i]; if (!b.mist && b.r > .022) ring(b.X, b.D, b.r * 4); bits.splice(i, 1); }
   const n = clamp(G.time / DAY); R.night = st === 'menu' || st === 'log' && G.back === 'menu' ? 0 : .92 * n * n * (1.25 - .25 * n); R.drive += ((G.state === 'drive' ? boat.v : 0) - R.drive) * Math.min(1, dt * 3); R.flow += dt * (.16 + R.drive * 1.5); R.yaw = (boat.h + R.look) * FOC; turnHead(dt);
   if (G.state === 'drive') { if (frame % 6 === 0) G.shore = shoreAhead(boat.x, boat.y, boat.h); R.zoom += (1 + .75 * Math.exp(-(G.shore ?? 300) / 110) - R.zoom) * Math.min(1, dt * .8); }
 }

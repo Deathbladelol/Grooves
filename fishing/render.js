@@ -16,7 +16,7 @@ const FS = `#version 300 es
 precision highp float; in vec2 v,p; uniform sampler2D tex; uniform float night, glow; out vec4 o; ${GRADE}
 void main(){ vec4 c=texture(tex,v); vec3 rgb=c.a>0.?c.rgb/c.a:vec3(0.); o=vec4(grade(rgb,night*(1.-glow))*c.a,c.a); }`;
 const FLAKE = `#version 300 es
-precision highp float; in vec2 v,p; uniform sampler2D tex; uniform float night,t,drive,yaw,zoom; uniform float flow; uniform vec4 rip[10]; out vec4 o; ${GRADE}
+precision highp float; in vec2 v,p; uniform sampler2D tex; uniform float night,t,drive,yaw,zoom; uniform float flow; uniform vec4 amb[6]; uniform sampler2D pool, pool2; uniform vec3 far; uniform vec2 pos; out vec4 o; ${GRADE}
 float h(vec2 q){return fract(sin(dot(q,vec2(41.3,289.1)))*4375.5);}
 vec2 lake(vec2 q){float D=${CAM}./max(4.,q.y-${YH}.);float a=(q.x-${CX}.)/${FOC}.;return D*vec2(sin(a),cos(a));}
 // The photo covers 87 degrees. Folding its wooded shore back and forth makes the rest of the horizon,
@@ -35,22 +35,41 @@ vec3 pano(vec2 q,float l){ float X=${CX}.+(q.x-${CX}.)/zoom+yaw; vec3 f=fold(X);
 vec3 tx(vec2 q,float hy){q.y=max(q.y,hy+1.);return pano(q,0.);}
 vec2 ahead(vec2 q,float s){ float D=${CAM}./max(4.,q.y-${YH}.),E=max(D*.72,D+min(s,D*.4)); return vec2(${CX}.+(q.x-${CX}.)*D/E,${YH}.+${CAM}./E); }
 float hy0(vec2 q,float sx){return mix(235.,226.,clamp(sx/1500.,0.,1.));}
+float vn(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.)),f.x),f.y);}
+// height, slope and foam of the simulated surface; ripples too small to see at this distance fade out
+vec4 surf(vec2 w,float D){
+ float foot=D*D/${CAM}.*3.; vec3 r=vec3(0.);
+ for(int i=0;i<6;i++){ vec4 a=amb[i]; float q=dot(a.xy,a.xy)*foot*foot, f=dot(a.xy,w)+a.z, A=a.w*exp(-q*.12); r+=vec3(A*sin(f),a.xy*A*cos(f)); }
+ vec2 u=w/28.+.5+.5/128., g=(w-far.xy)/13.+.5+.5/64.; vec4 o=vec4(r,0.);
+ if(all(greaterThan(u,vec2(0.)))&&all(lessThan(u,vec2(1.))))o+=textureLod(pool,u,0.);
+ if(far.z>0.&&all(greaterThan(g,vec2(0.)))&&all(lessThan(g,vec2(1.))))o+=textureLod(pool2,g,0.);
+ return o; }
+// what the water mirrors, e pixels up from the horizon
+vec3 sky(float x,float e,float l){ return pano(vec2(x,232.-clamp(e,3.,330.)),l); }
+float fres(float c){ return .05+.95*pow(1.-clamp(c,0.,1.),4.); }
 void main(){
  vec3 F=fold(${CX}.+(p.x-${CX}.)/zoom+yaw); float sx=mix(F.x,F.y,step(.5,F.z)), hy=mix(235.,226.,clamp(sx/1500.,0.,1.)), m=smoothstep(hy,hy+7.,p.y);
  float u0=(hy0(p,sx)-p.y)/zoom, up=u0>0.?hy0(p,sx)-(u0<110.?u0:110.+(u0-110.)*.72):p.y; vec3 c=pano(vec2(p.x,up),0.);
  if(m>0.){
-  float k=(p.y-${YH}.)/712.; vec2 w=lake(p+vec2(yaw,0.)), me=lake(p);
-  vec2 d=vec2(sin(w.x*1.3+w.y*.9+t*1.1)+.6*sin(w.x*2.9-w.y*1.7-t*1.7), sin(w.y*2.1+w.x*.5-t*1.5)+.6*sin(w.y*4.3-w.x*1.1+t*2.1))*vec2(4.5,3.)*k;
-  float light=0.;
-  for(int i=0;i<10;i++){ if(rip[i].w<=0.)continue; vec2 r=me-lake(rip[i].xy); float R=length(r),a=rip[i].z,f=R-a*1.15;
-   float s=sin(f*9.)*exp(-f*f*3.2)*exp(-a*.75)*rip[i].w; d+=vec2(r.x,-r.y*.35)/max(R,.2)*s*110.*(p.y-${YH}.)/${CAM}.*3.; light+=s*.16; }
+  float k=(p.y-${YH}.)/712., e=max(4.,p.y-${YH}.), D=${CAM}./e, az=(p.x+yaw-${CX}.)/${FOC}.; vec2 dir=vec2(sin(az),cos(az));
+  // a crest stands above the flat lake, so look for the point whose raised surface lands on this pixel
+  float D2=min(D*1.35,D+surf(D*dir,D).x*D*D/${CAM}.*${FOC}./D*.9); vec4 S=surf(D2*dir,D2);
+  float sr=dot(S.yz,dir), st=dot(S.yz,vec2(dir.y,-dir.x));
+  vec2 d=clamp(vec2(st,sr*.8)*230.,-60.,60.)*min(k,1.); d.y+=S.x*${FOC}./D*.5;
   vec2 fl=vec2(-34.,9.)*k*(1.-drive); float a=fract(flow),b=fract(a+.5),x=abs(a*2.-1.);
   vec2 qa=ahead(p+d-fl*(a-.5),drive*3.4*(a-.5)), qb=ahead(p+d-fl*(b-.5),drive*3.4*(b-.5))+vec2(7.,0.)*k;
   vec3 mean=pano(p,4.5), s=mix(tx(qa,hy),tx(qb,hy),x);
-  s=mean+(s-mean)/sqrt(x*x+(1.-x)*(1.-x)); 
-  float lum=dot(s,vec3(.33)), tw=h(floor(p/vec2(5.,2.5))); 
-  s+=vec3(1.,.62,.25)*smoothstep(.55,.95,lum)*pow(.5+.5*sin(t*(2.+tw*4.)+tw*40.),6.)*.35*exp(-abs(sx-497.)/90.)*(1.-night);
-  s+=light*(.5+lum); c=mix(c,s,m);
+  s=mean+(s-mean)/sqrt(x*x+(1.-x)*(1.-x));
+  // a face tilted towards you mirrors higher, darker sky and shows more of the deep; one tilted away mirrors the glow
+  float el=e/${FOC}., c0=sin(el), c1=c0+sr*cos(el), tilt=2.*sr*${FOC}.; vec3 deep=vec3(.045,.075,.078);
+  vec3 r0=sky(p.x,e,4.), r1=sky(p.x-2.*st*${FOC}.*c0,e+tilt,3.);
+  s+=(mix(deep,r1,fres(c1))-mix(deep,r0,fres(c0)))*1.25;
+  s=max(s,deep*.35);
+  float lum=dot(s,vec3(.33)), tw=h(floor(p/vec2(5.,2.5)));
+  s+=vec3(1.,.62,.25)*smoothstep(.55,.95,lum)*pow(.5+.5*sin(t*(2.+tw*4.)+tw*40.),6.)*.3*exp(-abs(sx-497.)/90.)*(1.-night);
+  float fo=S.w; if(fo>.01){ vec2 q=dir*D2+pos; q+=.12*vec2(vn(q*3.),vn(q*3.+9.)); float web=1.-abs(2.*vn(q*5.)-1.), n=web*.5+vn(q*11.)*.3+vn(q*27.)*.2; float a=smoothstep(.95-fo*.75,1.15-fo*.55,n);
+   s=mix(s,mean*.55+vec3(.42,.39,.36)*(1.+sr),a*.72); }
+  c=mix(c,s,m);
  }
  vec2 P=vec2(sx,up); float sun=exp(-length((P-vec2(490.,212.))*vec2(1.,2.2))/210.);
  c=grade(c,night*(1.-.5*sun)); 
@@ -103,7 +122,7 @@ ROD.len = Math.hypot(ROD.tip[0] - ROD.base[0], ROD.tip[1] - ROD.base[1]); ROD.an
 const SCREEN = [[368.5, 462.5], [506.5, 446.5], [521, 509.5], [381.5, 530]];
 
 const R = {
-  night: 0, t: 0, drive: 0, bob: [0, 0], yaw: 0, look: 0, zoom: 1, flow: 0, stow: 0, ripples: [], s: 1, ox: 0, oy: 0, pts: [],
+  night: 0, t: 0, drive: 0, bob: [0, 0], yaw: 0, look: 0, zoom: 1, flow: 0, stow: 0,  s: 1, ox: 0, oy: 0, pts: [],
   pose: { ga: 0, gx: 0, gy: 0, bend: 0, len: 1, crank: 0, crankAmp: 0 },
   async init(backCv, frontCv) {
     this.bg = new GL(backCv, false); this.fg = new GL(frontCv, true);
@@ -131,11 +150,17 @@ const R = {
     }
     this.pts = out; const [tx, ty] = this.bobPt(out[N]); this.tip = this.toPhoto(tx * this.sf + this.fx, ty * this.sf + this.fy); return out;
   },
+  pools() { // hand the simulated surface to the shader
+    const gl = this.bg.gl, W = water, u = this.lakeP; [W.near, W.far].forEach((P, i) => {
+      gl.activeTexture(gl.TEXTURE1 + i); if (!P.tex) { P.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, P.tex); for (const [a, b] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, a, b); }
+      gl.bindTexture(gl.TEXTURE_2D, P.tex); if (W.dirty) { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, P.n, P.n, 0, gl.RGBA, gl.FLOAT, P.pack()); } gl.uniform1i(u.u(i ? 'pool2' : 'pool'), 1 + i);
+    }); W.dirty = false; gl.uniform3f(u.u('far'), W.far.c[0], W.far.c[1], W.far.quiet < 2 ? 1 : 0); gl.activeTexture(gl.TEXTURE0);
+  },
   draw(sonar) {
     const V = this.lens(this.s, this.ox, this.oy), H = this.lens(this.sf, this.fx, this.fy), B = this.bg, F = this.fg, q = this.pose; let gl = B.gl;
     gl.viewport(0, 0, B.cv.width, B.cv.height);
     B.use(this.lakeP, this.T.lake, V, [0, 0]); gl.uniform1f(this.lakeP.u('t'), this.t); for (const k of ['drive', 'yaw', 'zoom', 'flow']) gl.uniform1f(this.lakeP.u(k), this[k]);
-    const r = new Float32Array(40); this.ripples.slice(-10).forEach((p, i) => r.set([...toScreen(p.X, p.D), p.age, p.amp], i * 4)); const turn = -this.look * FOC; gl.uniform4fv(this.lakeP.u('rip'), r);
+    const turn = -this.look * FOC; gl.uniform4fv(this.lakeP.u('amb'), water.amb); gl.uniform2f(this.lakeP.u('pos'), water.pos[0] % 512, water.pos[1] % 512); this.pools();
     const [x0, y0] = this.toPhoto(0, 0), [x1, y1] = this.toPhoto(this.cw, this.ch); B.strip(grid(1, 1, (u, v) => [mix(x0, x1, u), mix(y0, y1, v)]));
     { B.use(this.bgP, this.T.port, V, this.bob, turn); B.strip(grid(1, 1, (u, v) => [(u - 1) * this.portW + .5, v * this.boatH])); }
     B.use(this.bgP, this.T.boat, V, this.bob, turn); B.strip(grid(1, 1, (u, v) => [u * this.boatW, v * this.boatH]));
