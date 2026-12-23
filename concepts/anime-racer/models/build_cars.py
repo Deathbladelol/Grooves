@@ -1,4 +1,4 @@
-"""Builds a Groove Line car in Blender: python build_cars.py hayate|yurei|mame   (bpy 5.1, or blender -b -P build_cars.py -- hayate)
+"""Builds a Groove Line car in Blender: python build_cars.py <a name from specs/>   (bpy 5.1, or blender -b -P build_cars.py -- hayate)
 Design space matches car.js: x forward, y up, z to the car's right. Blender: the car faces -Y, Z up."""
 import bpy, bmesh, json, math, os, sys
 from mathutils import Vector, Matrix
@@ -44,8 +44,8 @@ def apply(o):
     pick(o)
     for k in list(o.modifiers): bpy.ops.object.modifier_apply(modifier=k.name)
 def shade(o, a=35): pick(o); bpy.ops.object.shade_smooth_by_angle(angle=math.radians(a))
-def boolean(o, cutter, op='DIFFERENCE', keep=False):
-    k = o.modifiers.new('c', 'BOOLEAN'); k.object = cutter; k.operation = op; k.solver = 'EXACT'; k.material_mode = 'TRANSFER'; k.use_self = False; apply(o)
+def boolean(o, cutter, op='DIFFERENCE', keep=False, own=False):
+    k = o.modifiers.new('c', 'BOOLEAN'); k.object = cutter; k.operation = op; k.solver = 'EXACT'; k.material_mode = 'TRANSFER'; k.use_self = own; apply(o)
     if not keep: bpy.data.objects.remove(cutter)
 def join(name, os_): pick(os_[0]); [o.select_set(True) for o in os_]; bpy.ops.object.join(); o = bpy.context.object; o.name = o.data.name = name; return o
 def loft(name, rows, m):
@@ -108,8 +108,8 @@ def panes():
     if ROUND: out.append(prism([(-.58, 1.05), (.58, 1.05), (.50, 1.37), (-.50, 1.37)], 'x', x0 - .3, x0 + .55))
     else: rw = p['cab'][2][0]; out.append(prism([(x0 + .16, -.60), (x0 + .16, .60), (rw - .04, .47), (rw - .04, -.47)], 'y', .5, 1.8))
     return join('cut', out)
-shell = cabin(0, .80, 'paint'); boolean(shell, cabin(.032, .60, 'inner')); boolean(shell, panes())
-glass = cabin(.006, .80, 'glass'); boolean(glass, cabin(.016, .60, 'glass')); boolean(glass, panes(), 'INTERSECT'); glass.name = glass.data.name = 'Glass'; shade(glass, 40)
+shell = cabin(0, .80, 'paint'); boolean(shell, cabin(.032, .60, 'inner')); boolean(shell, panes(), own=True)
+glass = cabin(.006, .80, 'glass'); boolean(glass, cabin(.016, .60, 'glass')); boolean(glass, panes(), 'INTERSECT', own=True); glass.name = glass.data.name = 'Glass'; shade(glass, 40)
 glass.data.materials.clear(); glass.data.materials.append(M['glass'])
 for o in (hull, shell): # planar livery UVs, same layout as the browser shader
     me = o.data; uv = me.uv_layers.new(name='UVMap')
@@ -140,16 +140,19 @@ for s in (-1, 1):
 B += [box(.5, .028, 1.64, 2.02, .175, 0, 'trim'), box(.4, .04, 1.36, -2.02, .22, 0, 'trim', rz=-.2)] + [box(.36, .12, .016, -2.03, .20, i * .22, 'trim', bevel=.003) for i in range(-2, 3)]
 for z0, z1 in ((.10, .52), (-.46, -.04)): B.append(tube([(ws0 + .01, cab(ws0) + .03, z0), (ws0 - .13, cab(ws0 - .13) + .032, z1)], .008, 'trim'))
 B.append(ring(.045, .045, 2.23, .30, .20, .011, 'cal')); ty = top(-2.1)
+W0 = len(B) # the factory wing is its own object, so the game can swap it
 if p['wing'] == 'gt':
     foil = [(-.17, .02), (-.08, .045), (.04, .04), (.17, -.01), (.05, .005), (-.08, .012)]; B.append(prism([(x - 1.98, y + ty + .35) for x, y in foil], 'z', -.86, .86, 'acc', 'Wing', smooth=50)); B.append(box(.03, .05, 1.72, -2.16, ty + .395, 0, 'trim'))
     for s in (-1, 1): B += [box(.42, .2, .02, -1.98, ty + .34, s * .87, 'trim', bevel=.006), prism([(-2.0, ty - .02), (-1.84, ty - .02), (-1.90, ty + .36), (-2.0, ty + .36)], 'z', s * .42 - .012, s * .42 + .012, 'trim', 'Stand')]
 if p['wing'] == 'duck': B += [prism([(-1.86, ty - .02), (-2.16, ty - .06), (-2.27, ty + .17), (-2.23, ty + .18), (-2.05, ty + .05)], 'z', -.74, .74, 'main', 'Ducktail', bevel=.01, smooth=40), box(.03, .02, 1.48, -2.25, ty + .183, 0, 'acc')]
+if p['wing'] == 'lip': B.append(prism([(-1.92, ty - .01), (-2.17, ty - .05), (-2.22, ty + .075), (-2.05, ty + .035)], 'z', -.68, .68, 'acc', 'Lip', bevel=.008, smooth=40))
+W1 = len(B)
 if p['wing'] == 'roof':
-    B += [prism([(-1.80, 1.45), (-2.30, 1.40), (-2.31, 1.435), (-1.80, 1.485)], 'z', -.58, .58, 'acc', 'Roof wing', bevel=.008)] + [box(.3, .1, .02, -2.12, 1.40, s * .58, 'trim', bevel=.004) for s in (-1, 1)]
+    B += [prism([(-1.80, 1.45), (-2.30, 1.40), (-2.31, 1.435), (-1.80, 1.485)], 'z', -.58, .58, 'acc', 'Roof wing', bevel=.008)] + [box(.3, .1, .02, -2.12, 1.40, s * .58, 'trim', bevel=.004) for s in (-1, 1)]; W1 = len(B)
     for s in (-1, 1): B += [cyl(.098, .09, .36, 1.45, s * .26, 'trim', rz=.12), cyl(.08, .02, .413, 1.456, s * .26, 'lamp', rz=.12)]
     B.append(tube([(.33, 1.36, -.42), (.33, 1.36, .42)], .014, 'trim'))
 else: B.append(prism([(-1.0, rh - .10), (-.86, rh - .10), (-.98, rh + .06), (-1.03, rh + .05)], 'z', -.008, .008, 'trim', 'Fin'))
-parts += B
+wing = join('Spoiler_0', B[W0:W1]); B[W0:W1] = []; parts += B
 
 # ---------- interior (right-hand drive)
 I = [box(.22, .20, 1.16, c1 - .10, .80 if not ROUND else .86, 0, 'inner', bevel=.05), box(.7, .13, .2, c1 - .55, .42, 0, 'inner', bevel=.03), tube([(c1 - .42, .5, .02), (c1 - .45, .68, .02)], .011, 'metal'), cyl(.028, .05, c1 - .45, .69, .02, 'seat', rz=1.57)]
@@ -171,11 +174,11 @@ def wheel(tag, wx, s, front):
     prof += [(.33, h - .045), (.322, h - .022), (.30, h), (.262, h + .006), (.232, h)]
     g += [lathe(prof, 56, 'tyre', 'Tyre', side=s), lathe([(.236, h - .012), (.246, h + .004), (.236, h + .012), (.222, h + .006), (.214, h - .03), (.224, h - .03)], 56, 'rim', 'Lip', side=s), lathe([(.234, -h), (.234, h - .02), (.216, h - .03), (.212, -h + .02), (.02, -h + .03), (.02, -h + .02), (.216, -h)], 48, 'hub', 'Barrel', side=s)]
     g += [lathe([(.165, 0), (.165, .022), (.075, .022), (.075, 0)], 48, 'disc', 'Disc', side=s)]
-    n = {'hayate': 6, 'yurei': 10, 'mame': 8}[KEY]; wd = {'hayate': (.030, .019), 'yurei': (.013, .011), 'mame': (.021, .015)}[KEY]
+    n = p.get('spokes') or {'hayate': 6, 'yurei': 10, 'mame': 8}[KEY]; wd = p.get('spokeW') or {'hayate': (.030, .019), 'yurei': (.013, .011), 'mame': (.021, .015)}[KEY]
     for i in range(n):
         a = 2 * math.pi * i / n; V = []
         for r, hw, d0, d1 in ((.03, wd[0] * 1.15, h - .055, h - .012), (.12, wd[0], h - .05, h - .020), (.222, wd[1], h - .035, h - .004)):
-            for q, d in ((-hw, d0), (hw, d0), (hw, d1), (-hw, d1)): tw = a + (.12 if KEY == 'yurei' else 0) * r * 6; V.append((-s * d, r * math.cos(tw) - q * math.sin(tw), r * math.sin(tw) + q * math.cos(tw)))
+            for q, d in ((-hw, d0), (hw, d0), (hw, d1), (-hw, d1)): tw = a + p.get('twist', .12 if KEY == 'yurei' else 0) * r * 6; V.append((-s * d, r * math.cos(tw) - q * math.sin(tw), r * math.sin(tw) + q * math.cos(tw)))
         F = [(0, 1, 2, 3), (8, 11, 10, 9)] + [(k * 4 + j, k * 4 + (j + 1) % 4, k * 4 + 4 + (j + 1) % 4, k * 4 + 4 + j) for k in (0, 1) for j in range(4)]; g.append(obj('Spoke', V, F, 'rim', bevel=.004, conv=False))
     g.append(lathe([(.0005, h - .008), (.034, h - .008), (.040, h - .016), (.044, h - .05), (.0005, h - .05)], 24, 'rim', 'Hub', side=s))
     for i in range(5):
@@ -187,15 +190,48 @@ def wheel(tag, wx, s, front):
     cal = obj(f'Caliper_{tag}', V, F, 'cal', bevel=.008, conv=False); spin.parent = cal.parent = piv; return piv
 root = bpy.data.objects.new(p['name'].title(), None); root.empty_display_type = 'ARROWS'; scn.collection.objects.link(root)
 piv = [wheel(t, wx, s, f) for t, wx, s, f in (('FL', FX, -1, 1), ('FR', FX, 1, 1), ('RL', RX, -1, 0), ('RR', RX, 1, 0))]
-for o in (body, interior, glass, *piv): o.parent = root
+for o in (body, wing, interior, glass, *piv): o.parent = root
 root['num'] = p['num']; scn.unit_settings.system = 'METRIC'
 bpy.ops.object.select_all(action='DESELECT')
 bad = 0
 for o in (body, glass, interior): b = bmesh.new(); b.from_mesh(o.data); e = sum(not x.is_manifold for x in b.edges); b.free(); print(o.name, len(o.data.polygons), 'faces', e, 'open edges', [round(v, 2) for v in o.dimensions])
 dg = bpy.context.evaluated_depsgraph_get(); print('triangles', sum(sum(len(f.vertices) - 2 for f in o.data.polygons) for o in scn.objects if o.type == 'MESH'))
 bpy.ops.export_scene.gltf(filepath=f'{HERE}/{KEY}.glb', export_format='GLB', export_image_format='AUTO', export_yup=True)
+# ---------- shop parts, fitted to this body: four spoilers, three body kits, a number plate and neon tubes
+M['neon'] = mat('Neon', '#22e6ff', .4, glow=2); M['plate'] = mat('Plate', '#ffffff', .6); extra = []
+dx, dy_ = (-2.02, 1.455) if ROUND else (-2.0, top(-2.0) + .02); HWs = HW / .86
+def stands(x, z, h, m='trim', t=.012): return [prism([(x - .07, dy_ - .05), (x + .10, dy_ - .05), (x + .04, dy_ + h), (x - .06, dy_ + h)], 'z', s * z - t, s * z + t, m, 'Stand') for s in (-1, 1)]
+def foil_(x, y, c, w, m, thick=1): return prism([(x + a * c, y + b * thick) for a, b in ((-.5, .03), (-.25, .05), (.1, .04), (.5, -.02), (.15, 0), (-.25, .01))], 'z', -w, w, m, 'Foil', smooth=50)
+extra.append(join('Spoiler_1', [prism([(dx + .12, dy_ - .03), (dx - .16, dy_ - .05), (dx - .21, dy_ + .07), (dx - .05, dy_ + .03)], 'z', -.66 * HWs, .66 * HWs, 'main', 'Lip', bevel=.008, smooth=40)]))
+extra.append(join('Spoiler_2', [prism([(dx + .18, dy_ - .03), (dx - .16, dy_ - .06), (dx - .30, dy_ + .20), (dx - .26, dy_ + .215), (dx - .05, dy_ + .06)], 'z', -.72 * HWs, .72 * HWs, 'main', 'Duck', bevel=.01, smooth=40), box(.03, .02, 1.42 * HWs, dx - .28, dy_ + .215, 0, 'acc')]))
+extra.append(join('Spoiler_3', [foil_(dx - .06, dy_ + .34, .34, .82 * HWs, 'acc'), box(.03, .04, 1.62 * HWs, dx - .22, dy_ + .385, 0, 'trim')] + stands(dx, .40, .35) + [box(.40, .18, .02, dx - .05, dy_ + .33, s * .83 * HWs, 'main', bevel=.006) for s in (-1, 1)]))
+extra.append(join('Spoiler_4', [foil_(dx - .10, dy_ + .47, .40, .90 * HWs, 'main', 1.2), foil_(dx - .30, dy_ + .57, .18, .90 * HWs, 'acc')] + stands(dx, .46, .48, 'metal', .010) + [prism([(dx + .16, dy_ + .36), (dx - .42, dy_ + .34), (dx - .46, dy_ + .66), (dx - .30, dy_ + .68), (dx + .14, dy_ + .52)], 'z', s * .90 * HWs - .012, s * .90 * HWs + .012, 'trim', 'End') for s in (-1, 1)]))
+nose = 2.2; fw = HW - .2 + .085 * bump(nose)
+def lipf(out, drop, m, w): return prism([(nose - .5, -w - .10), (nose - .02, -w), (nose + out, -w * .72), (nose + out + .04, 0), (nose + out, w * .72), (nose - .02, w), (nose - .5, w + .10)], 'y', .13 - drop, .165 - drop, m, 'Splitter', bevel=.006)
+def fins(n, h, m): return [prism([(-1.92, .16), (-2.26, .13), (-2.28, .13 + h), (-2.0, .15 + h)], 'z', (i - (n - 1) / 2) * .22 - .008, (i - (n - 1) / 2) * .22 + .008, m, 'Fin') for i in range(n)]
+sill = lambda w, h, m: [box((FX - RX) - .92 / SX, h, w + .16, (FX + RX) / 2, .17, s * (HW + w / 2 - .03), m, bevel=.02) for s in (-1, 1)]
+extra.append(join('Kit_1', [lipf(.05, 0, 'trim', fw + .02)] + sill(.05, .09, 'trim') + fins(4, .10, 'trim') + [box(.2, .035, 1.2, -2.14, .15, 0, 'trim')]))
+def canard(s, x, y): return prism([(x - .02, 0), (x + .16, 0), (x + .02, s * .15), (x - .08, s * .13)], 'y', 0, .014, 'trim', 'Canard') 
+cn = []
+for s in (-1, 1):
+    for y, x in ((.40, 1.80), (.54, 1.72)): o = canard(s, x, y); o.data.transform(Matrix.Translation(P(0, y, s * (HW + .085 * bump(x) - .2 * sm(1.55, 2.2, x) ** 2.2 - .05)))); cn.append(o)
+extra.append(join('Kit_2', [lipf(.13, .012, 'acc', fw + .10)] + [tube([(nose - .06, .32, s * .5), (nose + .13, .155, s * .52)], .010, 'metal') for s in (-1, 1)] + cn + sill(.09, .07, 'acc') + fins(6, .17, 'trim') + [box(.30, .035, 1.5, -2.17, .13, 0, 'acc')]))
+wide = []
+for s in (-1, 1):
+    for wx, g_ in ((FX, .075), (RX, .105)):
+        o_ = arc(wx, .50, s, -.02, math.pi + .02, 26); i_ = arc(wx, .392, s, -.02, math.pi + .02, 26); n = len(o_); zi = s * (HW - .02); zo = s * (HW + .10 + g_); za = s * (HW + .02)
+        V = [(x, y, za) for x, y in o_] + [(x, y, zo) for x, y in arc(wx, .432, s, -.02, math.pi + .02, 26)] + [(x, y, zo) for x, y in i_] + [(x, y, zi) for x, y in i_]
+        F = [(j * n + k, j * n + k + 1, ((j + 1) % 4) * n + k + 1, ((j + 1) % 4) * n + k) for j in range(4) for k in range(n - 1)] + [(0, n, 2 * n, 3 * n), (n - 1, 4 * n - 1, 3 * n - 1, 2 * n - 1)]
+        wide.append(obj('Wide', V, F, 'main', bevel=.01, seg=2)); wide += [cyl(.011, .02, wx + .468 / SX * math.cos(a), .33 + .468 * math.sin(a), s * (HW + .075 + g_ * .35), 'metal', rz=0) for a in (.35, .95, 1.57, 2.2, 2.8)]
+extra.append(join('Kit_3', wide + [lipf(.10, .005, 'trim', fw + .12)] + sill(.14, .10, 'main') + fins(5, .14, 'trim') + [box(.26, .035, 1.4, -2.16, .14, 0, 'trim')]))
+pl_ = obj('Plate', [(-2.172, .555, -.21), (-2.172, .555, .21), (-2.158, .415, .21), (-2.158, .415, -.21)], [(0, 1, 2, 3)], 'plate', smooth=0); u_ = pl_.data.uv_layers.new(name='UVMap')
+for l in pl_.data.loops: x, y, z = inv(pl_.data.vertices[l.vertex_index].co); u_.data[l.index].uv = (z / .42 + .5, 1 if y > .5 else 0) # read from behind the car
+extra.append(pl_); extra.append(join('Neon', [box(FX - RX - .9, .03, .03, (FX + RX) / 2, .125, s * (HW - .08), 'neon', bevel=.004) for s in (-1, 1)] + [box(.03, .03, 1.1, x, .125, 0, 'neon', bevel=.004) for x in (1.95, -1.9)]))
+for o in extra: o.parent = root
+bpy.ops.object.select_all(action='DESELECT')
 bpy.ops.export_scene.gltf(filepath=f'{HERE}/{KEY}.mesh.glb', export_format='GLB', export_image_format='NONE', export_yup=True) # shapes only: the game loads textures/ itself
 import importlib.util; sp_ = importlib.util.spec_from_file_location('toon', f'{HERE}/toon.py'); T = importlib.util.module_from_spec(sp_); sp_.loader.exec_module(T); T.toonify()
+for o in extra: o.hide_render = True; o.hide_set(True) # shown one at a time by the game; unhide them in the outliner
 def aim(name, data, loc, to): o = bpy.data.objects.new(name, data); scn.collection.objects.link(o); o.location = loc; o.rotation_euler = (Vector(to) - o.location).to_track_quat('-Z', 'Y').to_euler(); return o
 sun = bpy.data.lights.new('Preview sun', 'SUN'); sun.energy = 3.2; sun.angle = 0; aim('Preview sun', sun, (1.5, -4.5, 6), (0, 0, 0)); cam = bpy.data.cameras.new('Preview camera'); cam.lens = 53; scn.camera = aim('Preview camera', cam, (3.9, -6.2, 2.0), (0, -.05, .52))
 w = bpy.data.worlds.new('Backdrop'); scn.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[1].default_value = 0; scn.render.film_transparent = True; scn.render.engine = 'BLENDER_EEVEE'; scn.view_settings.view_transform = 'Standard'
