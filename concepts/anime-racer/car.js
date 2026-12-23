@@ -31,7 +31,7 @@ function painter(p) {
 }
 const GLASS = '#0f0', MATTE = '#00f', LAMP = '#f00';
 
-function paint(p) {
+export function paint(p) {
   const P = painter(p), { poly, disc, text, both } = P, cab = curve(p.cab), top = curve(p.top), k = p.c, W = p.fx, w2 = p.rx;
   // --- livery
   both(s => {
