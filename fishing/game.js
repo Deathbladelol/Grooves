@@ -194,7 +194,7 @@ function signs(c) { // spot names on the horizon while driving, and the birds
   const at = s => { const dx = s.x - boat.x, dy = s.y - boat.y; return [CX + bearing(dx, dy, boat.h + R.look) * FOC * R.zoom, Math.hypot(dx, dy)]; };
   const b = SPOTS[G.birds]; if (b && G.rares.some(k => SPECIES[k].at === G.birds)) { let [x, d] = at(b); if (d < REACH) x = 1130 - R.look * FOC; const z = clamp(150 / Math.max(60, d), .35, 1.3); if (x > -200 && x < 1900) { c.strokeStyle = 'rgba(24,20,22,.85)'; c.lineWidth = 2.2 * z; for (let i = 0; i < 9; i++) { const a = R.t * (.5 + i % 3 * .12) + i * 2.1; bird(c, x + Math.cos(a) * (40 + i * 9) * z, 172 - (34 + i % 4 * 16) * z + Math.sin(a * 1.7) * 12 * z, (9 + i % 3 * 2) * z, Math.sin(R.t * (6 + i % 3) + i)); } } }
   if (G.state !== 'drive') return; const f = 1 / R.s, used = []; c.font = `600 ${15 * f}px "Saira Semi Condensed",Arial`; c.textAlign = 'center'; c.textBaseline = 'middle';
-  for (let [x, d, s] of SPOTS.filter(s => s.x).map(s => [...at(s), s]).sort((a, b) => a[1] - b[1])) { if (d < REACH || x < 0 || x > IW) continue; const t = `${s.name}  ${Math.round(d)} yd`, w = c.measureText(t).width + 18 * f; const l = R.toPhoto(0, 0)[0], e = R.toPhoto(R.cw, 0)[0]; if (x < l || x > e) continue; const px = x; x = clamp(x, l + w / 2 + 6 * f, e - w / 2 - 6 * f); let y = 178; while (used.some(u => Math.abs(u[0] - x) < (u[2] + w) / 2 && Math.abs(u[1] - y) < 28 * f)) y -= 30 * f; if (y < R.toPhoto(0, 0)[1] + 16 * f) continue; used.push([x, y, w]); c.strokeStyle = 'rgba(255,240,215,.6)'; c.lineWidth = 1.5 * f; c.beginPath(); c.moveTo(px, y + 12 * f); c.lineTo(px, 228); c.stroke(); c.fillStyle = 'rgba(15,20,22,.8)'; c.beginPath(); c.roundRect(x - w / 2, y - 13 * f, w, 26 * f, 5 * f); c.fill(); c.fillStyle = '#f6efe2'; c.fillText(t, x, y + f); }
+  for (let [x, d, s] of SPOTS.filter(s => s.x).map(s => [...at(s), s]).sort((a, b) => a[1] - b[1])) { if (d < REACH) continue; const t = `${s.name}  ${Math.round(d)} yd`, w = c.measureText(t).width + 18 * f; const l = R.toPhoto(0, 0)[0], e = R.toPhoto(R.cw, 0)[0]; if (x < l || x > e) continue; const px = x; x = clamp(x, l + w / 2 + 6 * f, e - w / 2 - 6 * f); let y = 178; while (used.some(u => Math.abs(u[0] - x) < (u[2] + w) / 2 && Math.abs(u[1] - y) < 28 * f)) y -= 30 * f; if (y < R.toPhoto(0, 0)[1] + 16 * f) continue; used.push([x, y, w]); c.strokeStyle = 'rgba(255,240,215,.6)'; c.lineWidth = 1.5 * f; c.beginPath(); c.moveTo(px, y + 12 * f); c.lineTo(px, 228); c.stroke(); c.fillStyle = 'rgba(15,20,22,.8)'; c.beginPath(); c.roundRect(x - w / 2, y - 13 * f, w, 26 * f, 5 * f); c.fill(); c.fillStyle = '#f6efe2'; c.fillText(t, x, y + f); }
 }
 const mc = $('mid').getContext('2d');
 function overlay() {
@@ -205,7 +205,7 @@ function overlay() {
     c.strokeStyle = `rgba(255,196,110,${pulse})`; c.lineWidth = 2.6; c.beginPath(); c.ellipse(x, y, r, Math.max(3, r * .2), 0, 0, 7); c.stroke(); c.fillStyle = `rgba(255,220,160,${pulse * .3})`; c.fill();
   }
   for (const b of bits) { const [x, y] = toScreen(b.X, b.D), q = FOC / range(b); if (b.mist) { c.strokeStyle = `rgba(${236 * dim | 0},${216 * dim | 0},${190 * dim | 0},${clamp(.6 - b.t * .7)})`; c.lineWidth = b.r * q; c.beginPath(); c.moveTo(x, y - b.h * q); c.lineTo(x - b.vx * q * .035, y - (b.h - b.vh * .035) * q - 3); c.stroke(); continue; } c.fillStyle = `rgba(${240 * dim | 0},${222 * dim | 0},${196 * dim | 0},${clamp(.85 - b.t * .7)})`; c.beginPath(); c.ellipse(x, y - b.h * q, Math.max(.8, b.r * q), Math.max(.9, b.r * q * 1.25), 0, 0, 7); c.fill(); }
-  if (!L) { const T = R.tip; if (T && R.stow < .02) { c.strokeStyle = 'rgba(214,226,170,.5)'; c.lineWidth = 1; c.beginPath(); c.moveTo(...T); c.lineTo(T[0] + Math.sin(R.t * 1.3) * 3, T[1] + 46); c.stroke(); drawLure(c, LURES[G.lure].id, T[0] + Math.sin(R.t * 1.3) * 3, T[1] + 54, 26, 1.4); } return; }
+  const z = R.sf / R.s; if (!L) { const T = R.tip; if (T && R.stow < .02) { c.strokeStyle = 'rgba(214,226,170,.5)'; c.lineWidth = 1; c.beginPath(); c.moveTo(...T); c.lineTo(T[0] + Math.sin(R.t * 1.3) * 3, T[1] + 46 * z); c.stroke(); drawLure(c, LURES[G.lure].id, T[0] + Math.sin(R.t * 1.3) * 3, T[1] + 54 * z, 26 * z, 1.4); } return; }
   const px = FOC / range(L); let [x, y] = toScreen(L.X, L.D); const F = G.F; let fishAt = null;
   if (G.state === 'fly') y -= L.h * px; else if (G.state === 'fight' && F.air > 0) { const u = 1 - F.air / F.airT, h = Math.sin(u * Math.PI) * 1.15; fishAt = [x + F.jd * (u - .5) * px * 1.2, y - h * px - 2, u, y]; }
   // line
@@ -213,9 +213,9 @@ function overlay() {
   c.strokeStyle = G.state === 'fight' && G.tension > .9 ? '#ffb08a' : `rgba(${222 * dim | 0},${232 * dim | 0},${182 * dim | 0},.8)`; c.lineWidth = 1.15; c.beginPath(); c.moveTo(...T); c.quadraticCurveTo(mix(T[0], ex, .55), mix(T[1], ey, .55) + (G.state === 'fly' ? -1 : 1) * (1 - tight) * far * .3, ex, ey); c.stroke();
   const real = inch => inch * .0254 * px;
   if (fishAt) { // the leap, clipped at the waterline
-    const f = G.on, len = Math.max(74, real(inches(f.id, f.w)) * 2.6), [fx, fy, u, wy] = fishAt; c.save(); c.beginPath(); c.rect(0, 0, IW, wy + 2); c.clip(); c.filter = `brightness(${(.86 * dim).toFixed(2)}) saturate(.9)`; const rot = mix(-1.15, 1, u) * (F.jd > 0 ? 1 : -1); drawFish(c, f.id, fx, fy, len, rot, F.jd > 0, R.t * 24, .8); c.restore(); c.filter = 'none';
+    const f = G.on, len = Math.max(74 * z, real(inches(f.id, f.w)) * 2.6), [fx, fy, u, wy] = fishAt; c.save(); c.beginPath(); c.rect(-1e4, -1e4, 2e4, 1e4 + wy + 2); c.clip(); c.filter = `brightness(${(.86 * dim).toFixed(2)}) saturate(.9)`; const rot = mix(-1.15, 1, u) * (F.jd > 0 ? 1 : -1); drawFish(c, f.id, fx, fy, len, rot, F.jd > 0, R.t * 24, .8); c.restore(); c.filter = 'none';
   } else if (G.state === 'fight') { if (L.z < 1.2) { c.globalAlpha = (1.2 - L.z) * .4; c.fillStyle = '#141c18'; const len = real(inches(G.on.id, G.on.w)) * 1.8; c.beginPath(); c.ellipse(x, y + 3, len * .5, Math.max(1.5, len * .09), 0, 0, 7); c.fill(); c.globalAlpha = 1; } }
-  else { const s = Math.max(13, real(4) * 3.4); if (G.state === 'fly') drawLure(c, LURES[G.lure].id, x, y, s, R.t * 9); else { const v = clamp(1 - L.z / 1.6); if (v > 0) { c.globalAlpha = v * (L.z > .1 ? .6 : 1) * mix(1, .7, R.night); drawLure(c, LURES[G.lure].id, x, y + L.z * 3 - (L.z < .05 ? 2 : 0), s, Math.sin(R.t * 20) * .12 * (L.tw > 0 || G.hold ? 1 : 0)); c.globalAlpha = 1; } c.strokeStyle = `rgba(255,232,200,${.4 * dim})`; c.lineWidth = 1.2; c.beginPath(); c.ellipse(x, y, 7, 1.8, 0, 0, 7); c.stroke(); } }
+  else { const s = Math.max(13 * z, real(4) * 3.4); if (G.state === 'fly') drawLure(c, LURES[G.lure].id, x, y, s, R.t * 9); else { const v = clamp(1 - L.z / 1.6); if (v > 0) { c.globalAlpha = v * (L.z > .1 ? .6 : 1) * mix(1, .7, R.night); drawLure(c, LURES[G.lure].id, x, y + L.z * 3 - (L.z < .05 ? 2 : 0), s, Math.sin(R.t * 20) * .12 * (L.tw > 0 || G.hold ? 1 : 0)); c.globalAlpha = 1; } c.strokeStyle = `rgba(255,232,200,${.4 * dim})`; c.lineWidth = 1.2; c.beginPath(); c.ellipse(x, y, 7, 1.8, 0, 0, 7); c.stroke(); } }
 }
 
 // ---------- rod, hands, camera ----------
@@ -239,12 +239,11 @@ function pose(dt) {
   if (crank) { const o = q.crank; q.crank += dt * (st === 'fight' ? 13 - 6 * clamp(G.tension) : 14); if (Math.floor(o / 1.05) !== Math.floor(q.crank / 1.05)) S.blip(2300, .012, .035); }
   const sway = calm ? 0 : 1; R.bob = [sway * (Math.sin(R.t * .62) * .0022 + Math.sin(R.t * 1.07) * .0012), sway * (Math.sin(R.t * .85) * 2.6 + 1.5 * Math.sin(R.t * 1.4)) + (st === 'drive' ? Math.sin(R.t * 13) * 2.4 * boat.v - 9 * boat.v : 0)]; if (st === 'drive') R.bob[0] += boat.turn * .02 * sway;
   R.stow += ((st === 'drive' ? 1 : 0) - R.stow) * Math.min(1, dt * 4.5); if (st !== 'drive' && R.stow < .004) R.stow = 0;
-  const wide = R.cw / R.s, tight = wide < 1200, lx = L ? toScreen(L.X, L.D)[0] : st === 'charge' ? G.aim : 905, p = tight ? clamp(mix(905, lx, st === 'charge' || L ? .62 : 0), wide / 2, IW - wide / 2) : clamp(905, wide / 2, IW - wide / 2); R.pan += (p - R.pan) * Math.min(1, dt * 2.6);
 }
 
 // ---------- looking around ----------
 const head = { to: 0, idle: 9 };
-function lookBy(px) { head.to = clamp(head.to - px / R.s / FOC * (touchy ? 2.6 : 1.4), -LOOK, LOOK); head.idle = 0; }
+function lookBy(px) { head.to = clamp(head.to - px / R.sf / FOC * (touchy ? 2.2 : 1.2), -LOOK, LOOK); head.idle = 0; }
 function turnHead(dt) {
   const k = (keys.q ? -1 : 0) + (keys.e ? 1 : 0); if (k) { head.to = clamp(head.to + k * dt * 1.5, -LOOK, LOOK); head.idle = 0; } else if (!head.held) head.idle += dt;
   if (G.state === 'drive' && head.idle > .9) head.to *= Math.exp(-dt * 2.4);                 // eyes back on the water ahead
@@ -276,7 +275,7 @@ function lift() { if (!G.hold) return; G.hold = false; if (G.state === 'charge')
 const stage = $('stage'), inQuad = (p, a, b, x, y) => p[0] > a && p[0] < x && p[1] > b && p[1] < y;
 // Each finger has one job: 'play' casts, reels or drives; 'look' turns your head. On the bow a finger first waits
 // a moment: a swipe looks, a hold casts, a quick tap uses what it touched.
-const fingers = new Map(), aim = f => { G.aim = clamp(R.toPhoto(f.x, 0)[0], -200, 1900); };
+const fingers = new Map(), aim = f => { G.aim = clamp(R.toPhoto(f.x, 0)[0], -400, 2100); };
 const lean = f => { G.lean = G.state !== 'fight' && G.state !== 'drive' ? 0 : f.mouse ? clamp((f.x / innerWidth - .5) * 3, -1, 1) : clamp((f.x - f.x0) / 70, -1, 1); };
 function play(f) { f.job = 'play'; clearTimeout(f.wait); aim(f); lean(f); press(); }
 function tapAt(f) {
@@ -301,7 +300,7 @@ const keys = {}; addEventListener('keydown', e => {
   if (e.repeat) return; keys[e.key.toLowerCase()] = 1; if (e.key >= '1' && e.key <= '4') choose(+e.key - 1); if (e.key === 'm') $('mute').click(); if (e.key === 'b' || e.key === 'Enter') G.state === 'drive' ? stop() : move(); if (e.key === 'l') $('book').click(); if (e.key === 'f') $('finder').click();
 });
 addEventListener('keyup', e => { if (e.key === ' ') lift(); delete keys[e.key.toLowerCase()]; if (/^(arrow(left|right)|a|d)$/i.test(e.key)) G.lean = 0; });
-setInterval(() => { const d = (keys.arrowright || keys.d ? 1 : 0) - (keys.arrowleft || keys.a ? 1 : 0); if (d) { G.aim = clamp(G.aim + d * 9, -200, 1900); if (G.state === 'fight' || G.state === 'drive') G.lean = d; } }, 16);
+setInterval(() => { const d = (keys.arrowright || keys.d ? 1 : 0) - (keys.arrowleft || keys.a ? 1 : 0); if (d) { G.aim = clamp(G.aim + d * 9, -400, 2100); if (G.state === 'fight' || G.state === 'drive') G.lean = d; } }, 16);
 for (const id of ['move', 'finder', 'mute', 'anchor']) $(id).addEventListener('click', e => e.currentTarget.blur());
 // Phones go full screen on the first touch (browsers don't allow it any sooner), and again with each new evening.
 function full() { const d = document, e = d.documentElement; if (!touchy || d.fullscreenElement || d.webkitFullscreenElement) return; const go = e.requestFullscreen || e.webkitRequestFullscreen; try { go?.call(e, { navigationUI: 'hide' })?.catch?.(() => { }); } catch { } }

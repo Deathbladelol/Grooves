@@ -2,6 +2,7 @@
 // Every coordinate here is a pixel in the original 1672 x 941 photo.
 const IW = 1672, IH = 941, YH = 222, CAM = 2100, FOC = 1100, CX = 836;
 // The lake is laid out around the boat in metres: X to the right, D ahead. R.look is how far your head is turned.
+const FOV = 120 * Math.PI / 180, TALL = 1850;       // 120 degrees across; upright phones stop where the picture would run out of height
 const range = o => Math.hypot(o.X, o.D), angle = o => Math.atan2(o.X, o.D);
 const toScreen = (X, D) => { let a = Math.atan2(X, D) - R.look; if (a > Math.PI) a -= 2 * Math.PI; if (a < -Math.PI) a += 2 * Math.PI; return [CX + a * FOC, YH + CAM / Math.hypot(X, D)]; };
 const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, mix = (a, b, t) => a + (b - a) * t;
@@ -24,15 +25,19 @@ float tri(float x,float n){return abs(mod(x+n,2.*n)-n);}
 vec3 fold(float X){ X=mod(X,6911.503);
  float s=X<1672.?X:X<2624.?3344.-X:X<3464.?720.+tri(X-2624.,420.):X<4784.?720.+tri(X-3464.,660.):X<6184.?720.+tri(X-4784.,350.):720.+tri(X-6184.,180.);
  return vec3(s,6911.503-X,smoothstep(6560.,6780.,X)); }
-vec3 raw(vec2 q,float l){ return textureLod(tex,q/vec2(${IW}.,${IH}.),l).rgb; }
+// Closer water than the photo shows is its nearest water folded back and forth.
+vec3 raw(vec2 q,float l){ if(q.y>860.)q.y=860.-abs(mod((q.y-860.)*.7+230.,460.)-230.)*step(0.,q.y-860.); return textureLod(tex,q/vec2(${IW}.,${IH}.),l).rgb; }
 float seen(float x){ return x<560.?430.:480.+(x-560.)*.36; }        // water below this was hidden by the boat
 vec3 one(vec2 q,float X,float l){ float b=smoothstep(-34.,-4.,q.y-seen(q.x)); vec3 c=raw(q,l); return b>0.?mix(c,raw(vec2(1010.+tri(X-1010.,640.),q.y),l),b):c; }
-vec3 pano(vec2 q,float l){ float X=${CX}.+(q.x-${CX}.)/zoom+yaw; vec3 f=fold(X); vec3 c=one(vec2(f.x,q.y),X,l); return f.z>0.?mix(c,one(vec2(f.y,q.y),X,l),f.z):c; }
+vec3 pano(vec2 q,float l){ float X=${CX}.+(q.x-${CX}.)/zoom+yaw; vec3 f=fold(X); vec3 c=one(vec2(f.x,q.y),X,l); if(f.z>0.)c=mix(c,one(vec2(f.y,q.y),X,l),f.z);
+ // above the photo's top edge the clouds carry on overhead, larger
+ float u=235.-q.y, k=smoothstep(188.,216.,u); return k>0.?mix(c,raw(vec2(abs(mod(X*.5,1727.876)-863.938)+4.,235.-(207.-(u-188.)*.42)),l),k):c; }
 vec3 tx(vec2 q,float hy){q.y=max(q.y,hy+1.);return pano(q,0.);}
 vec2 ahead(vec2 q,float s){ float D=${CAM}./max(4.,q.y-${YH}.),E=max(D*.72,D+min(s,D*.4)); return vec2(${CX}.+(q.x-${CX}.)*D/E,${YH}.+${CAM}./E); }
+float hy0(vec2 q,float sx){return mix(235.,226.,clamp(sx/1500.,0.,1.));}
 void main(){
  vec3 F=fold(${CX}.+(p.x-${CX}.)/zoom+yaw); float sx=mix(F.x,F.y,step(.5,F.z)), hy=mix(235.,226.,clamp(sx/1500.,0.,1.)), m=smoothstep(hy,hy+7.,p.y);
- vec3 c=pano(vec2(p.x,p.y<hy?hy-(hy-p.y)/zoom:p.y),0.);
+ float u0=(hy0(p,sx)-p.y)/zoom, up=u0>0.?hy0(p,sx)-(u0<110.?u0:110.+(u0-110.)*.72):p.y; vec3 c=pano(vec2(p.x,up),0.);
  if(m>0.){
   float k=(p.y-${YH}.)/712.; vec2 w=lake(p+vec2(yaw,0.)), me=lake(p);
   vec2 d=vec2(sin(w.x*1.3+w.y*.9+t*1.1)+.6*sin(w.x*2.9-w.y*1.7-t*1.7), sin(w.y*2.1+w.x*.5-t*1.5)+.6*sin(w.y*4.3-w.x*1.1+t*2.1))*vec2(4.5,3.)*k;
@@ -47,7 +52,7 @@ void main(){
   s+=vec3(1.,.62,.25)*smoothstep(.55,.95,lum)*pow(.5+.5*sin(t*(2.+tw*4.)+tw*40.),6.)*.35*exp(-abs(sx-497.)/90.)*(1.-night);
   s+=light*(.5+lum); c=mix(c,s,m);
  }
- vec2 P=vec2(sx,p.y<hy?hy-(hy-p.y)/zoom:p.y); float sun=exp(-length((P-vec2(490.,212.))*vec2(1.,2.2))/210.);
+ vec2 P=vec2(sx,up); float sun=exp(-length((P-vec2(490.,212.))*vec2(1.,2.2))/210.);
  c=grade(c,night*(1.-.5*sun)); 
  // dock lights come on as it gets dark
  float on=smoothstep(.35,.6,night);
@@ -98,24 +103,22 @@ ROD.len = Math.hypot(ROD.tip[0] - ROD.base[0], ROD.tip[1] - ROD.base[1]); ROD.an
 const SCREEN = [[368.5, 462.5], [506.5, 446.5], [521, 509.5], [381.5, 530]];
 
 const R = {
-  night: 0, t: 0, drive: 0, bob: [0, 0], yaw: 0, look: 0, zoom: 1, flow: 0, stow: 0, ripples: [], pan: 905, s: 1, ox: 0, oy: 0, pts: [],
+  night: 0, t: 0, drive: 0, bob: [0, 0], yaw: 0, look: 0, zoom: 1, flow: 0, stow: 0, ripples: [], s: 1, ox: 0, oy: 0, pts: [],
   pose: { ga: 0, gx: 0, gy: 0, bend: 0, len: 1, crank: 0, crankAmp: 0 },
   async init(backCv, frontCv) {
     this.bg = new GL(backCv, false); this.fg = new GL(frontCv, true);
     const im = {}; await Promise.all(Object.entries(ART).map(async ([k, s]) => { const i = new Image(); i.src = s; await i.decode(); im[k] = i; }));
     this.lakeP = this.bg.prog(FLAKE); this.bgP = this.bg.prog(FS); this.fgP = this.fg.prog(FS);
     this.T = { lake: this.bg.tex(im.lake), boat: this.bg.tex(im.boat), port: this.bg.tex(im.port), rod: this.fg.tex(im.rod), reel: this.fg.tex(im.reel), hand: this.fg.tex(im.hand) };
-    this.sprH = im.boat.naturalHeight; this.portW = im.port.naturalWidth;
+    this.sprH = im.hand.naturalHeight; this.boatW = im.boat.naturalWidth; this.boatH = im.boat.naturalHeight; this.portW = im.port.naturalWidth;
   },
   resize(cvs) {
     const w = innerWidth, h = innerHeight; this.cw = w; this.ch = h; this.dpr = Math.min(devicePixelRatio || 1, 2, 2400 / w);
     for (const c of cvs) { c.width = Math.round(w * this.dpr); c.height = Math.round(h * this.dpr); }
-    this.s = Math.max(w / IW, h / IH);
+    this.s = Math.max(w / (FOV * FOC), h / TALL); this.sf = .84 * Math.max(w / IW, h / IH);   // the world, and your hands (drawn at their own size so the wide lens doesn't shrink them)
+    this.ox = w / 2 - CX * this.s; this.oy = h * (h > w ? .32 : .28) - YH * this.s; this.fx = w / 2 - 905 * this.sf; this.fy = h - IH * this.sf;
   },
-  view() {
-    const s = this.s; this.ox = clamp(this.cw / 2 - this.pan * s, this.cw - IW * s, 0); this.oy = (this.ch - IH * s) * .55;
-    return [2 * s / this.cw, -2 * s / this.ch, 2 * this.ox / this.cw - 1, 1 - 2 * this.oy / this.ch];
-  },
+  lens(s, x, y) { return [2 * s / this.cw, -2 * s / this.ch, 2 * x / this.cw - 1, 1 - 2 * y / this.ch]; },
   toPhoto(x, y) { return [(x - this.ox) / this.s, (y - this.oy) / this.s]; },
   bobPt([x, y]) { const c = Math.cos(this.bob[0]), s = Math.sin(this.bob[0]); y -= 700; return [x * c - y * s, 700 + x * s + y * c + this.bob[1]]; },
   hold([x, y]) { const q = this.pose, c = Math.cos(q.ga), s = Math.sin(q.ga); x -= 1180; y -= 1000; return [1180 + x * c - y * s + q.gx, 1000 + x * s + y * c + q.gy]; },
@@ -126,24 +129,24 @@ const R = {
       const s = i / N, e = clamp((s - .12) / .88), a = ROD.ang + q.ga + q.bend * Math.pow(e, 1.8), l = ROD.len / N * mix(1, q.len, clamp(s * 5 - .5));
       out.push([x, y, a]); x += Math.cos(a) * l; y += Math.sin(a) * l;
     }
-    this.pts = out; this.tip = this.bobPt(out[N]); return out;
+    this.pts = out; const [tx, ty] = this.bobPt(out[N]); this.tip = this.toPhoto(tx * this.sf + this.fx, ty * this.sf + this.fy); return out;
   },
   draw(sonar) {
-    const V = this.view(), B = this.bg, F = this.fg, q = this.pose; let gl = B.gl;
+    const V = this.lens(this.s, this.ox, this.oy), H = this.lens(this.sf, this.fx, this.fy), B = this.bg, F = this.fg, q = this.pose; let gl = B.gl;
     gl.viewport(0, 0, B.cv.width, B.cv.height);
     B.use(this.lakeP, this.T.lake, V, [0, 0]); gl.uniform1f(this.lakeP.u('t'), this.t); for (const k of ['drive', 'yaw', 'zoom', 'flow']) gl.uniform1f(this.lakeP.u(k), this[k]);
     const r = new Float32Array(40); this.ripples.slice(-10).forEach((p, i) => r.set([...toScreen(p.X, p.D), p.age, p.amp], i * 4)); const turn = -this.look * FOC; gl.uniform4fv(this.lakeP.u('rip'), r);
-    B.strip(grid(1, 1, (u, v) => [u * IW, v * IH]));
-    { B.use(this.bgP, this.T.port, V, this.bob, turn); B.strip(grid(1, 1, (u, v) => [(u - 1) * this.portW + .5, v * this.sprH])); }
-    B.use(this.bgP, this.T.boat, V, this.bob, turn); B.strip(grid(1, 1, (u, v) => [u * IW, v * this.sprH]));
+    const [x0, y0] = this.toPhoto(0, 0), [x1, y1] = this.toPhoto(this.cw, this.ch); B.strip(grid(1, 1, (u, v) => [mix(x0, x1, u), mix(y0, y1, v)]));
+    { B.use(this.bgP, this.T.port, V, this.bob, turn); B.strip(grid(1, 1, (u, v) => [(u - 1) * this.portW + .5, v * this.boatH])); }
+    B.use(this.bgP, this.T.boat, V, this.bob, turn); B.strip(grid(1, 1, (u, v) => [u * this.boatW, v * this.boatH]));
     if (sonar) this.T.sonar = B.tex(sonar, this.T.sonar);
     if (this.T.sonar) { B.use(this.bgP, this.T.sonar, V, this.bob, turn); gl.uniform1f(this.bgP.u('glow'), .85); const [a, b, c, d] = SCREEN; B.strip(grid(6, 6, (u, v) => [0, 1].map(i => mix(mix(a[i], b[i], u), mix(d[i], c[i], u), v)))); }
     gl = F.gl; gl.viewport(0, 0, F.cv.width, F.cv.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     const P = this.curve(), N = P.length - 1, low = [this.bob[0], this.bob[1] + this.stow * 620]; if (this.stow > .98) return;
-    F.use(this.fgP, this.T.rod, V, low);
+    F.use(this.fgP, this.T.rod, H, low);
     F.strip(grid(1, N, (u, v) => { const p = P[Math.round((1 - v) * N)], o = (u - .5) * ROD.w; return [p[0] - Math.sin(p[2]) * o, p[1] + Math.cos(p[2]) * o]; }));
-    F.use(this.fgP, this.T.reel, V, low); F.strip(grid(1, 1, (u, v) => this.hold([u * IW, v * this.sprH])));
-    F.use(this.fgP, this.T.hand, V, low);
+    F.use(this.fgP, this.T.reel, H, low); F.strip(grid(1, 1, (u, v) => this.hold([u * IW, v * this.sprH])));
+    F.use(this.fgP, this.T.hand, H, low);
     const ex = Math.cos(q.crank) * 9 * q.crankAmp, ey = Math.sin(q.crank) * 21 * q.crankAmp;
     F.strip(grid(56, 34, (u, v) => {
       const x = u * IW, y = v * this.sprH, w = clamp((x - 330) / 330), g = this.hold([x, y]), e = w * (x > 897 ? clamp((y - 742) / 55) : 1);
