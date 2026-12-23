@@ -1,0 +1,8 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GROOVE LINE concept shots</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Barlow+Condensed:ital,wght@0,600;1,600;1,800&display=swap">
+<style>html,body{margin:0;background:#0d0a20;overflow:hidden}#stage{position:relative;width:1920px;height:1080px;overflow:hidden}#stage canvas,#hud{position:absolute;inset:0;width:1920px;height:1080px}
+#hud{font:italic 800 40px 'Barlow Condensed',sans-serif;color:#fff}.jp{font-family:'Dela Gothic One',sans-serif;font-style:normal;font-weight:400}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script></head>
+<body><div id="stage"><canvas id="c"></canvas><div id="hud"></div></div>
+<script type="module">import {run} from './shots.js'; const q=new URLSearchParams(location.search); await run(q.get('shot')||'coast',+(q.get('q')||1)); document.title='ready';</script></body></html>
