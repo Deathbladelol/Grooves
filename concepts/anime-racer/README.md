@@ -24,7 +24,14 @@ Serve this folder (`npx serve .`) and open `play.html`. Three laps against Yurei
 | Boost | Shift | X or right bumper |
 | Reset, pause, sound | R, P, M | |
 
-- `game.js`: driving physics, rivals, race flow, camera, HUD. Handling numbers are in `TUNE`; rival pace is in `reset()`
+The Controls menu (title screen and pause) changes how it drives:
+
+- Steering: keys or touch buttons, mouse or thumb drag, or an on-screen steering wheel
+- Gas and brake: automatic, or manual with pedals on touch
+- Sliding: a drift button or a handbrake
+- Handling: Easy, Arcade or Pro, plus steering strength
+
+- `game.js`: driving physics, rivals, race flow, camera, HUD. Handling and rival pace are in `HANDLING` and `TUNE`
 - `track.js`: the circuit (edit `PTS` to change its shape) and the city around it
 - `sound.js`: engine, tyres and music, all synthesised
 

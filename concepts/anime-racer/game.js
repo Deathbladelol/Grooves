@@ -5,8 +5,18 @@ import { makeTrack, buildWorld, HALF } from './track.js';
 import { cutin } from './hud.js';
 import { Sound } from './sound.js';
 const $ = id => document.getElementById(id), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, ease = (r, dt) => 1 - Math.exp(-r * dt);
-const LAPS = 3, EDGE = HALF - 1.05, TUNE = { vmax: 60, boostV: 78, acc: 13, boostAcc: 26, brake: 30, grip: 23, driftGrip: 33, hold: 8, slide: 2.2 };
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, touch = matchMedia('(pointer: coarse)').matches; if (touch) document.body.classList.add('tc');
+const LAPS = 3, EDGE = HALF - 1.05, TUNE = { vmax: 60, boostV: 78, acc: 13, boostAcc: 26, brake: 30, hold: 9 };
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, touch = matchMedia('(pointer: coarse)').matches; 
+// ---------- options, remembered in this browser
+const HANDLING = { easy: { grip: 38, driftGrip: 48, slide: 2.6, assist: .75, ai: .68 }, arcade: { grip: 33, driftGrip: 45, slide: 2.2, assist: .25, ai: .70 }, pro: { grip: 27, driftGrip: 37, slide: 1.8, assist: 0, ai: .70 } };
+const OPTS = [
+  ['steer', 'Steering', touch ? [['keys', 'Buttons'], ['slide', 'Drag'], ['wheel', 'Wheel']] : [['keys', 'Keys'], ['slide', 'Mouse'], ['wheel', 'Wheel']], { keys: touch ? 'Two arrow buttons.' : 'A and D, or the arrow keys.', slide: touch ? 'Slide your thumb anywhere on the left side.' : 'Move the mouse left and right. No clicking.', wheel: 'Grab the wheel and turn it. It springs back when you let go.' }],
+  ['gas', 'Gas and brake', [['auto', 'Automatic'], ['manual', touch ? 'Pedals' : 'Manual']], { auto: 'Drives by itself and slows for corners. You can still brake.', manual: touch ? 'A gas pedal and a brake pedal.' : 'W is gas, S is brake.' }],
+  ['slide', 'Sliding', [['drift', 'Drift button'], ['hand', 'Handbrake']], { drift: 'Hold it while turning. Let go to straighten up.', hand: 'Pull it to kick the back out, then hold the slide with gas and steering.' }],
+  ['mode', 'Handling', [['easy', 'Easy'], ['arcade', 'Arcade'], ['pro', 'Pro']], { easy: 'Helps you steer and brakes for corners.', arcade: 'Strong grip and a light steering assist.', pro: 'Less grip, no help, tougher rivals.' }],
+  ['sens', 'Steering strength', [['low', 'Soft'], ['mid', 'Normal'], ['high', 'Sharp']], { low: 'Smaller, calmer steering.', mid: 'The standard feel.', high: 'Quick, sharp steering.' }]];
+const opt = { steer: 'keys', gas: touch ? 'auto' : 'manual', slide: 'drift', mode: 'arcade', sens: 'mid' }; try { const o = JSON.parse(localStorage.getItem('grooveline.controls') || '{}'); for (const [k, , l] of OPTS) if (l.some(v => v[0] === o[k])) opt[k] = o[k]; } catch { }
+const H = () => HANDLING[opt.mode], SENS = { low: .72, mid: 1, high: 1.35 };
 const T = makeTrack(), wrap = T.wrap, snd = new Sound(), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, 16 / 9, .4, 1800);
 
 // ---------- state
@@ -14,7 +24,7 @@ const mk = (name, s, off) => ({ name, idx: 0, prog: s, d: off, x: 0, z: 0, h: 0,
 let me, ais, cars, st = 'title', clock = 0, count = 0, lapStart = 0, laps = [], wrongT = 0, best = null, cutT = 0, cutGap = 0, lastPos = 3, shake = 0, events = [];
 try { best = +localStorage.getItem('grooveline.best') || null; } catch { }
 function reset() {
-  me = mk('Hayate', -26, 2.6); ais = [mk('Yurei', -10, 2.6), mk('Mameta', -18, -2.6)]; Object.assign(ais[0], { vmax: 56.5, lat: 18, lane: 1.6, ph: 0 }); Object.assign(ais[1], { vmax: 54.5, lat: 16, lane: -1.8, ph: 2 }); cars = [me, ...ais];
+  me = mk('Hayate', -26, 2.6); ais = [mk('Yurei', -10, 2.6), mk('Mameta', -18, -2.6)]; Object.assign(ais[0], { vmax: 56.5, lat: H().grip * H().ai, lane: 1.6, ph: 0 }); Object.assign(ais[1], { vmax: 54.5, lat: H().grip * H().ai * .9, lane: -1.8, ph: 2 }); cars = [me, ...ais];
   for (const c of cars) { const q = T.at(c.prog, c.d); c.x = q.p.x; c.z = q.p.z; c.h = c.va = q.yaw; c.idx = ((Math.round(c.prog / T.ds) % T.n) + T.n) % T.n; } clock = 0; laps = []; lapStart = 0; wrongT = 0; cutT = 0; cutGap = 6; lastPos = 3; shake = 0;
 }
 const posOf = c => 1 + cars.filter(o => o !== c && (o.done && c.done ? o.done < c.done : o.done ? true : c.done ? false : o.prog > c.prog)).length;
@@ -24,13 +34,25 @@ const keys = {}, tb = {}; let auto = false;
 const MAP = { KeyW: 'up', ArrowUp: 'up', KeyS: 'dn', ArrowDown: 'dn', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', Space: 'drift', ShiftLeft: 'boost', ShiftRight: 'boost' };
 addEventListener('keydown', e => { if (MAP[e.code]) { if (st === 'race' || st === 'count') e.preventDefault(); keys[MAP[e.code]] = 1; } if (e.repeat) return; if (e.code === 'KeyR' && st === 'race') recover(); if ((e.code === 'KeyP' || e.code === 'Escape')) pause(); if (e.code === 'KeyM') mute(); });
 addEventListener('keyup', e => { if (MAP[e.code]) keys[MAP[e.code]] = 0; }); addEventListener('blur', () => { for (const k in keys) keys[k] = 0; for (const k in tb) tb[k] = 0; if (st === 'race' || st === 'count') pause(); });
-for (const [id, k] of [['tl', 'l'], ['tr', 'r'], ['td', 'drift'], ['tb', 'boost']]) { const b = $(id), set = v => e => { e.preventDefault(); tb[k] = v; b.classList.toggle('dn', !!v); }; b.addEventListener('pointerdown', e => { try { b.setPointerCapture(e.pointerId); } catch { } set(1)(e); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, set(0)); b.addEventListener('contextmenu', e => e.preventDefault()); }
+for (const [id, k] of [['tl', 'l'], ['tr', 'r'], ['td', 'drift'], ['tb', 'boost'], ['tg', 'up'], ['ts', 'dn']]) { const b = $(id), set = v => e => { e.preventDefault(); tb[k] = v; b.classList.toggle('dn', !!v); }; b.addEventListener('pointerdown', e => { try { b.setPointerCapture(e.pointerId); } catch { } set(1)(e); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, set(0)); b.addEventListener('contextmenu', e => e.preventDefault()); }
+// analogue steering: on-screen wheel, thumb drag, or mouse position
+const an = { v: 0, held: false }, wheelEl = $('wheel'); { let a0 = 0, ang = 0, id = null; const at = e => { const r = wheelEl.getBoundingClientRect(); return Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2); }, show = () => wheelEl.firstElementChild.style.transform = `rotate(${ang}rad)`;
+  wheelEl.addEventListener('pointerdown', e => { e.preventDefault(); id = e.pointerId; try { wheelEl.setPointerCapture(id); } catch { } a0 = at(e); an.held = true; });
+  wheelEl.addEventListener('pointermove', e => { if (e.pointerId !== id) return; const a = at(e); ang = clamp(ang + wrap(a - a0), -2, 2); a0 = a; an.v = clamp(ang / 1.5, -1, 1); show(); });
+  const up = e => { if (e.pointerId === id) { id = null; an.held = false; } }; for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) wheelEl.addEventListener(n, up); wheelEl.addEventListener('contextmenu', e => e.preventDefault());
+  an.tick = dt => { if (opt.steer === 'wheel' && !an.held && ang) { ang *= Math.exp(-11 * dt); if (Math.abs(ang) < .01) ang = 0; an.v = clamp(ang / 1.5, -1, 1); show(); } }; an.clear = () => { ang = 0; an.v = 0; id = null; an.held = false; show(); }; }
+{ const z = $('zone'), k = $('knob'); let x0 = 0, id = null; const draw = () => k.style.transform = `translateX(${an.v * 60}px)`; z.addEventListener('pointerdown', e => { e.preventDefault(); id = e.pointerId; x0 = e.clientX; try { z.setPointerCapture(id); } catch { } const p = k.parentElement; p.style.left = `${clamp(e.clientX, 90, 9999)}px`; p.style.top = `${e.clientY}px`; p.classList.add('on'); }); z.addEventListener('pointermove', e => { if (e.pointerId !== id) return; const d = e.clientX - x0; if (Math.abs(d) > 75) x0 = e.clientX - Math.sign(d) * 75; an.v = clamp((e.clientX - x0) / 75, -1, 1); draw(); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) z.addEventListener(n, e => { if (e.pointerId === id) { id = null; an.v = 0; draw(); k.parentElement.classList.remove('on'); } }); }
+addEventListener('pointermove', e => { if (opt.steer === 'slide' && e.pointerType === 'mouse' && !touch) { const v = (e.clientX - innerWidth / 2) / (innerWidth * .3), d = Math.max(0, Math.abs(v) - .06); an.v = clamp(Math.sign(v) * d, -1, 1); } });
+const cornerSpeed = (c, lat, brake = 17) => { let lim = 99; for (let d = 0; d < 110; d += 6) lim = Math.min(lim, Math.sqrt(lat / Math.max(1e-4, Math.abs(T.at(c.prog + d).k)) + 2 * brake * d)); return lim; };
 function input() {
   const g = [...(navigator.getGamepads?.() || [])].find(p => p && p.connected && p.mapping === 'standard'), on = k => keys[k] || tb[k] ? 1 : 0, b = i => g?.buttons[i]?.value || 0, ax = g && Math.abs(g.axes[0]) > .12 ? g.axes[0] : 0;
-  return { steer: clamp(on('r') - on('l') + ax, -1, 1), thr: Math.max(on('up'), b(7), touch && !on('dn') ? 1 : 0), brk: Math.max(on('dn'), b(6)), drift: !!(on('drift') || b(0) > .5), boost: !!(on('boost') || b(2) > .5 || b(5) > .5) };
+  const digital = on('r') - on('l'), analog = opt.steer === 'keys' ? 0 : Math.sign(an.v) * Math.abs(an.v) ** 1.25, autoGas = opt.gas === 'auto';
+  const i = { steer: clamp(digital + ax + analog, -1, 1), analog: !digital && (!!ax || !!analog), thr: Math.max(on('up'), b(7), autoGas && !on('dn') && b(6) < .1 ? 1 : 0), brk: Math.max(on('dn'), b(6)), drift: !!(on('drift') || b(0) > .5), boost: !!(on('boost') || b(2) > .5 || b(5) > .5) };
+  if (autoGas || opt.mode === 'easy') { const lim = cornerSpeed(me, me.drift || i.drift ? H().driftGrip * 1.05 : H().grip * .92); if (me.v > lim + 1 && !i.boost) i.thr = 0; if (me.v > lim + 4) i.brk = Math.max(i.brk, .75); }
+  return i;
 }
 function pilot(c, smart = 1) { // drives the title screen, and the car after the flag
-  const s = c.prog + 9 + c.v * .55, q = T.at(s, clamp(-T.at(c.prog + 30).k * -160, -2.5, 2.5) * smart), a = wrap(Math.atan2(-(q.p.z - c.z), q.p.x - c.x) - c.va); let lim = 99; for (let d = 0; d < 90; d += 6) lim = Math.min(lim, Math.sqrt(19 / Math.max(1e-4, Math.abs(T.at(c.prog + d).k)) + 2 * 16 * d));
+  const s = c.prog + 9 + c.v * .45, q = T.at(s, clamp(-T.at(c.prog + 30).k * 160, -2.5, 2.5) * smart), a = wrap(Math.atan2(-(q.p.z - c.z), q.p.x - c.x) - c.va); const lim = cornerSpeed(c, H().grip * .85);
   return { steer: clamp(-a * 3.2, -1, 1), thr: c.v < lim ? 1 : 0, brk: c.v > lim + 3 ? 1 : 0, drift: false, boost: false };
 }
 
@@ -40,22 +62,25 @@ function locate(c) { // nearest centreline sample, searched near the last one so
   let di = bi - c.idx; if (di > T.n / 2) di -= T.n; if (di < -T.n / 2) di += T.n; c.idx = bi; const q = T.S[bi], rx = c.x - q.x, rz = c.z - q.z; c.d = rx * -q.tz + rz * q.tx; const lap = Math.round((c.prog - bi * T.ds) / T.L); c.prog = lap * T.L + bi * T.ds + rx * q.tx + rz * q.tz; c.k = q.k; return q;
 }
 function drive(c, i, dt) {
-  const t = TUNE; c.steer += (i.steer - c.steer) * ease(i.steer ? 7 : 11, dt); c.thr = i.thr; c.brk = i.brk;
-  if (!c.drift && i.drift && Math.abs(i.steer) > .25 && c.v > 16) { c.drift = true; c.dir = Math.sign(i.steer); c.score = 0; c.h -= c.dir * .10; }
-  if (c.drift && (!i.drift || c.v < 13)) { c.drift = false; if (c.score > 400) events.push(['bank', c.score]); c.boost = Math.min(1, c.boost + Math.min(.15, c.score / 60000)); }
+  const t = TUNE, h = H(), hand = opt.slide === 'hand'; c.steer += (i.steer * (i.steer && !i.analog ? Math.min(1, SENS[opt.sens]) : SENS[opt.sens]) - c.steer) * ease((i.analog ? 16 : i.steer ? 8 : 12) * (i.analog ? 1 : SENS[opt.sens]), dt); c.steer = clamp(c.steer, -1, 1); c.pull = hand && i.drift; c.thr = i.thr; c.brk = i.brk;
+  if (!c.drift && i.drift && Math.abs(i.steer) > .25 && c.v > (hand ? 9 : 16)) { c.drift = true; c.dir = Math.sign(i.steer); c.score = 0; c.h -= c.dir * .10; }
+  if (hand && i.drift && c.v > 0) c.v = Math.max(0, c.v - 7 * dt);
+  c.held = i.drift ? .35 : (c.held || 0) - dt; const over = hand ? !i.drift && c.held < 0 && (Math.abs(c.slip) < .1 || !i.thr) : !i.drift;
+  if (c.drift && (over || c.v < (hand ? 7 : 13))) { c.drift = false; if (c.score > 400) events.push(['bank', c.score]); c.boost = Math.min(1, c.boost + Math.min(.15, c.score / 60000)); }
   c.boosting = i.boost && c.boost > 0 && c.v > 4 && (c.boosting || c.boost > .06); if (c.boosting) c.boost = Math.max(0, c.boost - .27 * dt);
   const top = c.boosting ? t.boostV : t.vmax;
   if (c.boosting) c.v += t.boostAcc * (1 - clamp(c.v / top, 0, 1) ** 3) * dt; else if (i.thr && c.v < top) c.v += t.acc * i.thr * (1.25 - (Math.max(0, c.v) / top) ** 2 * 1.2) * dt; else if (!i.thr) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 4 * dt);
   if (c.v > top) c.v -= (c.v - top) * ease(.9, dt); if (i.brk) c.v = c.v > .5 ? Math.max(0, c.v - t.brake * i.brk * dt) : Math.max(-9, c.v - 9 * dt);
-  const sp = Math.abs(c.v), lat = c.drift ? t.driftGrip : t.grip, turn = Math.min(c.drift ? 1.7 : 1.35, lat / Math.max(sp, 6)) * clamp(sp / 7, 0, 1) * Math.sign(c.v || 1);
-  let r = c.drift ? -(c.dir * .52 + c.steer * .62) * turn : -c.steer * turn;
-  if (!i.steer && !c.drift && c.v > 8) { const e = wrap(T.S[c.idx].yaw - c.h); if (Math.abs(e) < 1) r += e * .9; } // light lane assist when the wheel is released
-  c.h += r * dt; const sl = wrap(c.h - c.va); c.va += sl * ease(c.drift ? t.slide : t.hold, dt); c.slip = wrap(c.h - c.va); c.v -= Math.abs(c.slip) * c.v * (c.drift ? .07 : .3) * dt;
+  const sp = Math.abs(c.v), lat = (c.drift ? h.driftGrip : h.grip) * (c.pull && c.drift ? 1.2 : 1), turn = Math.min(c.drift ? 1.9 : 1.5, lat / Math.max(sp, 6)) * clamp(sp / 7, 0, 1) * Math.sign(c.v || 1);
+  let r = c.drift ? -(hand ? c.dir * .2 + c.steer * .92 : c.dir * .45 + c.steer * .68) * turn : -c.steer * turn;
+  if (opt.mode === 'easy' && !c.drift && c.v > 5) { const e = wrap(T.S[c.idx].yaw - c.h), side = clamp(c.d / 7, -1, 1); r += (clamp(e, -.5, .5) * 1.5 + T.S[c.idx].k * c.v * h.assist + side * Math.abs(side) * .35) * (i.steer ? .6 : 1); }
+  else if (!i.steer && !c.drift && c.v > 8) { const e = wrap(T.S[c.idx].yaw - c.h); if (Math.abs(e) < 1 && h.assist) r += e * 1.1 + T.S[c.idx].k * c.v * h.assist; } // light lane assist when the wheel is released
+  c.h += r * dt; const sl = wrap(c.h - c.va); c.va += sl * ease(c.drift ? (c.pull ? 1.5 : h.slide) : t.hold, dt); c.slip = wrap(c.h - c.va); c.v -= Math.abs(c.slip) * c.v * (c.drift ? .07 : .3) * dt;
   if (c.drift) { const g = Math.abs(c.slip) * sp; c.score += g * 130 * dt; c.boost = Math.min(1, c.boost + g * .010 * dt); }
   c.x += Math.cos(c.va) * c.v * dt; c.z -= Math.sin(c.va) * c.v * dt; const q = locate(c);
   if (Math.abs(c.d) > EDGE) { // barrier: slide along it, lose speed by how square the hit was
     const s = Math.sign(c.d), ex = Math.abs(c.d) - EDGE; c.x += q.tz * s * ex; c.z -= q.tx * s * ex; c.d = s * EDGE; let th = q.yaw; if (Math.cos(c.va - th) < 0) th += Math.PI; const rel = wrap(c.va - th), out = -Math.sin(c.va - q.yaw) * s * Math.sign(c.v || 1);
-    if (out > 0) { const sq = Math.abs(Math.sin(rel)); if (sq * sp > 2 && c.hit <= 0) { events.push(['hit', sq * sp, c]); c.hit = .25; } c.v *= 1 - Math.min(.55, sq * 1.1); c.va = th - rel * .12; c.h = c.va + wrap(c.h - c.va) * .25; if (sq > .25) c.drift = false; } c.v -= c.v * .25 * dt;
+    if (out > 0) { const sq = Math.abs(Math.sin(rel)); if (sq * sp > 2 && c.hit <= 0) { events.push(['hit', sq * sp, c]); c.hit = .25; } c.v *= 1 - Math.min(.45, sq * .8); c.va = th - rel * .12; c.h = c.va + wrap(c.h - c.va) * .25; if (sq > .3) c.drift = false; } c.v -= c.v * .16 * dt;
   }
   c.hit -= dt;
 }
@@ -70,8 +95,9 @@ function bump() {
     if (Math.abs(ds) > 3 && Math.abs(dd) < 1.6) { const f = ds > 0 ? a : b, r = ds > 0 ? b : a, cl = r.v - f.v; if (cl > 0) { r.v = f.v - .5; f.v += Math.min(4, cl * .5); if (cl > 3) events.push(['hit', cl, me]); } }
     else { const p = (1.95 - Math.abs(dd)) * .5 * Math.sign(dd || 1); for (const [c, w] of [[a, p], [b, -p]]) { if (c === me) { const q = T.S[me.idx]; me.x -= q.tz * w; me.z += q.tx * w; me.v -= me.v * .01; } else c.d = clamp(c.d + w, -5.8, 5.8); } if (me.hit <= 0 && (a === me || b === me)) { events.push(['hit', 4, me]); me.hit = .3; } } }
 }
-function recover() { const q = T.at(me.prog, 0); me.x = q.p.x; me.z = q.p.z; me.h = me.va = q.yaw; me.v = 8; me.drift = false; me.slip = 0; wrongT = 0; locate(me); }
+function recover() { an.clear(); const q = T.at(me.prog, 0); me.x = q.p.x; me.z = q.p.z; me.h = me.va = q.yaw; me.v = 8; me.drift = false; me.slip = 0; wrongT = 0; locate(me); }
 function simulate(dt) {
+  an.tick(dt);
   if (st === 'count') { const a = Math.ceil(count); count -= dt; const b = Math.ceil(count); if (b !== a) { if (b > 0) { say(b); snd.ping(440); } else { say('Go!', .9); snd.ping(880, .5); st = 'race'; } } me.thr = input().thr; me.rpm = lerp(me.rpm, me.thr ? .75 : .15, ease(5, dt)); return; }
   const live = st === 'race'; if (live) clock += dt; const i = st === 'race' && !auto ? input() : typeof auto === 'function' && st === 'race' ? auto(me) : pilot(me); drive(me, i, dt); if (st === 'end' || st === 'title') me.v = Math.min(me.v, 38); for (const c of ais) ai(c, dt, true); bump();
   for (const c of cars) { const top = [0, 14, 25, 36, 47, 58, 90]; let g = 1; while (g < 6 && c.v > top[g]) g++; if (g !== c.gear) { c.gear = g; c.rpm *= g > 1 ? .8 : 1; } c.rpm = lerp(c.rpm, clamp(.28 + .62 * (Math.abs(c.v) - top[g - 1]) / (top[g] - top[g - 1]) + (c.drift ? .08 : 0), .12, 1), ease(9, dt)); c.spin += c.v / .33 * dt; const la = wrap(c.h - (c.lh ?? c.h)) / dt * c.v; c.lh = c.h; c.roll = lerp(c.roll, clamp(la * .0022, -.07, .07), ease(6, dt)); c.pitch = lerp(c.pitch, (c.boosting ? .028 : c.thr ? .012 : 0) - (c.brk ? .03 : 0), ease(6, dt)); }
@@ -87,9 +113,16 @@ function simulate(dt) {
 const fmt = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(3).padStart(6, '0')}`; let msgT = 0; const ord = p => ['', 'st', 'nd', 'rd'][p];
 function say(t, d = .85) { const m = $('msg'); if (m.textContent !== String(t)) { m.textContent = t; m.classList.remove('pop'); void m.offsetWidth; m.classList.add('pop'); } msgT = d; }
 function cutLine(t) { $('cut').querySelector('p').textContent = `“${t}”`; cutT = 2.4; }
-function show(id) { for (const k of ['title', 'pause', 'end']) $(k).hidden = k !== id; $('hud').hidden = id === 'title'; $('touch').hidden = !touch || !!id; }
-function begin() { snd.start(); reset(); st = 'count'; count = 3.6; show(null); say('Ready'); camInit = false; document.activeElement?.blur(); }
-let prevSt = null; function pause() { if (st === 'race' || st === 'count') { prevSt = st; st = 'pause'; show('pause'); $('resume').focus(); } else if (st === 'pause') { st = prevSt; show(null); document.activeElement?.blur(); } }
+function show(id) { for (const k of ['title', 'pause', 'end', 'opts']) $(k).hidden = k !== id; $('hud').hidden = id === 'title' || id === 'opts'; $('touch').hidden = !pad() || !!id; }
+function begin() { snd.start(); an.clear(); reset(); st = 'count'; count = 3.6; show(null); say('Ready'); camInit = false; document.activeElement?.blur(); }
+const pad = () => touch || opt.steer === 'wheel';
+function applyOpts() { // shows only the controls the chosen setup needs
+  document.body.classList.toggle('tc', pad()); $('tl').hidden = $('tr').hidden = !(touch && opt.steer === 'keys'); wheelEl.hidden = opt.steer !== 'wheel'; $('zone').hidden = !(touch && opt.steer === 'slide'); $('tg').hidden = opt.gas !== 'manual' || !pad(); $('td').textContent = $('kslide').textContent = opt.slide === 'hand' ? 'Handbrake' : 'Drift'; $('kgas').textContent = opt.gas === 'auto' ? 'S or down arrow to brake' : 'W and S, or up and down arrows'; $('ksteer').textContent = { keys: 'A and D, or left and right arrows', slide: 'Move the mouse', wheel: 'Turn the wheel on screen' }[opt.steer]; $('mhow').textContent = `${opt.gas === 'auto' ? 'The car accelerates by itself.' : 'Hold the gas pedal to go.'} Steer on the left, everything else is on the right.`; $('touch').classList.toggle('ped', opt.gas === 'manual');
+  $('rows').innerHTML = OPTS.map(([k, name, l, help]) => `<div class="opt" role="radiogroup" aria-label="${name}"><h3>${name}</h3><div>${l.map(([v, t]) => `<button role="radio" aria-checked="${opt[k] === v}" id="o-${k}-${v}" data-k="${k}" data-v="${v}">${t}</button>`).join('')}</div><p>${help[opt[k]]}</p></div>`).join('');
+}
+$('rows').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; opt[b.dataset.k] = b.dataset.v; an.clear(); try { localStorage.setItem('grooveline.controls', JSON.stringify(opt)); } catch { } applyOpts(); $(b.id).focus(); if (b.dataset.k === 'mode' && ais) ais.forEach((c, i) => c.lat = H().grip * H().ai * (i ? .9 : 1)); });
+let from = 'title'; function openOpts(f) { from = f; show('opts'); $('opts').scrollTop = 0; $('done').focus(); } $('ctl').onclick = () => openOpts('title'); $('ctl2').onclick = () => openOpts('pause'); $('done').onclick = () => show(from);
+let prevSt = null; function pause() { if (st === 'race' || st === 'count') { prevSt = st; st = 'pause'; show('pause'); $('resume').focus(); } else if (st === 'pause') { if (!$('opts').hidden) return show('pause'); an.clear(); st = prevSt; show(null); document.activeElement?.blur(); } }
 function mute() { snd.mute(snd.on); $('snd').textContent = snd.on ? 'Sound on' : 'Sound off'; }
 function finish() { st = 'end'; const p = posOf(me), total = clock, bl = Math.min(...laps), rec = !best || total < best; if (rec) { best = total; try { localStorage.setItem('grooveline.best', String(total)); } catch { } } msgT = 0; cutT = 0; const e = $('end'); e.querySelector('h2').textContent = p === 1 ? 'You win!' : `You finished ${p}${ord(p)}`; e.querySelector('p').textContent = `Race time ${fmt(total)}. Fastest lap ${fmt(bl)}. ${rec ? 'That is your best race yet.' : `Your best race is ${fmt(best)}.`}`; show('end'); snd.ping(p === 1 ? 1046 : 523, .6); setTimeout(() => st === 'end' && $('rematch').focus(), 600); }
 $('go').onclick = $('again').onclick = $('rematch').onclick = begin; $('resume').onclick = pause; $('tp').onclick = pause; $('snd').onclick = mute;
@@ -144,8 +177,8 @@ let last = 0, acc = 0; function frame(now) {
   // adaptive resolution: hold about 55 fps
   if (raw < .25 && st !== 'pause') { ft = lerp(ft, raw * 1000, .06); if (++ftN > 50) { const s = ft > 21 ? scale * .86 : ft < 17.6 && scale < 1 ? scale * 1.05 : scale; if (Math.abs(s - scale) > .001) { scale = clamp(s, .42, 1); size(); } ftN = 0; } }
 }
-window.game = { T, simulate, draw, get me() { return me; }, get cars() { return cars; }, get st() { return st; }, set auto(v) { auto = v; }, pilot, get clock() { return clock; }, get laps() { return laps; }, begin, keys, posOf, R, TUNE, set st(v) { st = v; } };
-reset(); (async () => {
+window.game = { T, simulate, draw, get me() { return me; }, get cars() { return cars; }, get st() { return st; }, opt, applyOpts, an, input, set auto(v) { auto = v; }, pilot, get clock() { return clock; }, get laps() { return laps; }, begin, keys, posOf, R, TUNE, set st(v) { st = v; } };
+applyOpts(); reset(); (async () => {
   const b = $('go'), fail = m => { b.textContent = m; }; try { if (!R.r.getContext().getExtension('EXT_color_buffer_float') && !R.r.getContext().getExtension('EXT_color_buffer_half_float')) return fail('This device cannot run the 3D view');
     await Promise.race([Promise.all(['40px "Dela Gothic One"', 'italic 800 40px "Barlow Condensed"'].map(f => document.fonts.load(f, 'GROOVELINE疾走夜行電脳湾岸線無限音速ドリフトラーメンカオケ居酒屋喫茶溝麺酒グルヴ幽霊環状中央港町'))), new Promise(r => setTimeout(r, 4000))]).catch(() => { });
     let n = 0; const step = p => p.then(v => { n++; b.textContent = `Loading ${Math.round(n / 3 * 100)}%`; return v; }); views = await Promise.all([step(loadCar('hayate', '#35c8ff')), step(loadCar('yurei', '#22e6d6')), step(loadCar('mame', '#ff8a2b'))]); road = buildWorld(T, scene).road; me.v = 30; ais.forEach(c => c.v = 30); size(); b.textContent = 'Start race'; b.disabled = false; b.focus(); window.game.ready = true; requestAnimationFrame(t => { last = t; frame(t); });
