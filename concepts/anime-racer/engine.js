@@ -105,7 +105,7 @@ void main(){
   vec2 sdv=normalize(uSun.xz),vdv=normalize(vW.xz-cameraPosition.xz); float pathk=smoothstep(.55,1.,dot(sdv,vdv));
   float gt=step(.86-.2*pathk,vn(sp2*.9+w1*9.)*.6+vn(sp2*.23)*.4); c=mix(c,vec3(1),gt*(.5+.5*pathk)); emit=gt*.5*pathk;
  #endif
- #ifndef FLAT
+ #if !defined(FLAT)&&!defined(NORIM)
  float rim=smoothstep(.62,.68,1.-max(dot(N,V),0.))*step(.0,dot(N,uSun)+.55); c+=uRim*rim*uRimAmt*(1.-emit);
  #endif
  #ifdef FLAT

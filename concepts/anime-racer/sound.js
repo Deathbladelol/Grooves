@@ -1,21 +1,42 @@
-// Everything is synthesised: engine, tyres, boost and a small synthwave loop. No audio files.
+// The engine is the owner's own V8 recording: five bands at rising engine speeds plus the start-up (sounds/*.wav).
+// Tyres, wind, boost and the synthwave loop are synthesised. If the recording can't load, a synth engine stands in.
+const RATE = 32000, RPM = [1624, 2480, 3800, 4950, 5600], FROM = [0, 1850, 2850, 4150, 5100], TO = [0, 2300, 3400, 4600, 5450], LEVEL = [1, 1.12, 1.12, 1.05, 1], sat = x => Math.min(1, Math.max(0, x));
+export const realRpm = r => 1450 + (sat(r) - .12) / .88 * 4600; // the game's rev range laid over the clip's idle to redline
+const pcm = b => { const v = new DataView(b); let p = 12; while (p + 8 < b.byteLength) { const id = v.getUint32(p), n = v.getUint32(p + 4, true); if (id === 0x64617461) { const m = Math.min(n, b.byteLength - p - 8) >> 1, o = new Float32Array(m); for (let i = 0; i < m; i++) o[i] = v.getInt16(p + 8 + i * 2, true) / 32768; return o; } p += 8 + n + (n & 1); } throw Error('no audio data'); };
+// About 10 s of engine from a short band: whole engine cycles, hopping to a random cycle now and then and always at the
+// same point of the cycle, so no repeat is heard. It ends by fading into its own start, so the loop has no seam.
+function weave(x, per) { const n = Math.floor(x.length / per), N = Math.ceil(10 * RATE / per), F = 3, out = new Float32Array(N * per), rnd = m => Math.floor(Math.random() * m), first = Math.min(F, n - 1); let head = first, next = 0, fade = 0, left = Math.max(6, n >> 1);
+  for (let c = 0; c < N; c++) { if (!fade && c === N - F) { fade = F; next = first - F; } else if (!fade && c < N - F * 2 && (left-- <= 0 || head >= n - 1)) { fade = F; next = rnd(Math.max(1, n - 8)); }
+    const a = (head % n + n) % n * per, b = (next % n + n) % n * per, k = F - fade; for (let i = 0; i < per; i++) { const u = fade ? (k + i / per) / F : 0, w = u * u * (3 - 2 * u); out[c * per + i] = x[a + i] * (1 - w) + (fade ? x[b + i] * w : 0); }
+    head++; next++; if (fade && !--fade) { head = next; left = Math.min(28, Math.max(6, n >> 1)) + rnd(5); } } return out; }
 export class Sound {
-  constructor() { this.on = true; }
-  start() {
-    if (this.c) { this.c.resume(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; const c = this.c = new C(), g = this.master = c.createGain(); g.gain.value = this.on ? .5 : 0; g.connect(c.destination);
+  constructor() { this.on = true; this.music = true; }
+  // called at page load: the clips only need fetching once, the audio context comes with the first click
+  load() { return Promise.all(['1', '2', '3', '4', '5', 'start'].map(n => fetch(`./sounds/engine_${n}.wav`).then(r => { if (!r.ok) throw Error(n); return r.arrayBuffer(); }).then(pcm))).then(l => { this.boot = l.pop(); this.clip = l.map((x, i) => [weave(x, Math.round(RATE * 120 / RPM[i]))]); if (this.c) this.engine(); }).catch(e => console.warn('Engine recording not loaded, using the synth engine', e)); }
+  buf(x) { const b = this.c.createBuffer(1, x.length, RATE); b.copyToChannel(x, 0); return b; }
+  engine() { const c = this.c; this.rf = c.createBiquadFilter(); this.rf.type = 'lowpass'; this.rf.Q.value = .5; this.rg = c.createGain(); this.rg.gain.value = 0; this.rf.connect(this.rg); this.rg.connect(this.master); const t = c.currentTime + .05; this.bands = this.clip.map(([x], i) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = this.buf(x); s.loop = true; g.gain.value = 0; s.connect(g); g.connect(this.rf); s.start(t); return { s, g: g.gain, n: RATE * 120 / Math.round(RATE * 120 / RPM[i]) }; }); }
+  startUp(pitch = 1) { if (!this.boot || !this.c) return; this.bs?.stop(); const c = this.c, s = this.bs = c.createBufferSource(), g = c.createGain(); s.buffer = this.buf(this.boot); s.playbackRate.value = pitch; g.gain.value = 1.5; s.connect(g); g.connect(this.master); s.start(); this.bootEnd = c.currentTime + this.boot.length / RATE / pitch; }
+  quiet() { try { this.bs?.stop(); } catch { } this.bootEnd = 0; }
+  start(ctx) {
+    if (this.c) { this.c.resume(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C && !ctx) return; const c = this.c = ctx || new C(), g = this.master = c.createGain(); g.gain.value = this.on ? .5 : 0; g.connect(c.destination);
     const nb = c.createBuffer(1, c.sampleRate, c.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; this.nb = nb;
     const osc = (type, det) => { const o = c.createOscillator(); o.type = type; o.detune.value = det; o.start(); return o; }, gain = v => { const q = c.createGain(); q.gain.value = v; return q; }, filt = (t, f, q = 1) => { const b = c.createBiquadFilter(); b.type = t; b.frequency.value = f; b.Q.value = q; return b; }, noise = () => { const s = c.createBufferSource(); s.buffer = nb; s.loop = true; s.start(); return s; };
     this.eo = [osc('sawtooth', 0), osc('square', -1200), osc('sawtooth', 9)]; this.ef = filt('lowpass', 600, 2); this.eg = gain(0); this.eo.forEach((o, i) => { const q = gain([.5, .35, .3][i]); o.connect(q); q.connect(this.ef); }); this.ef.connect(this.eg); this.eg.connect(g);
     const layer = (f, q) => { const n = noise(), b = filt('bandpass', f, q), a = gain(0); n.connect(b); b.connect(a); a.connect(g); return a; }; this.skid = layer(1900, 5); this.wind = layer(700, .6); this.boost = layer(2600, .8);
-    this.mg = gain(.32); this.mg.connect(g); this.step = 0; this.next = c.currentTime + .1; this.timer = setInterval(() => this.seq(), 60);
+    if (this.clip) this.engine(); this.mg = gain(this.music ? .2 : 0); this.mg.connect(g); this.step = 0; this.next = c.currentTime + .1; this.timer = setInterval(() => this.seq(), 60);
   }
   note(f, t, len, type, v, cut) { const c = this.c, o = c.createOscillator(), g = c.createGain(), b = c.createBiquadFilter(); o.type = type; o.frequency.value = f; b.type = 'lowpass'; b.frequency.setValueAtTime(cut, t); b.frequency.exponentialRampToValueAtTime(cut * .3, t + len); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(b); b.connect(g); g.connect(this.mg); o.start(t); o.stop(t + len + .02); }
   hit(t, len, v, hp) { const c = this.c, s = c.createBufferSource(), g = c.createGain(), b = c.createBiquadFilter(); s.buffer = this.nb; b.type = 'highpass'; b.frequency.value = hp; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + len); s.connect(b); b.connect(g); g.connect(this.mg); s.start(t, Math.random() * .5); s.stop(t + len); }
   seq() { const c = this.c; if (c.state !== 'running') { this.next = c.currentTime + .1; return; } if (this.next < c.currentTime) this.next = c.currentTime + .05; const d = 60 / 128 / 4; while (this.next < c.currentTime + .2) { const t = this.next, i = this.step % 16, bar = Math.floor(this.step / 16) % 4, root = [45, 41, 48, 43][bar], hz = m => 440 * 2 ** ((m - 69) / 12);
       if (i % 4 === 0) { const o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + .12); g.gain.setValueAtTime(.9, t); g.gain.exponentialRampToValueAtTime(.001, t + .22); o.connect(g); g.connect(this.mg); o.start(t); o.stop(t + .24); }
       if (i % 8 === 4) this.hit(t, .16, .45, 1200); if (i % 2 === 0) this.hit(t, .035, .16, 7000); if (i % 4 !== 0) this.note(hz(root - 12), t, .13, 'sawtooth', .42, 700); const minor = bar === 0; this.note(hz(root + 24 + [0, minor ? 3 : 4, 7, 12, 7, minor ? 3 : 4, 14, 12][this.step % 8]), t, .16, 'square', .1, 2600); this.step++; this.next += d; } }
-  update(s) { if (!this.c) return; const t = this.c.currentTime, set = (p, v) => p.setTargetAtTime(v, t, .05), f = 38 + s.rpm * 150; this.eo.forEach(o => set(o.frequency, f)); set(this.ef.frequency, 300 + s.rpm * 1700 + (s.thr ? 500 : 0)); set(this.eg.gain, s.live ? .10 + .07 * s.thr : 0); set(this.skid.gain, s.live ? s.skid * .22 : 0); set(this.wind.gain, s.live ? s.v * .10 : 0); set(this.boost.gain, s.live && s.boost ? .22 : 0); }
+  update(s) { if (!this.c) return; const t = this.c.currentTime, set = (p, v) => p.setTargetAtTime(v, t, .05), f = 38 + s.rpm * 150; this.eo.forEach(o => set(o.frequency, f)); set(this.ef.frequency, 300 + s.rpm * 1700 + (s.thr ? 500 : 0)); set(this.eg.gain, s.live && !this.bands ? .10 + .07 * s.thr : 0);
+    if (this.bands) { const real = realRpm(s.rpm), p = s.pitch || 1; this.bands.forEach((b, i) => { const a = i ? sat((real - FROM[i]) / (TO[i] - FROM[i])) : 1, z = i < 4 ? sat((real - FROM[i + 1]) / (TO[i + 1] - FROM[i + 1])) : 0; set(b.s.playbackRate, real * p / b.n); set(b.g, Math.sqrt(a * (1 - z)) * LEVEL[i]); });
+      // foot off: the same engine, quieter and with the top rolled off. The running engine takes over in the start-up's last second
+      set(this.rf.frequency, Math.min(15000, 1500 + 14000 * s.thr + real * .2)); set(this.rg.gain, s.live ? (.55 + .45 * s.thr) * 1.5 * sat(1 - ((this.bootEnd || 0) - t)) : 0); }
+    set(this.skid.gain, s.live ? s.skid * .22 : 0); set(this.wind.gain, s.live ? s.v * .10 : 0); set(this.boost.gain, s.live && s.boost ? .22 : 0); }
   ping(f, len = .25, v = .5) { if (this.c) this.note(f, this.c.currentTime, len, 'square', v, 4000); }
   thud(v) { if (this.c) this.hit(this.c.currentTime, .25, Math.min(1, v), 200); }
+  setMusic(on) { this.music = on; if (this.mg) this.mg.gain.setTargetAtTime(on ? .2 : 0, this.c.currentTime, .05); }
   mute(m) { this.on = !m; if (this.master) this.master.gain.setTargetAtTime(m ? 0 : .5, this.c.currentTime, .03); }
 }

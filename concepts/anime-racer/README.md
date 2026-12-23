@@ -15,7 +15,7 @@ The five shots are still scenes. The playable game is separate, below.
 
 ## Playable: night city race
 
-Serve this folder (`npx serve .`) and open `play.html`. Three laps against Yurei and Mameta.
+Serve this folder (`npx serve .`) and open `play.html`. Race three laps against two rivals, or roam the open city: traffic, a drift lot, a park, alleys and 24 hidden records. Pick from three cars, each with its own speed, acceleration, grip and boost.
 
 | Control | Keyboard | Gamepad |
 | --- | --- | --- |
@@ -33,7 +33,9 @@ The Controls menu (title screen and pause) changes how it drives:
 
 - `game.js`: driving physics, rivals, race flow, camera, HUD. Handling and rival pace are in `HANDLING` and `TUNE`
 - `track.js`: the circuit (edit `PTS` to change its shape) and the city around it
-- `sound.js`: engine, tyres and music, all synthesised
+- `city.js`: free roam. `makeCity()` lays out streets, walls, traffic and records; `buildCity()` draws them
+- `sound.js`: the engine is the project owner's own V8 recording (`sounds/engine_*.wav`, cut for the Dustline Rally project), played in five bands that follow the revs. Tyres and music are synthesised
+- Car figures are in `CARS` in `game.js`
 
 ## Blender models
 
