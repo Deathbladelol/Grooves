@@ -1,5 +1,6 @@
 // Original car designs, generated from parameters. No real-world makes.
 import { THREE, mat, css } from './engine.js';
+import { SHAPES } from './art.js';
 import { toCreasedNormals, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const sm = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 const curve = pts => x => { if (x <= pts[0][0]) return pts[0][1]; for (let i = 1; i < pts.length; i++) if (x <= pts[i][0]) { const [a, b] = pts[i - 1], [c, d] = pts[i], t = (x - a) / (c - a); return b + (d - b) * (t * t * (3 - 2 * t) * .5 + t * .5); } return pts.at(-1)[1]; };
@@ -21,9 +22,9 @@ export const CARS = {
 };
 const S = 700;
 
-function painter(p) {
-  const mk = () => { const c = document.createElement('canvas'); c.width = 3220; c.height = 4200; return c.getContext('2d'); };
-  const C = mk(), M = mk(); C.fillStyle = p.a; C.fillRect(0, 0, 3220, 4200); M.fillStyle = '#000'; M.fillRect(0, 0, 3220, 4200);
+function painter(p, o) {
+  const mk = k => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(3220 * k)); c.height = Math.max(1, Math.round(4200 * k)); const g = c.getContext('2d'); g.scale(k, k); return g; };
+  const C = mk(o.k || 1), M = mk(o.k ? .001 : 1); /* a home-made livery is painted smaller, and keeps the factory lamps */ C.fillStyle = p.a; C.fillRect(0, 0, 3220, 4200); M.fillStyle = '#000'; M.fillRect(0, 0, 3220, 4200);
   const views = { sideL: [0, 945, x => (x + 2.3) * S, y => (1.35 - y) * S], sideR: [945, 1890, x => (x + 2.3) * S, y => 945 + (1.35 - y) * S],
     top: [1890, 3290, x => (x + 2.3) * S, z => 1890 + (z + 1) * S], front: [3290, 4200, z => (1 - z) * S, y => 3290 + (1.3 - y) * S, 0, 1400], back: [3290, 4200, z => 1610 + (1 + z) * S, y => 3290 + (1.3 - y) * S, 1610, 1400] };
   const on = (v, f) => { const w = views[v]; for (const g of [C, M]) { g.save(); g.beginPath(); g.rect(w[4] || 0, w[0], w[5] || 3220, w[1] - w[0]); g.clip(); } f(w[2], w[3]); C.restore(); M.restore(); };
@@ -31,12 +32,17 @@ function painter(p) {
   const disc = (v, x, y, rx, ry, col, m = '#000') => on(v, (X, Y) => { for (const [g, k] of [[C, col], [M, m]]) { g.beginPath(); g.ellipse(X(x), Y(y), rx * S, ry * S, 0, 0, 7); g.fillStyle = k; g.fill(); } });
   const text = (v, s, x, y, size, col, o = {}) => on(v, (X, Y) => { C.save(); C.translate(X(x), Y(y)); if (v === 'sideR') C.scale(-1, 1); if (o.rot) C.rotate(o.rot); if (o.skew) C.transform(1, 0, -.22, 1, 0, 0); C.font = `${size * S}px ${o.font || 'Dela Gothic One'}`; C.textAlign = 'center'; C.textBaseline = 'middle'; if (o.line) { C.lineWidth = o.line * S; C.strokeStyle = o.lineC || '#fff'; C.lineJoin = 'round'; C.strokeText(s, 0, 0); } C.fillStyle = col; C.fillText(s, 0, 0); C.restore(); });
   const both = f => { f('sideL'); f('sideR'); };
-  return { poly, disc, text, both, C, M };
+  // stickers: shapes are mirrored from side to side, words are turned round so they read from both
+  const stick = (v, q) => on(v, (X, Y) => { C.save(); C.translate(X(q.x), Y(q.y)); C.rotate(q.r * Math.PI / 180); const [h, l] = [parseInt(q.c.slice(1, 3), 16), parseInt(q.c.slice(3, 5), 16)], edge = h * .3 + l * .6 > 105 ? '#15182b' : '#ffffff'; C.lineJoin = 'round'; C.fillStyle = q.c; C.strokeStyle = edge;
+    if (q.k === 'text') { if (v === 'sideR') C.scale(-1, 1); C.font = `${q.s * S * .8}px "Dela Gothic One", sans-serif`; C.textAlign = 'center'; C.textBaseline = 'middle'; if (q.o) { C.lineWidth = q.s * S * .14; C.strokeText(q.t, 0, 0); } C.fillText(q.t, 0, 0); }
+    else { const k = q.s * S / 100, d = SHAPES[q.k][1], l = typeof d === 'string' ? [[d, 0]] : d; C.scale(k, k); for (const pass of q.o ? [1, 0] : [0]) for (const [s, a] of l) { C.save(); C.rotate(a * Math.PI / 180); const h = new Path2D(s); if (pass) { C.lineWidth = 11; C.stroke(h); } else C.fill(h); C.restore(); } }
+    C.restore(); });
+  return { poly, disc, text, both, stick, C, M };
 }
 const GLASS = '#0f0', MATTE = '#00f', LAMP = '#f00';
 
-export function paint(p) {
-  const P = painter(p), { poly, disc, text, both } = P, cab = curve(p.cab), top = curve(p.top), k = p.c, W = p.fx, w2 = p.rx;
+export function paint(p, o = {}) {
+  const P = painter(p, o), { poly, disc, text, both, stick } = P, trim = o.trim || p.stripe, cab = curve(p.cab), top = curve(p.top), k = p.c, W = p.fx, w2 = p.rx;
   // --- livery
   both(s => {
     if (p.stripe === 'slash') { poly(s, [[-2.4, .2], [-1.0, .2], [-.25, .95], [-2.4, .95]], p.b); poly(s, [[-.92, .2], [-.78, .2], [-.03, .95], [-.17, .95]], p.b); poly(s, [[-.7, .2], [-.64, .2], [.11, .95], [.05, .95]], k); poly(s, [[-2.4, .2], [2.4, .2], [2.4, .27], [-2.4, .27]], k, MATTE); }
@@ -55,6 +61,15 @@ export function paint(p) {
   if (p.stripe === 'slash') { poly('top', [[2.4, -.1], [2.4, .32], [-2.4, .32], [-2.4, -.1]], p.b); poly('top', [[2.4, .37], [2.4, .42], [-2.4, .42], [-2.4, .37]], k); }
   if (p.stripe === 'flame') { for (const z of [-1, 1]) poly('top', [[2.4, .1 * z], [1.0, .16 * z], [1.4, .24 * z], [.6, .34 * z], [1.3, .42 * z], [.9, .55 * z], [2.4, .5 * z]], p.b); }
   if (p.stripe === 'check') for (let i = 0; i < 34; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2) poly('top', [[-2.4 + i * .14, -.28 + j * .14], [-2.26 + i * .14, -.28 + j * .14], [-2.26 + i * .14, -.14 + j * .14], [-2.4 + i * .14, -.14 + j * .14]], p.b);
+  // patterns only the livery editor has
+  const low = c => both(s => poly(s, [[-2.4, .1], [2.4, .1], [2.4, .26], [-2.4, .26]], c, MATTE));
+  if (p.stripe === 'none') low(k);
+  if (p.stripe === 'bars') { low(k); for (const z of [-1, 1]) poly('top', [[-2.4, z * .07], [2.4, z * .07], [2.4, z * .3], [-2.4, z * .3]], p.b); both(s => poly(s, [[-2.4, .3], [2.4, .3], [2.4, .37], [-2.4, .37]], p.b)); }
+  if (p.stripe === 'duo') { both(s => poly(s, [[-2.4, .1], [2.4, .1], [2.4, .46], [.9, .5], [-1.2, .66], [-2.4, .72]], p.b)); low(k); poly('top', [[.8, -1], [2.4, -1], [2.4, 1], [.8, 1]], p.b); }
+  if (p.stripe === 'waves') { const wv = (y, h) => { const l = []; for (let x = -2.4; x <= 2.41; x += .05) l.push([x, y + Math.abs(Math.sin(x * 3.6)) * h]); return [...l, [2.4, .1], [-2.4, .1]]; }; both(s => { poly(s, wv(.5, .2), p.b); poly(s, wv(.44, .17), p.a); poly(s, wv(.34, .16), p.b); }); low(k); for (const z of [-1, 1]) for (let i = 0; i < 3; i++) { const l = []; for (let x = -2.4; x <= 2.41; x += .05) l.push([x, z * (.26 + i * .2 + Math.abs(Math.sin(x * 3.6)) * .1)]); poly('top', [...l, ...l.map(q => [q[0], q[1] + z * .06]).reverse()], p.b); } }
+  const strew = (kind, n, q0) => { let q = q0; const r = () => (q = (q * 16807) % 2147483647) / 2147483647; low(k); for (let i = 0; i < n; i++) { const x = -2.2 + i / n * 4.4 + r() * .15, w = { k: kind, x, r: r() * 360, c: p.b, s: .1 + r() * .2 * (1.15 - i / n) }; both(s => stick(s, { ...w, y: .34 + r() * .55 })); stick('top', { ...w, y: -.85 + r() * 1.7 }); } };
+  if (p.stripe === 'petals') strew('blossom', 34, 77); if (p.stripe === 'stars') strew('star', 30, 41);
+  for (const q of p.stickers || []) if (q.z === 'top') stick('top', q); else both(s => stick(s, q));
   // --- greenhouse
   const x0 = p.cab[0][0], xe = p.cab.at(-1)[0], belt = Math.max(p.cab[0][1], p.cab.at(-1)[1]) + .035;
   const up = []; for (let i = 0; i <= 40; i++) { const x = x0 + (xe - x0) * i / 40; up.push([x, cab(x)]); }
@@ -63,29 +78,29 @@ export function paint(p) {
   const ws0 = p.cab.at(-1)[0], ws1 = p.cab.at(-2)[0], rw1 = p.round ? null : p.cab[2][0], rw0 = p.cab[0][0];
   poly('top', [[ws0 - .02, -.74], [ws0 + .02, .74], [ws1 - .02, .56], [ws1 - .02, -.56]], k, MATTE);
   poly('top', [[ws0 - .06, -.68], [ws0 - .03, 0], [ws0 - .06, .68], [ws1 + .03, .51], [ws1 + .03, -.51]], '#223', GLASS);
-  poly('top', [[ws1 + .03, -.52], [ws1 + .03, .52], [ws1 + .19, .55], [ws1 + .19, -.55]], p.b); text('top', p.name, ws1 + .11, 0, .1, p.stripe === 'fox' || p.stripe === 'bolt' ? k : '#fff', { rot: -Math.PI / 2 });
+  poly('top', [[ws1 + .03, -.52], [ws1 + .03, .52], [ws1 + .19, .55], [ws1 + .19, -.55]], p.b); text('top', p.name, ws1 + .11, 0, .1, o.name || (trim === 'fox' || trim === 'bolt' ? k : '#fff'), { rot: -Math.PI / 2 });
   if (rw1 != null) { poly('top', [[rw0 + .06, -.72], [rw0 + .06, .72], [rw1 + .02, .54], [rw1 + .02, -.54]], k, MATTE); poly('top', [[rw0 + .14, -.62], [rw0 + .14, .62], [rw1 - .03, .48], [rw1 - .03, -.48]], '#223', GLASS); }
   else { poly('back', [[-.62, 1.02], [.62, 1.02], [.54, 1.4], [-.54, 1.4]], '#223', GLASS); }
   // --- shut lines, handles, vents
   const L = .011, ink = '#1a1730';
   both(s => { const d0 = -.6, d1 = W - .52; poly(s, [[d0, belt], [d0 - .04, .6], [d0 + .1, .3], [d1 - .04, .3], [d1, .6], [d1 - .1, belt]], ink, 0, L); poly(s, [[-.42, .80], [-.24, .80], [-.24, .765], [-.42, .765]], k, MATTE);
     poly(s, [[W - .47, .72], [W - .38, .72], [W - .42, .5], [W - .49, .5]], k, MATTE); poly(s, [[-2.4, .33], [w2 - .4, .33]], ink, 0, L); poly(s, [[W + .4, .36], [2.4, .36]], ink, 0, L); poly(s, [[-1.02, .78], [-.76, .74], [-.8, .52], [-.95, .56]], k, MATTE);
-    disc(s, .1, .60, .2, .2, '#fff'); text(s, p.num, .1, .59, .25, k); text(s, p.jp, 1.86, .47, .1, p.stripe === 'flame' || p.stripe === 'bolt' ? '#fff' : k); });
+    if (p.num) { disc(s, .1, .60, .2, .2, '#fff'); text(s, p.num, .1, .59, .25, o.name ? '#15182b' : k); } text(s, p.jp, 1.86, .47, .1, o.name ? p.b : trim === 'flame' || trim === 'bolt' ? '#fff' : k); });
   for (const z of [-1, 1]) { poly('top', [[ws0 + .1, z * .77], [1.2, z * .74], [2.0, z * .62]], ink, 0, L); poly('top', [[1.35, z * .2], [1.35, z * .46], [1.24, z * .5], [1.24, z * .2]], k, MATTE); poly('top', [[1.17, z * .2], [1.17, z * .5], [1.12, z * .5], [1.12, z * .2]], k, MATTE); }
   poly('top', [[rw0 - .06, -.68], [rw0 - .06, .68]], ink, 0, L); 
   // --- face
   const nose = top(2.2), g = 'front';
   if (p.round) { poly(g, [[-.62, .30], [.62, .30], [.56, .46], [-.56, .46]], k, MATTE); for (const z of [-1, 1]) { disc(g, z * .5, .62, .125, .125, k, MATTE); disc(g, z * .5, .62, .105, .105, p.lamp, LAMP); disc(g, z * .5, .62, .055, .055, '#fff', LAMP); disc(g, z * .42, .37, .06, .06, '#ffd24a', LAMP); } poly(g, [[-.3, .58], [.3, .58], [.3, .67], [-.3, .67]], k, MATTE); }
   else { const y = nose - .1; poly(g, [[-.86, y - .06], [.86, y - .06], [.9, y + .12], [.34, y + .03], [-.34, y + .03], [-.9, y + .12]], k, MATTE);
-    for (const z of [-1, 1]) { poly(g, [[z * .30, y - .0], [z * .64, y + .055], [z * .82, y + .1], [z * .82, y + .02], [z * .6, y - .035], [z * .34, y - .035]], p.lamp, LAMP); poly(g, [[z * .9, .22], [z * .52, .22], [z * .58, .40], [z * .9, .43]], k, MATTE); poly(g, [[z * .62, .30], [z * .8, .30], [z * .8, .325], [z * .62, .325]], p.stripe === 'flame' ? p.b : '#ffb52e', LAMP); }
+    for (const z of [-1, 1]) { poly(g, [[z * .30, y - .0], [z * .64, y + .055], [z * .82, y + .1], [z * .82, y + .02], [z * .6, y - .035], [z * .34, y - .035]], p.lamp, LAMP); poly(g, [[z * .9, .22], [z * .52, .22], [z * .58, .40], [z * .9, .43]], k, MATTE); poly(g, [[z * .62, .30], [z * .8, .30], [z * .8, .325], [z * .62, .325]], trim === 'flame' ? '#22e6d6' : '#ffb52e', LAMP); }
     poly(g, [[-.46, .22], [.46, .22], [.38, .41], [-.38, .41]], k, MATTE); for (let i = 0; i < 5; i++) poly(g, [[-.44, .235 + i * .036], [.44, .235 + i * .036]], '#3a3f58', 0, .007); }
   // --- tail
   const b = 'back', ty = top(-2.15) - .16; poly(b, [[-.9, ty - .07], [.9, ty - .07], [.9, ty + .08], [-.9, ty + .08]], k, MATTE); poly(b, [[-.9, .18], [.9, .18], [.74, .34], [-.74, .34]], k, MATTE);
-  const bar = p.stripe === 'flame' || p.stripe === 'bolt'; if (bar) { poly(b, [[-.82, ty - .02], [.82, ty - .02], [.82, ty + .03], [-.82, ty + .03]], '#ff2f6d', LAMP); for (const z of [-1, 1]) poly(b, [[z * .5, ty - .055], [z * .82, ty - .055], [z * .82, ty + .06], [z * .62, ty + .06]], '#ff2f6d', LAMP); }
+  const bar = trim === 'flame' || trim === 'bolt'; if (bar) { poly(b, [[-.82, ty - .02], [.82, ty - .02], [.82, ty + .03], [-.82, ty + .03]], '#ff2f6d', LAMP); for (const z of [-1, 1]) poly(b, [[z * .5, ty - .055], [z * .82, ty - .055], [z * .82, ty + .06], [z * .62, ty + .06]], '#ff2f6d', LAMP); }
   else for (const z of [-1, 1]) for (const q of (p.round ? [.62] : [.42, .66])) { disc(b, z * q, ty, .078, .07, '#ff2a2a', LAMP); disc(b, z * q, ty, .036, .032, '#ffd0c0', LAMP); }
-  poly(b, [[-.2, .42], [.2, .42], [.2, .55], [-.2, .55]], '#fff'); text(b, '湾岸 ' + p.num, 0, .485, .09, '#1d6b3a'); 
+  poly(b, [[-.2, .42], [.2, .42], [.2, .55], [-.2, .55]], '#fff'); text(b, '湾岸 ' + (p.num || '00'), 0, .485, .09, '#1d6b3a'); 
   if (!bar) { both(s => poly(s, [[-2.4, ty + .05], [-2.08, ty + .05], [-2.05, ty - .05], [-2.4, ty - .05]], '#ff2a2a', LAMP)); }
-  const T = c => { const t = new THREE.CanvasTexture(c.canvas); t.anisotropy = 16; return t; }; return [T(P.C), T(P.M)];
+  if (o.k) return P.C.canvas; const T = c => { const t = new THREE.CanvasTexture(c.canvas); t.anisotropy = 16; return t; }; return [T(P.C), T(P.M)];
 }
 
 function loft(rows, close) { // rows: [station][point]=[x,y,z] on the +z half; mirrored

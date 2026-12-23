@@ -230,3 +230,34 @@ def bolt(name, seed):
     for i in (2, 4, 6): y, z = m[min(i, len(m) - 2)]; arm(y, z, z - R.uniform(50, 90), 1.0, R.choice((-9, 9)))
     p.done()
 bolt('bolt_a', 4); bolt('bolt_b', 9)
+# ---- the driver you walk around the garage as: racing jacket, white stripes, boots
+p = part('hero')
+for y in (-.1, .1): p.tube((0, y, .1), (0, y, .86), .078, 'D', 10, .105).box(.05, y, 0, .29, .13, .13, 'W', .03).box(.05, y, 0, .3, .135, .035, 'R', .01).tube((0, y, .1), (0, y, .2), .092, 'K', 10)
+p.tube((0, 0, .82), (0, 0, 1.38), .185, 'R', 14, .215).ball(0, 0, 1.37, .212, 'R', (.9, 1.1, .5), 12).tube((0, 0, .8), (0, 0, .88), .2, 'K', 14).tube((0, 0, 1.38), (0, 0, 1.52), .058, 'SK', 8).tube((0, 0, 1.4), (0, 0, 1.47), .115, 'W', 12, .095)
+p.box(.2, 0, .9, .03, .035, .48, 'W', 0, ry(.06)).box(-.215, 0, 1.12, .02, .26, .16, 'W').box(-.225, 0, 1.15, .02, .2, .1, 'K')
+for y in (-1, 1): p.tube((0, y * .265, 1.37), (.03, y * .32, .88), .064, 'R', 10, .058).tube((.012, y * .288, 1.22), (.02, y * .3, 1.12), .07, 'W', 10).ball(.03, y * .325, .84, .06, 'K', n=8)
+p.ball(0, 0, 1.645, .165, 'SK', (.95, .92, 1.08), 16).ball(-.03, 0, 1.7, .182, 'HR', (.98, 1.02, .98), 16)
+for i, (y, z, a) in enumerate([(-.11, 1.72, .5), (-.05, 1.74, .2), (.02, 1.74, -.1), (.08, 1.73, -.35), (.13, 1.7, -.6)]): p.tube((.1, y, z + .05), (.17, y + math.sin(a) * .04, z - .06), .05, 'HR', 6, .006)
+for i in range(7): a = i * .9 - 2.7; p.tube((-.06, math.sin(a) * .09, 1.78), (-.2 + .03 * (i % 3), math.sin(a) * .2, 1.86 + math.cos(a) * .07), .065, 'HR', 6, .005)
+for y in (-.062, .062): p.ball(.15, y, 1.625, .028, 'K', (.4, 1, 1.6), 8)
+for y in (-1, 1): p.ring(0, y * .125, 1.5, .05, .022, 'eC', 'Y', 10, 5)
+p.done()
+# ---- a cloth over a car you have not won yet
+p = part('gar_cover'); rows = []
+def lerp_(t, x):
+    for (a, u), (b, v) in zip(t, t[1:]):
+        if x <= b: k = (x - a) / (b - a); k = k * k * (3 - 2 * k); return u + (v - u) * k
+    return t[-1][1]
+for i in range(30):
+    x = -2.28 + i * 4.56 / 29; hb = lerp_([(-2.28, .72), (-2.1, .92), (-1.2, .97), (.9, .92), (1.7, .84), (2.12, .7), (2.28, .5)], x); hc = lerp_([(-2.28, 0), (-1.85, 0), (-.75, .37), (-.1, .38), (1.05, 0), (2.28, 0)], x); wb = lerp_([(-2.28, .74), (-1.9, .9), (-1.3, .95), (0, .9), (1.35, .95), (1.95, .86), (2.28, .64)], x); wc = .72; f = .022 * math.sin(i * 2.1)
+    half = [(wb + .13 + f * 2, .02), (wb + .07 - f, .3), (wb + .01, .6), (wb - .05, hb - .1), (wb - .2, hb), (min(wc, wb - .2) - .02, hb + .03 + hc * .3), (wc - .2 * (hc / .38), hb + .035 + hc * .85), (.32, hb + .045 + hc), (.13, hb + .05 + hc)]
+    rows.append([p.bm.verts.new((x, y, z)) for y, z in half] + [p.bm.verts.new((x, -y, z)) for y, z in half[::-1]])
+n_ = len(rows[0]); fs = [[], []]
+for i in range(29):
+    for j in range(n_ - 1): fs[abs(j - (n_ - 2) / 2) < .6].append(p.bm.faces.new((rows[i][j], rows[i + 1][j], rows[i + 1][j + 1], rows[i][j + 1])))
+fs[0] += [p.bm.faces.new(rows[0]), p.bm.faces.new(rows[-1][::-1])]; bmesh.ops.recalc_face_normals(p.bm, faces=fs[0] + fs[1]); vs = {v for r in rows for v in r}
+p._add(list(vs), 'ST', True)
+for f in fs[1]: f.material_index = NAMES.index('R')
+p.done()
+p = part('gar_frame') # poster frame, picture side towards +x
+p.box(0, 0, 0, .06, 1.5, 1.5, 'K', .01).box(.035, 0, .06, .01, 1.38, 1.38, 'W').box(.1, 0, 1.56, .16, 1.0, .05, 'K').box(.1, 0, 1.54, .1, .9, .03, 'eW').done()

@@ -28,6 +28,9 @@ export const G = {
 
 const VERT = `
 out vec3 vW,vN,vO,vON,vIC; out vec2 vUv; out float vD; uniform float uTime;
+#ifdef HERO
+uniform vec2 uGait;
+#endif
 void main(){ vO=position; vON=normal; vUv=uv; vIC=vec3(1);
  vec4 p=vec4(position,1.); vec3 n=normal;
  #ifdef USE_INSTANCING_COLOR
@@ -39,6 +42,10 @@ void main(){ vO=position; vON=normal; vUv=uv; vIC=vec3(1);
   if(p.y<.84&&abs(p.z)<.2){ float a=ph*sd*.55,l=.84-p.y; p.x+=sin(a)*l; p.y+=(1.-cos(a))*l; }
   else if(abs(p.z)>.225&&p.y<1.4&&p.y>.7){ float a=-ph*sd*.5; p.x+=sin(a)*(1.36-p.y); }
   p.y+=abs(ph)*.03;
+ #endif
+ #ifdef HERO
+  // the player on foot: the same swing, driven by how far they have walked
+  { float ph=sin(uGait.x),sd=sign(p.z),k=uGait.y; if(p.y<.87&&abs(p.z)<.21){ float a=ph*sd*.62*k,l=.87-p.y; p.x+=sin(a)*l; p.y+=(1.-cos(a))*l; } else if(abs(p.z)>.235&&p.y<1.42&&p.y>.7){ float a=-ph*sd*.6*k; p.x+=sin(a)*(1.37-p.y); p.y+=(1.-cos(a))*(1.37-p.y); } p.y+=abs(ph)*.035*k; if(p.y>.87) p.x+=(p.y-.87)*.07*k; }
  #endif
  #ifdef USE_INSTANCING
   p=instanceMatrix*p; n=mat3(instanceMatrix)*n;
@@ -177,7 +184,7 @@ export function mat(color = '#fff', o = {}) {
     glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, side: o.side ?? THREE.DoubleSide, defines: d,
     uniforms: { ...G, uColor: { value: new THREE.Color().setStyle(color, THREE.LinearSRGBColorSpace) }, uId: { value: o.id ?? nid++ }, uEmit: { value: o.emit || 0 },
       uMap: { value: o.map || white }, uMask: { value: o.mask || white }, uAlphaCut: { value: o.cut ?? .5 }, uInk: { value: o.ink ?? 1 },
-      uSoft: { value: o.soft ?? .03 }, uFogK: { value: o.fogK ?? 1 }, uArch: { value: o.arch || new THREE.Vector4() }, ...(d.LIVERY ? Object.fromEntries(['uPA', 'uPB', 'uNA', 'uNB'].map(k => [k, { value: new THREE.Color(9, 9, 9) }])) : {}), uDmg: { value: 0 }, uTint: { value: new THREE.Vector4(0, 0, 0, 0) } } });
+      uSoft: { value: o.soft ?? .03 }, uFogK: { value: o.fogK ?? 1 }, uArch: { value: o.arch || new THREE.Vector4() }, ...(d.LIVERY ? Object.fromEntries(['uPA', 'uPB', 'uNA', 'uNB'].map(k => [k, { value: new THREE.Color(9, 9, 9) }])) : {}), ...(d.HERO ? { uGait: { value: new THREE.Vector2() } } : {}), uDmg: { value: 0 }, uTint: { value: new THREE.Vector4(0, 0, 0, 0) } } });
   if (d.GLASS || d.BEAM) Object.assign(m, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
   m.userData.noShadow = o.noShadow; m.userData.noMirror = o.noMirror; return m;
 }
