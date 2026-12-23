@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Last Light Bass</title>
+<meta name="claude:search" content="A first-person bass fishing game set on a lake at sunset, seen from the bow of a boat. The player casts, works a lure, watches the fish finder, sets the hook and fights fish before dark, trying for the heaviest five. Photo-real look, played with mouse, touch or keyboard.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@500;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#f6efe2;--dim:#c9c4b8;--sun:#ffb253;--line:#c3d193;--bad:#ff6a4a;--pane:rgba(15,20,22,.78)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#12181a;color:var(--ink);font:500 16px/1.4 "Saira Semi Condensed","Arial Narrow",system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+#stage{position:fixed;inset:0;overflow:hidden;touch-action:none;cursor:crosshair}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#fade{position:absolute;inset:0;background:#0d1214;opacity:0;transition:opacity .5s;pointer-events:none;display:grid;place-items:center;font-size:28px;font-weight:600}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:44px;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.hud{position:absolute;pointer-events:none}
+.playing .hud{visibility:visible}.hud{visibility:hidden}
+#top{top:12px;left:12px;right:12px;display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
+.pane{background:var(--pane);border-radius:6px}
+#clock{padding:8px 14px;min-width:150px}
+#clock b{font-size:22px;font-weight:600;line-height:1.1;display:block;font-variant-numeric:tabular-nums}
+#clock span{color:var(--dim);font-size:14px}
+#day{height:4px;border-radius:2px;background:#ffffff26;margin-top:6px;overflow:hidden}#day i{display:block;height:100%;background:var(--sun)}
+#well{padding:8px 12px;display:flex;gap:12px;align-items:center}
+#slots{display:flex;gap:5px}#slots i{font-style:normal;width:46px;height:30px;border-radius:4px;background:#ffffff14;display:grid;place-items:center;font-size:14px;font-variant-numeric:tabular-nums;color:var(--dim)}
+#slots i.on{background:var(--line);color:#1a2012;font-weight:700}
+#total{font-size:22px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+#tools{left:12px;bottom:12px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+#tools button{pointer-events:auto}
+#sonar{display:none;width:min(300px,52vw);border-radius:6px;border:5px solid #15191b;background:#15191b}
+.inset #sonar{display:block}
+#lures{display:flex;padding:4px;gap:2px}
+#lures button{width:66px;padding:4px 2px 3px;border-radius:4px;font-size:13px;line-height:1.1;color:var(--dim)}
+#lures canvas{width:56px;height:28px;display:block;margin:0 auto 2px}
+#lures button[aria-pressed=true]{background:#ffffff24;color:var(--ink);box-shadow:inset 0 -3px var(--sun)}
+.locked #lures,.locked #move{opacity:.45}
+#row{display:flex;gap:8px}
+#row button{padding:0 14px;font-size:15px}
+#say{left:50%;bottom:26%;transform:translateX(-50%);text-align:center;width:min(560px,92vw);font-size:19px;font-weight:600;text-shadow:0 1px 3px #000c,0 0 14px #0009}
+#say.big{font-size:38px;line-height:1.1;color:var(--sun)}
+#fight{left:50%;top:12px;transform:translateX(-50%);width:min(440px,calc(100vw - 24px));padding:10px 14px 12px;display:none}
+.fighting #fight{display:block}
+#fight div{display:flex;justify-content:space-between;font-size:15px;font-variant-numeric:tabular-nums}
+#ten{position:relative;height:16px;border-radius:3px;margin:6px 0 7px;background:linear-gradient(90deg,#5f7f93 0 14%,#7f9b54 14% 74%,#d99a35 74% 90%,#d2472c 90%)}
+#ten i{position:absolute;top:-4px;bottom:-4px;width:5px;margin-left:-2px;background:#fff;border-radius:2px;box-shadow:0 0 0 2px #0009}
+#stam{height:5px;border-radius:2px;background:#ffffff26}#stam i{display:block;height:100%;border-radius:2px;background:var(--ink)}
+.sheet{position:absolute;inset:0;display:none;overflow:auto;padding:20px}
+.sheet.on{display:grid}
+#menu{align-content:end;justify-items:start;padding:clamp(20px,5vw,64px);background:linear-gradient(0deg,rgba(10,14,16,.9),rgba(10,14,16,.66) 48%,transparent 82%)}
+h1{font-size:clamp(46px,8vw,92px);line-height:.95;margin:0 0 10px;font-weight:700;letter-spacing:-.01em}
+#menu p{margin:0 0 18px;max-width:54ch;font-size:18px}
+dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 24px;margin:0 0 22px;max-width:940px}
+dt{font-weight:700;color:var(--sun)}dd{margin:0;font-size:15px;color:var(--ink)}
+.go{background:var(--sun);color:#241503;font-weight:700;font-size:19px;padding:10px 26px;border-radius:5px}.go:hover{background:#ffc67e}
+#best{color:var(--dim);margin-left:16px}
+#card,#over{place-items:center;background:rgba(8,12,13,.45)}
+.box{background:rgba(18,24,26,.94);border-radius:10px;padding:20px 26px 24px;width:min(560px,100%);text-align:center}
+.box canvas{width:100%;height:auto;display:block}
+.box h2{margin:0;font-size:34px;line-height:1.1}
+.box p{margin:6px 0 16px;color:var(--dim)}
+.figs{display:flex;justify-content:center;gap:34px;margin:10px 0}.figs b{display:block;font-size:30px;line-height:1.1;font-variant-numeric:tabular-nums}.figs span{color:var(--dim);font-size:15px}
+#list{list-style:none;padding:0;margin:14px 0 18px;text-align:left}#list li{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #ffffff1c}
+#err{position:absolute;inset:0;display:none;place-items:center;padding:30px;text-align:center;background:#12181a}
+@media(max-width:760px){dl{grid-template-columns:repeat(2,minmax(0,1fr))}#slots i{width:34px;height:26px;font-size:13px}#well{flex-direction:column;align-items:flex-end;gap:4px}#clock{min-width:118px}#top{gap:6px}#fight{top:auto;bottom:12px}.fighting #lures,.fighting #row{display:none}.fighting #tools{bottom:92px}#lures button{width:60px}#say{bottom:39%}#menu p{font-size:16px}#best{display:block;margin:10px 0 0}}
+@media(max-height:480px){#say{bottom:14%;font-size:17px}#fight{top:8px;bottom:auto;width:300px}.fighting #tools{bottom:12px}dl{display:none}#sonar{width:170px}#lures canvas{display:none}h1{font-size:44px}.box canvas{width:60%;margin:auto}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="back"></canvas><canvas id="mid"></canvas><canvas id="front"></canvas>
+  <div id="fade"></div>
+</div>
+<div id="top" class="hud">
+  <div id="clock" class="pane"><b id="time"></b><span id="spot"></span><div id="day"><i></i></div></div>
+  <div id="well" class="pane"><div id="slots"></div><div id="total"></div></div>
+</div>
+<div id="fight" class="hud pane"><div><span>Line tension</span><span id="dist"></span></div><div id="ten"><i></i></div><div id="stam"><i></i></div></div>
+<div id="say" class="hud" aria-live="polite"></div>
+<div id="tools" class="hud">
+  <canvas id="sonar" width="300" height="150"></canvas>
+  <div id="lures" class="pane"></div>
+  <div id="row"><button id="move" class="pane">Move spot</button><button id="finder" class="pane">Fish finder</button><button id="mute" class="pane">Sound on</button></div>
+</div>
+<section id="menu" class="sheet on">
+  <h1>Last Light Bass</h1>
+  <p>The sun goes down in five minutes. Put your heaviest five fish in the livewell before dark.</p>
+  <dl>
+    <div><dt>Cast</dt><dd>Point where you want it, hold to load the rod, let go.</dd></div>
+    <div><dt>Work the lure</dt><dd>Hold to reel. Quick taps twitch it. Rings on the water mean feeding fish.</dd></div>
+    <div><dt>Set the hook</dt><dd>When the rod thumps, tap right away.</dd></div>
+    <div><dt>Fight</dt><dd>Reel when it rests, let go when it runs. Lean the rod against it.</dd></div>
+  </dl>
+  <div><button class="go" id="start">Start fishing</button><span id="best"></span></div>
+</section>
+<section id="card" class="sheet"><div class="box"><canvas id="pic" width="1000" height="440"></canvas><h2 id="cname"></h2><div class="figs"><div><b id="cw"></b><span>weight</span></div><div><b id="cl"></b><span>length</span></div></div><p id="cnote"></p><button class="go" id="next">Back to fishing</button></div></section>
+<section id="over" class="sheet"><div class="box"><h2>It’s dark. Lines in.</h2><div class="figs"><div><b id="ot"></b><span>best five</span></div><div><b id="ob"></b><span>your record</span></div></div><ol id="list"></ol><button class="go" id="again">Fish another evening</button></div></section>
+<div id="err">This game needs WebGL 2, which this browser has turned off or doesn’t support.</div>
+<script src="assets.js"></script>
+<script src="render.js"></script>
+<script src="fish.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

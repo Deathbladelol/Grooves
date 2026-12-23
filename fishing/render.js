@@ -1,0 +1,140 @@
+// Draws the photo layers: living lake, bobbing boat, bending rod, reel and cranking hand.
+// Every coordinate here is a pixel in the original 1672 x 941 photo.
+const IW = 1672, IH = 941, YH = 222, CAM = 2100, FOC = 1100, CX = 836;
+const toScreen = (X, D) => [CX + X * FOC / D, YH + CAM / D];      // lake metres -> photo pixels
+const toLake = (x, y) => { const D = CAM / Math.max(4, y - YH); return [(x - CX) * D / FOC, D]; };
+const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, mix = (a, b, t) => a + (b - a) * t;
+
+const VS = `#version 300 es
+in vec2 pos, uv; uniform vec4 view; uniform vec2 bob; out vec2 v, p;
+void main(){ vec2 q=pos; float c=cos(bob.x),s=sin(bob.x); q=vec2(0.,700.)+mat2(c,s,-s,c)*(q-vec2(0.,700.)); q.y+=bob.y;
+ p=pos; v=uv; gl_Position=vec4(q*view.xy+view.zw,0.,1.); }`;
+const GRADE = `vec3 grade(vec3 c,float n){float l=dot(c,vec3(.3,.59,.11));return mix(c,mix(vec3(l),c,.72)*vec3(.27,.35,.58),n);}`;
+const FS = `#version 300 es
+precision highp float; in vec2 v,p; uniform sampler2D tex; uniform float night, glow; out vec4 o; ${GRADE}
+void main(){ vec4 c=texture(tex,v); vec3 rgb=c.a>0.?c.rgb/c.a:vec3(0.); o=vec4(grade(rgb,night*(1.-glow))*c.a,c.a); }`;
+const FLAKE = `#version 300 es
+precision highp float; in vec2 v,p; uniform sampler2D tex; uniform float night,t,drive; uniform vec4 rip[10]; out vec4 o; ${GRADE}
+float h(vec2 q){return fract(sin(dot(q,vec2(41.3,289.1)))*4375.5);}
+vec2 lake(vec2 q){float D=${CAM}./max(4.,q.y-${YH}.);return vec2((q.x-${CX}.)*D/${FOC}.,D);}
+vec3 tx(vec2 q,float hy){q.y=max(q.y,hy+1.);return texture(tex,q/vec2(${IW}.,${IH}.)).rgb;}
+void main(){
+ float hy=mix(235.,226.,clamp(p.x/1500.,0.,1.)), m=smoothstep(hy,hy+7.,p.y);
+ vec3 c=texture(tex,v).rgb;
+ if(m>0.){
+  float k=(p.y-${YH}.)/712.; vec2 w=lake(p);
+  vec2 d=vec2(sin(w.x*1.3+w.y*.9+t*1.1)+.6*sin(w.x*2.9-w.y*1.7-t*1.7), sin(w.y*2.1+w.x*.5-t*1.5)+.6*sin(w.y*4.3-w.x*1.1+t*2.1))*vec2(4.5,3.)*k;
+  float light=0.;
+  for(int i=0;i<10;i++){ if(rip[i].w<=0.)continue; vec2 r=w-lake(rip[i].xy); float R=length(r),a=rip[i].z,f=R-a*1.15;
+   float s=sin(f*9.)*exp(-f*f*3.2)*exp(-a*.75)*rip[i].w; d+=vec2(r.x,-r.y*.35)/max(R,.2)*s*110.*(p.y-${YH}.)/${CAM}.*3.; light+=s*.16; }
+  vec2 fl=vec2(-34.,9.+150.*drive)*k; float a=fract(t*.16*(1.+drive*4.)),b=fract(a+.5),x=abs(a*2.-1.);
+  vec2 qa=p+d-fl*(a-.5), qb=p+d-fl*(b-.5)+vec2(7.,0.)*k;
+  vec3 mean=textureLod(tex,p/vec2(${IW}.,${IH}.),4.5).rgb, s=mix(tx(qa,hy),tx(qb,hy),x);
+  s=mean+(s-mean)/sqrt(x*x+(1.-x)*(1.-x)); 
+  float lum=dot(s,vec3(.33)), tw=h(floor(p/vec2(5.,2.5))); 
+  s+=vec3(1.,.62,.25)*smoothstep(.55,.95,lum)*pow(.5+.5*sin(t*(2.+tw*4.)+tw*40.),6.)*.35*exp(-abs(p.x-497.)/90.)*(1.-night);
+  s+=light*(.5+lum); c=mix(c,s,m);
+ }
+ float sun=exp(-length((p-vec2(490.,212.))*vec2(1.,2.2))/210.);
+ c=grade(c,night*(1.-.5*sun)); 
+ // dock lights come on as it gets dark
+ float on=smoothstep(.35,.6,night);
+ if(on>0.){ vec4 L=vec4(1186.,1251.,1481.,1552.); for(int i=0;i<4;i++){ float dx=p.x-L[i]+sin(t*2.+p.y*.5)*step(228.,p.y)*1.6, dy=p.y-209.;
+  c+=vec3(1.,.72,.36)*on*(exp(-(dx*dx+dy*dy)/14.)*.95+exp(-length(vec2(dx,dy))/17.)*.28+step(226.,p.y)*exp(-dx*dx/26.)*exp(-(p.y-226.)/38.)*.36);} }
+ o=vec4(c,1.);
+}`;
+
+class GL {
+  constructor(cv, alpha) {
+    const gl = this.gl = cv.getContext('webgl2', { alpha, premultipliedAlpha: true, antialias: true });
+    if (!gl) throw Error('webgl2');
+    this.cv = cv; this.buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 16, 0); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 16, 8);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  }
+  prog(fs) {
+    const gl = this.gl, p = gl.createProgram();
+    for (const [t, s] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, fs]]) {
+      const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o);
+      if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(o)); gl.attachShader(p, o);
+    }
+    gl.bindAttribLocation(p, 0, 'pos'); gl.bindAttribLocation(p, 1, 'uv'); gl.linkProgram(p);
+    const u = {}; return { p, u: n => n in u ? u[n] : u[n] = gl.getUniformLocation(p, n) };
+  }
+  tex(img, old) {
+    const gl = this.gl, t = old || gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D);
+    if (!old) { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
+    return t;
+  }
+  use(pr, t, V, bob) {
+    const gl = this.gl; gl.useProgram(pr.p); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.uniform4fv(pr.u('view'), V); gl.uniform2f(pr.u('bob'), bob[0], bob[1]); gl.uniform1f(pr.u('night'), R.night); gl.uniform1f(pr.u('glow'), 0);
+  }
+  strip(a) { const gl = this.gl; gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(a), gl.DYNAMIC_DRAW); gl.drawArrays(gl.TRIANGLES, 0, a.length / 4); }
+}
+// a grid of quads; f maps (u,v) to a photo position
+function grid(nx, ny, f) {
+  const a = [], P = []; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) P.push([...f(i / nx, j / ny), i / nx, j / ny]);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * (nx + 1) + i; a.push(...P[k], ...P[k + 1], ...P[k + nx + 1], ...P[k + 1], ...P[k + nx + 2], ...P[k + nx + 1]); }
+  return a;
+}
+const ROD = { base: [1040, 612], tip: [783, 132], w: 72 };
+ROD.len = Math.hypot(ROD.tip[0] - ROD.base[0], ROD.tip[1] - ROD.base[1]); ROD.ang = Math.atan2(ROD.tip[1] - ROD.base[1], ROD.tip[0] - ROD.base[0]);
+const SCREEN = [[368.5, 462.5], [506.5, 446.5], [521, 509.5], [381.5, 530]];
+
+const R = {
+  night: 0, t: 0, drive: 0, bob: [0, 0], ripples: [], pan: 905, s: 1, ox: 0, oy: 0, pts: [],
+  pose: { ga: 0, gx: 0, gy: 0, bend: 0, len: 1, crank: 0, crankAmp: 0 },
+  async init(backCv, frontCv) {
+    this.bg = new GL(backCv, false); this.fg = new GL(frontCv, true);
+    const im = {}; await Promise.all(Object.entries(ART).map(async ([k, s]) => { const i = new Image(); i.src = s; await i.decode(); im[k] = i; }));
+    this.lakeP = this.bg.prog(FLAKE); this.bgP = this.bg.prog(FS); this.fgP = this.fg.prog(FS);
+    this.T = { lake: this.bg.tex(im.lake), boat: this.bg.tex(im.boat), rod: this.fg.tex(im.rod), reel: this.fg.tex(im.reel), hand: this.fg.tex(im.hand) };
+    this.sprH = im.boat.naturalHeight;
+  },
+  resize(cvs) {
+    const w = innerWidth, h = innerHeight; this.cw = w; this.ch = h; this.dpr = Math.min(devicePixelRatio || 1, 2, 2400 / w);
+    for (const c of cvs) { c.width = Math.round(w * this.dpr); c.height = Math.round(h * this.dpr); }
+    this.s = Math.max(w / IW, h / IH);
+  },
+  view() {
+    const s = this.s; this.ox = clamp(this.cw / 2 - this.pan * s, this.cw - IW * s, 0); this.oy = (this.ch - IH * s) * .55;
+    return [2 * s / this.cw, -2 * s / this.ch, 2 * this.ox / this.cw - 1, 1 - 2 * this.oy / this.ch];
+  },
+  toPhoto(x, y) { return [(x - this.ox) / this.s, (y - this.oy) / this.s]; },
+  bobPt([x, y]) { const c = Math.cos(this.bob[0]), s = Math.sin(this.bob[0]); y -= 700; return [x * c - y * s, 700 + x * s + y * c + this.bob[1]]; },
+  hold([x, y]) { const q = this.pose, c = Math.cos(q.ga), s = Math.sin(q.ga); x -= 1180; y -= 1000; return [1180 + x * c - y * s + q.gx, 1000 + x * s + y * c + q.gy]; },
+  // the bent centre line of the rod, butt to tip
+  curve() {
+    const q = this.pose, N = 44, out = []; let [x, y] = this.hold(ROD.base);
+    for (let i = 0; i <= N; i++) {
+      const s = i / N, e = clamp((s - .12) / .88), a = ROD.ang + q.ga + q.bend * Math.pow(e, 1.8), l = ROD.len / N * mix(1, q.len, clamp(s * 5 - .5));
+      out.push([x, y, a]); x += Math.cos(a) * l; y += Math.sin(a) * l;
+    }
+    this.pts = out; this.tip = this.bobPt(out[N]); return out;
+  },
+  draw(sonar) {
+    const V = this.view(), B = this.bg, F = this.fg, q = this.pose; let gl = B.gl;
+    gl.viewport(0, 0, B.cv.width, B.cv.height);
+    B.use(this.lakeP, this.T.lake, V, [0, 0]); gl.uniform1f(this.lakeP.u('t'), this.t); gl.uniform1f(this.lakeP.u('drive'), this.drive);
+    const r = new Float32Array(40); this.ripples.slice(-10).forEach((p, i) => r.set([p.x, p.y, p.age, p.amp], i * 4)); gl.uniform4fv(this.lakeP.u('rip'), r);
+    B.strip(grid(1, 1, (u, v) => [u * IW, v * IH]));
+    B.use(this.bgP, this.T.boat, V, this.bob); B.strip(grid(1, 1, (u, v) => [u * IW, v * this.sprH]));
+    if (sonar) this.T.sonar = B.tex(sonar, this.T.sonar);
+    if (this.T.sonar) { B.use(this.bgP, this.T.sonar, V, this.bob); gl.uniform1f(this.bgP.u('glow'), .85); const [a, b, c, d] = SCREEN; B.strip(grid(6, 6, (u, v) => [0, 1].map(i => mix(mix(a[i], b[i], u), mix(d[i], c[i], u), v)))); }
+    gl = F.gl; gl.viewport(0, 0, F.cv.width, F.cv.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    const P = this.curve(), N = P.length - 1;
+    F.use(this.fgP, this.T.rod, V, this.bob);
+    F.strip(grid(1, N, (u, v) => { const p = P[Math.round((1 - v) * N)], o = (u - .5) * ROD.w; return [p[0] - Math.sin(p[2]) * o, p[1] + Math.cos(p[2]) * o]; }));
+    F.use(this.fgP, this.T.reel, V, this.bob); F.strip(grid(1, 1, (u, v) => this.hold([u * IW, v * this.sprH])));
+    F.use(this.fgP, this.T.hand, V, this.bob);
+    const ex = Math.cos(q.crank) * 9 * q.crankAmp, ey = Math.sin(q.crank) * 21 * q.crankAmp;
+    F.strip(grid(56, 34, (u, v) => {
+      const x = u * IW, y = v * this.sprH, w = clamp((x - 330) / 330), g = this.hold([x, y]), e = w * (x > 897 ? clamp((y - 742) / 55) : 1);
+      return [mix(x, g[0], w) + ex * e, mix(y, g[1], w) + ey * e];
+    }));
+  }
+};
