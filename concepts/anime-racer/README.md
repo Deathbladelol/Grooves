@@ -11,7 +11,22 @@ where NAME is `title`, `coast`, `touge`, `night` or `garage`. Add `&q=2` for dou
 - `hud.js`: logo, race HUD, rival cut-in, garage menu
 - `shots.js`: the five scenes
 
-These are still scenes. There is no driving, physics or sound yet.
+The five shots are still scenes. The playable game is separate, below.
+
+## Playable: night city race
+
+Serve this folder (`npx serve .`) and open `play.html`. Three laps against Yurei and Mameta.
+
+| Control | Keyboard | Gamepad |
+| --- | --- | --- |
+| Drive, brake, steer | WASD or arrows | Triggers, left stick |
+| Drift | Hold Space while turning | A |
+| Boost | Shift | X or right bumper |
+| Reset, pause, sound | R, P, M | |
+
+- `game.js`: driving physics, rivals, race flow, camera, HUD. Handling numbers are in `TUNE`; rival pace is in `reset()`
+- `track.js`: the circuit (edit `PTS` to change its shape) and the city around it
+- `sound.js`: engine, tyres and music, all synthesised
 
 ## Blender models
 

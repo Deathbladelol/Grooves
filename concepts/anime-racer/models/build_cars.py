@@ -194,6 +194,7 @@ bad = 0
 for o in (body, glass, interior): b = bmesh.new(); b.from_mesh(o.data); e = sum(not x.is_manifold for x in b.edges); b.free(); print(o.name, len(o.data.polygons), 'faces', e, 'open edges', [round(v, 2) for v in o.dimensions])
 dg = bpy.context.evaluated_depsgraph_get(); print('triangles', sum(sum(len(f.vertices) - 2 for f in o.data.polygons) for o in scn.objects if o.type == 'MESH'))
 bpy.ops.export_scene.gltf(filepath=f'{HERE}/{KEY}.glb', export_format='GLB', export_image_format='AUTO', export_yup=True)
+bpy.ops.export_scene.gltf(filepath=f'{HERE}/{KEY}.mesh.glb', export_format='GLB', export_image_format='NONE', export_yup=True) # shapes only: the game loads textures/ itself
 import importlib.util; sp_ = importlib.util.spec_from_file_location('toon', f'{HERE}/toon.py'); T = importlib.util.module_from_spec(sp_); sp_.loader.exec_module(T); T.toonify()
 def aim(name, data, loc, to): o = bpy.data.objects.new(name, data); scn.collection.objects.link(o); o.location = loc; o.rotation_euler = (Vector(to) - o.location).to_track_quat('-Z', 'Y').to_euler(); return o
 sun = bpy.data.lights.new('Preview sun', 'SUN'); sun.energy = 3.2; sun.angle = 0; aim('Preview sun', sun, (1.5, -4.5, 6), (0, 0, 0)); cam = bpy.data.cameras.new('Preview camera'); cam.lens = 53; scn.camera = aim('Preview camera', cam, (3.9, -6.2, 2.0), (0, -.05, .52))

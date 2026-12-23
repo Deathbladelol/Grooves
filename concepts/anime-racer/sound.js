@@ -1,0 +1,21 @@
+// Everything is synthesised: engine, tyres, boost and a small synthwave loop. No audio files.
+export class Sound {
+  constructor() { this.on = true; }
+  start() {
+    if (this.c) { this.c.resume(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; const c = this.c = new C(), g = this.master = c.createGain(); g.gain.value = this.on ? .5 : 0; g.connect(c.destination);
+    const nb = c.createBuffer(1, c.sampleRate, c.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; this.nb = nb;
+    const osc = (type, det) => { const o = c.createOscillator(); o.type = type; o.detune.value = det; o.start(); return o; }, gain = v => { const q = c.createGain(); q.gain.value = v; return q; }, filt = (t, f, q = 1) => { const b = c.createBiquadFilter(); b.type = t; b.frequency.value = f; b.Q.value = q; return b; }, noise = () => { const s = c.createBufferSource(); s.buffer = nb; s.loop = true; s.start(); return s; };
+    this.eo = [osc('sawtooth', 0), osc('square', -1200), osc('sawtooth', 9)]; this.ef = filt('lowpass', 600, 2); this.eg = gain(0); this.eo.forEach((o, i) => { const q = gain([.5, .35, .3][i]); o.connect(q); q.connect(this.ef); }); this.ef.connect(this.eg); this.eg.connect(g);
+    const layer = (f, q) => { const n = noise(), b = filt('bandpass', f, q), a = gain(0); n.connect(b); b.connect(a); a.connect(g); return a; }; this.skid = layer(1900, 5); this.wind = layer(700, .6); this.boost = layer(2600, .8);
+    this.mg = gain(.32); this.mg.connect(g); this.step = 0; this.next = c.currentTime + .1; this.timer = setInterval(() => this.seq(), 60);
+  }
+  note(f, t, len, type, v, cut) { const c = this.c, o = c.createOscillator(), g = c.createGain(), b = c.createBiquadFilter(); o.type = type; o.frequency.value = f; b.type = 'lowpass'; b.frequency.setValueAtTime(cut, t); b.frequency.exponentialRampToValueAtTime(cut * .3, t + len); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(b); b.connect(g); g.connect(this.mg); o.start(t); o.stop(t + len + .02); }
+  hit(t, len, v, hp) { const c = this.c, s = c.createBufferSource(), g = c.createGain(), b = c.createBiquadFilter(); s.buffer = this.nb; b.type = 'highpass'; b.frequency.value = hp; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + len); s.connect(b); b.connect(g); g.connect(this.mg); s.start(t, Math.random() * .5); s.stop(t + len); }
+  seq() { const c = this.c; if (c.state !== 'running') { this.next = c.currentTime + .1; return; } if (this.next < c.currentTime) this.next = c.currentTime + .05; const d = 60 / 128 / 4; while (this.next < c.currentTime + .2) { const t = this.next, i = this.step % 16, bar = Math.floor(this.step / 16) % 4, root = [45, 41, 48, 43][bar], hz = m => 440 * 2 ** ((m - 69) / 12);
+      if (i % 4 === 0) { const o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + .12); g.gain.setValueAtTime(.9, t); g.gain.exponentialRampToValueAtTime(.001, t + .22); o.connect(g); g.connect(this.mg); o.start(t); o.stop(t + .24); }
+      if (i % 8 === 4) this.hit(t, .16, .45, 1200); if (i % 2 === 0) this.hit(t, .035, .16, 7000); if (i % 4 !== 0) this.note(hz(root - 12), t, .13, 'sawtooth', .42, 700); const minor = bar === 0; this.note(hz(root + 24 + [0, minor ? 3 : 4, 7, 12, 7, minor ? 3 : 4, 14, 12][this.step % 8]), t, .16, 'square', .1, 2600); this.step++; this.next += d; } }
+  update(s) { if (!this.c) return; const t = this.c.currentTime, set = (p, v) => p.setTargetAtTime(v, t, .05), f = 38 + s.rpm * 150; this.eo.forEach(o => set(o.frequency, f)); set(this.ef.frequency, 300 + s.rpm * 1700 + (s.thr ? 500 : 0)); set(this.eg.gain, s.live ? .10 + .07 * s.thr : 0); set(this.skid.gain, s.live ? s.skid * .22 : 0); set(this.wind.gain, s.live ? s.v * .10 : 0); set(this.boost.gain, s.live && s.boost ? .22 : 0); }
+  ping(f, len = .25, v = .5) { if (this.c) this.note(f, this.c.currentTime, len, 'square', v, 4000); }
+  thud(v) { if (this.c) this.hit(this.c.currentTime, .25, Math.min(1, v), 200); }
+  mute(m) { this.on = !m; if (this.master) this.master.gain.setTargetAtTime(m ? 0 : .5, this.c.currentTime, .03); }
+}

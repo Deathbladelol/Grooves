@@ -42,7 +42,7 @@ uniform vec3 uSun,uLit,uShade,uFog,uSkyRef,uGroundRef,uRim,uColor; uniform vec2 
 uniform sampler2D uShadowMap,uMap,uMask,uMirror; uniform mat4 uShadowM; uniform int uPass; uniform vec4 uArch; // front x, rear x, y, r
 float shadow(vec3 w,vec3 n){ vec4 s=uShadowM*vec4(w+n*.03,1.); vec3 c=s.xyz*.5+.5;
  if(c.x<0.||c.y<0.||c.x>1.||c.y>1.||c.z>1.) return 1.; float a=0.;
- for(int i=0;i<4;i++){vec2 o=vec2(i&1,i>>1)-.5; a+=step(c.z-.0012,texture(uShadowMap,c.xy+o/4096.).r);} return a*.25;}
+ for(int i=0;i<4;i++){vec2 o=vec2(i&1,i>>1)-.5; a+=step(c.z-.0012,texture(uShadowMap,c.xy+o/vec2(textureSize(uShadowMap,0))).r);} return a*.25;}
 void main(){
  vec3 N=normalize(vN); vec3 V=normalize(cameraPosition-vW); vec4 base=vec4(uColor,1.); vec3 mask=vec3(0); float emit=uEmit;
  #ifdef MAP
@@ -60,6 +60,9 @@ void main(){
   q/=SZ; q.y=1.-q.y; base=vec4(texture(uMap,q).rgb,1.); mask=texture(uMask,q).rgb; emit=mask.r;
   if(!gl_FrontFacing){ base.rgb=vec3(.03,.03,.05); mask=vec3(0,0,1); emit=0.; }
  #endif
+ #ifdef LIVERY
+  vec3 gw=texture(uMask,vUv).rgb; emit=min(1.,max(gw.r,max(gw.g,gw.b))*uEmit); mask=vec3(0,0,1.-smoothstep(.08,.2,dot(base.rgb,vec3(.4))));
+ #endif
  if(uPass==1){ oC=vec4(gl_FragCoord.z,0,0,1); oN=vec4(0); return; }
  #ifndef FOLIAGE
  if(!gl_FrontFacing) N=-N;
@@ -76,7 +79,7 @@ void main(){
   c=mix(c,base.rgb*uShade*.8,1.-smoothstep(-.55,-.45,nl));
  #endif
  vec3 R=reflect(-V,N);
- #if defined(CAR)||defined(GLOSS)
+ #if defined(CAR)||defined(GLOSS)||defined(LIVERY)
   float gl=1.-mask.b; float wob=(vn(R.xz*5.+vO.xz*1.2)-.5)*.16;
   float sky=smoothstep(.0,.05,R.y-.2+wob);
   vec3 refl=mix(uGroundRef,uSkyRef,sky);
@@ -110,6 +113,11 @@ void main(){
  #endif
  c=mix(c,base.rgb,clamp(emit,0.,1.));
  float fg=clamp((vD-uFogD.x)/(uFogD.y-uFogD.x),0.,1.)*uFogK; fg=1.-pow(1.-fg,1.6); c=mix(c,uFog,fg);
+ #ifdef GLASS
+  // drawn with (ONE, SRC_ALPHA) blending so the normal/id buffer underneath survives
+  float gr=.22+.5*pow(1.-max(dot(N,V),0.),3.)+.3*step(.55,fract((vO.z*.9+vO.y*1.6)*1.3))*step(.0,R.y); gr=min(gr,.8);
+  oC=vec4(mix(vec3(.03,.04,.10),uSkyRef*.75,smoothstep(.1,.9,R.y))*max(gr,.35),1.-max(gr,.35)); oN=vec4(0,0,0,1); return;
+ #endif
  oC=vec4(c,emit*(1.-fg)); 
  #ifdef FOLIAGE
   N=vec3(0,1,0);
@@ -127,6 +135,7 @@ export function mat(color = '#fff', o = {}) {
     uniforms: { ...G, uColor: { value: new THREE.Color().setStyle(color, THREE.LinearSRGBColorSpace) }, uId: { value: o.id ?? nid++ }, uEmit: { value: o.emit || 0 },
       uMap: { value: o.map || white }, uMask: { value: o.mask || white }, uAlphaCut: { value: o.cut ?? .5 }, uInk: { value: o.ink ?? 1 },
       uSoft: { value: o.soft ?? .03 }, uFogK: { value: o.fogK ?? 1 }, uArch: { value: o.arch || new THREE.Vector4() } } });
+  if (d.GLASS) Object.assign(m, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
   m.userData.noShadow = o.noShadow; return m;
 }
 export function css(c) { return new THREE.Color().setStyle(c, THREE.LinearSRGBColorSpace); }
@@ -181,28 +190,33 @@ void main(){ vec2 px=uLine/uRes; vec3 c=texture(tC,vUv).rgb;
   e=max(e,step(.5,abs(a.a-b.a))*inked);
   if(n.a>.5) e=max(e,smoothstep(.75,.45,dot(a.xyz,b.xyz))*.75*inked); }
  e*=1.-smoothstep(uFogD.x*.5,uFogD.y*.6,z); e*=1.-min(texture(tC,vUv).a,1.);
- vec3 blurc=vec3(0); if(fm>.001){ for(int i=0;i<24;i++){ float k=(float(i)+h21(gl_FragCoord.xy))/24.; blurc+=texture(tC,vUv-dir*fm*.16*k).rgb; } blurc/=24.; }
+ vec3 blurc=vec3(0); if(fm>.001){ for(int i=0;i<BLURN;i++){ float k=(float(i)+h21(gl_FragCoord.xy))/float(BLURN); blurc+=texture(tC,vUv-dir*fm*.16*k).rgb; } blurc/=float(BLURN); }
  c=mix(c,c*.18+uInkC*.35,e*.92);
  if(fm>.001) c=mix(c,blurc,clamp(fm*2.,0.,1.));
- vec3 bl=vec3(0); for(int L=2;L<8;L++){ vec2 s=exp2(float(L))/uRes; vec3 q=vec3(0); for(int i=0;i<9;i++){vec2 k=vec2(i%3-1,i/3-1)*.8; vec4 t=textureLod(tC,vUv+k*s,float(L)); q+=t.rgb*t.a;} bl+=q/9.; }
+ vec3 bl=vec3(0); for(int L=2;L<8;L++){ vec2 s=exp2(float(L))/uRes; vec3 q=vec3(0); for(int i=0;i<9;i+=BLOOMSTEP){vec2 k=vec2(i%3-1,i/3-1)*.8; vec4 t=textureLod(tC,vUv+k*s,float(L)); q+=t.rgb*t.a;} bl+=q/float(8/BLOOMSTEP+1); }
  c+=bl*uBloom*(1.-c*.6);
  c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.1); c*=uGrade;
  vec2 v=vUv-.5; c*=1.-dot(v,v)*uVig; o=vec4(c,1.); }`;
 
 export class Renderer {
-  constructor(w, h, dpr, canvas) {
-    const r = this.r = new THREE.WebGLRenderer({ canvas, preserveDrawingBuffer: true, antialias: false });
+  constructor(w, h, dpr, canvas, o = {}) {
+    const r = this.r = new THREE.WebGLRenderer({ canvas, preserveDrawingBuffer: !o.game, antialias: false, powerPreference: 'high-performance' });
     r.outputColorSpace = THREE.LinearSRGBColorSpace; r.setPixelRatio(1); r.setSize(w * dpr, h * dpr, false); r.shadowMap.enabled = false; r.setClearColor(0, 0);
     this.W = w * dpr; this.H = h * dpr; G.uRes.value.set(this.W, this.H);
     const mk = (W, H, mip) => { const t = new THREE.WebGLRenderTarget(W, H, { count: 2, type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType) });
       if (mip) { t.textures[0].generateMipmaps = true; t.textures[0].minFilter = THREE.LinearMipmapLinearFilter; } t.textures[1].minFilter = t.textures[1].magFilter = THREE.NearestFilter; return t; };
     this.rt = mk(this.W, this.H, true); this.mirror = mk(this.W >> 1, this.H >> 1);
-    this.sm = new THREE.WebGLRenderTarget(4096, 4096, { count: 2, type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    const ss = o.shadow || 4096; this.sm = new THREE.WebGLRenderTarget(ss, ss, { format: THREE.RedFormat, type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     this.lc = new THREE.OrthographicCamera(-20, 20, 20, -20, 1, 200);
-    this.post = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: 'out vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0,1);}', fragmentShader: POST, depthTest: false,
+    this.post = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: 'out vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0,1);}', fragmentShader: POST, depthTest: false, defines: o.game ? { BLURN: 9, BLOOMSTEP: 2 } : { BLURN: 24, BLOOMSTEP: 1 },
       uniforms: { tC: { value: this.rt.textures[0] }, tN: { value: this.rt.textures[1] }, tD: { value: this.rt.depthTexture }, uRes: G.uRes, uNear: { value: 1 }, uFar: { value: 1 }, uFogD: G.uFogD,
         uLine: { value: 1.25 * dpr }, uBloom: { value: .12 }, uVig: { value: .35 }, uBlur: { value: 0 }, uInkC: { value: css('#1b1640') }, uGrade: { value: new THREE.Vector3(1, 1, 1) }, uFocus: { value: new THREE.Vector2(.5, .5) } } });
     this.ps = new THREE.Scene(); const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.post); q.frustumCulled = false; this.ps.add(q); this.pc = new THREE.Camera();
+  }
+  // Internal resolution, for adaptive quality. The canvas keeps its CSS size.
+  resize(W, H, line) {
+    W = Math.max(2, Math.round(W)); H = Math.max(2, Math.round(H)); if (W === this.W && H === this.H) return; this.W = W; this.H = H;
+    this.r.setSize(W, H, false); this.rt.setSize(W, H); this.mirror.setSize(W >> 1, H >> 1); G.uRes.value.set(W, H); this.post.uniforms.uLine.value = line;
   }
   render(scene, cam, o = {}) {
     const { r, lc } = this, R = o.shadowR || 16, f = o.focus || new THREE.Vector3();
@@ -213,7 +227,7 @@ export class Renderer {
     hidden.forEach(m => m.visible = true); r.setClearColor(0, 0); G.uPass.value = 0; G.uShadowMap.value = this.sm.textures[0];
     if (o.wet) { o.wet.visible = false; scene.scale.y = -1; scene.updateMatrixWorld(true); G.uRes.value.set(this.W >> 1, this.H >> 1); r.setRenderTarget(this.mirror); r.clear(); r.render(scene, cam);
       scene.scale.y = 1; scene.updateMatrixWorld(true); o.wet.visible = true; G.uMirror.value = this.mirror.textures[0]; G.uRes.value.set(this.W, this.H); }
-    r.setRenderTarget(this.rt); r.clear(); r.render(scene, cam);
+    G.uRes.value.set(this.W, this.H); r.setRenderTarget(this.rt); r.clear(); r.render(scene, cam);
     const u = this.post.uniforms; u.uNear.value = cam.near; u.uFar.value = cam.far; for (const k in (o.post || {})) u[k].value = o.post[k];
     r.setRenderTarget(null); r.render(this.ps, this.pc);
   }
