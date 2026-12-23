@@ -23,7 +23,7 @@ export const G = {
   uRim: { value: new THREE.Color('#ffffff') }, uRimAmt: { value: 0 },
   uShadowMap: { value: null }, uShadowM: { value: new THREE.Matrix4() }, uPass: { value: 0 },
   uMirror: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 },
-  uMirrorOn: { value: 1 }, uGlow: { value: 1 }, uRain: { value: 0 }, uWet: { value: .85 }, uNeonP: { value: new THREE.Vector3() }, uNeonD: { value: new THREE.Vector2(1, 0) }, uNeonC: { value: new THREE.Color(0, 0, 0) }, // lamps and signs dim at sunrise; rain wets the road
+  uMirrorOn: { value: 1 }, uGlow: { value: 1 }, uRain: { value: 0 }, uSnow: { value: 0 }, uWet: { value: .85 }, uNeonP: { value: new THREE.Vector3() }, uNeonD: { value: new THREE.Vector2(1, 0) }, uNeonC: { value: new THREE.Color(0, 0, 0) }, // lamps and signs dim at sunrise; rain wets the road
 };
 
 const VERT = `
@@ -50,7 +50,7 @@ const FRAG = NOISE + `
 in vec3 vW,vN,vO,vON,vIC; in vec2 vUv; in float vD;
 layout(location=0) out vec4 oC; layout(location=1) out vec4 oN;
 uniform vec3 uSun,uLit,uShade,uFog,uSkyRef,uGroundRef,uRim,uColor; uniform vec2 uFogD,uRes; uniform float uRimAmt,uId,uEmit,uAlphaCut,uTime,uInk,uSoft,uFogK;
-uniform float uGlow,uRain,uWet,uMirrorOn; uniform vec3 uPA,uPB,uNA,uNB,uNeonP,uNeonC; uniform vec2 uNeonD; uniform float uDmg; uniform vec4 uTint;
+uniform float uGlow,uRain,uSnow,uWet,uMirrorOn; uniform vec3 uPA,uPB,uNA,uNB,uNeonP,uNeonC; uniform vec2 uNeonD; uniform float uDmg; uniform vec4 uTint;
 uniform sampler2D uShadowMap,uMap,uMask,uMirror; uniform mat4 uShadowM; uniform int uPass; uniform vec4 uArch; // front x, rear x, y, r
 float shadow(vec3 w,vec3 n){ vec4 s=uShadowM*vec4(w+n*.03,1.); vec3 c=s.xyz*.5+.5;
  if(c.x<0.||c.y<0.||c.x>1.||c.y>1.||c.z>1.) return 1.; float a=0.;
@@ -59,6 +59,10 @@ void main(){
  vec3 N=normalize(vN); vec3 V=normalize(cameraPosition-vW); vec4 base=vec4(uColor,1.); vec3 mask=vec3(0); float emit=uEmit;
  #ifdef MAP
   vec4 t=texture(uMap,vUv); base*=t; if(t.a<uAlphaCut) discard;
+ #endif
+ #ifdef WIN
+  // by day the lamps behind most windows are off and the glass shows the sky instead
+  { float l=smoothstep(.62,.80,max(base.r,max(base.g,base.b))),d=clamp((1.-uGlow)*1.5,0.,1.)*step(h21(floor(vUv*vec2(8.,22.))+3.),.88); base.rgb=mix(base.rgb,mix(uSkyRef*.52,uGroundRef*.8,smoothstep(.2,.8,fract(vUv.y*11.))),l*d); emit*=1.-l*d; }
  #endif
  #ifdef CAR
   float A=min(length(vO.xy-vec2(uArch.x,uArch.z)),length(vO.xy-vec2(uArch.y,uArch.z)));
@@ -88,6 +92,17 @@ void main(){
  if(!gl_FrontFacing) N=-N;
  #endif
  float nl=dot(N,uSun);
+ #if !defined(SEA)&&!defined(LIVERY)&&!defined(GLASS)&&!defined(BEAM)&&!defined(FLAT)&&!defined(CAR)&&!defined(WALK)
+  // snow settles on whatever faces up: thin in the city, thick on the hills. Moving things use their own coordinates so it stays put on them
+  if(uSnow>.01&&vW.y>-2.){ float k=uSnow*mix(.42,1.,smoothstep(-240.,-320.,vW.z)); vec2 q=vW.xz;
+   #ifdef PROP
+    q=vO.xz*2.+3.;
+   #endif
+   #if defined(WET)||defined(ROAD)
+    k*=.62;
+   #endif
+   float n2=vn(q*.55)*.6+vn(q*2.6)*.4,pt=smoothstep(1.02-k,1.1-k,n2)*smoothstep(.5,.72,N.y); base.rgb=mix(base.rgb,vec3(.80,.83,.90),pt); emit*=1.-pt; }
+ #endif
  #ifdef FOLIAGE
   nl+= (h21(floor(vUv*7.)+floor(vO.xz*3.))-.5)*.25;
  #endif
@@ -232,11 +247,11 @@ export function bakeSky(m, r, W = 3072, wet = .3) {
 // Falling rain: streaks in a box that travels with the camera. Blended like glass, so the ink buffer underneath survives.
 export function rain(n = 2600) {
   const g = new THREE.InstancedBufferGeometry(), a = new Float32Array(n * 3); for (let i = 0; i < a.length; i++) a[i] = Math.random(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('seed', new THREE.InstancedBufferAttribute(a, 3)); g.instanceCount = n;
-  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { uTime: G.uTime, uRain: G.uRain, uVel: { value: new THREE.Vector3() } },
-    vertexShader: `in vec3 seed; uniform float uTime,uRain; uniform vec3 uVel; out float vA;
-void main(){ vec3 B=vec3(34.,20.,34.); vec3 f=seed*B; f.y-=uTime*(24.+seed.x*6.); vec3 p=mod(f-cameraPosition,B)-B*.5+cameraPosition; vec3 d=normalize(vec3(-1.5,24.,0.)+uVel); vec3 v=normalize(p-cameraPosition); vec3 s=normalize(cross(d,v));
- float l=distance(p,cameraPosition); vA=uRain*step(seed.z,uRain)*smoothstep(1.,4.,l)*(1.-smoothstep(12.,17.,l)); gl_Position=projectionMatrix*viewMatrix*vec4(p+s*position.x*.011+d*position.y*(.7+length(uVel)*.012),1.); }`,
-    fragmentShader: `in float vA; layout(location=0) out vec4 oC; layout(location=1) out vec4 oN; void main(){ if(vA<.01) discard; float a=vA*.42; oC=vec4(vec3(.86,.84,1.)*a,1.-a); oN=vec4(0,0,0,1); }` }));
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { uTime: G.uTime, uAmt: { value: 0 }, uFlake: { value: 0 }, uVel: { value: new THREE.Vector3() } },
+    vertexShader: `in vec3 seed; uniform float uTime,uAmt,uFlake; uniform vec3 uVel; out float vA; out vec2 vQ;
+void main(){ vec3 B=vec3(34.,20.,34.); vec3 f=seed*B; f.y-=uTime*mix(24.+seed.x*6.,2.4+seed.x*1.6,uFlake); f.xz+=uFlake*vec2(sin(uTime*1.3+seed.z*40.),cos(uTime*1.1+seed.x*50.))*.5; vQ=vec2(position.x,position.y*2.-1.); vec3 p=mod(f-cameraPosition,B)-B*.5+cameraPosition; vec3 d=normalize(vec3(-1.5,mix(24.,3.,uFlake),0.)+uVel*mix(1.,.35,uFlake)); vec3 v=normalize(p-cameraPosition); vec3 s=normalize(cross(d,v));
+ float l=distance(p,cameraPosition); vA=uAmt*step(seed.z,uAmt)*smoothstep(1.,4.,l)*(1.-smoothstep(12.,17.,l)); gl_Position=projectionMatrix*viewMatrix*vec4(p+s*position.x*mix(.011,.03+.02*seed.x,uFlake)+d*position.y*mix(.7+length(uVel)*.012,.07+length(uVel)*.006,uFlake),1.); }`,
+    fragmentShader: `in float vA; in vec2 vQ; uniform float uFlake; layout(location=0) out vec4 oC; layout(location=1) out vec4 oN; void main(){ if(vA<.01||(uFlake>.5&&dot(vQ,vQ)>1.)) discard; float a=vA*mix(.42,.95,uFlake); oC=vec4(vec3(.86,.84,1.)*a,1.-a); oN=vec4(0,0,0,1); }` }));
   m.frustumCulled = false; m.renderOrder = 6; m.material.userData = { noShadow: 1, noMirror: 1 }; return m;
 }
 const POST = NOISE + `

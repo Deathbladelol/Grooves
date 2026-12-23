@@ -218,3 +218,15 @@ p = part('gar_tyres')
 for k in range(3):
     for j in range(5): p.ring(0, -.8 + k * .8, .12 + j * .23, .24, .11, 'TY', 'Z', 14, 5)
 p.done()
+# ---- lightning: a jagged ribbon with branches, 260 m tall, seen from the side (+x)
+def bolt(name, seed):
+    R = random.Random(seed); p = part(name)
+    def arm(y, z, zend, w, lean):
+        a = [(y, z)]
+        while z > zend: z -= R.uniform(14, 30); y += R.uniform(-15, 15) + lean; a.append((y, max(z, zend)))
+        for (y0, z0), (y1, z1) in zip(a, a[1:]): k = .35 + .65 * (z1 / 260); p.tube((0, y0, z0), (0, y1, z1), w * k, 'TI', 5, w * (k - .06))
+        return a
+    m = arm(0, 260, 0, 2.2, 0)
+    for i in (2, 4, 6): y, z = m[min(i, len(m) - 2)]; arm(y, z, z - R.uniform(50, 90), 1.0, R.choice((-9, 9)))
+    p.done()
+bolt('bolt_a', 4); bolt('bolt_b', 9)
