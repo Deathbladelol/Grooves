@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <title>Last Light Bass</title>
 <meta name="claude:search" content="A first-person bass fishing game set on a lake at sunset, seen from the bow of a boat. The player drives the boat between eight spots, casts, works a lure, watches the fish finder, sets the hook and fights fish before dark, trying for the heaviest five and a log of common, rare and legendary species. Photo-real look, played with mouse, touch or keyboard.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@500;600;700&display=swap">
 <style>
-:root{color-scheme:dark;--ink:#f6efe2;--dim:#c9c4b8;--sun:#ffb253;--line:#c3d193;--bad:#ff6a4a;--pane:rgba(15,20,22,.78)}
+:root{color-scheme:dark;--ink:#f6efe2;--dim:#c9c4b8;--sun:#ffb253;--line:#c3d193;--bad:#ff6a4a;--pane:rgba(15,20,22,.78);--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:#12181a;color:var(--ink);font:500 16px/1.4 "Saira Semi Condensed","Arial Narrow",system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+body{margin:0;background:#12181a;color:var(--ink);font:500 16px/1.4 "Saira Semi Condensed","Arial Narrow",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
 #stage{position:fixed;inset:0;overflow:hidden;touch-action:none;cursor:crosshair}
 #stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:44px;touch-action:manipulation}
@@ -36,7 +36,7 @@ button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 #lures canvas{width:56px;height:28px;display:block;margin:0 auto 2px}
 #lures button[aria-pressed=true]{background:#ffffff24;color:var(--ink);box-shadow:inset 0 -3px var(--sun)}
 .locked #lures,.locked #move{opacity:.45}
-#row{display:flex;gap:8px}
+#row{display:flex;gap:8px}#row u{text-decoration:none}#row em{display:none;font-style:normal}#row button.off{color:#ffffff80;text-decoration:line-through}
 #row button{padding:0 14px;font-size:15px}
 #say{left:50%;bottom:26%;transform:translateX(-50%);text-align:center;width:min(560px,92vw);font-size:19px;font-weight:600;text-shadow:0 1px 3px #000c,0 0 14px #0009}
 #say.big{font-size:38px;line-height:1.1;color:var(--sun)}
@@ -68,8 +68,36 @@ dt{font-weight:700;color:var(--sun)}dd{margin:0;font-size:15px;color:var(--ink)}
 .figs{display:flex;justify-content:center;gap:34px;margin:10px 0}.figs b{display:block;font-size:30px;line-height:1.1;font-variant-numeric:tabular-nums}.figs span{color:var(--dim);font-size:15px}
 #list{list-style:none;padding:0;margin:14px 0 18px;text-align:left}#list li{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #ffffff1c}
 #err{position:absolute;inset:0;display:none;place-items:center;padding:30px;text-align:center;background:#12181a}
-@media(max-width:760px){dl{grid-template-columns:repeat(2,minmax(0,1fr))}#slots i{width:34px;height:26px;font-size:13px}#well{flex-direction:column;align-items:flex-end;gap:4px}#clock{min-width:118px}#top{gap:6px}#fight{top:auto;bottom:12px}.fighting #lures,.fighting #row{display:none}.driving #tools{bottom:74px}#row button{padding:0 9px;font-size:14px}#row{gap:5px}#grid{grid-template-columns:repeat(2,minmax(0,1fr))}#grid li{padding:8px 10px 10px}.fighting #tools{bottom:92px}#lures button{width:60px}#say{bottom:39%}#menu p{font-size:16px}#best{display:block;margin:10px 0 0}}
-@media(max-height:480px){#say{bottom:14%;font-size:17px}#fight{top:8px;bottom:auto;width:300px}.fighting #tools{bottom:12px}dl{display:none}#sonar{width:170px}#lures canvas{display:none}h1{font-size:44px}.box canvas{width:60%;margin:auto}}
+#how{display:none}
+/* phones, either way up: slim top bar, finder tucked in the sky, one row of controls */
+@media(max-width:760px),(max-height:520px){
+  :root{--pane:rgba(15,20,22,.86)}
+  #top{top:calc(8px + var(--st));left:calc(8px + var(--sl));right:calc(8px + var(--sr));gap:8px}
+  #clock{min-width:0;padding:5px 10px 7px;display:grid;grid-template-columns:auto auto;column-gap:8px;align-items:baseline}#clock b{font-size:17px}#clock span{white-space:nowrap}#day{grid-column:1/-1;height:3px;margin-top:3px}
+  #well{padding:7px 10px;gap:8px}#total{font-size:17px;line-height:1.2}#slots{gap:3px}#slots i{width:7px;height:15px;border-radius:2px;font-size:0;background:#ffffff2e}
+  #tools{left:calc(8px + var(--sl));right:calc(8px + var(--sr));bottom:calc(8px + var(--sb));flex-direction:row;align-items:stretch;gap:6px;max-width:440px}
+  #sonar{position:fixed;top:calc(60px + var(--st));right:calc(8px + var(--sr));width:148px;border-width:3px}
+  #lures{padding:0;gap:0;pointer-events:auto}#lures button{width:74px;height:52px;padding:3px 2px}#lures canvas{width:52px;height:26px;margin-bottom:0}
+  #lures:not(.open) button[aria-pressed=false]{display:none}#lures:not(.open) button{box-shadow:none;background:none}#lures.open{flex:1}#lures.open button{flex:1}#lures.open+#row{display:none}
+  #row{flex:1;gap:6px}#row button{flex:1;padding:0 4px;font-size:15px;height:52px}#row button u{display:none}#row em{display:inline}
+  .locked #lures,.locked #row,.fighting #sonar{display:none}
+  #say{bottom:41%;font-size:18px;width:88vw}#say.big{font-size:32px}
+  #fight{top:calc(60px + var(--st));width:calc(100vw - 16px);padding:7px 12px 10px}#ten{height:18px}
+  .driving #sonar{top:auto;right:auto;bottom:calc(8px + var(--sb));left:calc(8px + var(--sl));width:min(56vw,250px)}
+  .driving #anchor{right:calc(8px + var(--sr));bottom:calc(8px + var(--sb));width:calc(44vw - 24px);max-width:210px;height:64px;padding:4px 10px;font-size:17px;line-height:1.15}
+  #menu{padding:20px calc(20px + var(--sr)) calc(24px + var(--sb)) calc(20px + var(--sl))}#menu h1{font-size:clamp(40px,12.5vw,60px)}#menu p{font-size:17px}#menu>div{width:100%;display:flex;flex-wrap:wrap;gap:10px}#menu .go{flex:1 1 100%;min-height:54px}#book0,#how{display:block;flex:1;margin:0;border-radius:5px;background:#ffffff24;font-weight:600}#best{flex:1 1 100%;margin:0}
+  #menu dl{display:none;grid-template-columns:minmax(0,1fr);gap:9px;margin-bottom:18px}#menu.help dl{display:grid}#menu.help p{display:none}#menu.help{background:rgba(10,14,16,.82)}#menu dl div{display:block}
+  .box{padding:12px 18px 18px}.box h2{font-size:28px}.box .go{width:100%;min-height:52px}.figs{margin:8px 0;gap:22px}.figs b{font-size:25px;white-space:nowrap}
+  .sheet{padding:calc(12px + var(--st)) calc(14px + var(--sr)) calc(14px + var(--sb)) calc(14px + var(--sl))}
+  #logs{padding-top:0}#logs header{padding:calc(10px + var(--st)) 0 10px;gap:10px}#logs h2{font-size:25px}#count{font-size:14px;line-height:1.2}#logs .go{font-size:16px;padding:6px 18px}
+  #grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}#grid li{padding:8px 10px 10px}#grid b{font-size:16px;line-height:1.2}#grid span{font-size:14px}
+}
+@media(max-height:520px) and (orientation:landscape){
+  #say{bottom:20%}#fight{top:calc(8px + var(--st));width:min(300px,36vw)}.driving #sonar{width:220px}.driving #anchor{width:200px}
+  #menu{align-content:center;background:linear-gradient(90deg,rgba(10,14,16,.92),rgba(10,14,16,.6) 60%,transparent)}#menu h1{font-size:44px}#menu>p,#menu>div{max-width:440px}#menu dl{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 22px;max-width:640px}#menu dd{font-size:14px;line-height:1.3}#menu .go{min-height:46px}
+  #card .box{width:min(700px,100%);display:grid;grid-template-columns:1.15fr 1fr;column-gap:20px;align-items:center}#card canvas{grid-row:1/6}
+  #over .box{width:min(620px,100%)}#list{columns:2;column-gap:24px;margin:8px 0 12px}
+}
 </style>
 </head>
 <body>
@@ -85,7 +113,7 @@ dt{font-weight:700;color:var(--sun)}dd{margin:0;font-size:15px;color:var(--ink)}
 <div id="tools" class="hud">
   <canvas id="sonar" width="600" height="300"></canvas>
   <div id="lures" class="pane"></div>
-  <div id="row"><button id="move" class="pane">Drive boat</button><button id="finder" class="pane">Fish finder</button><button id="book" class="pane">Fish log</button><button id="mute" class="pane">Sound on</button></div>
+  <div id="row"><button id="move" class="pane">Drive<u> boat</u></button><button id="finder" class="pane"><u>Fish f</u><em>F</em>inder</button><button id="book" class="pane"><u>Fish l</u><em>L</em>og</button><button id="mute" class="pane">Sound<u> on</u></button></div>
 </div>
 <button id="anchor" class="go">Stop and fish here</button>
 <section id="menu" class="sheet on">
@@ -97,7 +125,7 @@ dt{font-weight:700;color:var(--sun)}dd{margin:0;font-size:15px;color:var(--ink)}
     <div><dt>Work the lure</dt><dd>Hold to reel. Quick taps twitch it. Rings on the water mean feeding fish.</dd></div>
     <div><dt>Hook and fight</dt><dd>Tap when the rod thumps. Reel when it rests, let go when it runs. Lean the rod against it.</dd></div>
   </dl>
-  <div><button class="go" id="start">Start fishing</button><button id="book0">Fish log</button><span id="best"></span></div>
+  <div><button class="go" id="start">Start fishing</button><button id="how">How to play</button><button id="book0">Fish log</button><span id="best"></span></div>
 </section>
 <section id="card" class="sheet"><div class="box"><canvas id="pic" width="1000" height="440"></canvas><h2 id="cname"></h2><p id="tier"></p><div class="figs"><div><b id="cw"></b><span>weight</span></div><div><b id="cl"></b><span>length</span></div></div><p id="cnote"></p><button class="go" id="next">Back to fishing</button></div></section>
 <section id="logs" class="sheet"><div><header><h2>Fish log</h2><span id="count"></span><button class="go" id="shut">Close</button></header><ul id="grid"></ul></div></section>

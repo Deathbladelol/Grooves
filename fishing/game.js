@@ -1,5 +1,6 @@
 // Rules, input, sound and the overlay layer (line, lure, splashes, jumping fish).
 const $ = id => document.getElementById(id), rand = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)];
+const compact = matchMedia('(max-width:760px),(max-height:520px)');   // same test as the phone styles
 const DAY = 480, MAX = 42, MIN = 8, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const HOME = [.7, 6.2];                          // where the lure comes back to, beside the boat
 const store = { get: () => { try { return +localStorage.getItem('lastlight.best') || 0 } catch { return 0 } }, set: v => { try { localStorage.setItem('lastlight.best', v) } catch { } } };
@@ -156,7 +157,7 @@ function closeLog() { $('logs').classList.remove('on'); G.state = G.back; $('shu
 function choose(i) { if (G.state !== 'idle') return; G.lure = i; hud(); say(LURES[i].tip); flash = 2.6; S.blip(1200, .04, .08); }
 
 // ---------- HUD ----------
-$('lures').append(...LURES.map((l, i) => { const b = document.createElement('button'), c = document.createElement('canvas'); c.width = 168; c.height = 84; drawLure(c.getContext('2d'), l.id, 84, 40, 135); b.append(c, l.name); b.onclick = () => choose(i); return b; }));
+$('lures').append(...LURES.map((l, i) => { const b = document.createElement('button'), c = document.createElement('canvas'); c.width = 168; c.height = 84; drawLure(c.getContext('2d'), l.id, 84, 40, 135); b.append(c, l.name); b.onclick = () => { const l = $('lures'); if (compact.matches && !l.classList.contains('open')) return G.state === 'idle' && l.classList.add('open'); l.classList.remove('open'); choose(i); }; return b; }));
 $('slots').append(...Array.from({ length: 5 }, () => document.createElement('i')));
 function hud() {
   [...$('lures').children].forEach((b, i) => b.setAttribute('aria-pressed', i === G.lure)); [...$('slots').children].forEach((e, i) => { const f = G.bag[i]; e.textContent = f ? f.w.toFixed(1) : ''; e.className = f ? 'on' : ''; });
@@ -188,7 +189,7 @@ function signs(c) { // spot names on the horizon while driving, and the birds
   const at = s => { const dx = s.x - boat.x, dy = s.y - boat.y; return [CX + bearing(dx, dy, boat.h) * FOC * R.zoom, Math.hypot(dx, dy)]; };
   const b = SPOTS[G.birds]; if (b && G.rares.some(k => SPECIES[k].at === G.birds)) { let [x, d] = at(b); if (d < REACH) x = 1130; const z = clamp(150 / Math.max(60, d), .35, 1.3); if (x > -200 && x < 1900) { c.strokeStyle = 'rgba(24,20,22,.85)'; c.lineWidth = 2.2 * z; for (let i = 0; i < 9; i++) { const a = R.t * (.5 + i % 3 * .12) + i * 2.1; bird(c, x + Math.cos(a) * (40 + i * 9) * z, 172 - (34 + i % 4 * 16) * z + Math.sin(a * 1.7) * 12 * z, (9 + i % 3 * 2) * z, Math.sin(R.t * (6 + i % 3) + i)); } } }
   if (G.state !== 'drive') return; const f = 1 / R.s, used = []; c.font = `600 ${15 * f}px "Saira Semi Condensed",Arial`; c.textAlign = 'center'; c.textBaseline = 'middle';
-  for (const [x, d, s] of SPOTS.filter(s => s.x).map(s => [...at(s), s]).sort((a, b) => a[1] - b[1])) { if (d < REACH || x < 0 || x > IW) continue; const t = `${s.name}  ${Math.round(d)} yd`, w = c.measureText(t).width + 18 * f; let y = 178; while (used.some(u => Math.abs(u[0] - x) < (u[2] + w) / 2 && Math.abs(u[1] - y) < 28 * f)) y -= 30 * f; used.push([x, y, w]); c.strokeStyle = 'rgba(255,240,215,.6)'; c.lineWidth = 1.5 * f; c.beginPath(); c.moveTo(x, y + 12 * f); c.lineTo(x, 228); c.stroke(); c.fillStyle = 'rgba(15,20,22,.8)'; c.beginPath(); c.roundRect(x - w / 2, y - 13 * f, w, 26 * f, 5 * f); c.fill(); c.fillStyle = '#f6efe2'; c.fillText(t, x, y + f); }
+  for (let [x, d, s] of SPOTS.filter(s => s.x).map(s => [...at(s), s]).sort((a, b) => a[1] - b[1])) { if (d < REACH || x < 0 || x > IW) continue; const t = `${s.name}  ${Math.round(d)} yd`, w = c.measureText(t).width + 18 * f; const l = R.toPhoto(0, 0)[0], e = R.toPhoto(R.cw, 0)[0]; if (x < l || x > e) continue; const px = x; x = clamp(x, l + w / 2 + 6 * f, e - w / 2 - 6 * f); let y = 178; while (used.some(u => Math.abs(u[0] - x) < (u[2] + w) / 2 && Math.abs(u[1] - y) < 28 * f)) y -= 30 * f; if (y < R.toPhoto(0, 0)[1] + 16 * f) continue; used.push([x, y, w]); c.strokeStyle = 'rgba(255,240,215,.6)'; c.lineWidth = 1.5 * f; c.beginPath(); c.moveTo(px, y + 12 * f); c.lineTo(px, 228); c.stroke(); c.fillStyle = 'rgba(15,20,22,.8)'; c.beginPath(); c.roundRect(x - w / 2, y - 13 * f, w, 26 * f, 5 * f); c.fill(); c.fillStyle = '#f6efe2'; c.fillText(t, x, y + f); }
 }
 const mc = $('mid').getContext('2d');
 function overlay() {
@@ -260,7 +261,7 @@ function lift() { if (!G.hold) return; G.hold = false; if (G.state === 'charge')
 const stage = $('stage'), inQuad = (p, a, b, x, y) => p[0] > a && p[0] < x && p[1] > b && p[1] < y; let start = 0;
 const point = e => { const p = R.toPhoto(e.clientX, e.clientY); G.aim = clamp(p[0], 60, 1640); G.lean = G.state !== 'fight' && G.state !== 'drive' ? 0 : e.pointerType === 'mouse' ? clamp((e.clientX / innerWidth - .5) * 3, -1, 1) : clamp((e.clientX - start) / 70, -1, 1); return p; };
 stage.addEventListener('pointerdown', e => {
-  if (e.button) return; try { stage.setPointerCapture(e.pointerId) } catch { } start = e.clientX; const p = point(e);
+  if (e.button) return; if ($('lures').classList.contains('open')) return $('lures').classList.remove('open'); try { stage.setPointerCapture(e.pointerId) } catch { } start = e.clientX; const p = point(e);
   if (G.state === 'idle') { if (inQuad(p, 340, 425, 555, 565)) { document.body.classList.toggle('inset'); return; } if (inQuad(p, 0, 245, 320, 540) && !(p[0] < 180 && p[1] < 390)) return move(); if (inQuad(p, 0, 570, 250, 941)) return choose((G.lure + 1) % 4); } press();
 });
 stage.addEventListener('pointermove', point); addEventListener('pointerup', lift); addEventListener('pointercancel', lift); addEventListener('blur', lift); addEventListener('contextmenu', e => e.preventDefault());
@@ -272,9 +273,9 @@ addEventListener('keyup', e => { if (e.key === ' ') lift(); delete keys[e.key.to
 setInterval(() => { const d = (keys.arrowright || keys.d ? 1 : 0) - (keys.arrowleft || keys.a ? 1 : 0); if (d) { G.aim = clamp(G.aim + d * 9, 60, 1640); if (G.state === 'fight' || G.state === 'drive') G.lean = d; } }, 16);
 for (const id of ['move', 'finder', 'mute', 'anchor']) $(id).addEventListener('click', e => e.currentTarget.blur());
 $('start').onclick = () => { S.start(); begin(); }; $('again').onclick = () => begin(); $('next').onclick = next; $('move').onclick = move; $('anchor').onclick = stop; $('book').onclick = $('book0').onclick = openLog; $('shut').onclick = closeLog; $('finder').onclick = () => document.body.classList.toggle('inset');
-$('mute').onclick = () => { S.on = !S.on; $('mute').textContent = S.on ? 'Sound on' : 'Sound off'; if (S.out) S.out.gain.value = S.on ? .8 : 0; };
+$('mute').onclick = () => { S.on = !S.on; $('mute').querySelector('u').textContent = S.on ? ' on' : ' off'; $('mute').classList.toggle('off', !S.on); if (S.out) S.out.gain.value = S.on ? .8 : 0; };
 
 // ---------- start ----------
-const size = () => { R.resize([$('back'), $('mid'), $('front')]); if (R.cw < 900) document.body.classList.add('inset'); };
-addEventListener('resize', size); const best = store.get(); if (best) $('best').textContent = 'Your record: ' + lbs(best);
+const size = () => { R.resize([$('back'), $('mid'), $('front')]); };
+addEventListener('resize', size); if (innerWidth < 900 || compact.matches) document.body.classList.add('inset'); $('how').onclick = () => { const on = $('menu').classList.toggle('help'); $('how').textContent = on ? 'Back' : 'How to play'; }; const best = store.get(); if (best) $('best').textContent = 'Your record: ' + lbs(best);
 R.init($('back'), $('front')).then(() => { size(); stock(); const hot = window.claude?.hot; hot?.snapshot?.(() => document.body.classList.contains('playing') ? { time: G.time, spot: G.spot, bag: G.bag, lure: G.lure, rares: G.rares, boat: { x: boat.x, y: boat.y, h: boat.h } } : {}); const go = d => { if (d && d.time) begin(d); }; hot?.ready ? hot.ready(go) : go(hot?.data); requestAnimationFrame(loop); }).catch(e => { console.error(e); $('err').style.display = 'grid'; });
