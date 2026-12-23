@@ -15,7 +15,7 @@ The five shots are still scenes. The playable game is separate, below.
 
 ## Playable: night city race
 
-Serve this folder (`npx serve .`) and open `play.html`. Race three laps against two rivals, or roam the open city. Pick from three cars, each with its own speed, acceleration, grip and boost.
+Serve this folder (`npx serve .`) and open `play.html`. Race three laps against two rivals, or roam the open city. Start with three cars and win four more. Each has its own speed, acceleration, grip and boost.
 
 | Control | Keyboard | Gamepad |
 | --- | --- | --- |
@@ -25,15 +25,22 @@ Serve this folder (`npx serve .`) and open `play.html`. Race three laps against 
 | Reset, pause, sound | R, P, M | |
 | Free roam: start or quit an activity | F | |
 | Free roam: city map | Tab or N | |
+| Next radio station | T | |
+| Free roam: photo mode | C | |
 
 ### Free roam
 
 - Places: downtown streets with shops, people, parked cars and breakable props; a multi-storey car park, plaza, park, drift lot, elevated bay highway and a hill road
 - 24 medal challenges: 6 timed sprints, 6 speed cameras, 5 drift zones and 7 jumps. There are also 24 hidden records
 - Street races: pull up behind Yurei or Mameta and flash your lights
+- Four crews each hold a district. Beat their race, their challenge and their boss to win the boss's car. Work on your own streets pays a quarter more
+- Everything you do earns reputation. Levels open crews, taxi work, drift battles and better parts
+- Timed parcel deliveries, taxi shifts, hill drift battles and a daily challenge worth $1,000
+- A car meet in the drift lot at night, trains on a raised line, a covered shopping street and a hill road gallery
 - Near misses build a combo that pays out and fills the boost
-- Reckless driving brings the police. The longer the chase, the bigger the payout for escaping
-- Money buys paint, wheels, boost colours and upgrades in the garage. Upgrades count only in free roam. Progress is saved in the browser
+- Reckless driving brings the police. The longer the chase, the bigger the payout for escaping. Long chases add roadblocks, spike strips and a helicopter, which loses you under a roof
+- Money buys paint, wheels, boost colours, spoilers, body kits, underglow, window tint and upgrades. Number plates are free. Crashes dent the car and slow it until it is repaired. Upgrades and damage count only in free roam.
+- Photo mode has filters and saves a picture. The radio has five stations, and can play your own files (they never leave your device). Progress is saved in the browser
 - The big map sets a marker, and arrows on the road lead there. Time of day and rain are in the Controls menu
 
 The Controls menu (title screen and pause) changes how it drives:
@@ -48,6 +55,8 @@ The Controls menu (title screen and pause) changes how it drives:
 - `city.js`: free roam layout and logic: streets, heights, walls, traffic, people, routes, breakable props
 - `citybuild.js`: draws the city. `kit.js` loads and places the Blender parts, with lighter copies far away
 - `life.js`: sprints, races, cameras, zones, jumps, police, combos. `citylife.js` draws their gates, arrows and police cars
+- `story.js`: crews, reputation, jobs, drift battles, the car meet and the daily challenge
+- `view.js`: skips everything the camera cannot see. The Graphics option has Automatic, Low, Medium and High
 - `shop.js`: money, prices, upgrades and saving
 - `sound.js`: the engine is the project owner's own V8 recording (`sounds/engine_*.wav`, cut for the Dustline Rally project), played in five bands that follow the revs. Tyres and music are synthesised
 - Car figures are in `CARS` in `game.js`
@@ -57,6 +66,7 @@ The Controls menu (title screen and pause) changes how it drives:
 `models/` holds each car as `.blend` (anime materials and ink outlines, for EEVEE, saved in Blender 5.1) and `.glb` (plain materials, for game engines). `mame` is Mameta.
 
 - Turn `Steer_FL` / `Steer_FR` to steer, and rotate any `Wheel_*` on its axle to spin it. Calipers stay still.
-- About 47,000 to 49,000 triangles per car. The car faces -Y in Blender.
+- About 47,000 to 49,000 triangles per car for the first three, before extra parts. The car faces -Y in Blender.
+- Each car also has spoilers (`Spoiler_0` to `Spoiler_4`), body kits (`Kit_1` to `Kit_3`), a plate and neon tubes. The four boss cars are described in `specs/`.
 - `build_cars.py` generates the models, `toon.py` adds the anime look, `render.py` makes the pictures.
 - `build_city.py` generates the free roam kit: `city.glb`, `city.blend` and `city.palette.json`. It has shops, street furniture, vehicles, people, rooftop units and harbour parts.

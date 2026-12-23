@@ -23,7 +23,7 @@ export const G = {
   uRim: { value: new THREE.Color('#ffffff') }, uRimAmt: { value: 0 },
   uShadowMap: { value: null }, uShadowM: { value: new THREE.Matrix4() }, uPass: { value: 0 },
   uMirror: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 },
-  uMirrorOn: { value: 1 }, uGlow: { value: 1 }, uRain: { value: 0 }, uWet: { value: .85 }, // lamps and signs dim at sunrise; rain wets the road
+  uMirrorOn: { value: 1 }, uGlow: { value: 1 }, uRain: { value: 0 }, uWet: { value: .85 }, uNeonP: { value: new THREE.Vector3() }, uNeonD: { value: new THREE.Vector2(1, 0) }, uNeonC: { value: new THREE.Color(0, 0, 0) }, // lamps and signs dim at sunrise; rain wets the road
 };
 
 const VERT = `
@@ -50,7 +50,7 @@ const FRAG = NOISE + `
 in vec3 vW,vN,vO,vON,vIC; in vec2 vUv; in float vD;
 layout(location=0) out vec4 oC; layout(location=1) out vec4 oN;
 uniform vec3 uSun,uLit,uShade,uFog,uSkyRef,uGroundRef,uRim,uColor; uniform vec2 uFogD,uRes; uniform float uRimAmt,uId,uEmit,uAlphaCut,uTime,uInk,uSoft,uFogK;
-uniform float uGlow,uRain,uWet,uMirrorOn; uniform vec3 uPA,uPB,uNA,uNB;
+uniform float uGlow,uRain,uWet,uMirrorOn; uniform vec3 uPA,uPB,uNA,uNB,uNeonP,uNeonC; uniform vec2 uNeonD; uniform float uDmg; uniform vec4 uTint;
 uniform sampler2D uShadowMap,uMap,uMask,uMirror; uniform mat4 uShadowM; uniform int uPass; uniform vec4 uArch; // front x, rear x, y, r
 float shadow(vec3 w,vec3 n){ vec4 s=uShadowM*vec4(w+n*.03,1.); vec3 c=s.xyz*.5+.5;
  if(c.x<0.||c.y<0.||c.x>1.||c.y>1.||c.z>1.) return 1.; float a=0.;
@@ -78,6 +78,9 @@ void main(){
  #ifdef LIVERY
   // paint shop: swap the two livery colours, keep the artwork
   { float a=1.-smoothstep(.05,.115,distance(base.rgb,uPA)),b=1.-smoothstep(.05,.115,distance(base.rgb,uPB)); base.rgb=clamp(base.rgb+(uNA-uPA)*a+(uNB-uPB)*b*(1.-a),0.,1.); }
+  // dents and scratches, worse as the damage goes up
+  if(uDmg>.01){ float pt=smoothstep(.86-uDmg*.5,.92-uDmg*.42,vn(vO.xy*2.3+vO.z*1.7)); vec3 dv=vO*vec3(5.,6.,5.); N=normalize(N+(vec3(vn(dv.xy+dv.z),vn(dv.yz+7.),vn(dv.zx+3.))-.5)*1.5*uDmg*pt);
+   float ln=smoothstep(.70,.78,vn(vec2(dot(vO.xz,vec2(.7,1.))*2.2,vO.y*46.+dot(vO.xz,vec2(3.,2.)))))*smoothstep(.62-uDmg*.45,.72-uDmg*.45,vn(vO.xz*3.1+vO.y*2.)); base.rgb=mix(base.rgb,vec3(.62,.6,.68),ln*.85); base.rgb*=1.-pt*.3*uDmg; }
   vec3 gw=texture(uMask,vUv).rgb; emit=min(1.,max(gw.r,max(gw.g,gw.b))*uEmit); mask=vec3(0,0,1.-smoothstep(.08,.2,dot(base.rgb,vec3(.4))));
  #endif
  if(uPass==1){ oC=vec4(gl_FragCoord.z,0,0,1); oN=vec4(0); return; }
@@ -130,11 +133,17 @@ void main(){
   c=base.rgb;
  #endif
  emit*=uGlow; c=mix(c,base.rgb,clamp(emit,0.,1.));
+ // underglow: light from a car's neon tubes on the ground round it
+ if(uNeonC.r+uNeonC.g+uNeonC.b>.01&&abs(vW.y-uNeonP.y)<.3){ vec2 e=vW.xz-uNeonP.xz; e=vec2(e.x*uNeonD.x-e.y*uNeonD.y,e.x*uNeonD.y+e.y*uNeonD.x); c+=uNeonC*.85*smoothstep(1.25,.0,length(max(abs(e)-vec2(1.75,.6),0.)))*step(.5,abs(N.y)); }
  float fg=clamp((vD-uFogD.x)/(uFogD.y-uFogD.x),0.,1.)*uFogK; fg=1.-pow(1.-fg,1.6); c=mix(c,uFog,fg);
+ #ifdef BEAM
+  oC=vec4(uColor*uEmit*(1.-fg),1.); oN=vec4(0,0,0,1); return; // light in the air: added on top
+ #endif
  #ifdef GLASS
   // drawn with (ONE, SRC_ALPHA) blending so the normal/id buffer underneath survives
   float gr=.22+.5*pow(1.-max(dot(N,V),0.),3.)+.3*step(.55,fract((vO.z*.9+vO.y*1.6)*1.3))*step(.0,R.y); gr=min(gr,.8);
-  oC=vec4(mix(vec3(.03,.04,.10),uSkyRef*.75,smoothstep(.1,.9,R.y))*max(gr,.35),1.-max(gr,.35)); oN=vec4(0,0,0,1); return;
+  float op=mix(max(gr,.35),.62+.36*max(gr,.35),uTint.a); vec3 gt=mix(vec3(.03,.04,.10),uSkyRef*.75,smoothstep(.1,.9,R.y)); gt=mix(gt,uTint.rgb*(.45+.7*smoothstep(.1,.9,R.y)),uTint.a*.8);
+  oC=vec4(gt*op,1.-op); oN=vec4(0,0,0,1); return;
  #endif
  oC=vec4(c,emit*(1.-fg)); 
  #ifdef FOLIAGE
@@ -152,8 +161,8 @@ export function mat(color = '#fff', o = {}) {
     glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, side: o.side ?? THREE.DoubleSide, defines: d,
     uniforms: { ...G, uColor: { value: new THREE.Color().setStyle(color, THREE.LinearSRGBColorSpace) }, uId: { value: o.id ?? nid++ }, uEmit: { value: o.emit || 0 },
       uMap: { value: o.map || white }, uMask: { value: o.mask || white }, uAlphaCut: { value: o.cut ?? .5 }, uInk: { value: o.ink ?? 1 },
-      uSoft: { value: o.soft ?? .03 }, uFogK: { value: o.fogK ?? 1 }, uArch: { value: o.arch || new THREE.Vector4() }, ...(d.LIVERY ? Object.fromEntries(['uPA', 'uPB', 'uNA', 'uNB'].map(k => [k, { value: new THREE.Color(9, 9, 9) }])) : {}) } });
-  if (d.GLASS) Object.assign(m, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+      uSoft: { value: o.soft ?? .03 }, uFogK: { value: o.fogK ?? 1 }, uArch: { value: o.arch || new THREE.Vector4() }, ...(d.LIVERY ? Object.fromEntries(['uPA', 'uPB', 'uNA', 'uNB'].map(k => [k, { value: new THREE.Color(9, 9, 9) }])) : {}), uDmg: { value: 0 }, uTint: { value: new THREE.Vector4(0, 0, 0, 0) } } });
+  if (d.GLASS || d.BEAM) Object.assign(m, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
   m.userData.noShadow = o.noShadow; m.userData.noMirror = o.noMirror; return m;
 }
 export function css(c) { return new THREE.Color().setStyle(c, THREE.LinearSRGBColorSpace); }
@@ -230,7 +239,7 @@ void main(){ vec3 B=vec3(34.,20.,34.); vec3 f=seed*B; f.y-=uTime*(24.+seed.x*6.)
   m.frustumCulled = false; m.renderOrder = 6; m.material.userData = { noShadow: 1, noMirror: 1 }; return m;
 }
 const POST = NOISE + `
-in vec2 vUv; out vec4 o; uniform sampler2D tC,tN,tD; uniform vec2 uRes; uniform float uNear,uFar,uLine,uBloom,uVig,uBlur; uniform vec3 uInkC,uGrade; uniform vec2 uFocus; uniform vec2 uFogD;
+in vec2 vUv; out vec4 o; uniform sampler2D tC,tN,tD; uniform vec2 uRes; uniform float uNear,uFar,uLine,uBloom,uVig,uBlur; uniform vec3 uInkC,uGrade; uniform float uSat; uniform vec2 uFocus; uniform vec2 uFogD;
 float dz(vec2 u){float z=texture(tD,u).r*2.-1.;return 2.*uNear*uFar/(uFar+uNear-z*(uFar-uNear));}
 void main(){ vec2 px=uLine/uRes; vec3 c=texture(tC,vUv).rgb;
  vec2 dir=vUv-uFocus; float fm=smoothstep(.22,.85,length(dir*vec2(1.5,1.)))*uBlur;
@@ -248,7 +257,7 @@ void main(){ vec2 px=uLine/uRes; vec3 c=texture(tC,vUv).rgb;
  if(fm>.001) c=mix(c,blurc,clamp(fm*2.,0.,1.));
  vec3 bl=vec3(0); for(int L=2;L<8;L++){ vec2 s=exp2(float(L))/uRes; vec3 q=vec3(0); for(int i=0;i<9;i+=BLOOMSTEP){vec2 k=vec2(i%3-1,i/3-1)*.8; vec4 t=textureLod(tC,vUv+k*s,float(L)); q+=t.rgb*t.a;} bl+=q/float(8/BLOOMSTEP+1); }
  c+=bl*uBloom*(1.-c*.6);
- c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.1); c*=uGrade;
+ c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,uSat); c*=uGrade;
  vec2 v=vUv-.5; c*=1.-dot(v,v)*uVig; o=vec4(c,1.); }`;
 
 export class Renderer {
@@ -264,7 +273,7 @@ export class Renderer {
     this.lc = new THREE.OrthographicCamera(-20, 20, 20, -20, 1, 200);
     this.post = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: 'out vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0,1);}', fragmentShader: POST, depthTest: false, defines: o.game ? { BLURN: 9, BLOOMSTEP: 2 } : { BLURN: 24, BLOOMSTEP: 1 },
       uniforms: { tC: { value: this.rt.textures[0] }, tN: { value: this.rt.textures[1] }, tD: { value: this.rt.depthTexture }, uRes: G.uRes, uNear: { value: 1 }, uFar: { value: 1 }, uFogD: G.uFogD,
-        uLine: { value: 1.25 * dpr }, uBloom: { value: .12 }, uVig: { value: .35 }, uBlur: { value: 0 }, uInkC: { value: css('#1b1640') }, uGrade: { value: new THREE.Vector3(1, 1, 1) }, uFocus: { value: new THREE.Vector2(.5, .5) } } });
+        uLine: { value: 1.25 * dpr }, uBloom: { value: .12 }, uVig: { value: .35 }, uBlur: { value: 0 }, uInkC: { value: css('#1b1640') }, uGrade: { value: new THREE.Vector3(1, 1, 1) }, uSat: { value: 1.1 }, uFocus: { value: new THREE.Vector2(.5, .5) } } });
     this.ps = new THREE.Scene(); const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.post); q.frustumCulled = false; this.ps.add(q); this.pc = new THREE.Camera();
   }
   // Internal resolution, for adaptive quality. The canvas keeps its CSS size.
