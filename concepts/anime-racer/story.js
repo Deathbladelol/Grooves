@@ -20,7 +20,8 @@ export function makeStory(C, L, host, tools) {
   const crews = CREWS.map((c, i) => ({ ...c, i, steps: steps[i], at: C.hqs[i] })), T = L.story = { crews, job: null, task: null, stands: C.stands, battle: { name: 'Hill drift battle', kind: 'battle', path: P(slice(hiD, .42, 1)), vmax: 41, target: 8500, x: -118, z: -326, level: 2 }, shown: '', busy: false, meetPaid: 0, rate: null };
   const done = c => Math.min(3, sh.s.crew[c.id] || 0); T.done = done;
   // whose streets are these?
-  T.turf = (x, z) => crews[z < -262 ? 2 : z > 168 ? 1 : x > 122 && z < 60 ? 3 : 0]; T.mine = (x, z) => done(T.turf(x, z)) >= 3;
+  const LANDS = { coast: { id: 'coast', turf: 'The coast', wild: 'Sand, a pier and the lighthouse road.' }, farms: { id: 'farms', turf: 'The countryside', wild: 'Farms, villages and dirt roads.' }, woods: { id: 'woods', turf: 'The woods', wild: 'Camps, a shrine and the rally stage.' } };
+  T.turf = (x, z) => x < -500 ? LANDS[z > 285 ? 'coast' : z < -112 ? 'woods' : 'farms'] : crews[z < -262 ? 2 : z > 168 ? 1 : x > 122 && z < 60 ? 3 : 0]; T.mine = (x, z) => x > -500 && done(T.turf(x, z)) >= 3;
   // ---- reputation
   const UNLOCK = l => { const c = crews.find(c => c.level === l); return [c && `${c.name} will race you`, l === 2 && 'taxi fares and hill drift battles', { 2: 'ducktail and street lip', 4: 'street wing', 5: 'track aero', 7: 'track wing', 8: 'wide body' }[l]].filter(Boolean).join(', '); };
   T.xp = n => { const up = sh.gain(n); if (up) { const l = sh.level, u = UNLOCK(l); host.toast?.(`Level ${l}`, u ? `Unlocked: ${u}` : 'Your name is getting around'); host.ping(1320, .5); L.drama?.level(); } return up; }; T.unlock = UNLOCK;
