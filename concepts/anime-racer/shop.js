@@ -12,9 +12,9 @@ export const UPGRADES = { engine: ['Engine', 'More top speed and pull', [600, 14
 export const STARTERS = ['hayate', 'yurei', 'mame'], PRIZES = { kitsune: 'neon', tora: 'dock', tsubame: 'heron', raijin: 'loop' };
 export const xpFor = l => 150 * (l - 1) + 50 * (l - 1) ** 2, levelOf = xp => { let l = 1; while (l < 30 && xp >= xpFor(l + 1)) l++; return l; };
 export const plate = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9 \-]/g, '').slice(0, 7);
-const fresh = () => ({ cash: 300, own: {}, cars: {}, medals: {}, wins: 0, escapes: 0, crew: {}, daily: {}, jobs: 0, plate: '' });
+const fresh = () => ({ cash: 300, own: {}, cars: {}, medals: {}, wins: 0, escapes: 0, crew: {}, daily: {}, jobs: 0, plate: '', riv: {}, met: {}, intro: 0 });
 export class Shop {
-  constructor(store) { this.store = store; let s = {}; try { s = JSON.parse(store.get('garage') || '{}') || {}; } catch { } const f = fresh(), num = v => Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0, obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {}; this.s = { ...f, cash: s.cash === undefined ? f.cash : num(s.cash), own: obj(s.own), cars: obj(s.cars), medals: obj(s.medals), wins: num(s.wins), escapes: num(s.escapes), crew: obj(s.crew), daily: obj(s.daily), jobs: num(s.jobs), plate: plate(s.plate) };
+  constructor(store) { this.store = store; let s = {}; try { s = JSON.parse(store.get('garage') || '{}') || {}; } catch { } const f = fresh(), num = v => Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0, obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {}; this.s = { ...f, cash: s.cash === undefined ? f.cash : num(s.cash), own: obj(s.own), cars: obj(s.cars), medals: obj(s.medals), wins: num(s.wins), escapes: num(s.escapes), crew: obj(s.crew), daily: obj(s.daily), jobs: num(s.jobs), plate: plate(s.plate), riv: obj(s.riv), met: obj(s.met), intro: s.intro === undefined ? 0 : Math.min(9, num(s.intro)) };
     for (const k in this.s.crew) this.s.crew[k] = Math.min(3, num(this.s.crew[k])); // players from before reputation existed keep credit for what they had already done
     this.s.xp = s.xp === undefined ? Object.values(this.s.medals).reduce((a, m) => a + (num(m?.m) * 40), 0) + this.s.wins * 60 + this.s.escapes * 40 : num(s.xp); }
   save() { this.store.set('garage', JSON.stringify(this.s)); }
