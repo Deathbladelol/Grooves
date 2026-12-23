@@ -36,6 +36,7 @@ export class Sound {
       set(this.rf.frequency, Math.min(15000, 1500 + 14000 * s.thr + real * .2)); set(this.rg.gain, s.live ? (.55 + .45 * s.thr) * 1.5 * sat(1 - ((this.bootEnd || 0) - t)) : 0); }
     set(this.skid.gain, s.live ? s.skid * .22 : 0); set(this.wind.gain, s.live ? s.v * .10 : 0); set(this.boost.gain, s.live && s.boost ? .22 : 0); }
   ping(f, len = .25, v = .5) { if (this.c) this.note(f, this.c.currentTime, len, 'square', v, 4000); }
+  siren(v) { if (!this.c) return; if (!this.sir) { if (!v) return; const c = this.c, o = c.createOscillator(), m = c.createOscillator(), k = c.createGain(), b = c.createBiquadFilter(), g = this.sir = c.createGain(); o.type = 'square'; o.frequency.value = 760; m.type = 'triangle'; m.frequency.value = .55; k.gain.value = 190; b.type = 'lowpass'; b.frequency.value = 1500; g.gain.value = 0; m.connect(k); k.connect(o.frequency); o.connect(b); b.connect(g); g.connect(this.master); o.start(); m.start(); } this.sir.gain.setTargetAtTime(v * .07, this.c.currentTime, .12); }
   thud(v) { if (this.c) this.hit(this.c.currentTime, .25, Math.min(1, v), 200); }
   setMusic(on) { this.music = on; if (this.mg) this.mg.gain.setTargetAtTime(on ? .2 : 0, this.c.currentTime, .05); }
   mute(m) { this.on = !m; if (this.master) this.master.gain.setTargetAtTime(m ? 0 : .5, this.c.currentTime, .03); }

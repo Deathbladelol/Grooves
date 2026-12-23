@@ -23,12 +23,23 @@ export const G = {
   uRim: { value: new THREE.Color('#ffffff') }, uRimAmt: { value: 0 },
   uShadowMap: { value: null }, uShadowM: { value: new THREE.Matrix4() }, uPass: { value: 0 },
   uMirror: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 },
+  uGlow: { value: 1 }, uRain: { value: 0 }, uWet: { value: .85 }, // lamps and signs dim at sunrise; rain wets the road
 };
 
 const VERT = `
-out vec3 vW,vN,vO,vON; out vec2 vUv; out float vD;
-void main(){ vO=position; vON=normal; vUv=uv;
+out vec3 vW,vN,vO,vON,vIC; out vec2 vUv; out float vD; uniform float uTime;
+void main(){ vO=position; vON=normal; vUv=uv; vIC=vec3(1);
  vec4 p=vec4(position,1.); vec3 n=normal;
+ #ifdef USE_INSTANCING_COLOR
+  vIC=instanceColor;
+ #endif
+ #if defined(WALK)&&defined(USE_INSTANCING)
+  // legs and arms swing from hip and shoulder; the phase differs per person
+  float ph=sin(uTime*7.5+float(gl_InstanceID)*1.7),sd=sign(p.z);
+  if(p.y<.84&&abs(p.z)<.2){ float a=ph*sd*.55,l=.84-p.y; p.x+=sin(a)*l; p.y+=(1.-cos(a))*l; }
+  else if(abs(p.z)>.225&&p.y<1.4&&p.y>.7){ float a=-ph*sd*.5; p.x+=sin(a)*(1.36-p.y); }
+  p.y+=abs(ph)*.03;
+ #endif
  #ifdef USE_INSTANCING
   p=instanceMatrix*p; n=mat3(instanceMatrix)*n;
  #endif
@@ -36,9 +47,10 @@ void main(){ vO=position; vON=normal; vUv=uv;
  vec4 v=viewMatrix*w; vD=-v.z; gl_Position=projectionMatrix*v; }`;
 
 const FRAG = NOISE + `
-in vec3 vW,vN,vO,vON; in vec2 vUv; in float vD;
+in vec3 vW,vN,vO,vON,vIC; in vec2 vUv; in float vD;
 layout(location=0) out vec4 oC; layout(location=1) out vec4 oN;
 uniform vec3 uSun,uLit,uShade,uFog,uSkyRef,uGroundRef,uRim,uColor; uniform vec2 uFogD,uRes; uniform float uRimAmt,uId,uEmit,uAlphaCut,uTime,uInk,uSoft,uFogK;
+uniform float uGlow,uRain,uWet; uniform vec3 uPA,uPB,uNA,uNB;
 uniform sampler2D uShadowMap,uMap,uMask,uMirror; uniform mat4 uShadowM; uniform int uPass; uniform vec4 uArch; // front x, rear x, y, r
 float shadow(vec3 w,vec3 n){ vec4 s=uShadowM*vec4(w+n*.03,1.); vec3 c=s.xyz*.5+.5;
  if(c.x<0.||c.y<0.||c.x>1.||c.y>1.||c.z>1.) return 1.; float a=0.;
@@ -60,7 +72,12 @@ void main(){
   q/=SZ; q.y=1.-q.y; base=vec4(texture(uMap,q).rgb,1.); mask=texture(uMask,q).rgb; emit=mask.r;
   if(!gl_FrontFacing){ base.rgb=vec3(.03,.03,.05); mask=vec3(0,0,1); emit=0.; }
  #endif
+ #ifdef PROP
+  vec3 pk=texture(uMask,vUv).rgb; emit=pk.r; mask=vec3(0,0,1.-pk.g*.7); if(pk.b>.5) base.rgb*=vIC;
+ #endif
  #ifdef LIVERY
+  // paint shop: swap the two livery colours, keep the artwork
+  { float a=1.-smoothstep(.05,.115,distance(base.rgb,uPA)),b=1.-smoothstep(.05,.115,distance(base.rgb,uPB)); base.rgb=clamp(base.rgb+(uNA-uPA)*a+(uNB-uPB)*b*(1.-a),0.,1.); }
   vec3 gw=texture(uMask,vUv).rgb; emit=min(1.,max(gw.r,max(gw.g,gw.b))*uEmit); mask=vec3(0,0,1.-smoothstep(.08,.2,dot(base.rgb,vec3(.4))));
  #endif
  if(uPass==1){ oC=vec4(gl_FragCoord.z,0,0,1); oN=vec4(0); return; }
@@ -79,7 +96,7 @@ void main(){
   c=mix(c,base.rgb*uShade*.8,1.-smoothstep(-.55,-.45,nl));
  #endif
  vec3 R=reflect(-V,N);
- #if defined(CAR)||defined(GLOSS)||defined(LIVERY)
+ #if defined(CAR)||defined(GLOSS)||defined(LIVERY)||defined(PROP)
   float gl=1.-mask.b; float wob=(vn(R.xz*5.+vO.xz*1.2)-.5)*.16;
   float sky=smoothstep(.0,.05,R.y-.2+wob);
   vec3 refl=mix(uGroundRef,uSkyRef,sky);
@@ -97,7 +114,8 @@ void main(){
   vec2 sc=gl_FragCoord.xy/uRes; float wv=fbm(vW.xz*vec2(1.4,1.4));
   vec2 dd=vec2((vn(vW.xz*7.)-.5)*.012,(vn(vW.xz*3.)-.5)*.03);
   vec3 m=vec3(0); for(int i=0;i<9;i++) m+=texture(uMirror,sc+dd+vec2(0,(float(i)-4.)*.007)).rgb; m/=9.;
-  float f=.28+.6*pow(1.-max(V.y,0.),4.); c=mix(c,m,clamp(f*smoothstep(.3,.62,wv)+.16,0.,.85));
+  float f=.28+.6*pow(1.-max(V.y,0.),4.); c=mix(c,m,clamp(f*smoothstep(.3-uRain*.3,.62-uRain*.3,wv)+.16,0.,uWet));
+  if(uRain>.01){ vec2 rc=floor(vW.xz*1.6),rf=fract(vW.xz*1.6)-.5; float rh=h21(rc),rt=fract(uTime*1.4+rh*7.); float rr=length(rf-(h22(rc+floor(uTime*1.4+rh*7.))-.5)*.5); c+=uRain*.35*smoothstep(.035,.0,abs(rr-rt*.32))*(1.-rt)*smoothstep(45.,8.,vD); }
  #endif
  #ifdef SEA
   float ds=length(vW.xz-cameraPosition.xz); vec2 sp2=vW.xz; float w1=fbm(sp2*.035),w2=vn(sp2*vec2(.35,.35)+w1*6.);
@@ -105,13 +123,13 @@ void main(){
   vec2 sdv=normalize(uSun.xz),vdv=normalize(vW.xz-cameraPosition.xz); float pathk=smoothstep(.55,1.,dot(sdv,vdv));
   float gt=step(.86-.2*pathk,vn(sp2*.9+w1*9.)*.6+vn(sp2*.23)*.4); c=mix(c,vec3(1),gt*(.5+.5*pathk)); emit=gt*.5*pathk;
  #endif
- #if !defined(FLAT)&&!defined(NORIM)
+ #if !defined(FLAT)&&!defined(NORIM)&&!defined(WET)
  float rim=smoothstep(.62,.68,1.-max(dot(N,V),0.))*step(.0,dot(N,uSun)+.55); c+=uRim*rim*uRimAmt*(1.-emit);
  #endif
  #ifdef FLAT
   c=base.rgb;
  #endif
- c=mix(c,base.rgb,clamp(emit,0.,1.));
+ emit*=uGlow; c=mix(c,base.rgb,clamp(emit,0.,1.));
  float fg=clamp((vD-uFogD.x)/(uFogD.y-uFogD.x),0.,1.)*uFogK; fg=1.-pow(1.-fg,1.6); c=mix(c,uFog,fg);
  #ifdef GLASS
   // drawn with (ONE, SRC_ALPHA) blending so the normal/id buffer underneath survives
@@ -134,9 +152,9 @@ export function mat(color = '#fff', o = {}) {
     glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, side: o.side ?? THREE.DoubleSide, defines: d,
     uniforms: { ...G, uColor: { value: new THREE.Color().setStyle(color, THREE.LinearSRGBColorSpace) }, uId: { value: o.id ?? nid++ }, uEmit: { value: o.emit || 0 },
       uMap: { value: o.map || white }, uMask: { value: o.mask || white }, uAlphaCut: { value: o.cut ?? .5 }, uInk: { value: o.ink ?? 1 },
-      uSoft: { value: o.soft ?? .03 }, uFogK: { value: o.fogK ?? 1 }, uArch: { value: o.arch || new THREE.Vector4() } } });
+      uSoft: { value: o.soft ?? .03 }, uFogK: { value: o.fogK ?? 1 }, uArch: { value: o.arch || new THREE.Vector4() }, ...(d.LIVERY ? Object.fromEntries(['uPA', 'uPB', 'uNA', 'uNB'].map(k => [k, { value: new THREE.Color(9, 9, 9) }])) : {}) } });
   if (d.GLASS) Object.assign(m, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
-  m.userData.noShadow = o.noShadow; return m;
+  m.userData.noShadow = o.noShadow; m.userData.noMirror = o.noMirror; return m;
 }
 export function css(c) { return new THREE.Color().setStyle(c, THREE.LinearSRGBColorSpace); }
 export function canvasTex(w, h, draw, o = {}) {
@@ -156,10 +174,11 @@ void main(){ if(uPass==1) discard; vec3 d=normalize(vP); float el=asin(clamp(d.y
  c+=uDisc*.35*exp(-sd*5.)*step(.001,uDiscR); 
  if(uDiscR>0.){float k=1.-smoothstep(uDiscR,uDiscR+.002,sd); float cr=smoothstep(.45,.6,fbm(d.yz*22.+3.))*.10; c=mix(c,uDisc-cr,k); em=k*.55;}
  if(uStars>0.){ vec2 g=vec2(az,el)*70.; vec2 i=floor(g),f=fract(g)-.5; float r=h21(i); vec2 o=(h22(i+3.)-.5)*.7; float s=smoothstep(.09*r,.0,length(f-o))*step(.72,r); c+=s*uStars*smoothstep(.03,.4,el);}
+ float seam=smoothstep(3.14,2.65,abs(az)); // clouds thin out where the angle wraps round
  // wispy cirrus
- float ci=fbm(vec2(az*3.+el*4.,el*22.)+uSeed); c=mix(c,mix(uCL,c,.35),smoothstep(.55,.8,ci)*uCloud.z*smoothstep(.12,.4,el));
+ float ci=fbm(vec2(az*3.+el*4.,el*22.)+uSeed); c=mix(c,mix(uCL,c,.35),smoothstep(.55,.8,ci)*uCloud.z*seam*smoothstep(.12,.4,el));
  for(int L=0;L<2;L++){ float s=L==0?1.7:1.; float hh=(L==0?.42:1.)*uCloud.x; vec2 p=vec2(az+float(L)*2.7,el-uCloud.w);
-  float D=dens(p,s,hh); float a=smoothstep(.0,.035,D)*uCloud.y; if(a>.001){
+  float D=dens(p,s,hh); D-=(1.-seam)*3.; float a=smoothstep(.0,.035,D)*uCloud.y; if(a>.001){
    vec2 l=normalize(uCLight); float l1=D-dens(p+l*.022/s,s,hh); float l2=D-dens(p+l*.075/s,s,hh);
    float t=l1*1.0+l2*.75+.1; vec3 cc=mix(uCD,uCM,smoothstep(-.12,.02,t)); cc=mix(cc,uCL,smoothstep(.12,.26,t));
    cc=mix(cc,mix(uLow,uCM,.35),(1.-smoothstep(-.02,.16+.1*fbm(p*9.),p.y))*.85); if(L==0) cc=mix(cc,uMid,.35);
@@ -176,6 +195,16 @@ export function sky(o) {
   m.renderOrder = -10; m.frustumCulled = false; return m;
 }
 
+// Falling rain: streaks in a box that travels with the camera. Blended like glass, so the ink buffer underneath survives.
+export function rain(n = 2600) {
+  const g = new THREE.InstancedBufferGeometry(), a = new Float32Array(n * 3); for (let i = 0; i < a.length; i++) a[i] = Math.random(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('seed', new THREE.InstancedBufferAttribute(a, 3)); g.instanceCount = n;
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { uTime: G.uTime, uRain: G.uRain, uVel: { value: new THREE.Vector3() } },
+    vertexShader: `in vec3 seed; uniform float uTime,uRain; uniform vec3 uVel; out float vA;
+void main(){ vec3 B=vec3(34.,20.,34.); vec3 f=seed*B; f.y-=uTime*(24.+seed.x*6.); vec3 p=mod(f-cameraPosition,B)-B*.5+cameraPosition; vec3 d=normalize(vec3(-1.5,24.,0.)+uVel); vec3 v=normalize(p-cameraPosition); vec3 s=normalize(cross(d,v));
+ float l=distance(p,cameraPosition); vA=uRain*step(seed.z,uRain)*smoothstep(1.,4.,l)*(1.-smoothstep(12.,17.,l)); gl_Position=projectionMatrix*viewMatrix*vec4(p+s*position.x*.011+d*position.y*(.7+length(uVel)*.012),1.); }`,
+    fragmentShader: `in float vA; layout(location=0) out vec4 oC; layout(location=1) out vec4 oN; void main(){ if(vA<.01) discard; float a=vA*.42; oC=vec4(vec3(.86,.84,1.)*a,1.-a); oN=vec4(0,0,0,1); }` }));
+  m.frustumCulled = false; m.renderOrder = 6; m.material.userData = { noShadow: 1, noMirror: 1 }; return m;
+}
 const POST = NOISE + `
 in vec2 vUv; out vec4 o; uniform sampler2D tC,tN,tD; uniform vec2 uRes; uniform float uNear,uFar,uLine,uBloom,uVig,uBlur; uniform vec3 uInkC,uGrade; uniform vec2 uFocus; uniform vec2 uFogD;
 float dz(vec2 u){float z=texture(tD,u).r*2.-1.;return 2.*uNear*uFar/(uFar+uNear-z*(uFar-uNear));}
@@ -222,11 +251,11 @@ export class Renderer {
     const { r, lc } = this, R = o.shadowR || 16, f = o.focus || new THREE.Vector3();
     lc.left = lc.bottom = -R; lc.right = lc.top = R; lc.position.copy(f).addScaledVector(G.uSun.value, 100); lc.lookAt(f); lc.updateProjectionMatrix(); lc.updateMatrixWorld();
     G.uShadowM.value.multiplyMatrices(lc.projectionMatrix, lc.matrixWorldInverse);
-    const hidden = []; scene.traverse(m => { if (m.isMesh && m.material.userData.noShadow && m.visible) { hidden.push(m); m.visible = false; } });
+    const hidden = []; scene.traverseVisible(m => { if (m.isMesh && (m.material.userData.noShadow || m.userData.noShadow)) { hidden.push(m); m.visible = false; } });
     G.uMirror.value = white; G.uShadowMap.value = far; G.uPass.value = 1; r.setRenderTarget(this.sm); r.setClearColor(0xffffff, 1); r.clear(); r.render(scene, lc);
     hidden.forEach(m => m.visible = true); r.setClearColor(0, 0); G.uPass.value = 0; G.uShadowMap.value = this.sm.textures[0];
-    if (o.wet) { o.wet.visible = false; scene.scale.y = -1; scene.updateMatrixWorld(true); G.uRes.value.set(this.W >> 1, this.H >> 1); r.setRenderTarget(this.mirror); r.clear(); r.render(scene, cam);
-      scene.scale.y = 1; scene.updateMatrixWorld(true); o.wet.visible = true; G.uMirror.value = this.mirror.textures[0]; G.uRes.value.set(this.W, this.H); }
+    if (o.wet) { const small = []; scene.traverseVisible(m => { if (m.isMesh && (m.material.userData.noMirror || m.userData.noMirror)) small.push(m); }); small.forEach(m => m.visible = false); o.wet.visible = false; scene.scale.y = -1; scene.updateMatrixWorld(true); G.uRes.value.set(this.W >> 1, this.H >> 1); r.setRenderTarget(this.mirror); r.clear(); r.render(scene, cam);
+      scene.scale.y = 1; scene.updateMatrixWorld(true); o.wet.visible = true; small.forEach(m => m.visible = true); G.uMirror.value = this.mirror.textures[0]; G.uRes.value.set(this.W, this.H); }
     G.uRes.value.set(this.W, this.H); r.setRenderTarget(this.rt); r.clear(); r.render(scene, cam);
     const u = this.post.uniforms; u.uNear.value = cam.near; u.uFar.value = cam.far; for (const k in (o.post || {})) u[k].value = o.post[k];
     r.setRenderTarget(null); r.render(this.ps, this.pc);
