@@ -61,6 +61,10 @@ The Controls menu (title screen and pause) changes how it drives:
 - `sound.js`: the engine is the project owner's own V8 recording (`sounds/engine_*.wav`, cut for the Dustline Rally project), played in five bands that follow the revs. Tyres and music are synthesised
 - Car figures are in `CARS` in `game.js`
 
+### Trailer
+
+`trailer/shots.js` is the shot list, filmed inside the game, and `trailer/score.js` is its soundtrack: the game's synth and the V8 recording following each car's revs.
+
 ## Blender models
 
 `models/` holds each car as `.blend` (anime materials and ink outlines, for EEVEE, saved in Blender 5.1) and `.glb` (plain materials, for game engines). `mame` is Mameta.
