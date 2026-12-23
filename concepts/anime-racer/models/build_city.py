@@ -8,7 +8,7 @@ PAL = dict(W='#f4f0fa', C='#ffe9cf', L='#8d86c4', M='#5c5594', D='#3a3568', K='#
   BR='#6b4038', WD='#c98a55', SK='#ffd9bd', S2='#b97a58', HR='#33204a', GL='#1a2346', CH='#c3c7dc', TY='#191727', LF='#3f9c70', SA='#ff9fd0', ST='#a59fce', RU='#b0563c', TI='#ffffff', TJ='#b4b0c8',
   eW='#ffdf9a', eC='#7fefff', eR='#ff2440', eY='#ffd23c', eP='#ff4fb0', eB='#3f7bff', eG='#2fffa0', eS='#ffc982')
 NAMES = list(PAL); EMIT = {'eW': .78, 'eS': .62, 'eC': .9, 'eR': 1, 'eY': 1, 'eP': 1, 'eB': 1, 'eG': 1}; GLOSS = {'GL', 'CH', 'TI', 'W'}; TINT = {'TI', 'TJ'}
-OUT = []; LOD = dict(shop_=1.3, balcony=1.02, v_=.62, winbox=.5, roof_=1.1, treebox=1.3, bikes=.6, vend=.8, p_=.24)
+OUT = []; LOD = dict(shop_=1.3, balcony=1.02, v_=.62, winbox=.5, roof_=1.1, treebox=1.3, bikes=.6, vend=.8, p_=.24, stand=1.0, jet=1.2, hangar=2.2, teahouse=1.3, sub_station=1.2)
 class Part:
     def __init__(s, name): s.name = name; s.bm = bmesh.new(); s.m = Matrix(); s.sz = s.bm.faces.layers.float.new('size')
     def _add(s, verts, col, smooth=False):
@@ -488,6 +488,7 @@ def show(p, col2, wing):
     if wing == 3: p.box(-2.0, 0, 1.25, .3, 1.5, .05, col2, .01).box(-1.95, 0, .9, .1, 1.2, .36, 'K')
 sedan('v_show1', 'TI', lambda p: show(p, 'R', 1)); sedan('v_show2', 'TI', lambda p: show(p, 'B', 2)); sedan('v_show3', 'TI', lambda p: show(p, 'Y', 3))
 
+exec(compile(open(HERE + '/city_more.py').read(), 'city_more.py', 'exec'))
 json.dump({'names': NAMES, 'colors': [PAL[k] for k in NAMES], 'emit': [EMIT.get(k, 0) for k in NAMES], 'gloss': [int(k in GLOSS) for k in NAMES], 'tint': [int(k in TINT) for k in NAMES]}, open(HERE + '/city.palette.json', 'w'))
 bpy.ops.export_scene.gltf(filepath=HERE + '/city.glb', export_format='GLB', export_materials='NONE', export_yup=True, export_animations=False)
 # lay the kit out in rows for the .blend, so it can be browsed

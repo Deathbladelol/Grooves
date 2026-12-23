@@ -92,6 +92,7 @@ void main(){
   nl+= (h21(floor(vUv*7.)+floor(vO.xz*3.))-.5)*.25;
  #endif
  float sh=shadow(vW,N);
+ if(vW.y<-2.7&&vW.z>-26.&&vW.z<58.) sh=0.; // the old subway: no moonlight down there
  float lit=smoothstep(.02,.02+uSoft,nl)*sh;
  vec3 c=base.rgb*mix(uShade,uLit,lit);
  #ifdef FOLIAGE
@@ -127,7 +128,7 @@ void main(){
   float gt=step(.86-.2*pathk,vn(sp2*.9+w1*9.)*.6+vn(sp2*.23)*.4); c=mix(c,vec3(1),gt*(.5+.5*pathk)); emit=gt*.5*pathk;
  #endif
  #if !defined(FLAT)&&!defined(NORIM)&&!defined(WET)
- float rim=smoothstep(.62,.68,1.-max(dot(N,V),0.))*step(.0,dot(N,uSun)+.55); c+=uRim*rim*uRimAmt*(1.-emit);
+ float rim=smoothstep(.62,.68,1.-max(dot(N,V),0.))*step(.0,dot(N,uSun)+.55)*step(.01,sh+step(-2.7,vW.y)); c+=uRim*rim*uRimAmt*(1.-emit);
  #endif
  #ifdef FLAT
   c=base.rgb;
