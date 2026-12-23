@@ -14,32 +14,43 @@ const FS = `#version 300 es
 precision highp float; in vec2 v,p; uniform sampler2D tex; uniform float night, glow; out vec4 o; ${GRADE}
 void main(){ vec4 c=texture(tex,v); vec3 rgb=c.a>0.?c.rgb/c.a:vec3(0.); o=vec4(grade(rgb,night*(1.-glow))*c.a,c.a); }`;
 const FLAKE = `#version 300 es
-precision highp float; in vec2 v,p; uniform sampler2D tex; uniform float night,t,drive; uniform vec4 rip[10]; out vec4 o; ${GRADE}
+precision highp float; in vec2 v,p; uniform sampler2D tex; uniform float night,t,drive,yaw,zoom; uniform float flow; uniform vec4 rip[10]; out vec4 o; ${GRADE}
 float h(vec2 q){return fract(sin(dot(q,vec2(41.3,289.1)))*4375.5);}
 vec2 lake(vec2 q){float D=${CAM}./max(4.,q.y-${YH}.);return vec2((q.x-${CX}.)*D/${FOC}.,D);}
-vec3 tx(vec2 q,float hy){q.y=max(q.y,hy+1.);return texture(tex,q/vec2(${IW}.,${IH}.)).rgb;}
+// The photo covers 87 degrees. Folding its wooded shore back and forth makes the rest of the horizon,
+// with the sun only ever in the west.
+float tri(float x,float n){return abs(mod(x+n,2.*n)-n);}
+vec3 fold(float X){ X=mod(X,6911.503);
+ float s=X<1672.?X:X<2624.?3344.-X:X<3464.?720.+tri(X-2624.,420.):X<4784.?720.+tri(X-3464.,660.):X<6184.?720.+tri(X-4784.,350.):720.+tri(X-6184.,180.);
+ return vec3(s,6911.503-X,smoothstep(6560.,6780.,X)); }
+vec3 raw(vec2 q,float l){ return textureLod(tex,q/vec2(${IW}.,${IH}.),l).rgb; }
+float seen(float x){ return x<560.?430.:480.+(x-560.)*.36; }        // water below this was hidden by the boat
+vec3 one(vec2 q,float X,float l){ float b=smoothstep(-34.,-4.,q.y-seen(q.x)); vec3 c=raw(q,l); return b>0.?mix(c,raw(vec2(1010.+tri(X-1010.,640.),q.y),l),b):c; }
+vec3 pano(vec2 q,float l){ float X=${CX}.+(q.x-${CX}.)/zoom+yaw; vec3 f=fold(X); vec3 c=one(vec2(f.x,q.y),X,l); return f.z>0.?mix(c,one(vec2(f.y,q.y),X,l),f.z):c; }
+vec3 tx(vec2 q,float hy){q.y=max(q.y,hy+1.);return pano(q,0.);}
+vec2 ahead(vec2 q,float s){ float D=${CAM}./max(4.,q.y-${YH}.),E=max(D*.72,D+min(s,D*.4)); return vec2(${CX}.+(q.x-${CX}.)*D/E,${YH}.+${CAM}./E); }
 void main(){
- float hy=mix(235.,226.,clamp(p.x/1500.,0.,1.)), m=smoothstep(hy,hy+7.,p.y);
- vec3 c=texture(tex,v).rgb;
+ vec3 F=fold(${CX}.+(p.x-${CX}.)/zoom+yaw); float sx=mix(F.x,F.y,step(.5,F.z)), hy=mix(235.,226.,clamp(sx/1500.,0.,1.)), m=smoothstep(hy,hy+7.,p.y);
+ vec3 c=pano(vec2(p.x,p.y<hy?hy-(hy-p.y)/zoom:p.y),0.);
  if(m>0.){
   float k=(p.y-${YH}.)/712.; vec2 w=lake(p);
   vec2 d=vec2(sin(w.x*1.3+w.y*.9+t*1.1)+.6*sin(w.x*2.9-w.y*1.7-t*1.7), sin(w.y*2.1+w.x*.5-t*1.5)+.6*sin(w.y*4.3-w.x*1.1+t*2.1))*vec2(4.5,3.)*k;
   float light=0.;
   for(int i=0;i<10;i++){ if(rip[i].w<=0.)continue; vec2 r=w-lake(rip[i].xy); float R=length(r),a=rip[i].z,f=R-a*1.15;
    float s=sin(f*9.)*exp(-f*f*3.2)*exp(-a*.75)*rip[i].w; d+=vec2(r.x,-r.y*.35)/max(R,.2)*s*110.*(p.y-${YH}.)/${CAM}.*3.; light+=s*.16; }
-  vec2 fl=vec2(-34.,9.+150.*drive)*k; float a=fract(t*.16*(1.+drive*4.)),b=fract(a+.5),x=abs(a*2.-1.);
-  vec2 qa=p+d-fl*(a-.5), qb=p+d-fl*(b-.5)+vec2(7.,0.)*k;
-  vec3 mean=textureLod(tex,p/vec2(${IW}.,${IH}.),4.5).rgb, s=mix(tx(qa,hy),tx(qb,hy),x);
+  vec2 fl=vec2(-34.,9.)*k*(1.-drive); float a=fract(flow),b=fract(a+.5),x=abs(a*2.-1.);
+  vec2 qa=ahead(p+d-fl*(a-.5),drive*3.4*(a-.5)), qb=ahead(p+d-fl*(b-.5),drive*3.4*(b-.5))+vec2(7.,0.)*k;
+  vec3 mean=pano(p,4.5), s=mix(tx(qa,hy),tx(qb,hy),x);
   s=mean+(s-mean)/sqrt(x*x+(1.-x)*(1.-x)); 
   float lum=dot(s,vec3(.33)), tw=h(floor(p/vec2(5.,2.5))); 
-  s+=vec3(1.,.62,.25)*smoothstep(.55,.95,lum)*pow(.5+.5*sin(t*(2.+tw*4.)+tw*40.),6.)*.35*exp(-abs(p.x-497.)/90.)*(1.-night);
+  s+=vec3(1.,.62,.25)*smoothstep(.55,.95,lum)*pow(.5+.5*sin(t*(2.+tw*4.)+tw*40.),6.)*.35*exp(-abs(sx-497.)/90.)*(1.-night);
   s+=light*(.5+lum); c=mix(c,s,m);
  }
- float sun=exp(-length((p-vec2(490.,212.))*vec2(1.,2.2))/210.);
+ vec2 P=vec2(sx,p.y<hy?hy-(hy-p.y)/zoom:p.y); float sun=exp(-length((P-vec2(490.,212.))*vec2(1.,2.2))/210.);
  c=grade(c,night*(1.-.5*sun)); 
  // dock lights come on as it gets dark
  float on=smoothstep(.35,.6,night);
- if(on>0.){ vec4 L=vec4(1186.,1251.,1481.,1552.); for(int i=0;i<4;i++){ float dx=p.x-L[i]+sin(t*2.+p.y*.5)*step(228.,p.y)*1.6, dy=p.y-209.;
+ if(on>0.){ vec4 L=vec4(1186.,1251.,1481.,1552.); for(int i=0;i<4;i++){ float dx=P.x-L[i]+sin(t*2.+p.y*.5)*step(228.,p.y)*1.6, dy=P.y-209.;
   c+=vec3(1.,.72,.36)*on*(exp(-(dx*dx+dy*dy)/14.)*.95+exp(-length(vec2(dx,dy))/17.)*.28+step(226.,p.y)*exp(-dx*dx/26.)*exp(-(p.y-226.)/38.)*.36);} }
  o=vec4(c,1.);
 }`;
@@ -86,7 +97,7 @@ ROD.len = Math.hypot(ROD.tip[0] - ROD.base[0], ROD.tip[1] - ROD.base[1]); ROD.an
 const SCREEN = [[368.5, 462.5], [506.5, 446.5], [521, 509.5], [381.5, 530]];
 
 const R = {
-  night: 0, t: 0, drive: 0, bob: [0, 0], ripples: [], pan: 905, s: 1, ox: 0, oy: 0, pts: [],
+  night: 0, t: 0, drive: 0, bob: [0, 0], yaw: 0, zoom: 1, flow: 0, stow: 0, ripples: [], pan: 905, s: 1, ox: 0, oy: 0, pts: [],
   pose: { ga: 0, gx: 0, gy: 0, bend: 0, len: 1, crank: 0, crankAmp: 0 },
   async init(backCv, frontCv) {
     this.bg = new GL(backCv, false); this.fg = new GL(frontCv, true);
@@ -119,18 +130,18 @@ const R = {
   draw(sonar) {
     const V = this.view(), B = this.bg, F = this.fg, q = this.pose; let gl = B.gl;
     gl.viewport(0, 0, B.cv.width, B.cv.height);
-    B.use(this.lakeP, this.T.lake, V, [0, 0]); gl.uniform1f(this.lakeP.u('t'), this.t); gl.uniform1f(this.lakeP.u('drive'), this.drive);
+    B.use(this.lakeP, this.T.lake, V, [0, 0]); gl.uniform1f(this.lakeP.u('t'), this.t); for (const k of ['drive', 'yaw', 'zoom', 'flow']) gl.uniform1f(this.lakeP.u(k), this[k]);
     const r = new Float32Array(40); this.ripples.slice(-10).forEach((p, i) => r.set([p.x, p.y, p.age, p.amp], i * 4)); gl.uniform4fv(this.lakeP.u('rip'), r);
     B.strip(grid(1, 1, (u, v) => [u * IW, v * IH]));
-    B.use(this.bgP, this.T.boat, V, this.bob); B.strip(grid(1, 1, (u, v) => [u * IW, v * this.sprH]));
+    B.use(this.bgP, this.T.boat, V, this.bob); B.strip(grid(1, 1, (u, v) => [u * IW, v * this.sprH])); B.strip([[-40, 0, 0, 0], [2, 0, 0, 0], [-40, this.sprH, 0, 1], [2, 0, 0, 0], [2, this.sprH, 0, 1], [-40, this.sprH, 0, 1]].flat());
     if (sonar) this.T.sonar = B.tex(sonar, this.T.sonar);
     if (this.T.sonar) { B.use(this.bgP, this.T.sonar, V, this.bob); gl.uniform1f(this.bgP.u('glow'), .85); const [a, b, c, d] = SCREEN; B.strip(grid(6, 6, (u, v) => [0, 1].map(i => mix(mix(a[i], b[i], u), mix(d[i], c[i], u), v)))); }
     gl = F.gl; gl.viewport(0, 0, F.cv.width, F.cv.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-    const P = this.curve(), N = P.length - 1;
-    F.use(this.fgP, this.T.rod, V, this.bob);
+    const P = this.curve(), N = P.length - 1, low = [this.bob[0], this.bob[1] + this.stow * 620]; if (this.stow > .98) return;
+    F.use(this.fgP, this.T.rod, V, low);
     F.strip(grid(1, N, (u, v) => { const p = P[Math.round((1 - v) * N)], o = (u - .5) * ROD.w; return [p[0] - Math.sin(p[2]) * o, p[1] + Math.cos(p[2]) * o]; }));
-    F.use(this.fgP, this.T.reel, V, this.bob); F.strip(grid(1, 1, (u, v) => this.hold([u * IW, v * this.sprH])));
-    F.use(this.fgP, this.T.hand, V, this.bob);
+    F.use(this.fgP, this.T.reel, V, low); F.strip(grid(1, 1, (u, v) => this.hold([u * IW, v * this.sprH])));
+    F.use(this.fgP, this.T.hand, V, low);
     const ex = Math.cos(q.crank) * 9 * q.crankAmp, ey = Math.sin(q.crank) * 21 * q.crankAmp;
     F.strip(grid(56, 34, (u, v) => {
       const x = u * IW, y = v * this.sprH, w = clamp((x - 330) / 330), g = this.hold([x, y]), e = w * (x > 897 ? clamp((y - 742) / 55) : 1);

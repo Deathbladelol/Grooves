@@ -1,13 +1,12 @@
 // Rules, input, sound and the overlay layer (line, lure, splashes, jumping fish).
 const $ = id => document.getElementById(id), rand = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)];
-const DAY = 300, MAX = 42, MIN = 8, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const DAY = 480, MAX = 42, MIN = 8, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const HOME = [.7, 6.2];                          // where the lure comes back to, beside the boat
-const SPOTS = [
-  { name: 'Pine Point', base: 5, slope: .02, mix: { largemouth: 6, spotted: 3, bluegill: 2, crappie: 2 } },
-  { name: 'Dock Row', base: 3.4, slope: .015, mix: { largemouth: 7, bluegill: 4, crappie: 4 } },
-  { name: 'Channel Ledge', base: 6.4, slope: .05, mix: { striper: 5, catfish: 4, spotted: 4, largemouth: 1 } }
-];
 const store = { get: () => { try { return +localStorage.getItem('lastlight.best') || 0 } catch { return 0 } }, set: v => { try { localStorage.setItem('lastlight.best', v) } catch { } } };
+
+const log = { all: {}, load() { try { this.all = JSON.parse(localStorage.getItem('lastlight.log')) || {} } catch { } }, add(id, w) { const e = this.all[id] || (this.all[id] = { n: 0, best: 0 }), first = !e.n; e.n++; const big = w > e.best; if (big) e.best = w; try { localStorage.setItem('lastlight.log', JSON.stringify(this.all)) } catch { } return first ? 'new' : big ? 'big' : ''; } };
+log.load();
+const boat = { x: SPOTS[0].x, y: SPOTS[0].y, h: 0, v: 0, turn: 0 };
 
 const G = { state: 'menu', time: 0, spot: 0, lure: 1, bag: [], all: [], fish: [], hold: false, aim: 836, power: 0, lean: 0, tension: 0, big: 0 };
 const say = (t, big) => { const e = $('say'); if (e.textContent !== t) e.textContent = t; e.className = 'hud' + (big ? ' big' : ''); };
@@ -28,18 +27,22 @@ const S = {
 
 // ---------- fish in the lake ----------
 const bottom = D => { const s = SPOTS[G.spot]; return s.base + D * s.slope + Math.sin(D * .33 + G.spot * 2) * .55 + Math.sin(D * .9) * .18; };
-function addFish(anywhere) {
-  const m = SPOTS[G.spot].mix, bag = Object.entries(m).flatMap(([k, n]) => Array(n).fill(k)), id = pick(bag), sp = SPECIES[id];
+function addFish(anywhere, only) {
+  const m = only ? { [only]: 1 } : SPOTS[G.spot].mix, bag = Object.entries(m).flatMap(([k, n]) => Array(n).fill(k)), id = pick(bag), sp = SPECIES[id];
   const w = sp.lb[0] + (sp.lb[1] - sp.lb[0]) * Math.pow(Math.random(), 2.3), D = rand(10, 40), zmax = bottom(D) - .3;
   G.fish.push({ id, sp, w, D, X: clamp(rand(-.42, .62) * D, -15, 24), z: clamp(rand(...sp.z), .3, zmax), a: rand(0, 6.28), want: 0, rest: anywhere ? 0 : 4, swirl: rand(1, 14) });
 }
-const stock = () => { G.fish = []; for (let i = 0; i < 17; i++)addFish(1); };
+const RARE = ['', 'Rare', 'Legendary'];
+const stock = () => { G.fish = []; G.at = [boat.x, boat.y]; const n = G.spot === OPEN ? 7 : 17; for (let i = 0; i < n; i++)addFish(1); rares(); };
+// tonight's rares join once their hour comes
+const watch = () => { const k = (G.rares || []).find(k => G.time / DAY >= SPECIES[k].from); G.birds = k ? SPECIES[k].at : -1; };   // birds only work over a rare that is biting now
+function rares() { watch(); for (const k of G.rares || []) { const sp = SPECIES[k]; if (sp.at === G.spot && G.time / DAY >= sp.from && !G.fish.some(f => f.id === k)) addFish(1, k); } }
 function swim(dt) {
   const L = G.state === 'work' ? G.L : null;
   for (const f of G.fish) {
     if (f === G.on) continue; f.rest -= dt; let near = 0;
     if (L && f.rest <= 0) {
-      const d = Math.hypot(f.X - L.X, f.D - L.D), dz = Math.abs(f.z - L.z), r = 7.5; near = clamp(1 - d / r) * clamp(1.25 - dz / 3.2);
+      const d = Math.hypot(f.X - L.X, f.D - L.D), dz = Math.abs(f.z - L.z), r = 7.5; near = clamp(1 - d / r) * clamp(1.25 - dz / (f.sp.rare ? 6.5 : 4));
       if (near > 0) {
         const love = f.sp.like[LURES[G.lure].id] * L.act;
         f.want = clamp(f.want + dt * (near * love * .5 - .05), 0, 1.4);
@@ -48,7 +51,7 @@ function swim(dt) {
       }
     }
     if (near <= 0 || f.want <= .22) { f.want = Math.max(0, f.want - dt * .12); f.a += rand(-1, 1) * dt * 1.5; f.X += Math.cos(f.a) * dt * .35; f.D += Math.sin(f.a) * dt * .35; if (f.D < 9 || f.D > 41 || f.X < -.45 * f.D || f.X > .66 * f.D) f.a = Math.atan2(24 - f.D, 3 - f.X); f.z = clamp(f.z, .3, bottom(f.D) - .25); }
-    if ((f.swirl -= dt) < 0) { f.swirl = rand(9, 26); if (f.z < 2.2) { ring(f.X, f.D, .55); if (Math.random() < .4) drops(f.X, f.D, 5, .5); } }
+    if ((f.swirl -= dt) < 0) { f.swirl = rand(9, 26); if (f.sp.rare && f.z < 2.6) { ring(f.X, f.D, 1.3); drops(f.X, f.D, 12, .8); S.splash(.25); } if (f.z < 2.2) { ring(f.X, f.D, .55); if (Math.random() < .4) drops(f.X, f.D, 5, .5); } }
   }
 }
 
@@ -75,14 +78,14 @@ function work(dt) {
   if (id === 'frog') { L.z = 0; L.act = L.tw > 0 ? 1.25 : L.still < 2.4 ? 1 : reel ? .55 : .25; }
   if (id === 'crank') { L.z += ((reel ? Math.min(3, bot) : 0) - L.z) * dt * (reel ? .55 : .5); L.act = reel ? 1.1 : L.still < 1.2 ? .8 : .2; }
   if (id === 'worm') { L.z = clamp(L.z + dt * (reel ? -.35 : .6), .1, bot); L.act = reel ? .85 : L.still < 4 ? 1.15 : .35; }
-  if (id === 'jig') { const lift = L.tw > 0 ? -1.3 : reel ? -.35 : 1.5; L.z = clamp(L.z + dt * lift, .1, bot); L.act = L.tw > 0 ? 1.35 : bot - L.z < 1.2 && L.still < 3 ? 1.1 : .4; }
+  if (id === 'jig') { const lift = L.tw > 0 ? -1.3 : reel ? -.35 : 2.4; L.z = clamp(L.z + dt * lift, .1, bot); L.act = L.tw > 0 ? 1.35 : bot - L.z < 1.2 && L.still < 3 ? 1.1 : .4; }
   if ((L.wake = (L.wake || 0) - dt) < 0 && L.z < .15 && moving) { L.wake = .38; ring(L.X, L.D, .3); }
   L.trail.push([L.D, L.z]); if (L.trail.length > 160) L.trail.shift();
   if (d < .5) { G.state = 'idle'; G.L = null; say('Point and hold to cast'); }
 }
 function bite(f) { G.on = f; G.state = 'bite'; G.bt = 1.5; f.want = 0; G.L.X = f.X; G.L.D = f.D; shout('Fish on! Tap to set the hook', 9); ring(f.X, f.D, f.z < 1 ? 1.4 : .5); if (f.z < .8) { S.splash(.8); drops(f.X, f.D, 14, .8); } S.blip(90, .12, .5, 'sine', 50); G.kick = 1; navigator.vibrate?.([40, 50, 40]); }
 function hook() {
-  const f = G.on; G.state = 'fight'; G.F = { st: 1, mode: 'run', mt: rand(1.2, 2.2), dir: Math.random() < .5 ? -1 : 1, snap: 0, slack: 0, air: 0, jumps: 0, str: clamp((.4 + .175 * Math.sqrt(f.w)) * f.sp.pull, .38, 1) };
+  const f = G.on; G.state = 'fight'; G.F = { st: 1, mode: 'run', mt: rand(1.2, 2.2), dir: Math.random() < .5 ? -1 : 1, snap: 0, slack: 0, air: 0, jumps: 0, str: clamp((.4 + .175 * Math.sqrt(f.w)) * f.sp.pull, .38, 1.04) };
   G.tension = .45; G.L.z = f.z; G.kick = 1.6; G.need = .45; document.body.classList.add('fighting'); shout('Hooked up!', 1.1); S.noise(500, .2, .4, 1500);
 }
 function lose(why) { const f = G.on; if (f) { f.rest = 14; f.want = 0; f.z = 2; } G.on = null; G.state = 'idle'; G.L = null; document.body.classList.remove('fighting'); shout(why, 2.4); G.tension = 0; }
@@ -98,7 +101,7 @@ function fight(dt) {
   const run = F.mode === 'run' && F.air <= 0, pull = F.str * (.4 + .6 * F.st) * (run ? 1.15 : F.air > 0 ? .55 : .5), against = -G.lean * F.dir;
   let want = reel ? pull + .3 + (F.air > 0 ? .5 : 0) : pull * (run ? .72 : .22); want -= against * (run ? .13 : .04) * (against > 0 ? 1 : 1.5);
   G.tension += (Math.max(0, want) - G.tension) * Math.min(1, dt * 4.5);
-  F.st = clamp(F.st - dt * (.022 + .085 * clamp(G.tension) * (1 + Math.max(0, against) * .8)) / (.6 + f.w * .11));
+  F.st = clamp(F.st - dt * (.022 + .085 * clamp(G.tension) * (1 + Math.max(0, against) * .8)) / Math.min(2.7, .6 + f.w * .11));
   const dx = HOME[0] - L.X, dd = HOME[1] - L.D, d = Math.hypot(dx, dd);
   let v = reel ? (run ? .7 : 2.6) * (1.25 - pull) : 0; if (run) v -= (reel ? .8 : 2.6) * pull * (.3 + F.st);
   if (F.air <= 0 || !reel) { L.X += dx / d * v * dt; L.D += dd / d * v * dt; }
@@ -116,8 +119,8 @@ function fight(dt) {
 }
 function land() {
   const f = G.on, w = f.w, sp = f.sp; G.all.push(w); G.bag.push({ id: f.id, w }); G.bag.sort((a, b) => b.w - a.w); const cull = G.bag.length > 5 ? G.bag.pop() : null;
-  G.fish.splice(G.fish.indexOf(f), 1); addFish(); S.splash(.8); [523, 659, 784].forEach((q, i) => setTimeout(() => S.blip(q, .3, .13, 'triangle'), i * 110));
-  $('cname').textContent = sp.name; $('cw').textContent = lbs(w); $('cl').textContent = inches(f.id, w).toFixed(1) + ' in';
+  G.fish.splice(G.fish.indexOf(f), 1); if (sp.rare) G.rares = G.rares.filter(k => k !== f.id); else addFish(); const was = log.add(f.id, w); S.splash(.8); [523, 659, 784].forEach((q, i) => setTimeout(() => S.blip(q, .3, .13, 'triangle'), i * 110));
+  $('cname').textContent = sp.name; $('tier').textContent = [sp.rare ? RARE[sp.rare] + ' fish' : '', was === 'new' ? 'New in your log' : was === 'big' ? 'Your biggest yet' : ''].filter(Boolean).join('. '); $('card').classList.toggle('rare', !!sp.rare); if (sp.rare) [784, 988, 1175, 1568].forEach((q, i) => setTimeout(() => S.blip(q, .5, .1, 'triangle'), 380 + i * 130)); $('cw').textContent = lbs(w); $('cl').textContent = inches(f.id, w).toFixed(1) + ' in';
   $('cnote').textContent = cull && cull.w === w ? 'Too small to help. Released.' : cull ? `Into the livewell. The ${lbs(cull.w)} fish goes back.` : `Fish ${G.bag.length} of 5 in the livewell.`;
   const c = $('pic').getContext('2d'); c.clearRect(0, 0, 1000, 440); c.drawImage(portrait(f.id), 0, 0);
   G.on = null; G.L = null; G.tension = 0; G.state = 'card'; G.cardAt = performance.now(); G.hold = false; document.body.classList.remove('fighting'); $('card').classList.add('on'); say(''); hud();
@@ -129,12 +132,27 @@ function end() {
   $('list').replaceChildren(...(G.bag.length ? G.bag : [null]).map(f => { const li = document.createElement('li'), a = document.createElement('span'), w = document.createElement('b'); a.textContent = f ? SPECIES[f.id].name : 'Nothing in the livewell tonight'; w.textContent = f ? lbs(f.w) : ''; li.append(a, w); return li; })); $('over').classList.add('on');
 }
 function begin(d = {}) {
-  Object.assign(G, { state: 'idle', time: d.time || 0, spot: d.spot || 0, bag: d.bag || [], lure: d.lure ?? 1, L: null, on: null, tension: 0, hold: false, power: 0 }); stock(); for (const e of document.querySelectorAll('.sheet')) e.classList.remove('on'); document.body.classList.add('playing'); say('Point and hold to cast'); hud();
+  Object.assign(G, { state: 'idle', time: d.time || 0, spot: d.spot || 0, bag: d.bag || [], rares: d.rares || rollRares(), lure: d.lure ?? 1, L: null, on: null, tension: 0, hold: false, power: 0, seenRare: 0 }); const b0 = d.boat || SPOTS[G.spot].x && SPOTS[G.spot] || SPOTS[0]; Object.assign(boat, { x: b0.x, y: b0.y, h: b0.h || 0, v: 0, turn: 0 }); document.body.classList.remove('driving'); stock(); for (const e of document.querySelectorAll('.sheet')) e.classList.remove('on'); document.body.classList.add('playing'); say('Point and hold to cast'); hud();
 }
-function move() {
-  if (G.state !== 'idle') return; G.state = 'drive'; G.spot = (G.spot + 1) % SPOTS.length; $('fade').textContent = SPOTS[G.spot].name; say(''); if (S.motor) S.motor.g.gain.setTargetAtTime(.5, S.a.currentTime, .2);
-  setTimeout(() => $('fade').style.opacity = 1, 900); setTimeout(() => { stock(); G.time = Math.min(DAY, G.time + 8); hud(); }, 1700); setTimeout(() => { $('fade').style.opacity = 0; if (S.motor) S.motor.g.gain.setTargetAtTime(0, S.a.currentTime, .3); if (G.state === 'drive') { G.state = 'idle'; say('Point and hold to cast'); } }, 2500);
+function move() { // take the wheel
+  if (G.state !== 'idle') return; G.state = 'drive'; G.near = -1; G.lean = 0; G.hold = false; boat.v = 0; R.ripples = []; document.body.classList.add('driving'); flash = 0; if (S.motor) { S.motor.g.gain.setTargetAtTime(.35, S.a.currentTime, .3); } say('Hold to go. Steer left or right.'); flash = 3.5;
 }
+function stop() {
+  if (G.state !== 'drive') return; const n = spotAt(boat.x, boat.y), moved = Math.hypot(boat.x - G.at[0], boat.y - G.at[1]) > 45; G.state = 'idle'; G.hold = false; G.lean = 0; boat.v = 0; document.body.classList.remove('driving'); if (n !== G.spot || moved) { G.spot = n; G.seenRare = 0; stock(); } if (S.motor) S.motor.g.gain.setTargetAtTime(0, S.a.currentTime, .4); say(n === G.birds && G.rares.some(k => SPECIES[k].at === n) ? 'Birds are working here. Something is up.' : SPOTS[n].name); flash = 2.8; hud();
+}
+function steer(dt) {
+  const b = boat, go = G.hold || keys.w || keys.arrowup, l = Math.abs(G.lean) < .12 ? 0 : G.lean; b.v += ((go ? 1 : 0) - b.v) * dt * (go ? .85 : 1.1); if (b.v < .01) b.v = 0;
+  b.turn += (l * (.25 + b.v * .6) - b.turn) * Math.min(1, dt * 3.5); b.h += b.turn * dt; const [dx, dy] = dirOf(b.h), d = b.v * 46 * dt;
+  if (wet(b.x + dx * (d + 16), b.y + dy * (d + 16))) { b.x += dx * d; b.y += dy * d; } else { if (b.v > .25) { S.noise(200, .3, .35); shout('Shallow! Turn around', 1.4); } b.v = Math.min(b.v, .02); }
+  if (b.v > .3 && !calm) for (let i = 0; i < 9; i++)if (Math.random() < b.v * .8) { const D = rand(4.6, 7.5), X = (980 + (YH + CAM / D - 600) * 2 + rand(20, 120) - CX) * D / FOC; bits.push({ X, D, h: .05, vx: rand(.6, 2.6) * b.v, vd: -1.5 * b.v, vh: rand(1, 2.8) * b.v, r: rand(.004, .013), t: .15, mist: 1 }); }
+  if (S.motor) { S.motor.b.frequency.setTargetAtTime(85 + b.v * 190, S.a.currentTime, .08); S.motor.g.gain.setTargetAtTime(.3 + b.v * .5, S.a.currentTime, .1); }
+  const n = spotAt(b.x, b.y); if (n !== G.near) { G.near = n; $('spot').textContent = SPOTS[n].name; $('anchor').textContent = n === OPEN ? 'Stop and fish here' : 'Fish ' + SPOTS[n].name; } if (flash <= 0) say(n === OPEN ? '' : 'You’re at ' + SPOTS[n].name);
+}
+function openLog() {
+  if (!['idle', 'menu'].includes(G.state)) return; G.back = G.state; G.state = 'log'; G.hold = false; const ids = Object.keys(SPECIES).sort((a, b) => (SPECIES[a].rare || 0) - (SPECIES[b].rare || 0)); $('count').textContent = `${ids.filter(k => log.all[k]).length} of ${ids.length} species caught`;
+  $('grid').replaceChildren(...ids.map(k => { const sp = SPECIES[k], e = log.all[k], li = document.createElement('li'), cv = document.createElement('canvas'), h = document.createElement('b'), p = document.createElement('span'); cv.width = 400; cv.height = 176; const c = cv.getContext('2d'); c.drawImage(portrait(k), 0, 0, 400, 176); if (!e) { c.globalCompositeOperation = 'source-in'; c.fillStyle = '#3b474b'; c.fillRect(0, 0, 400, 176); } h.textContent = e || !sp.rare ? sp.name : RARE[sp.rare]; const where = SPOTS.filter((s, i) => s.mix[k] && i !== OPEN).map(s => s.name).join(', '); p.textContent = e ? `${e.n} caught, best ${lbs(e.best)}` : sp.hint || 'Try ' + where; if (sp.rare) li.className = 'r'; li.append(cv, h, p); return li; })); $('logs').classList.add('on'); $('logs').scrollTop = 0;
+}
+function closeLog() { $('logs').classList.remove('on'); G.state = G.back; $('shut').blur(); }
 function choose(i) { if (G.state !== 'idle') return; G.lure = i; hud(); say(LURES[i].tip); flash = 2.6; S.blip(1200, .04, .08); }
 
 // ---------- HUD ----------
@@ -145,35 +163,43 @@ function hud() {
   $('total').textContent = lbs(total()); $('spot').textContent = SPOTS[G.spot].name;
 }
 function tick() {
-  const m = 31 + Math.floor(G.time / DAY * 60); $('time').textContent = `${7 + Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} pm`; $('day').firstChild.style.width = (1 - G.time / DAY) * 100 + '%'; document.body.classList.toggle('locked', G.state !== 'idle');
+  $('time').textContent = clockOf(G.time / DAY) + ' pm'; $('day').firstChild.style.width = (1 - G.time / DAY) * 100 + '%'; document.body.classList.toggle('locked', G.state !== 'idle');
   if (G.state === 'fight') { $('ten').firstChild.style.left = clamp(G.tension) * 100 + '%'; $('stam').firstChild.style.width = G.F.st * 100 + '%'; $('dist').textContent = Math.max(0, Math.round((G.L.D - 5) * 3.28)) + ' ft out'; }
 }
 
 // ---------- fish finder: looks out along the cast ----------
 const sc = $('sonar').getContext('2d');
 function sonar() {
-  const c = sc, W = 300, H = 150, px = D => 8 + (D - 5) / 40 * (W - 16), maxz = 8.5, py = z => 12 + z / maxz * (H - 12), t = R.t; let g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#5f7fe0'); g.addColorStop(1, '#3a3ec2'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  const c = sc, W = 300, H = 150; c.setTransform(2, 0, 0, 2, 0, 0); if (G.state === 'drive') return drawChart(c, W, H, boat, G.birds, Math.round(boat.v * 52), spotAt(boat.x, boat.y));
+  const px = D => 8 + (D - 5) / 40 * (W - 16), maxz = Math.max(8.5, SPOTS[G.spot].base + 3.4), py = z => 12 + z / maxz * (H - 12), t = R.t; let g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#5f7fe0'); g.addColorStop(1, '#3a3ec2'); c.fillStyle = g; c.fillRect(0, 0, W, H);
   g = c.createLinearGradient(0, 8, 0, 34); g.addColorStop(0, '#b09a2c'); g.addColorStop(.55, '#8a4d18cc'); g.addColorStop(1, '#8a4d1800'); c.fillStyle = g; c.fillRect(0, 8, W, 26);
   for (let i = 0; i < 60; i++) { c.fillStyle = i % 2 ? '#d3bf4c66' : '#5b2a1066'; c.fillRect((i * 53 + t * 9) % W, 10 + (i * 29) % 16, 5, 1.5); }
   c.beginPath(); c.moveTo(0, H); for (let x = 0; x <= W; x += 4)c.lineTo(x, py(bottom(5 + (x - 8) / (W - 16) * 40))); c.lineTo(W, H); g = c.createLinearGradient(0, H * .5, 0, H); g.addColorStop(0, '#f1dc6a'); g.addColorStop(.35, '#c47a26'); g.addColorStop(1, '#5e2a12'); c.fillStyle = g; c.fill(); c.strokeStyle = '#fff3a0'; c.lineWidth = 2; c.stroke();
   const lane = D => G.L && G.state !== 'fly' ? G.L.X + (D - G.L.D) * (G.L.X / G.L.D) : laneX(D);
-  for (const f of G.fish) { const off = Math.abs(f.X - lane(f.D)); if (off > 6 && f !== G.on) continue; const x = px(f.D), y = py(f.z), r = 5 + Math.cbrt(f.w) * 3.4; c.globalAlpha = f === G.on ? 1 : clamp(1.25 - off / 6, .25, 1); c.lineCap = 'round'; for (const [col, w] of [['#7a2410', 6], ['#f08a24', 4], ['#ffe873', 1.8]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.ellipse(x, y + r * .4, r, r * .55, 0, Math.PI * 1.08, Math.PI * 1.92); c.stroke(); } }
+  for (const f of G.fish) { const off = Math.abs(f.X - lane(f.D)); if (off > 6 && f !== G.on) continue; const x = px(f.D), y = py(f.z), r = 5 + Math.cbrt(f.w) * 3.4; c.globalAlpha = f === G.on ? 1 : clamp(1.25 - off / 6, .25, 1); if (f.sp.rare && !G.seenRare && G.state === 'idle' && flash <= 0) { G.seenRare = 1; shout('Big mark on the finder', 2.2); } c.lineCap = 'round'; for (const [col, w] of f.sp.rare ? [['#3a0a4a', 7], ['#e23fae', 5], ['#fff', 2.4]] : [['#7a2410', 6], ['#f08a24', 4], ['#ffe873', 1.8]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.ellipse(x, y + r * .4, r, r * .55, 0, Math.PI * 1.08, Math.PI * 1.92); c.stroke(); } }
   c.globalAlpha = 1; const L = G.L; if (L && G.state !== 'fly') { c.strokeStyle = '#ffffff99'; c.lineWidth = 1.5; c.beginPath(); L.trail.forEach(([D, z], i) => c[i ? 'lineTo' : 'moveTo'](px(D), py(z))); c.stroke(); c.fillStyle = '#fff'; c.beginPath(); c.arc(px(L.D), py(L.z), 3.6, 0, 7); c.fill(); }
   c.font = '700 15px "Saira Semi Condensed",Arial'; c.textBaseline = 'alphabetic'; const lab = (s, x, y, al) => { c.textAlign = al; const w = c.measureText(s).width; c.fillStyle = '#0b1030b0'; c.fillRect(al === 'left' ? x - 3 : x - w - 3, y - 13, w + 6, 17); c.fillStyle = '#fff'; c.fillText(s, x, y); };
   lab((bottom(L ? L.D : 8) * 3.28).toFixed(1) + ' ft', 7, H - 7, 'left'); lab(L && G.state !== 'fly' ? 'lure ' + (L.z * 3.28).toFixed(0) + ' ft down' : '71°F', W - 7, H - 7, 'right');
 }
 
 // ---------- overlay ----------
+function bird(c, x, y, s, f) { c.beginPath(); c.moveTo(x - s, y - f * s * .55); c.quadraticCurveTo(x - s * .4, y - f * s * .5 - s * .12, x, y); c.quadraticCurveTo(x + s * .4, y - f * s * .5 - s * .12, x + s, y - f * s * .55); c.stroke(); }
+function signs(c) { // spot names on the horizon while driving, and the birds
+  const at = s => { const dx = s.x - boat.x, dy = s.y - boat.y; return [CX + bearing(dx, dy, boat.h) * FOC * R.zoom, Math.hypot(dx, dy)]; };
+  const b = SPOTS[G.birds]; if (b && G.rares.some(k => SPECIES[k].at === G.birds)) { let [x, d] = at(b); if (d < REACH) x = 1130; const z = clamp(150 / Math.max(60, d), .35, 1.3); if (x > -200 && x < 1900) { c.strokeStyle = 'rgba(24,20,22,.85)'; c.lineWidth = 2.2 * z; for (let i = 0; i < 9; i++) { const a = R.t * (.5 + i % 3 * .12) + i * 2.1; bird(c, x + Math.cos(a) * (40 + i * 9) * z, 172 - (34 + i % 4 * 16) * z + Math.sin(a * 1.7) * 12 * z, (9 + i % 3 * 2) * z, Math.sin(R.t * (6 + i % 3) + i)); } } }
+  if (G.state !== 'drive') return; const f = 1 / R.s, used = []; c.font = `600 ${15 * f}px "Saira Semi Condensed",Arial`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const [x, d, s] of SPOTS.filter(s => s.x).map(s => [...at(s), s]).sort((a, b) => a[1] - b[1])) { if (d < REACH || x < 0 || x > IW) continue; const t = `${s.name}  ${Math.round(d)} yd`, w = c.measureText(t).width + 18 * f; let y = 178; while (used.some(u => Math.abs(u[0] - x) < (u[2] + w) / 2 && Math.abs(u[1] - y) < 28 * f)) y -= 30 * f; used.push([x, y, w]); c.strokeStyle = 'rgba(255,240,215,.6)'; c.lineWidth = 1.5 * f; c.beginPath(); c.moveTo(x, y + 12 * f); c.lineTo(x, 228); c.stroke(); c.fillStyle = 'rgba(15,20,22,.8)'; c.beginPath(); c.roundRect(x - w / 2, y - 13 * f, w, 26 * f, 5 * f); c.fill(); c.fillStyle = '#f6efe2'; c.fillText(t, x, y + f); }
+}
 const mc = $('mid').getContext('2d');
 function overlay() {
-  const c = mc, k = R.s * R.dpr; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height); c.setTransform(k, 0, 0, k, R.ox * R.dpr, R.oy * R.dpr); const dim = 1 - R.night * .55, L = G.L;
+  const c = mc, k = R.s * R.dpr; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height); c.setTransform(k, 0, 0, k, R.ox * R.dpr, R.oy * R.dpr); const dim = 1 - R.night * .55, L = G.L; if (G.state !== 'menu') signs(c);
   if (G.state === 'idle' || G.state === 'charge') {
     const D = reach(G.state === 'charge' ? G.power : .5), [x, y] = toScreen(laneX(D), D), r = 1.5 * FOC / D; const pulse = G.state === 'charge' ? 1 : .55;
     if (G.state === 'charge') { const [a, b] = toScreen(laneX(MAX), MAX), [e, f] = toScreen(laneX(reach(0)), reach(0)); c.strokeStyle = 'rgba(255,240,215,.35)'; c.lineWidth = 2; c.setLineDash([4, 6]); c.beginPath(); c.moveTo(e, f); c.lineTo(a, b); c.stroke(); c.setLineDash([]); }
     c.strokeStyle = `rgba(255,196,110,${pulse})`; c.lineWidth = 2.6; c.beginPath(); c.ellipse(x, y, r, Math.max(3, r * .2), 0, 0, 7); c.stroke(); c.fillStyle = `rgba(255,220,160,${pulse * .3})`; c.fill();
   }
-  for (const b of bits) { const [x, y] = toScreen(b.X, b.D), q = FOC / b.D; c.fillStyle = `rgba(${240 * dim | 0},${222 * dim | 0},${196 * dim | 0},${clamp(.85 - b.t * .7)})`; c.beginPath(); c.ellipse(x, y - b.h * q, Math.max(.8, b.r * q), Math.max(.9, b.r * q * 1.25), 0, 0, 7); c.fill(); }
-  if (!L) { const T = R.tip; if (T) { c.strokeStyle = 'rgba(214,226,170,.5)'; c.lineWidth = 1; c.beginPath(); c.moveTo(...T); c.lineTo(T[0] + Math.sin(R.t * 1.3) * 3, T[1] + 46); c.stroke(); drawLure(c, LURES[G.lure].id, T[0] + Math.sin(R.t * 1.3) * 3, T[1] + 54, 26, 1.4); } return; }
+  for (const b of bits) { const [x, y] = toScreen(b.X, b.D), q = FOC / b.D; if (b.mist) { c.strokeStyle = `rgba(${236 * dim | 0},${216 * dim | 0},${190 * dim | 0},${clamp(.6 - b.t * .7)})`; c.lineWidth = b.r * q; c.beginPath(); c.moveTo(x, y - b.h * q); c.lineTo(x - b.vx * q * .035, y - (b.h - b.vh * .035) * q - 3); c.stroke(); continue; } c.fillStyle = `rgba(${240 * dim | 0},${222 * dim | 0},${196 * dim | 0},${clamp(.85 - b.t * .7)})`; c.beginPath(); c.ellipse(x, y - b.h * q, Math.max(.8, b.r * q), Math.max(.9, b.r * q * 1.25), 0, 0, 7); c.fill(); }
+  if (!L) { const T = R.tip; if (T && R.stow < .02) { c.strokeStyle = 'rgba(214,226,170,.5)'; c.lineWidth = 1; c.beginPath(); c.moveTo(...T); c.lineTo(T[0] + Math.sin(R.t * 1.3) * 3, T[1] + 46); c.stroke(); drawLure(c, LURES[G.lure].id, T[0] + Math.sin(R.t * 1.3) * 3, T[1] + 54, 26, 1.4); } return; }
   const px = FOC / L.D; let [x, y] = toScreen(L.X, L.D); const F = G.F; let fishAt = null;
   if (G.state === 'fly') y -= L.h * px; else if (G.state === 'fight' && F.air > 0) { const u = 1 - F.air / F.airT, h = Math.sin(u * Math.PI) * 1.15; fishAt = [x + F.jd * (u - .5) * px * 1.2, y - h * px - 2, u, y]; }
   // line
@@ -187,6 +213,7 @@ function overlay() {
 }
 
 // ---------- rod, hands, camera ----------
+let last = 0, frame = 0;
 const V = { bend: 0, ga: 0, len: 0 };
 function pose(dt) {
   const q = R.pose, st = G.state; let ga = 0, bend = 0, len = 1, gx = 0, gy = 0, stiff = 90;
@@ -204,33 +231,34 @@ function pose(dt) {
   spring('bend', bend, stiff * 1.6, 9); spring('ga', ga, stiff, 15); spring('len', len, stiff, 17); q.gx += (gx - q.gx) * Math.min(1, dt * 8); q.gy += (gy - q.gy) * Math.min(1, dt * 8);
   const crank = (st === 'work' && G.hold && G.held > .14) || (st === 'fight' && G.hold && G.need <= 0); q.crankAmp += ((crank ? 1 : 0) - q.crankAmp) * Math.min(1, dt * 9);
   if (crank) { const o = q.crank; q.crank += dt * (st === 'fight' ? 13 - 6 * clamp(G.tension) : 14); if (Math.floor(o / 1.05) !== Math.floor(q.crank / 1.05)) S.blip(2300, .012, .035); }
-  const sway = calm ? 0 : 1; R.bob = [sway * (Math.sin(R.t * .62) * .0022 + Math.sin(R.t * 1.07) * .0012), sway * (Math.sin(R.t * .85) * 2.6 + 1.5 * Math.sin(R.t * 1.4)) + (st === 'drive' ? Math.sin(R.t * 14) * 1.6 - 3 : 0)];
+  const sway = calm ? 0 : 1; R.bob = [sway * (Math.sin(R.t * .62) * .0022 + Math.sin(R.t * 1.07) * .0012), sway * (Math.sin(R.t * .85) * 2.6 + 1.5 * Math.sin(R.t * 1.4)) + (st === 'drive' ? Math.sin(R.t * 13) * 2.4 * boat.v - 9 * boat.v : 0)]; if (st === 'drive') R.bob[0] += boat.turn * .02 * sway;
+  R.stow += ((st === 'drive' ? 1 : 0) - R.stow) * Math.min(1, dt * 4.5); if (st !== 'drive' && R.stow < .004) R.stow = 0;
   const wide = R.cw / R.s, tight = wide < 1200, lx = L ? toScreen(L.X, L.D)[0] : st === 'charge' ? G.aim : 905, p = tight ? clamp(mix(905, lx, st === 'charge' || L ? .62 : 0), wide / 2, IW - wide / 2) : clamp(905, wide / 2, IW - wide / 2); R.pan += (p - R.pan) * Math.min(1, dt * 2.6);
 }
 
 // ---------- loop ----------
 function step(dt) {
-  R.t += dt; const st = G.state, live = !['menu', 'card', 'over'].includes(st); if (flash > 0) { flash -= dt; if (flash <= 0) say(G.state === 'idle' ? 'Point and hold to cast' : G.state === 'work' ? LURES[G.lure].tip : ''); }
-  if (live) { G.time += dt; if (G.hold) G.held += dt; if (G.time >= DAY && !['fight', 'bite', 'drive'].includes(st)) return end(); swim(dt); }
+  R.t += dt; const st = G.state, live = !['menu', 'card', 'over', 'log'].includes(st); if (flash > 0) { flash -= dt; if (flash <= 0) say(G.state === 'idle' ? 'Point and hold to cast' : G.state === 'work' ? LURES[G.lure].tip : ''); }
+  if (live) { G.time += dt; if (G.hold) G.held += dt; if (G.time >= DAY && !['fight', 'bite'].includes(st)) return end(); if (st === 'drive') { steer(dt); if (frame % 60 === 0) watch(); } else { swim(dt); if ((G.look = (G.look || 0) - dt) < 0) { G.look = 5; rares(); } } }
   if (st === 'charge') { G.ct += dt; G.power = .5 - .5 * Math.cos(G.ct * 1.9); G.power = Math.max(G.power, (reach(0) - MIN) / (MAX - MIN)); }
   if (st === 'fly') { const L = G.L; L.t += dt; const u = clamp((L.t - .1) / L.dur); L.X = mix(HOME[0], L.X1, u); L.D = mix(5, L.D1, u); L.h = mix(3.2, 0, u) + Math.sin(u * Math.PI) * (1.4 + L.D1 * .09); if (u >= 1) { G.state = 'work'; L.z = 0; L.still = 0; G.held = 0; ring(L.X, L.D, 1.1); drops(L.X, L.D, 12, .8); S.splash(.45); say(LURES[G.lure].tip); } }
   if (G.state === 'work') work(dt); else if (G.state === 'bite') { if ((G.bt -= dt) <= 0) { G.on.rest = 6; G.on = null; G.state = 'work'; shout('Missed it. Keep fishing', 1.6); } else if (Math.random() < dt * 9) S.blip(80, .08, .35, 'sine', 45); } else if (G.state === 'fight') fight(dt);
   for (const r of R.ripples) r.age += dt; R.ripples = R.ripples.filter(r => r.age < 6); for (const b of bits) { b.t += dt; b.X += b.vx * dt; b.D += b.vd * dt; b.h += b.vh * dt; b.vh -= 9.8 * dt; } for (let i = bits.length; i--;) if (bits[i].h < 0) bits.splice(i, 1);
-  const n = clamp(G.time / DAY); R.night = st === 'menu' ? 0 : .92 * n * n * (1.25 - .25 * n); R.drive += ((G.state === 'drive' ? 1 : 0) - R.drive) * Math.min(1, dt * 2);
+  const n = clamp(G.time / DAY); R.night = st === 'menu' || st === 'log' && G.back === 'menu' ? 0 : .92 * n * n * (1.25 - .25 * n); R.drive += ((G.state === 'drive' ? boat.v : 0) - R.drive) * Math.min(1, dt * 3); R.flow += dt * (.16 + R.drive * 1.5); R.yaw = boat.h * FOC;
+  if (G.state === 'drive') { if (frame % 6 === 0) G.shore = shoreAhead(boat.x, boat.y, boat.h); R.zoom += (1 + .75 * Math.exp(-(G.shore ?? 300) / 110) - R.zoom) * Math.min(1, dt * .8); }
 }
-let last = 0, frame = 0;
 function loop(now) {
-  const dt = Math.min(.05, (now - last) / 1000 || .016); last = now; step(dt); pose(dt); const s = frame++ % 3 === 0 && G.state !== 'menu'; if (s) sonar(); R.draw(s ? $('sonar') : null); overlay(); if (G.state !== 'menu' && frame % 4 === 0) tick(); requestAnimationFrame(loop);
+  const dt = Math.min(.05, (now - last) / 1000 || .016); last = now; step(dt); pose(dt); const s = frame++ % 3 === 0 && !['menu', 'log'].includes(G.state); if (s) sonar(); R.draw(s ? $('sonar') : null); overlay(); if (G.state !== 'menu' && frame % 4 === 0) tick(); requestAnimationFrame(loop);
 }
 
 // ---------- input ----------
 function press() {
-  S.start(); if (G.state === 'card' || G.state === 'menu' || G.state === 'over') return; G.hold = true; G.held = 0;
+  S.start(); if (G.state === 'card' || G.state === 'menu' || G.state === 'over' || G.state === 'log') return; G.hold = true; G.held = 0;
   if (G.state === 'idle') { G.state = 'charge'; G.ct = 0; G.power = 0; flash = 0; say('Let go to cast'); } else if (G.state === 'bite') hook(); else if (G.state === 'work') { G.L.tw = Math.min(1, G.L.tw + .75); S.noise(700, .08, .1); if (G.L.z < .1) { ring(G.L.X, G.L.D, .6); drops(G.L.X, G.L.D, 3, .5); } }
 }
 function lift() { if (!G.hold) return; G.hold = false; if (G.state === 'charge') release(); }
 const stage = $('stage'), inQuad = (p, a, b, x, y) => p[0] > a && p[0] < x && p[1] > b && p[1] < y; let start = 0;
-const point = e => { const p = R.toPhoto(e.clientX, e.clientY); G.aim = clamp(p[0], 60, 1640); G.lean = G.state !== 'fight' ? 0 : e.pointerType === 'mouse' ? clamp((e.clientX / innerWidth - .5) * 3, -1, 1) : clamp((e.clientX - start) / 70, -1, 1); return p; };
+const point = e => { const p = R.toPhoto(e.clientX, e.clientY); G.aim = clamp(p[0], 60, 1640); G.lean = G.state !== 'fight' && G.state !== 'drive' ? 0 : e.pointerType === 'mouse' ? clamp((e.clientX / innerWidth - .5) * 3, -1, 1) : clamp((e.clientX - start) / 70, -1, 1); return p; };
 stage.addEventListener('pointerdown', e => {
   if (e.button) return; try { stage.setPointerCapture(e.pointerId) } catch { } start = e.clientX; const p = point(e);
   if (G.state === 'idle') { if (inQuad(p, 340, 425, 555, 565)) { document.body.classList.toggle('inset'); return; } if (inQuad(p, 0, 245, 320, 540) && !(p[0] < 180 && p[1] < 390)) return move(); if (inQuad(p, 0, 570, 250, 941)) return choose((G.lure + 1) % 4); } press();
@@ -238,15 +266,15 @@ stage.addEventListener('pointerdown', e => {
 stage.addEventListener('pointermove', point); addEventListener('pointerup', lift); addEventListener('pointercancel', lift); addEventListener('blur', lift); addEventListener('contextmenu', e => e.preventDefault());
 const keys = {}; addEventListener('keydown', e => {
   if (e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return; if (e.key === ' ') { e.preventDefault(); if (!e.repeat) { if (G.state === 'card') next(); else if (!G.hold) press(); } }
-  if (e.repeat) return; keys[e.key.toLowerCase()] = 1; if (e.key >= '1' && e.key <= '4') choose(+e.key - 1); if (e.key === 'm') $('mute').click(); if (e.key === 'f') $('finder').click();
+  if (e.repeat) return; keys[e.key.toLowerCase()] = 1; if (e.key >= '1' && e.key <= '4') choose(+e.key - 1); if (e.key === 'm') $('mute').click(); if (e.key === 'e' || e.key === 'Enter') G.state === 'drive' ? stop() : move(); if (e.key === 'l') $('book').click(); if (e.key === 'f') $('finder').click();
 });
 addEventListener('keyup', e => { if (e.key === ' ') lift(); delete keys[e.key.toLowerCase()]; if (/^(arrow(left|right)|a|d)$/i.test(e.key)) G.lean = 0; });
-setInterval(() => { const d = (keys.arrowright || keys.d ? 1 : 0) - (keys.arrowleft || keys.a ? 1 : 0); if (d) { G.aim = clamp(G.aim + d * 9, 60, 1640); if (G.state === 'fight') G.lean = d; } }, 16);
-for (const id of ['move', 'finder', 'mute']) $(id).addEventListener('click', e => e.currentTarget.blur());
-$('start').onclick = () => { S.start(); begin(); }; $('again').onclick = () => begin(); $('next').onclick = next; $('move').onclick = move; $('finder').onclick = () => document.body.classList.toggle('inset');
+setInterval(() => { const d = (keys.arrowright || keys.d ? 1 : 0) - (keys.arrowleft || keys.a ? 1 : 0); if (d) { G.aim = clamp(G.aim + d * 9, 60, 1640); if (G.state === 'fight' || G.state === 'drive') G.lean = d; } }, 16);
+for (const id of ['move', 'finder', 'mute', 'anchor']) $(id).addEventListener('click', e => e.currentTarget.blur());
+$('start').onclick = () => { S.start(); begin(); }; $('again').onclick = () => begin(); $('next').onclick = next; $('move').onclick = move; $('anchor').onclick = stop; $('book').onclick = $('book0').onclick = openLog; $('shut').onclick = closeLog; $('finder').onclick = () => document.body.classList.toggle('inset');
 $('mute').onclick = () => { S.on = !S.on; $('mute').textContent = S.on ? 'Sound on' : 'Sound off'; if (S.out) S.out.gain.value = S.on ? .8 : 0; };
 
 // ---------- start ----------
 const size = () => { R.resize([$('back'), $('mid'), $('front')]); if (R.cw < 900) document.body.classList.add('inset'); };
 addEventListener('resize', size); const best = store.get(); if (best) $('best').textContent = 'Your record: ' + lbs(best);
-R.init($('back'), $('front')).then(() => { size(); stock(); const hot = window.claude?.hot; hot?.snapshot?.(() => document.body.classList.contains('playing') ? { time: G.time, spot: G.spot, bag: G.bag, lure: G.lure } : {}); const go = d => { if (d && d.time) begin(d); }; hot?.ready ? hot.ready(go) : go(hot?.data); requestAnimationFrame(loop); }).catch(e => { console.error(e); $('err').style.display = 'grid'; });
+R.init($('back'), $('front')).then(() => { size(); stock(); const hot = window.claude?.hot; hot?.snapshot?.(() => document.body.classList.contains('playing') ? { time: G.time, spot: G.spot, bag: G.bag, lure: G.lure, rares: G.rares, boat: { x: boat.x, y: boat.y, h: boat.h } } : {}); const go = d => { if (d && d.time) begin(d); }; hot?.ready ? hot.ready(go) : go(hot?.data); requestAnimationFrame(loop); }).catch(e => { console.error(e); $('err').style.display = 'grid'; });
