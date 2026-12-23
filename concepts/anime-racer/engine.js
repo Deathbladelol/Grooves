@@ -67,6 +67,9 @@ void main(){
  #ifdef MAP
   vec4 t=texture(uMap,vUv); base*=t; if(t.a<uAlphaCut) discard;
  #endif
+ #ifdef TINT
+  base.rgb*=vIC;
+ #endif
  #ifdef WIN
   // by day the lamps behind most windows are off and the glass shows the sky instead
   { float l=smoothstep(.62,.80,max(base.r,max(base.g,base.b))),d=clamp((1.-uGlow)*1.5,0.,1.)*step(h21(floor(vUv*vec2(8.,22.))+3.),.88); base.rgb=mix(base.rgb,mix(uSkyRef*.52,uGroundRef*.8,smoothstep(.2,.8,fract(vUv.y*11.))),l*d); emit*=1.-l*d; }

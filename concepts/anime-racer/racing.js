@@ -3,7 +3,7 @@
 import { Path } from './life.js';
 import { CAST } from './drama.js';
 import { clamp, wrap } from './city.js';
-const ease = (r, dt) => 1 - Math.exp(-r * dt), HZ = 5, IDS = ['dash', 'bridge', 'climb', 'descent', 'maze', 'tour', 'pass', 'passdown', 'subway', 'coast', 'rally', 'forest'], CARS = ['hayate', 'yurei', 'mame', 'kitsune', 'tora', 'tsubame', 'raijin'], hex = /^#[0-9a-f]{6}$/i;
+const ease = (r, dt) => 1 - Math.exp(-r * dt), HZ = 5, IDS = ['dash', 'bridge', 'climb', 'descent', 'maze', 'tour', 'pass', 'passdown', 'subway', 'coast', 'rally', 'forest'], CARS = ['hayate', 'yurei', 'mame', 'kitsune', 'tora', 'tsubame', 'raijin', 'kaede', 'dango', 'kabuto', 'inoshi'], hex = /^#[0-9a-f]{6}$/i;
 // ---------- ghost codes. A run is a point five times a second, stored as changes in speed so most of them are one byte
 const zig = v => v < 0 ? -v * 2 - 1 : v * 2, zag = v => v & 1 ? -(v + 1) / 2 : v / 2;
 export function encode(g) { const o = [1, IDS.indexOf(g.id), CARS.indexOf(g.car)], w = (v, n) => { for (let i = 0; i < n; i++) o.push(Math.floor(v / 256 ** i) % 256); }, vi = v => { v = zig(v); while (v > 127) { o.push(v % 128 + 128); v = Math.floor(v / 128); } o.push(v); }; for (const c of [g.a, g.b]) w(parseInt(c.slice(1), 16), 3); w(Math.round(g.T * 100), 3); w(g.pts.length, 2); const p = g.name.slice(0, 7); o.push(p.length, ...[...p].map(c => c.charCodeAt(0) & 127));
