@@ -15,7 +15,7 @@ The five shots are still scenes. The playable game is separate, below.
 
 ## Playable: night city race
 
-Serve this folder (`npx serve .`) and open `play.html`. Race three laps against two rivals, or roam the open city: traffic, a drift lot, a park, alleys and 24 hidden records. Pick from three cars, each with its own speed, acceleration, grip and boost.
+Serve this folder (`npx serve .`) and open `play.html`. Race three laps against two rivals, or roam the open city. Pick from three cars, each with its own speed, acceleration, grip and boost.
 
 | Control | Keyboard | Gamepad |
 | --- | --- | --- |
@@ -23,6 +23,18 @@ Serve this folder (`npx serve .`) and open `play.html`. Race three laps against 
 | Drift | Hold Space while turning | A |
 | Boost | Shift | X or right bumper |
 | Reset, pause, sound | R, P, M | |
+| Free roam: start or quit an activity | F | |
+| Free roam: city map | Tab or N | |
+
+### Free roam
+
+- Places: downtown streets with shops, people, parked cars and breakable props; a multi-storey car park, plaza, park, drift lot, elevated bay highway and a hill road
+- 24 medal challenges: 6 timed sprints, 6 speed cameras, 5 drift zones and 7 jumps. There are also 24 hidden records
+- Street races: pull up behind Yurei or Mameta and flash your lights
+- Near misses build a combo that pays out and fills the boost
+- Reckless driving brings the police. The longer the chase, the bigger the payout for escaping
+- Money buys paint, wheels, boost colours and upgrades in the garage. Upgrades count only in free roam. Progress is saved in the browser
+- The big map sets a marker, and arrows on the road lead there. Time of day and rain are in the Controls menu
 
 The Controls menu (title screen and pause) changes how it drives:
 
@@ -33,7 +45,10 @@ The Controls menu (title screen and pause) changes how it drives:
 
 - `game.js`: driving physics, rivals, race flow, camera, HUD. Handling and rival pace are in `HANDLING` and `TUNE`
 - `track.js`: the circuit (edit `PTS` to change its shape) and the city around it
-- `city.js`: free roam. `makeCity()` lays out streets, walls, traffic and records; `buildCity()` draws them
+- `city.js`: free roam layout and logic: streets, heights, walls, traffic, people, routes, breakable props
+- `citybuild.js`: draws the city. `kit.js` loads and places the Blender parts, with lighter copies far away
+- `life.js`: sprints, races, cameras, zones, jumps, police, combos. `citylife.js` draws their gates, arrows and police cars
+- `shop.js`: money, prices, upgrades and saving
 - `sound.js`: the engine is the project owner's own V8 recording (`sounds/engine_*.wav`, cut for the Dustline Rally project), played in five bands that follow the revs. Tyres and music are synthesised
 - Car figures are in `CARS` in `game.js`
 
@@ -44,3 +59,4 @@ The Controls menu (title screen and pause) changes how it drives:
 - Turn `Steer_FL` / `Steer_FR` to steer, and rotate any `Wheel_*` on its axle to spin it. Calipers stay still.
 - About 47,000 to 49,000 triangles per car. The car faces -Y in Blender.
 - `build_cars.py` generates the models, `toon.py` adds the anime look, `render.py` makes the pictures.
+- `build_city.py` generates the free roam kit: `city.glb`, `city.blend` and `city.palette.json`. It has shops, street furniture, vehicles, people, rooftop units and harbour parts.
