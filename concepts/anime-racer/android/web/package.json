@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "description": "The parts the web page loads from the internet, packed into the app instead",
+  "dependencies": { "three": "0.170.0", "@fontsource/dela-gothic-one": "^5.2.0", "@fontsource/barlow-condensed": "^5.2.0" }
+}

@@ -91,6 +91,10 @@ The Controls menu (title screen and pause) changes how it drives:
 - `sound.js`: the engine is the project owner's own V8 recording (`sounds/engine_*.wav`, cut for the Dustline Rally project), played in five bands that follow the revs. Tyres and music are synthesised
 - Car figures are in `CARS` in `game.js`
 
+### Android app
+
+`android/` packs the whole game into an app that plays offline on Android 10 or newer. How to build it is in `android/README.md`.
+
 ### Trailer
 
 `trailer/shots.js` is the shot list, filmed inside the game, and `trailer/score.js` is its soundtrack: the game's synth and the V8 recording following each car's revs.
