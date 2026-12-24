@@ -498,6 +498,7 @@ exec(compile(open(HERE + '/roam_parts.py').read(), 'roam_parts.py', 'exec'))
 exec(compile(open(HERE + '/country_parts.py').read(), 'country_parts.py', 'exec'))
 exec(compile(open(HERE + '/trees.py').read(), 'trees.py', 'exec'))
 if os.environ.get('ONLY') != 'old': exec(compile(open(HERE + '/houses.py').read(), 'houses.py', 'exec'))
+if os.environ.get('ONLY') != 'old': exec(compile(open(HERE + '/garage_more.py').read(), 'garage_more.py', 'exec'))
 json.dump({'names': NAMES, 'colors': [PAL[k] for k in NAMES], 'emit': [EMIT.get(k, 0) for k in NAMES], 'surf': [255 if k in GLOSS else SURF.get(k, 0) for k in NAMES], 'tint': [int(k in TINT) for k in NAMES]}, open(HERE + '/city.palette.json', 'w'))
 from slim import slim
 bpy.ops.export_scene.gltf(filepath=HERE + '/city.glb', export_format='GLB', export_materials='NONE', export_yup=True, export_animations=False); slim(HERE + '/city.glb')

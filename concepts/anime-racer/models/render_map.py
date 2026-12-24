@@ -34,11 +34,11 @@ def sheet(g, y, m):
     v, f = [], []
     for t in shapely.constrained_delaunay_triangles(g).geoms: i = len(v); v += [(x, y, z) for x, z in t.exterior.coords[:3]]; f.append((i, i + 1, i + 2))
     return mesh('sheet', v, f, m)
-sheet(rect(E['x0'] - 2, -341.5, 533, 353).difference(hole), 0, tar); F = D['field']; lawn, waste, run = flatmat('lawn', '#5fae6c', 0, 1, .2), flatmat('waste', '#6c9a62', 0, 1, .08), flatmat('run', '#4a4866', 0, .9, .1)
+sheet(rect(E['x0'] - 2, -341.5, 533, 353).difference(hole), 0, tar); F = D['field']; lawn, waste, run = flatmat('lawn', '#5fae6c', 0, 1, .2), flatmat('waste', '#58a25c', 0, 1, .06), flatmat('run', '#4a4866', 0, .9, .1)
 sheet(rect(532, F['z0'], F['x1'], F['z1']), -.02, lawn); sheet(rect(500, -341, 1300, 420), -.3, waste); sheet(rect(F['sx'] - 16, F['z0'], F['sx'] + 16, F['z1']), .01, run); sheet(rect(632, -15, F['x1'], F['z1']), .01, run)
 sea = flatmat('sea', '#2f8fc4' if not NIGHT else '#1b2360', 0, .12, .02); mesh('sea', [(-2600, .06, 353), (1600, .06, 353), (1600, .06, 1900), (-2600, .06, 1900)], [(0, 1, 2, 3)], sea); mesh('sea2', [(-2600, -.4, 330), (E['x0'], -.4, 330), (E['x0'], -.4, 1900), (-2600, -.4, 1900)], [(0, 1, 2, 3)], sea)
 def land(L, m): nx = L['nx']; h = L['h']; nz = len(h) // nx; return mesh('land', [(L['x0'] + i * L['step'], h[j * nx + i] - .2, (L['z0'] + (j if L is D['wild'] else -j) * L['step'])) for j in range(nz) for i in range(nx)], [(j * nx + i, j * nx + i + 1, (j + 1) * nx + i + 1, (j + 1) * nx + i) for j in range(nz - 1) for i in range(nx - 1)], m, True)
-land(D['land'], flatmat('hill', '#4f9a5c', 0, 1, .06)); q = flatmat('wild', '#62a85c', 0, 1, .05); N, L_ = q.node_tree.nodes, q.node_tree.links; w = land(D['wild'], q)
+land(D['land'], flatmat('hill', '#58a25c', 0, 1, .06)); q = flatmat('wild', '#58a25c', 0, 1, .06); N, L_ = q.node_tree.nodes, q.node_tree.links; w = land(D['wild'], q)
 sand = flatmat('sand', '#ecd2a0', 0, 1, .3); w.data.materials.append(sand); W0 = D['wild']; nx = W0['nx']
 for p in w.data.polygons: z = -p.center.y; p.material_index = 1 if z > 354 + 6 * math.sin(p.center.x * .02) or p.center.z < .3 and z > 330 else 0
 road, wall, rail, dirt = flatmat('road', '#4b4868', 0, .8, .2), flatmat('wall', '#b9b6c8'), flatmat('neon', '#ff4fb0', 2 if NIGHT else .3), flatmat('dirt', '#a07b52', 0, 1, .5)
@@ -94,14 +94,22 @@ tree('cherry', ('#ff9fd0', '#5d4560')); tree('oak', ('#5fae5c', '#5d4540')); tre
 for t in D['trees']: put('cherry', t['x'], .1, t['z'], R.random() * 6, t['s'] * 1.15)
 for k_, x, y, z, s in D['wtrees']: x > -1410 and z > -340 and k_ in ('pine', 'cherry') and put(k_, x, y, z, R.random() * 6, s)
 for t in D['greens']: put(t['n'], t['x'], .14, t['z'], t['yaw'], t['s'])
-for i in D['witems']: i['n'] in PART and put(i['n'], i['x'], i['y'], i['z'], i['yaw'], i['s'], i.get('c'))
+for i in D['witems']: i['n'] in PART and put(i['n'], i['x'], i['y'] + (.7 if i['n'] in ('wheat', 'crop', 'sunflowers') else 0), i['z'], i['yaw'], i['s'], i.get('c'))
 L = D['land']; roads = [p for r in D['roads'] if r['name'] in ('hill', 'pass') for p in r['S'][::3]]; c = 0
 for _ in range(9000): # woods on the hills
     x, z = -600 + R.random() * 1200, -366 - R.random() * 740; i, j = round((x - L['x0']) / 16), round((L['z0'] - z) / 16)
     if c > 1500: break
     if min((p[0] - x) ** 2 + (p[2] - z) ** 2 for p in roads) < 196: continue
     put('cherry' if R.random() < .12 else 'pine', x, L['h'][j * L['nx'] + i] - .5, z, R.random() * 6, 1.1 + R.random()); c += 1
+if 'map' in VIEWS: # the picture behind the map screen: woods and meadow where the drivable land ends, so nothing looks cut off
+    L = D['land']; nx = L['nx']; nz = len(L['h']) // nx; hill = bpy.data.materials['hill']; zj = lambda j: L['z0'] - j * L['step']; x1_ = L['x0'] + (nx - 1) * L['step']
+    for xa, xb, c in ((L['x0'] - 1000, L['x0'], 0), (x1_, x1_ + 900, nx - 1)): mesh('far', [(x, L['h'][j * nx + c] - .2, zj(j)) for j in range(nz) for x in (xa, xb)], [(2 * j, 2 * j + 1, 2 * j + 3, 2 * j + 2) for j in range(nz - 1)], hill, True)
+    mesh('far_w', [(-2400, -.6, -346), (-1380, -.6, -346), (-1380, -.6, 350), (-2400, -.6, 350)], [(3, 2, 1, 0)], hill); mesh('far_s', [(-2400, -.2, 345), (-1370, -.2, 345), (-1370, -.2, 412), (-2400, -.2, 412)], [(3, 2, 1, 0)], bpy.data.materials['sand'])
+    for _ in range(4200):
+        x, z = -1420 + R.random() * 2200, -1040 + R.random() * 700; j = min(nz - 1, max(0, round((L['z0'] - z) / L['step'])))
+        if x > L['x0'] - 8 and x < x1_ + 8: continue
+        put('cherry' if R.random() < .06 else 'pine', x, L['h'][j * nx + (0 if x < 0 else nx - 1)] - .6, z, R.random() * 6, 1.1 + R.random())
 print(len(bpy.data.objects), 'objects')
-V = dict(top=((0, 0, 1500), (0, .001, 0), 40, 1090), full=((-190, 170, 2600), (-190, 170.001, 0), 40, 2150), air=((-600, -780, 440), (40, -10, -40), 38), sea=((250, -760, 230), (-30, 40, 0), 34), centre=((330, -330, 170), (0, 30, 10), 32), neon=((-60, 20, 95), (-260, 190, 0), 30), old=((-250, 90, 80), (-440, 250, 0), 30), harbour=((60, -420, 60), (-200, -200, 10), 32), works=((560, -330, 90), (420, -130, 0), 30), street=((-228, 95, 2.2), (-228, 300, 9), 24), alley=((-198, 57, 2.0), (-198, 200, 6), 24))
+V = dict(top=((0, 0, 1500), (0, .001, 0), 40, 1090), map=((-320, 200, 2600), (-320, 200.001, 0), 40, 2160), full=((-190, 170, 2600), (-190, 170.001, 0), 40, 2150), air=((-600, -780, 440), (40, -10, -40), 38), sea=((250, -760, 230), (-30, 40, 0), 34), centre=((330, -330, 170), (0, 30, 10), 32), neon=((-60, 20, 95), (-260, 190, 0), 30), old=((-250, 90, 80), (-440, 250, 0), 30), harbour=((60, -420, 60), (-200, -200, 10), 32), works=((560, -330, 90), (420, -130, 0), 30), street=((-228, 95, 2.2), (-228, 300, 9), 24), alley=((-198, 57, 2.0), (-198, 200, 6), 24))
 for n in VIEWS: c = V[n]; look.cam(c[0], c[1], c[2], c[3] if len(c) > 3 else None); SC.camera.data.clip_end = 8000; SC.camera.data.clip_start = .2 if n in ('street', 'alley') else 5; look.shot(f"{OUT}/map_{n}{'_night' if NIGHT else ''}.png"); print('drew', n)
 if os.environ.get('SAVE'): bpy.ops.wm.save_as_mainfile(filepath=os.environ['SAVE'], compress=True)
