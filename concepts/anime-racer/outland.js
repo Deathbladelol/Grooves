@@ -1,6 +1,7 @@
 // The land west of Bayside: beach, coast road, lighthouse, farms and rally tracks. One height grid is used for driving and drawing, so they always agree.
 import { dress, LOOSE } from './outdeco.js';
 import { rng } from './world.js';
+import { at } from './plan.js';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sm = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); }, hump = (x, z, cx, cz, r, h) => h * Math.exp(-((x - cx) ** 2 + (z - cz) ** 2) / (r * r));
 export const WILD = { x0: -1330, x1: -511, z0: -341, z1: 436 }, PIER = { x: -700, z0: 372, z1: 566, w: 12, y: 3.2 }, WFIELDS = [[WILD.x0, WILD.z0, WILD.x1, WILD.z1], [-530, 320.5, -378, 339.5], [-530, -114.5, -378, -95.5], [PIER.x - 6, 430, PIER.x + 6, PIER.z1 + 3]];
 export const LIGHT = { x: -1268, z: 372 }, FARM = { x: -900, z: 40 }, BASE = { x: -985, z: -52 }; // lighthouse, farm yard, rally base
@@ -26,8 +27,8 @@ export function makeOutland(roadway, far) { // far(x, z): the height of the hill
   const wild = (x, z) => x < W.x1, onTrack = (x, z) => { let o = null, bd = 1e9; const b = near(x, z); for (const t in b) { const R = tracks[t], q = R.S[b[t][1]], rx = x - q.x, rz = z - q.z, d = -rx * q.tz + rz * q.tx, D = Math.abs(d) - R.half; if (D < bd && b[t][0] < (R.half + 9) ** 2) { bd = D; o = { R, i: b[t][1], s: b[t][1] * R.ds + rx * q.tx + rz * q.tz, d, q, y: q.y }; } } return o; };
   const nearTrack = (x, z) => { let b = null, bd = 1e9; for (const R of tracks) for (let i = 0; i <= R.n; i += 2) { const q = R.S[i], d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < bd) { bd = d; b = { R, i, s: i * R.ds, q, D: d }; } } b.D = Math.sqrt(bd); return b; };
   const surface = (x, z, y = 0) => { if (x > PIER.x - 6.2 && x < PIER.x + 6.2 && z > PIER.z0 - 14 && y > height(x, z) + .3) return 'wood'; const w = onTrack(x, z); if (w && Math.abs(w.d) < w.R.half + .4) return w.R.kind; const h = height(x, z); return h < 0 && z > 350 ? 'sea' : z > 352 + 6 * Math.sin(x * .02) && Math.hypot(x - LIGHT.x, z - LIGHT.z) > 74 ? 'sand' : 'grass'; };
-  // ---- junctions, for finding the way. '0,6' and '0,2' are street corners in the city
-  const nodes = { '0,6': [-400, 330], '0,2': [-400, -105], lane0: [-770, 350], lane1: [-850, -44], light: [-1130, 298], tip: [-1236, 352], rally0: [-1030, -18], rally1: [-1190, 120], cut0: [-680, -110], cut1: [-1000, -130] }, links = [];
+  // ---- junctions, for finding the way. the first two are street corners in the city
+  const nodes = { [at(-500, 330)]: [-500, 330], [at(-500, -105)]: [-500, -105], lane0: [-770, 350], lane1: [-850, -44], light: [-1130, 298], tip: [-1236, 352], rally0: [-1030, -18], rally1: [-1190, 120], cut0: [-680, -110], cut1: [-1000, -130] }, links = [];
   const stops = tracks.map(R => { const l = []; for (const k in nodes) { let b = 0, m = 1e9; R.S.forEach((q, i) => { const d = Math.hypot(q.x - nodes[k][0], q.z - nodes[k][1]); if (d < m) { m = d; b = i; } }); if (m < 6) l.push([b * R.ds, k]); } l.sort((a, b) => a[0] - b[0]); for (let i = 1; i < l.length; i++) { const s0 = l[i - 1][0], s1 = l[i][0]; links.push([l[i - 1][1], l[i][1], s1 - s0, { L: s1 - s0, at: s => R.at(s0 + s) }]); } return l; });
   // ---- what stands on the land
   const items = [], solids = [], add = (n, x, z, yaw = 0, o = {}) => { items.push({ n, x, z, y: height(x, z) + (o.dy || 0), yaw, s: o.s || 1, c: o.c }); if (o.box) { const [w, d, h] = o.box, q = Math.round(yaw / (Math.PI / 2)) % 2 ? [d, w] : [w, d], y = height(x, z); solids.push([x - q[0] / 2, z - q[1] / 2, x + q[0] / 2, z + q[1] / 2, y - 6, y + h]); } }, HP = Math.PI / 2, clear = (x, z, m) => { const w = nearTrack(x, z); return w.D > w.R.half + m; };

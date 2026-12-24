@@ -6,9 +6,14 @@ from mathutils import Matrix, Vector
 HERE = os.path.dirname(os.path.abspath(__file__)); pi = math.pi
 PAL = dict(W='#f4f0fa', C='#ffe9cf', L='#8d86c4', M='#5c5594', D='#3a3568', K='#1b1836', R='#e8203a', O='#ff7a2b', Y='#ffc21f', G='#2fae7c', T='#18a8c9', B='#3a56d6', P='#7a4bd6', PK='#ff6fae',
   BR='#6b4038', WD='#c98a55', SK='#ffd9bd', S2='#b97a58', HR='#33204a', GL='#1a2346', CH='#c3c7dc', TY='#191727', LF='#3f9c70', SA='#ff9fd0', ST='#a59fce', RU='#b0563c', TI='#ffffff', TJ='#b4b0c8',
-  eW='#ffdf9a', eC='#7fefff', eR='#ff2440', eY='#ffd23c', eP='#ff4fb0', eB='#3f7bff', eG='#2fffa0', eS='#ffc982')
-NAMES = list(PAL); EMIT = {'eW': .78, 'eS': .62, 'eC': .9, 'eR': 1, 'eY': 1, 'eP': 1, 'eB': 1, 'eG': 1}; GLOSS = {'GL', 'CH', 'TI', 'W'}; TINT = {'TI', 'TJ'}
-OUT = []; LOD = dict(shop_=1.3, balcony=1.02, v_=.62, winbox=.5, roof_=1.1, treebox=1.3, bikes=.6, vend=.8, p_=.24, stand=1.0, jet=1.2, hangar=2.2, teahouse=1.3, sub_station=1.2, stop_=1.1, farmhouse=1.2, barn=1.3, lighthouse=1.2, pier_=1.1, palm=.9, oaktree=2.4, beachbar=1.0, beachhut=.8, crop=1.2, sunflowers=.5, tractor=.7, cow=.5, windpump=1.2, greenhouse=2, cottage=1.1, village_shop=1.0, windmill=1.0, vegpatch=.5, pond=.55, coop=.6, sheep=.3, horse=.3, farmtruck=.6, farmstall=.7, haywagon=.7, camper=.7, tent=.9, watchtower=1.4, icevan=.6, surfshop=1.4, fishboat=.7, rallyvan=.7, towel=.3, boardwalk=.4, stonewall=.5, playslide=.6, fern=.3, mushrooms=.2)
+  eW='#ffdf9a', eC='#7fefff', eR='#ff2440', eY='#ffd23c', eP='#ff4fb0', eB='#3f7bff', eG='#2fffa0', eS='#ffc982',
+  # the buildings (houses.py). T_ takes the colour of the plot; the second letter picks the surface the shader draws on it
+  TW='#ffffff', TD='#c6c0d2', TB='#ffffff', TT='#ffffff', TS='#ffffff', TP='#ffffff', RF='#56617e', RR='#b9583f', RG='#4a9482', FL='#9a9db0', CC='#d2cdd9', CD='#9c97ae', WO='#80503a', WL='#dcab78', CM='#aebecb', CR='#bd7152', AS='#5b5776', GR='#7cba5e', G2='#35865d', G3='#97cc5e', SD='#ecd7a8', NV='#2a3a70', CE='#fff3dc', MR='#97304a', GY='#e2e3ec',
+  # the ground (build_map.py): paving for each part of town, road markings, kerbs, setts, grass, quay
+  PV='#b4b0c4', PO='#c2ad92', PN='#a79cc0', PC='#c6c4d2', PH='#b98f7c', PW='#a5a6b0', SE='#7d7893', SO='#94806f', AP='#4a4868', AQ='#3d3b58', PT='#e6e4f0', PG='#ffc94a', IR='#3c3a55', KB='#cfccda', TC='#dfae3a', GS='#5fae6c', GD='#4c9a62', EA='#a98a63', QY='#aeacbc', QD='#86849a', BK='#6d8f4e')
+NAMES = list(PAL); EMIT = {'eW': .78, 'eS': .62, 'eC': .9, 'eR': 1, 'eY': 1, 'eP': 1, 'eB': 1, 'eG': 1}; GLOSS = {'GL', 'CH', 'TI', 'W'}; TINT = {'TI', 'TJ', 'TW', 'TD', 'TB', 'TT', 'TS', 'TP'}; SURF = {'TB': 40, 'TT': 80, 'TS': 120, 'WO': 120, 'WL': 120, 'RF': 160, 'RR': 160, 'RG': 160, 'CM': 200, 'CR': 200, 'TP': 230, 'PV': 20, 'PO': 20, 'PN': 20, 'PC': 20, 'PW': 20, 'QY': 20, 'PH': 60, 'SE': 60, 'SO': 60, 'GS': 100, 'GD': 100, 'BK': 100, 'AP': 140, 'AQ': 140, 'EA': 140, 'QD': 140}
+SHEET = 2048; CELL = lambda i: ((i * 16 + 8) / SHEET, 16 / SHEET) # signs.png, with the palette along its foot
+OUT = []; LOD = dict(shop_=1.3, balcony=1.02, v_=.62, winbox=.5, roof_=1.1, bikes=.6, vend=.8, p_=.24, stand=1.0, jet=1.2, hangar=2.2, teahouse=1.3, sub_station=1.2, stop_=1.1, farmhouse=1.2, barn=1.3, lighthouse=1.2, pier_=1.1, palm=.9, beachbar=1.0, beachhut=.8, crop=1.2, sunflowers=.5, tractor=.7, cow=.5, windpump=1.2, greenhouse=2, cottage=1.1, village_shop=1.0, windmill=1.0, vegpatch=.5, pond=.55, coop=.6, sheep=.3, horse=.3, farmtruck=.6, farmstall=.7, haywagon=.7, camper=.7, tent=.9, watchtower=1.4, icevan=.6, surfshop=1.4, fishboat=.7, rallyvan=.7, towel=.3, boardwalk=.4, stonewall=.5, playslide=.6, fern=.3, mushrooms=.2)
 class Part:
     def __init__(s, name): s.name = name; s.bm = bmesh.new(); s.m = Matrix(); s.sz = s.bm.faces.layers.float.new('size')
     def _add(s, verts, col, smooth=False):
@@ -50,17 +55,17 @@ class Part:
     def bake(s, name, bm):
         s.name, s.bm = name, bm; me = bpy.data.meshes.new(s.name); uv = s.bm.loops.layers.uv.new('UVMap')
         for f in s.bm.faces:
-            for l in f.loops: l[uv].uv = ((f.material_index + .5) / len(NAMES), .5)
+            for l in f.loops: l[uv].uv = CELL(f.material_index)
             f.material_index = 0
-        bmesh.ops.triangulate(s.bm, faces=s.bm.faces); s.bm.to_mesh(me); s.bm.free(); me.set_sharp_from_angle(angle=math.radians(75 if s.name.startswith(('treebox', 'hedge', 'roof_garden', 'winbox')) else 38)); me.materials.append(MAT); o = bpy.data.objects.new(s.name, me); bpy.context.collection.objects.link(o); OUT.append((s.name, len(me.polygons))); return o
+        bmesh.ops.triangulate(s.bm, faces=s.bm.faces); s.bm.to_mesh(me); s.bm.free(); me.set_sharp_from_angle(angle=math.radians(75 if s.name.startswith(('treebox', 'hedge', 'sakura', 'roof_garden', 'winbox')) else 38)); me.materials.append(MAT); o = bpy.data.objects.new(s.name, me); bpy.context.collection.objects.link(o); OUT.append((s.name, len(me.polygons))); return o
 bpy.ops.wm.read_factory_settings(use_empty=True)
-import numpy as np
-def strip(name, f):
-    im = bpy.data.images.new(name, len(NAMES) * 4, 4); px = np.ones((4, len(NAMES) * 4, 4), np.float32)
-    for i, k in enumerate(NAMES): px[:, i * 4:i * 4 + 4, :3] = f(k)
-    im.pixels.foreach_set(px.ravel()); return im
+import numpy as np, sys
+sys.path.insert(0, HERE)
 hexc = lambda h: [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
-MAT = bpy.data.materials.new('City'); MAT.use_nodes = True; tn = MAT.node_tree.nodes.new('ShaderNodeTexImage'); tn.image = strip('city_palette', lambda k: hexc(PAL[k])); tn.interpolation = 'Closest'; MAT.node_tree.links.new(tn.outputs[0], MAT.node_tree.nodes['Principled BSDF'].inputs[0])
+art = bpy.data.images.load(HERE + '/signs.png'); px = np.empty(SHEET * SHEET * 4, np.float32); art.pixels.foreach_get(px); px = px.reshape(SHEET, SHEET, 4); px[..., 3] = 1
+for i, k in enumerate(NAMES): px[:32, i * 16:i * 16 + 16, :3] = hexc(PAL[k])
+sheet = bpy.data.images.new('city_sheet', SHEET, SHEET); sheet.pixels.foreach_set(px.ravel()); sheet.update(); sheet.pack(); bpy.data.images.remove(art)
+MAT = bpy.data.materials.new('City'); MAT.use_nodes = True; tn = MAT.node_tree.nodes.new('ShaderNodeTexImage'); tn.image = sheet; MAT.node_tree.links.new(tn.outputs[0], MAT.node_tree.nodes['Principled BSDF'].inputs[0])
 part = Part
 def ry(a): return Matrix.Rotation(a, 4, 'Y')
 def rx(a): return Matrix.Rotation(a, 4, 'X')
@@ -491,12 +496,15 @@ sedan('v_show1', 'TI', lambda p: show(p, 'R', 1)); sedan('v_show2', 'TI', lambda
 exec(compile(open(HERE + '/city_more.py').read(), 'city_more.py', 'exec'))
 exec(compile(open(HERE + '/roam_parts.py').read(), 'roam_parts.py', 'exec'))
 exec(compile(open(HERE + '/country_parts.py').read(), 'country_parts.py', 'exec'))
-json.dump({'names': NAMES, 'colors': [PAL[k] for k in NAMES], 'emit': [EMIT.get(k, 0) for k in NAMES], 'gloss': [int(k in GLOSS) for k in NAMES], 'tint': [int(k in TINT) for k in NAMES]}, open(HERE + '/city.palette.json', 'w'))
-bpy.ops.export_scene.gltf(filepath=HERE + '/city.glb', export_format='GLB', export_materials='NONE', export_yup=True, export_animations=False)
+exec(compile(open(HERE + '/trees.py').read(), 'trees.py', 'exec'))
+if os.environ.get('ONLY') != 'old': exec(compile(open(HERE + '/houses.py').read(), 'houses.py', 'exec'))
+json.dump({'names': NAMES, 'colors': [PAL[k] for k in NAMES], 'emit': [EMIT.get(k, 0) for k in NAMES], 'surf': [255 if k in GLOSS else SURF.get(k, 0) for k in NAMES], 'tint': [int(k in TINT) for k in NAMES]}, open(HERE + '/city.palette.json', 'w'))
+from slim import slim
+bpy.ops.export_scene.gltf(filepath=HERE + '/city.glb', export_format='GLB', export_materials='NONE', export_yup=True, export_animations=False); slim(HERE + '/city.glb')
 # lay the kit out in rows for the .blend, so it can be browsed
 x = y = 0
 for o in list(bpy.context.collection.objects):
     d = o.dimensions; o.location = (x + d.x / 2, y, 0); x += d.x + 1.5
     if x > 90: x = 0; y -= 16
-bpy.data.images['city_palette'].pack(); bpy.ops.wm.save_as_mainfile(filepath=HERE + '/city.blend', compress=True)
+bpy.ops.wm.save_as_mainfile(filepath=HERE + '/city.blend', compress=True)
 print(len(OUT), 'parts', sum(n for _, n in OUT), 'triangles'); print(' '.join(f'{a}:{n}' for a, n in OUT))

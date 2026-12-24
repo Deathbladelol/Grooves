@@ -6,7 +6,7 @@ const SCENE = ['uLit', 'uShade', 'uFog', 'uSkyRef', 'uGroundRef', 'uRim'], SKY =
 const LOOK = {
   night: { c: ['#b9b6ff', '#4a3f96', '#5a2f9c', '#c08cff', '#241a58', '#ff5fc0', '#0a0a35', '#2b1a72', '#d04aa8', '#a46bd8', '#5b38a5', '#2d1d70', '#fff2d8'], sun: 1, rim: .5, glow: 1, star: 1, wet: .56, near: 45, far: 620, disc: .055 },
   dawn: { c: ['#ffe9d6', '#8478c9', '#f5a7a0', '#ffd9c4', '#5a4c86', '#ffd2a0', '#3f6fd0', '#b59be6', '#ffb98a', '#fff0dc', '#ffb3ae', '#a584cf', '#fff3cf'], sun: 1.02, rim: .3, glow: .55, star: 0, wet: .5, near: 45, far: 640, disc: .08 },
-  day: { c: ['#fff6da', '#8e96d6', '#b9dcf6', '#d3ecff', '#6f7098', '#ffffff', '#1f74dc', '#6fbcf6', '#d6f0fb', '#ffffff', '#e3eefb', '#a8c2e6', '#fffbe0'], sun: 1.36, rim: .14, glow: .3, star: 0, wet: .14, near: 90, far: 880, disc: .05 },
+  day: { c: ['#fff6da', '#9ba3cf', '#b9dcf6', '#d3ecff', '#6f7098', '#ffffff', '#1f74dc', '#6fbcf6', '#d6f0fb', '#ffffff', '#e3eefb', '#a8c2e6', '#fffbe0'], sun: 1.36, rim: .14, glow: .3, star: 0, wet: .14, near: 90, far: 880, disc: .05 },
   sunset: { c: ['#ffbf86', '#6d529f', '#ef7f6c', '#ffae86', '#4d366c', '#ffb45e', '#3b3390', '#c4588f', '#ff8a48', '#ffdca4', '#f27a68', '#7c4088', '#ffe6a6'], sun: 1.16, rim: .5, glow: .62, star: 0, wet: .42, near: 50, far: 680, disc: .095 },
   dusk: { c: ['#a79ce8', '#4c3d95', '#84409a', '#c98ae0', '#2c1f5c', '#ff6fb4', '#171248', '#4e2a86', '#e6589a', '#c07ad0', '#7a3f9e', '#352070', '#ffd9b0'], sun: 1, rim: .5, glow: .95, star: .5, wet: .54, near: 45, far: 620, disc: .07 } };
 for (const k in LOOK) LOOK[k].c = LOOK[k].c.map((h, i) => { const q = css(h); return i ? q : q.multiplyScalar(LOOK[k].sun); });
