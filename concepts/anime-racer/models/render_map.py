@@ -1,6 +1,6 @@
 # Puts the whole free roam map together in Blender and takes pictures of it.
 #   python render_map.py map.json out_folder [day|night] [view ...]     needs city.blend and map.glb
-import bpy, json, sys, os, math, random
+import bpy, json, re, sys, os, math, random
 from mathutils import Matrix, Vector
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); D = json.load(open(sys.argv[1])); OUT = sys.argv[2]; NIGHT = len(sys.argv) > 3 and sys.argv[3] == 'night'; VIEWS = sys.argv[4:] or ['top', 'air']
 bpy.ops.wm.open_mainfile(filepath=HERE + '/city.blend'); PART = {m.name: m for m in bpy.data.meshes}
@@ -40,7 +40,10 @@ sea = flatmat('sea', '#2f8fc4' if not NIGHT else '#1b2360', 0, .12, .02); mesh('
 def land(L, m): nx = L['nx']; h = L['h']; nz = len(h) // nx; return mesh('land', [(L['x0'] + i * L['step'], h[j * nx + i] - .2, (L['z0'] + (j if L is D['wild'] else -j) * L['step'])) for j in range(nz) for i in range(nx)], [(j * nx + i, j * nx + i + 1, (j + 1) * nx + i + 1, (j + 1) * nx + i) for j in range(nz - 1) for i in range(nx - 1)], m, True)
 land(D['land'], flatmat('hill', '#58a25c', 0, 1, .06)); q = flatmat('wild', '#58a25c', 0, 1, .06); N, L_ = q.node_tree.nodes, q.node_tree.links; w = land(D['wild'], q)
 sand = flatmat('sand', '#ecd2a0', 0, 1, .3); w.data.materials.append(sand); W0 = D['wild']; nx = W0['nx']
-for p in w.data.polygons: z = -p.center.y; p.material_index = 1 if z > 354 + 6 * math.sin(p.center.x * .02) or p.center.z < .3 and z > 330 else 0
+def wh(x, z): # height of the countryside between the points of its grid
+    u, v = (x - W0['x0']) / W0['step'], (z - W0['z0']) / W0['step']; nz = len(W0['h']) // nx; i, j = max(0, min(nx - 2, int(u))), max(0, min(nz - 2, int(v))); a, b = min(1, max(0, u - i)), min(1, max(0, v - j)); h = W0['h']; return (h[j * nx + i] * (1 - a) + h[j * nx + i + 1] * a) * (1 - b) + (h[(j + 1) * nx + i] * (1 - a) + h[(j + 1) * nx + i + 1] * a) * b
+xs = [W0['x0'] + i * 4 for i in range(int((nx - 1) * W0['step'] / 4) + 1)]; ks = [i / 14 for i in range(15)]; edge = lambda x: max(354 + 6 * math.sin(x * .02) + 1.6 * math.sin(x * .19), 372 + math.sqrt(5476 - (x + 1268) ** 2) * .55 if abs(x + 1268) < 74 else 0)
+mesh('beach', [(x, wh(x, z) - .12, z) for x in xs for z in [edge(x) + (W0['z0'] + (len(W0['h']) // nx - 1) * W0['step'] - edge(x)) * k for k in ks]], [(i * 15 + j, i * 15 + j + 1, (i + 1) * 15 + j + 1, (i + 1) * 15 + j) for i in range(len(xs) - 1) for j in range(14)], sand, True)
 road, wall, rail, dirt = flatmat('road', '#4b4868', 0, .8, .2), flatmat('wall', '#b9b6c8'), flatmat('neon', '#ff4fb0', 2 if NIGHT else .3), flatmat('dirt', '#a07b52', 0, 1, .5)
 for r in D['roads']:
     if r['deep']:
@@ -51,7 +54,7 @@ for r in D['roads']:
     if r['name'] == 'express':
         for i, p in enumerate(r['S'][6:-6]):
             if i % 9 == 0 and p[1] > 3: mesh('pier', [(p[0] + a, y, p[2] + b) for y in (0, p[1] - .9) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], wall)
-for r in D['wroads']: ribbon('wr', r['S'], [(-r['half'], .12), (r['half'], .12)], road if r['kind'] == 'tar' else dirt)
+for r in D['wroads']: ribbon('wr', r['S'], [(-r['half'], .12 if r['kind'] == 'tar' else .08), (r['half'], .12 if r['kind'] == 'tar' else .08)], road if r['kind'] == 'tar' else dirt)
 # ---- buildings, everything on the streets, and the big landmarks
 for p in D['plots']: put(p['n'], p['x'], p['y'], p['z'], p['yaw'], c=p['c'], sc=(p['sd'], p['sw'], p['sh']))
 LOWC = ('#c9785a', '#dfe3f0', '#7fb8b4', '#d3b27a')
@@ -71,7 +74,7 @@ STOP = dict(fuel='stop_fuel', wash='stop_wash', burger='stop_burger', tyres='sto
 v = D['SV']; put('hero_garage', v['gx'], .14, v['gz'], pi); put('station', v['px'], .14, v['pz']); put('koban', v['kx'] - 4.4, .14, v['kz'], pi); C = D['CP']; conc, slab = flatmat('conc', '#b7b2cc'), flatmat('slab', '#8d89a6')
 def block(x, y, z, w, h, d, m): mesh('b', [(x + a * w / 2, y + k * h, z + b * d / 2) for k in (0, 1) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 6, 7)], m)
 for f in range(1, C['n'] + 1): block(C['x'], f * C['F'] - .35, C['z'], 70, .35, 52, slab); [block(C['x'] + a, f * C['F'], C['z'] + b, w, 1, d, conc) for a, b, w, d in ((0, -26, 70, .4), (0, 26, 70, .4), (-35, 0, .4, 52), (35, 0, .4, 52))]
-for b in range(-18, 24, 12): [block(C['x'] - 32 + i * 2.9, 12, C['z'] + b, .12, .02, 5, flatmat('pt', '#e8e6f2')) if 0 else None for i in range(1)]; [put(R.choice(('v_sedan', 'v_kei', 'v_van')), C['x'] - 30 + i * 3.1, 12, C['z'] + b, pi / 2, c=R.choice(TINTS)) for i in range(20) if R.random() < .4]
+for f in range(C['n'] + 1): [put(k + str(f), C['x'], f * C['F'] + (.001 if f else .15), C['z']) for k in ('cp_', 'cpp_')]
 u = D['roof']
 for a, b in u['bays']: n = max(1, round((b - a) / 6)); l = (b - a) / n; [put('gang', a + (i + .5) * l, u['y'] + .02, u['z'], 0, (l / 6, 1, 1)) for i in range(n)]
 for x, z, n in ((-30, -186, 'roof_units'), (20, -186, 'roof_garden'), (98, -186, 'roof_tank'), (150, -186, 'roof_hut'), (-28, -130, 'roof_garden'), (24, -130, 'roof_units'), (100, -132, 'roof_garden'), (150, -130, 'roof_tank'), (-14, -178, 'roof_garden'), (36, -140, 'roof_units'), (110, -180, 'roof_garden'), (160, -140, 'roof_units')): put(n, x, u['y'], z)
@@ -94,7 +97,7 @@ tree('cherry', ('#ff9fd0', '#5d4560')); tree('oak', ('#5fae5c', '#5d4540')); tre
 for t in D['trees']: put('cherry', t['x'], .1, t['z'], R.random() * 6, t['s'] * 1.15)
 for k_, x, y, z, s in D['wtrees']: x > -1410 and z > -340 and k_ in ('pine', 'cherry') and put(k_, x, y, z, R.random() * 6, s)
 for t in D['greens']: put(t['n'], t['x'], .14, t['z'], t['yaw'], t['s'])
-for i in D['witems']: i['n'] in PART and put(i['n'], i['x'], i['y'] + (.7 if i['n'] in ('wheat', 'crop', 'sunflowers') else 0), i['z'], i['yaw'], i['s'], i.get('c'))
+for i in D['witems']: i['n'] in PART and put(i['n'], i['x'], i['y'] + (1.7 if i['n'] in ('wheat', 'crop', 'sunflowers') else 0), i['z'], i['yaw'], i['s'], i.get('c'))
 L = D['land']; roads = [p for r in D['roads'] if r['name'] in ('hill', 'pass') for p in r['S'][::3]]; c = 0
 for _ in range(9000): # woods on the hills
     x, z = -600 + R.random() * 1200, -366 - R.random() * 740; i, j = round((x - L['x0']) / 16), round((L['z0'] - z) / 16)
@@ -109,6 +112,13 @@ if 'map' in VIEWS: # the picture behind the map screen: woods and meadow where t
         x, z = -1420 + R.random() * 2200, -1040 + R.random() * 700; j = min(nz - 1, max(0, round((L['z0'] - z) / L['step'])))
         if x > L['x0'] - 8 and x < x1_ + 8: continue
         put('cherry' if R.random() < .06 else 'pine', x, L['h'][j * nx + (0 if x < 0 else nx - 1)] - .6, z, R.random() * 6, 1.1 + R.random())
+# whatever else the game puts down (a list made by the game itself): the pier, the lighthouse, farms, signs
+if os.environ.get('ITEMS'):
+    have = {o.name.split('.')[0] for o in COL.objects}; new = []
+    for n, l in json.load(open(os.environ['ITEMS'])).items():
+        if n in have or n not in PART or re.match('grass|fern|reeds|pine|sakura|bush|flowers|mushrooms|sub_|gallery|roofarrow', n): continue
+        new.append(n); [put(n, x, y, z, yaw, s_, c) for x, y, z, yaw, s_, c in l]
+    put('cpp_pier', -700, 3.2, 469, pi / 2); mesh('ramp', [(-706, wh(-706, 352) + .1, 352), (-694, wh(-694, 352) + .1, 352), (-694, 3.2, 372.4), (-706, 3.2, 372.4)], [(3, 2, 1, 0)], flatmat('plank', '#c98a55')); print('from the game:', ' '.join(new))
 print(len(bpy.data.objects), 'objects')
 V = dict(top=((0, 0, 1500), (0, .001, 0), 40, 1090), map=((-320, 200, 2600), (-320, 200.001, 0), 40, 2160), full=((-190, 170, 2600), (-190, 170.001, 0), 40, 2150), air=((-600, -780, 440), (40, -10, -40), 38), sea=((250, -760, 230), (-30, 40, 0), 34), centre=((330, -330, 170), (0, 30, 10), 32), neon=((-60, 20, 95), (-260, 190, 0), 30), old=((-250, 90, 80), (-440, 250, 0), 30), harbour=((60, -420, 60), (-200, -200, 10), 32), works=((560, -330, 90), (420, -130, 0), 30), street=((-228, 95, 2.2), (-228, 300, 9), 24), alley=((-198, 57, 2.0), (-198, 200, 6), 24))
 for n in VIEWS: c = V[n]; look.cam(c[0], c[1], c[2], c[3] if len(c) > 3 else None); SC.camera.data.clip_end = 8000; SC.camera.data.clip_start = .2 if n in ('street', 'alley') else 5; look.shot(f"{OUT}/map_{n}{'_night' if NIGHT else ''}.png"); print('drew', n)

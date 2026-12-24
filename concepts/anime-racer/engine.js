@@ -126,9 +126,16 @@ void main(){
   q/=SZ; q.y=1.-q.y; base=vec4(texture(uMap,q).rgb,1.); mask=texture(uMask,q).rgb; emit=mask.r;
   if(!gl_FrontFacing){ base.rgb=vec3(.03,.03,.05); mask=vec3(0,0,1); emit=0.; }
  #endif
+ #ifdef DAMP
+  float damp=0.;
+ #endif
  #ifdef PROP
   { vec3 an=abs(vON); vec2 q=vO.xy; if(an.y>.9) q=vO.xz; else if(an.y>.25){ vec2 t=normalize(vON.xz); q=vec2(dot(vO.xz,vec2(-t.y,t.x)),vO.y/max(.3,sqrt(1.-an.y*an.y))); } else if(an.x>an.z) q=vO.zy; vec2 fq=fwidth(q); mask=vec3(0,0,1);
-   if(vUv.y>.984){ vec3 pk=texelFetch(uMask,ivec2(int(vUv.x*128.),0),0).rgb; float su=pk.g*255.; emit=pk.r; if(su>250.) mask.b=.3; else if(su>10.) base.rgb*=surf(su,q,fq); if(pk.b>.5) base.rgb*=vIC; }
+   if(vUv.y>.984){ vec3 pk=texelFetch(uMask,ivec2(int(vUv.x*128.),0),0).rgb; float su=pk.g*255.; emit=pk.r; if(su>250.) mask.b=.3; else if(su>10.) base.rgb*=surf(su,q,fq);
+   #ifdef DAMP
+    damp=step(abs(su-140.),2.)*step(.9,an.y);
+   #endif
+    if(pk.b>.5) base.rgb*=vIC; }
    else { emit=vUv.y>.75&&vUv.x<.5?.16:.85; base.rgb*=mix(1.,.8,smoothstep(.35,.95,uGlow)); // a picture: a sign, a shop, a poster. Shutters and murals do not glow
     if(vUv.y>.84&&vUv.x>.5&&vUv.x<.75){ vec2 wq=vec2((vUv.x-.5)*16.,(vUv.y-.84375)*17.0667),wi=floor(wq),wf=fract(wq); float dk=smoothstep(.35,.95,uGlow); // a window: somebody home, or dark glass with the sky in it
      if(h21(wi*3.7+vSd*vec2(91.,57.))>mix(.07,.54,dk)){ vec3 rr=reflect(-V,N); float up=smoothstep(-.15,.75,rr.y),st=step(.62,fract(wf.x*.55+(1.-wf.y)*.5+vSd))*.12; vec3 gls=mix(uGroundRef*.62,uSkyRef*.8,clamp(up*.75+st+.12,0.,1.)); gls=mix(gls,vec3(.10,.10,.24)+uSkyRef*(.05+st*.5),dk); base.rgb=mix(gls,base.rgb*.42,.3); emit=0.; mask.b=.75; } } } }
@@ -189,6 +196,12 @@ void main(){
   vec3 m=vec3(0); if(uMirrorOn<.5) m=mix(uFog,uSkyRef,.25)*.55; else { for(int i=0;i<9;i++) m+=texture(uMirror,sc+dd+vec2(0,(float(i)-4.)*.007)).rgb; m/=9.; }
   float f=.28+.6*pow(1.-max(V.y,0.),4.); c=mix(c,m,clamp(f*smoothstep(.3-uRain*.3,.62-uRain*.3,wv)+.16,0.,uWet));
   if(uRain>.01){ vec2 rc=floor(vW.xz*1.6),rf=fract(vW.xz*1.6)-.5; float rh=h21(rc),rt=fract(uTime*1.4+rh*7.); float rr=length(rf-(h22(rc+floor(uTime*1.4+rh*7.))-.5)*.5); c+=uRain*.35*smoothstep(.035,.0,abs(rr-rt*.32))*(1.-rt)*smoothstep(45.,8.,vD); }
+ #endif
+ #ifdef DAMP
+  // tarmac in the painted ground: side streets and patches shine in the rain like the main roads
+  if(damp>.5&&uWet>.02){ vec2 sc=gl_FragCoord.xy/uRes; float wv=fbm(vW.xz*1.4); vec2 dd=vec2((vn(vW.xz*7.)-.5)*.012,(vn(vW.xz*3.)-.5)*.03);
+   vec3 m=vec3(0); if(uMirrorOn<.5) m=mix(uFog,uSkyRef,.25)*.55; else { for(int i=0;i<5;i++) m+=texture(uMirror,sc+dd+vec2(0,(float(i)-2.)*.013)).rgb; m/=5.; }
+   float f=.28+.6*pow(1.-max(V.y,0.),4.); c=mix(c,m,clamp(f*smoothstep(.3-uRain*.3,.62-uRain*.3,wv)+.16,0.,uWet)); }
  #endif
  #ifdef SEA
   float ds=length(vW.xz-cameraPosition.xz),dk=smoothstep(.35,.95,uGlow),fr=smoothstep(40.,420.,ds); vec2 sp2=vW.xz+uTime*vec2(.5,.3); float w1=fbm(vW.xz*.018+uTime*.006),w2=vn(sp2*vec2(.11,.26)+w1*5.);
