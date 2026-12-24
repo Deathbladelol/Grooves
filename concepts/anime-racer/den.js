@@ -7,7 +7,7 @@ import { LADDER } from './racing.js';
 import { readPad, nice } from './keys.js';
 import { TIMES } from './sky.js';
 const $ = id => document.getElementById(id), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), ease = (r, dt) => 1 - Math.exp(-r * dt), HP = Math.PI / 2;
-const TABLE = { x: 1, z: 0 }, BAYS = [[-7, -7.6], [-1, -7.6], [5, -7.6], [-7, 7.6], [-1, 7.6], [5, 7.6]].map(([x, z]) => ({ x, z, h: z < 0 ? -HP : HP })), WX = 19.4, WZ = 11.4;
+const TABLE = { x: 1, z: 0 }, BAYS = [-7.6, 7.6].flatMap(z => [-13.2, -9, -4.8, -.6, 3.6].map(x => [x, z])).map(([x, z]) => ({ x, z, h: z < 0 ? -HP : HP })), WX = 19.4, WZ = 11.4;
 const REST = [['dawn', 'sunrise'], ['day', 'the middle of the day'], ['sunset', 'sunset'], ['night', 'night']];
 const still = (o) => ({ y: 0, off: 0, gl: 0, gf: 0, pitch: 0, roll: 0, idx: 0, v: 0, spin: 0, slip: 0, steer: .5, drift: false, boosting: false, brk: 0, ...o });
 export function makeDen(g) {

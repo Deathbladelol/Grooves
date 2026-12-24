@@ -15,7 +15,7 @@ The five shots are still scenes. The playable game is separate, below.
 
 ## Playable: night city race
 
-Serve this folder (`npx serve .`) and open `play.html`. Race three laps against two rivals, or roam the open city. Start with three cars and win four more. Each has its own speed, acceleration, grip and boost.
+Serve this folder (`npx serve .`) and open `play.html`. Race three laps against two rivals, or roam the open city. Start with three cars and earn eight more: four from crew bosses, three old cars from barns and a rally car. Each has its own speed, acceleration, grip and boost.
 
 These are the usual keys. Any of them can be changed in the Controls menu.
 
@@ -44,7 +44,17 @@ These are the usual keys. Any of them can be changed in the Controls menu.
 - Speed in mph or km/h
 
 - Places: downtown streets with shops, people, parked cars and breakable props; a multi-storey car park, plaza, park, drift lot, elevated bay highway and a hill road
-- 24 medal challenges: 6 timed sprints, 6 speed cameras, 5 drift zones and 7 jumps. There are also 24 hidden records
+- West of the city: a beach and coast road, a pier, a lighthouse, a village, farms, a forest and dirt roads with a rally stage
+- 35 medal challenges: timed sprints, speed cameras, drift zones and jumps. There are also 32 hidden records
+- Places to stop: a petrol station (longer boost), a car wash (shine, and it hides you from the police), a drive-through (quicker boost) and a tyre shop (grip and half a repair)
+- Traffic honks, swerves, pulls aside for sirens and sometimes crashes. Mornings and evenings have a rush hour, nights are quiet, and some evenings bring a harbour festival with fireworks and a closed street
+- Three hidden barn cars: follow the clues, find the key, then restore each car in three steps in the garage
+- Nine secret routes that appear on the map once driven, and an album of twelve photo spots
+- Twelve streets to win from the crews. They pay rent, and crews come back to challenge you
+- Police patrols in a patrol car, and three heists: pick up the crew, lose the police, reach the lock-up
+- Build your own race by dropping checkpoints, and share it as a code (Race club)
+- Fast travel from the map to the garage and any place you have visited
+- Save backup as a code or a file, at the bottom of the Controls menu
 - Street races: pull up behind Yurei or Mameta and flash your lights
 - Four crews each hold a district. Beat their race, their challenge and their boss to win the boss's car. Work on your own streets pays a quarter more
 - Everything you do earns reputation. Levels open crews, taxi work, drift battles and better parts
@@ -69,6 +79,9 @@ The Controls menu (title screen and pause) changes how it drives:
 - `citybuild.js`: draws the city. `kit.js` loads and places the Blender parts, with lighter copies far away
 - `life.js`: sprints, races, cameras, zones, jumps, police, combos. `citylife.js` draws their gates, arrows and police cars
 - `story.js`: crews, reputation, jobs, drift battles, the car meet and the daily challenge
+- `outland.js`, `outdeco.js`: the land west of the city. `outlandbuild.js` draws it
+- `roam.js`: stops, travel, photo spots, secret routes, barn cars, festival, streets, patrols, heists and built races. `roamdraw.js` draws them
+- `backup.js`: the save backup code
 - `view.js`: skips everything the camera cannot see. The Graphics option has Automatic, Low, Medium and High
 - `sky.js`: time of day. `drama.js`: guided start, scenes, calls, roaming rivals and events
 - `racing.js`, `club.js`: drag races, championships and ghosts. `replay.js`: replays and clips
