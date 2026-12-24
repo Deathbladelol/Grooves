@@ -4,7 +4,7 @@ const here = path.dirname(fileURLToPath(import.meta.url)), game = path.join(here
 fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
 const copy = (a, b) => { fs.mkdirSync(path.dirname(path.join(out, b)), { recursive: true }); fs.copyFileSync(a, path.join(out, b)); };
 const all = (dir, ok) => { for (const f of fs.readdirSync(path.join(game, dir))) if (ok.test(f)) copy(path.join(game, dir, f), path.posix.join(dir, f)); };
-all('.', /^(?!shots\.).*\.js$/); all('sounds', /\.wav$/); all('models', /\.mesh\.glb$|^city\.(glb|palette\.json)$/); all('models/textures', /_(livery|glow)\.png$/); all('models/portraits', /\.webp$/);
+all('.', /^(?!shots\.).*\.js$/); all('sounds', /\.wav$/); all('models', /\.mesh\.glb$|^city\.(glb|palette\.json)$|^map\.glb$|^signs\.png$|^citymap\.webp$/); all('models/textures', /_(livery|glow)\.png$/); all('models/portraits', /\.webp$/);
 // three.js: the main file and whatever the game's addon imports reach
 const three = path.join(mods, 'three'), seen = new Set(), pull = f => { if (seen.has(f)) return; seen.add(f); copy(path.join(three, f), `lib/three/${f}`); for (const [, q] of fs.readFileSync(path.join(three, f), 'utf8').matchAll(/(?:from|import)\s*['"](\.[^'"]+)['"]/g)) pull(path.posix.join(path.posix.dirname(f), q)); };
 pull('build/three.module.js'); for (const f of fs.readdirSync(game)) if (f.endsWith('.js')) for (const [, q] of fs.readFileSync(path.join(game, f), 'utf8').matchAll(/['"]three\/addons\/([^'"]+)['"]/g)) pull(`examples/jsm/${q}`);

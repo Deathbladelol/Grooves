@@ -74,9 +74,11 @@ The Controls menu (title screen and pause) changes how it drives:
 - Handling: Easy, Arcade or Pro, plus steering strength
 
 - `game.js`: driving physics, rivals, race flow, camera, HUD. Handling and rival pace are in `HANDLING` and `TUNE`
-- `track.js`: the circuit (edit `PTS` to change its shape) and the city around it
-- `city.js`: free roam layout and logic: streets, heights, walls, traffic, people, routes, breakable props
+- `track.js`: the circuit (edit `PTS` to change its shape). `trackcity.js` lines it with buildings, stands and signs
+- `plan.js`: the street plan of the free roam city: main streets, side streets, alleys, and which building stands where
+- `city.js`: free roam logic: streets, heights, walls, traffic, people, routes, breakable props
 - `citybuild.js`: draws the city. `kit.js` loads and places the Blender parts, with lighter copies far away
+- `bigmap.js`: the map screen, a Blender picture of the whole world that can be dragged and zoomed
 - `life.js`: sprints, races, cameras, zones, jumps, police, combos. `citylife.js` draws their gates, arrows and police cars
 - `story.js`: crews, reputation, jobs, drift battles, the car meet and the daily challenge
 - `outland.js`, `outdeco.js`: the land west of the city. `outlandbuild.js` draws it
@@ -108,3 +110,9 @@ The Controls menu (title screen and pause) changes how it drives:
 - Each car also has spoilers (`Spoiler_0` to `Spoiler_4`), body kits (`Kit_1` to `Kit_3`), a plate and neon tubes. The four boss cars are described in `specs/`.
 - `build_cars.py` generates the models, `toon.py` adds the anime look, `render.py` makes the pictures.
 - `build_city.py` generates the free roam kit: `city.glb`, `city.blend` and `city.palette.json`. It has shops, street furniture, vehicles, people, rooftop units and harbour parts.
+- The free roam map is built in this order. Run the steps in `models/`, with Blender's Python (`pip install bpy`) for the `.py` files and `THREE` pointing at a copy of three.js for the `.mjs` file:
+  1. `node build_signs.mjs` paints `signs.png`: every sign, poster, shop front, window and shutter in one picture.
+  2. `build_city.py` makes the kit. It runs `trees.py`, `houses.py` (one model per kind of building, with lighter copies for the distance) and `garage_more.py` (the garage walls, the car park and the pier).
+  3. `node map_data.mjs map.json` writes down what `plan.js` and `city.js` lay out.
+  4. `build_map.py map.json` makes `map.glb`: pavements, kerbs, road markings, grass and alleys.
+  5. `render_map.py map.json out day map` puts everything together in Blender and draws it from above. That picture is `citymap.webp`. Other views: `full`, `air`, `sea`, `centre`, `street`, `alley`, by `day` or `night`.

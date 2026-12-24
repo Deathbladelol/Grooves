@@ -58,7 +58,7 @@ for f in range(4):
     if not top: bays(g, mid, -5.4, 5.4, 'PT', 0); bays(g, [x for x in mid if abs(x) > 5], 20.8, 25.6, 'PT')
     for x0, x1, y0, y1 in ((-34.4, 34.4, 12.94, 13.06), (-34.4, 34.4, -13.06, -12.94)): paint(g, x0, x1, y0, y1, 'PG')
     if not top:
-        for x in (-27, -13, 5, 19): arrow(g, x, 9.2, pi); arrow(g, x, 16.8, 0); arrow(g, x, -9.4, 0)
+        for x in (-27, -13, 5, 19): arrow(g, x, 9.2, pi); arrow(g, x, 16.8, pi); arrow(g, x, -9.4, pi); arrow(g, x, -17, pi)
         for y in (-14, 2, 15): arrow(g, -29.6, y, -pi / 2); arrow(g, 29.6, y + 3, pi / 2)
         for ch, x in (('P', -4.6), (str(f + 1), .6)): glyph(lambda a, b, c_, d, c: paint(g, x + a * 1.0, x + b * 1.0, -21.5 + c_, -21.5 + d, c), ch, 3.2, .8, col)
     else: # the roof: a ring to slide around, and arrows to the two ways off it
@@ -120,4 +120,8 @@ h.done()
 h = House('cpp_pier', 12, 194, 1, 4); R = h.R; x = -97
 while x < 97: w = min(R.uniform(.8, 1.1), 97 - x); k = R.uniform(-3, 3); [h.face([(x, a, .012), (x + w - .07, a, .012), (x + w - .07, b, .012), (x, b, .012)], R.choice(('WD', 'WD', 'WX', 'WY')), 1) for a, b in ((-5.7, k - .03), (k + .03, 5.7))]; x += w
 h.face([(-97, -5.75, .006), (97, -5.75, .006), (97, 5.75, .006), (-97, 5.75, .006)], 'RU', 1); h.done()
+# Pictures and pipes for the bare outside walls of the tyre shop
+h = House('tyre_walls', 17, 13, 5, 6); b = (-6, 6, -8.2, 8.2); W = h.w('B', b); W.board('h13', 0, 2.9, 5.0, 1.25, .16, 'K').shutter(-5.2, 3.2, 2.7, 's0').door(5.4, 1.0, 2.15, 'Y').ac(3.6, .1); [W.pic('p%d' % (i % 4), -1.6 + i * 1.1, .9, .95, 1.42, .05, 3) for i in range(4)]; W.box(-8.2, 8.2, 4.3, 4.55, 0, .1, 'Y')
+for q in 'LR': W = h.w(q, b); W.board('h6', 0, 2.7, 4.8, 1.2, .16, 'K').box(-6, 6, 0, .5, 0, .06, 'K'); [W.pic('p%d' % (i % 4), -3.4 + i * 1.1, .8, .95, 1.42, .05, 3) for i in range(3)]; W.ac(3.4, .6); W.ac(4.6, .6)
+h.done()
 for o in [o for o in bpy.data.objects if o.name.startswith('cpp_') and o.name.endswith(('_lo', '_far'))]: OUT[:] = [q for q in OUT if q[0] != o.name]; bpy.data.objects.remove(o)
