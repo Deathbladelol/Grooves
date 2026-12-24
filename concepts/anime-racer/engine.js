@@ -129,7 +129,7 @@ void main(){
  #ifdef PROP
   { vec3 an=abs(vON); vec2 q=vO.xy; if(an.y>.9) q=vO.xz; else if(an.y>.25){ vec2 t=normalize(vON.xz); q=vec2(dot(vO.xz,vec2(-t.y,t.x)),vO.y/max(.3,sqrt(1.-an.y*an.y))); } else if(an.x>an.z) q=vO.zy; vec2 fq=fwidth(q); mask=vec3(0,0,1);
    if(vUv.y>.984){ vec3 pk=texelFetch(uMask,ivec2(int(vUv.x*128.),0),0).rgb; float su=pk.g*255.; emit=pk.r; if(su>250.) mask.b=.3; else if(su>10.) base.rgb*=surf(su,q,fq); if(pk.b>.5) base.rgb*=vIC; }
-   else { emit=vUv.y>.75&&vUv.x<.5?.16:.85; // a picture: a sign, a shop, a poster. Shutters and murals do not glow
+   else { emit=vUv.y>.75&&vUv.x<.5?.16:.85; base.rgb*=mix(1.,.8,smoothstep(.35,.95,uGlow)); // a picture: a sign, a shop, a poster. Shutters and murals do not glow
     if(vUv.y>.84&&vUv.x>.5&&vUv.x<.75){ vec2 wq=vec2((vUv.x-.5)*16.,(vUv.y-.84375)*17.0667),wi=floor(wq),wf=fract(wq); float dk=smoothstep(.35,.95,uGlow); // a window: somebody home, or dark glass with the sky in it
      if(h21(wi*3.7+vSd*vec2(91.,57.))>mix(.07,.54,dk)){ vec3 rr=reflect(-V,N); float up=smoothstep(-.15,.75,rr.y),st=step(.62,fract(wf.x*.55+(1.-wf.y)*.5+vSd))*.12; vec3 gls=mix(uGroundRef*.62,uSkyRef*.8,clamp(up*.75+st+.12,0.,1.)); gls=mix(gls,vec3(.10,.10,.24)+uSkyRef*(.05+st*.5),dk); base.rgb=mix(gls,base.rgb*.42,.3); emit=0.; mask.b=.75; } } } }
  #endif
