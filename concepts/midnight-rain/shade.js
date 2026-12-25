@@ -5,7 +5,7 @@ export const CARS = 5; // how many cars throw light on the road at once
 const V4 = n => Array.from({ length: n }, () => new THREE.Vector4());
 export const U = { // shared by every material
   tGround: { value: null }, tWallL: { value: null }, tCars: { value: null }, tWet: { value: null }, uBox: { value: new THREE.Vector4() }, uTop: { value: new THREE.Vector3() }, uTime: { value: 0 }, uEye: { value: new THREE.Vector3() },
-  uCar: { value: V4(CARS) }, uCarDir: { value: V4(CARS) }, uCarN: { value: 0 }, uHaze: { value: 1 }, uSky: { value: new THREE.Color(.034, .050, .100) }, uEnv: { value: null }, uRain: { value: 1 }, uWet: { value: 1 } };
+  uCar: { value: V4(CARS) }, uCarDir: { value: V4(CARS) }, uCarN: { value: 0 }, uHaze: { value: 1.2 }, uSky: { value: new THREE.Color(.046, .066, .126) }, uEnv: { value: null }, uRain: { value: 1 }, uWet: { value: 1 } };
 export const LIGHT = /* glsl */`
 precision highp float; precision highp sampler2DArray; precision highp samplerCube;
 uniform sampler2D tGround, tCars, tWet; uniform vec4 uBox; uniform vec3 uTop; uniform float uTime, uHaze, uRain, uWet; uniform vec3 uEye, uSky; uniform vec4 uCar[${CARS}], uCarDir[${CARS}]; uniform int uCarN;

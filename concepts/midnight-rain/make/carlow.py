@@ -5,10 +5,10 @@ import bpy, sys, os, json, base64, math, time, numpy as np
 from scipy.spatial import cKDTree
 from PIL import Image
 NAME = sys.argv[1]; HERE = os.path.dirname(os.path.abspath(__file__)); WORK = os.environ.get('WORK', HERE + '/work') + '/'; t0 = time.time()
-import importlib; S = importlib.import_module({'coupe': 'sdfcar'}.get(NAME, 'sdf' + NAME)); OFF = 2.12; ZO = S.WZ - .312
+import importlib; S = importlib.import_module({'coupe': 'sdfcar'}.get(NAME, 'sdf' + NAME)); OFF = getattr(S, 'OFF', 2.12); ZO = S.WZ - .312
 bpy.ops.wm.open_mainfile(filepath=f'{WORK}car{"" if NAME == "coupe" else "_" + NAME}.blend'); dg = bpy.context.evaluated_depsgraph_get()
 MATS = ['Paint', 'Trim', 'Rubber', 'Chrome', 'Steel', 'Grille', 'Interior', 'Seat', 'Seat accent', 'Headlamp', 'Tail red', 'Tail glow', 'Amber', 'Reverse', 'Reflector', 'Plate', 'Plate text', 'Dash glow', 'Rim', 'Caliper', 'Fog', 'Mirror', 'Paint plain', 'Paint low', 'Sign']
-SKIP = ('Lens', 'Intake mesh', 'Lamp glass')
+SKIP = ('Lens', 'Intake mesh', 'Lamp glass', 'Interior', 'Seat', 'Seat accent', 'Dash glow', 'Wheel steering')  # the glass is dark, so nothing inside is ever seen
 def base(n): return n.split('.')[0]
 def grab(o):
     """corner-true mesh of an object, in car space (x sideways, y back, z up, wheels at the origin of the ground)"""
@@ -23,9 +23,9 @@ def thin(v, t, n, k, half=False):
     if half: # the cut edge stays exactly on the middle line, or the two halves would show a crack
         e = np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1); q, c = np.unique(e, axis=0, return_counts=True); q = q[c == 1]; q = q[(V[q][:, :, 0] < .035).all(1)]; V[np.unique(q), 0] = 0
     fn = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]); fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12); c = V[T].reshape(-1, 3); cn = np.repeat(fn, 3, 0); K = cKDTree(v); dd, ii = K.query(c, 6); s = np.einsum('ijk,ik->ij', n[ii], cn) - dd * 18; b = ii[np.arange(len(c)), s.argmax(1)]; N = n[b]; bad = np.einsum('ij,ij->i', N, cn) < .25; N[bad] = cn[bad]; return c.reshape(-1, 3, 3), N.reshape(-1, 3, 3)
-BUD = {'Body': (15000, 5200, 1500), 'Bumper front': (3000, 900, 300), 'Bumper rear': (2600, 800, 260), 'Ducktail': (900, 300, 120), 'Lip': (420, 160, 60), 'Skirts': (420, 160, 60), 'Mirrors': (900, 260, 60), 'Bolts': (700, 0, 0), 'Wipers': (260, 0, 0), 'Handles': (220, 60, 0), 'Rub strip': (260, 90, 0), 'Fogs': (240, 80, 30), 'Lamp back': (200, 60, 24), 'Tail red': (300, 120, 40), 'Tail panel': (300, 120, 40)}
+CIV = NAME in ('sedan', 'van'); BUD = {'Body': (9000, 4200, 1400) if CIV else (13500, 5200, 1500), 'Tail glow': (200, 90, 30), 'Tail bar': (200, 90, 30), 'Lamp': (160, 60, 24), 'Roof sign': (300, 120, 40), 'Slat': (120, 24, 0), 'Garnish': (120, 40, 12), 'Bumper front': (3000, 900, 300), 'Bumper rear': (2600, 800, 260), 'Ducktail': (900, 300, 120), 'Lip': (420, 160, 60), 'Skirts': (420, 160, 60), 'Mirrors': (900, 260, 60), 'Bolts': (700, 0, 0), 'Wipers': (260, 0, 0), 'Handles': (220, 60, 0), 'Rub strip': (260, 90, 0), 'Fogs': (240, 80, 30), 'Lamp back': (200, 60, 24), 'Tail red': (300, 120, 40), 'Tail panel': (300, 120, 40)}
 WB = {'tyre': (1500, 420, 160), 'rib': (0, 0, 0), 'barrel': (900, 260, 90), 'spokes': (2600, 700, 160), 'disc': (200, 60, 0), 'cap': (90, 0, 0), 'nut': (30, 0, 0)}
-def small(n, t): return (min(t, 260), min(t // 3, 70), 0)
+def small(n, t): return (min(t, 700), min(t // 3, 110), 0) if n.startswith('T ') else (min(t, 260), min(t // 3, 70), 0)
 OBJ = [o for o in bpy.data.collections['Car'].objects if o.type in ('MESH', 'FONT', 'CURVE')]; L = [dict(P=[], N=[], M=[], B=[]) for _ in range(3)]; WL = [dict(P=[], N=[], M=[], B=[]) for _ in range(3)]
 HI = {}
 for o in OBJ:
@@ -35,6 +35,8 @@ for o in OBJ:
     if mt in SKIP or nm in SKIP or not len(t): continue
     if wh: mw = np.array(o.parent.matrix_world); v = v - mw[:3, 3]; k = next((WB[q] for q in WB if f' {q}' in nm), (100, 30, 0)); dst = WL
     else: v = v + [0, OFF, ZO]; k = BUD.get(base(nm), small(nm, len(t))); dst = L
+    if base(nm) == 'Body' and NAME == 'coupe':  # drop the walls of the empty cabin
+        q = v[t].mean(1); A, U, Z = np.abs(q[:, 0]), q[:, 1], q[:, 2]; t = t[~((np.maximum(S.cabin(A, U, Z) + .015, .5 - Z) < 0) | ((np.maximum(np.maximum(1.30 - U, U - 3.74), A - S.side(U, Z) + .05) < 0) & (Z < .90)))]
     mid = MATS.index(mt) if mt in MATS else 1; half = mt == 'Paint'
     if half: v[:, 1] += 0; keep = (v[t][:, :, 0] > 1e-4).any(1); t = t[keep]; v[:, 0] = np.maximum(v[:, 0], 0)  # one side only; it is mirrored below
     if half: HI[nm] = 1
@@ -48,12 +50,13 @@ for l in L + WL:
     for k in l: l[k] = np.concatenate(l[k])
 # ---- where on the picture each painted triangle lies: seen from the side, from above, from the front and from behind
 TX = 2048; LEN, HI_ = 4.45, 1.36
+TALL = max(S.spec['roof'][1::2]) + .03 if hasattr(S, 'spec') else 1.36
 def charts(P, N):
     fn = N.mean(1); a = np.abs(fn); c = np.where((a[:, 2] >= a[:, 0]) & (a[:, 2] >= a[:, 1]), np.where(fn[:, 2] > 0, 1, 4), np.where(a[:, 0] >= a[:, 1], 0, np.where(fn[:, 1] < 0, 2, 3))); return c
-K = TX / 4.6  # texels per metre
+SZ = max(2 * OFF + .30, 2 * TALL + 1.06); K = TX / SZ  # texels per metre
 def uvof(P, c):
     x, y, z = P[..., 0], P[..., 1] + .12, P[..., 2]; c = c[:, None]
-    u = np.select([c == 0, c == 1, c == 2, c == 3, c == 4], [y, y, x, x + 1.0, y]); v = np.select([c == 0, c == 1, c == 2, c == 3, c == 4], [z + .02, x + 1.42, z + 2.46, z + 2.46, x + 3.66]); return np.stack([u, v], -1) * K / TX
+    u = np.select([c == 0, c == 1, c == 2, c == 3], [y, y, x, x + 1.0], 0); v = np.select([c == 0, c == 1, c == 2, c == 3], [z + .02, x + TALL + .06, z + TALL + 1.05, z + TALL + 1.05], 0); return np.stack([u, v], -1) * K / TX
 def raster(P, uv, px):
     """position on the car for every texel under these triangles"""
     pos = np.zeros((px, px, 3), np.float32); w = np.zeros((px, px), bool)
@@ -71,11 +74,11 @@ def ao(P, N, f):
     return np.clip(a, 0, 1) * np.clip(.35 + (P[:, 2] - .1) / .35, .25, 1) ** np.where(N[:, 2] < .3, 1, 0)
 allf = lambda x, u, z: np.minimum(np.minimum(S.shell(x, u, z), np.where(u < .7, S.bumper_f(x, u, z), 9)), np.where(u > 3.4, S.bumper_r(x, u, z), 9))
 hidden = lambda P: S.inside(np.abs(P[:, 0]), P[:, 1], P[:, 2]) < -.004
-out = dict(name=NAME, wf=S.WF - OFF, wr=S.WR - OFF, tx=.775, rad=.312, mats=MATS, lods=[], wheels=[])
+out = dict(name=NAME, wf=S.WF - OFF, wr=S.WR - OFF, tx=.775, rad=.312, len=OFF, wide=.86, mats=MATS, lods=[], wheels=[])
 def pack(l, wheel=False):
     P, N, M, B = l['P'], l['N'], l['M'], l['B']; uv = np.zeros((len(P), 3, 2)); paintd = B > 0; c = charts(P, N)
     if not wheel:
-        dark = np.zeros(len(P), bool); q = P[paintd].mean(1); bp = B[paintd]; bod = bp == 1; f_ = np.cross(P[paintd][:, 1] - P[paintd][:, 0], P[paintd][:, 2] - P[paintd][:, 0]); f_ /= np.maximum(np.linalg.norm(f_, axis=1, keepdims=True), 1e-12); h = (hidden(q) & bod) | ((bod | (bp > 2)) & (f_[:, 0] < -.45) & (q[:, 0] > .3)) | ((bp == 3) & (f_[:, 1] > .6) & (q[:, 0] > .55)) | ((bp == 4) & (f_[:, 1] < -.6) & (q[:, 0] > .55)); dark[np.where(paintd)[0][h]] = 1; M = np.where(dark, MATS.index('Interior'), M); pt = paintd & ~dark; uv[pt] = uvof(P[pt], c[pt]); P2, N2 = P[paintd].copy(), N[paintd].copy(); P2[..., 0] *= -1; N2[..., 0] *= -1; P, N, uv, M = (np.concatenate([P, P2[:, ::-1]]), np.concatenate([N, N2[:, ::-1]]), np.concatenate([uv, uv[paintd][:, ::-1]]), np.concatenate([M, M[paintd]]))
+        dark = np.zeros(len(P), bool); q = P[paintd].mean(1); bp = B[paintd]; bod = bp == 1; f_ = np.cross(P[paintd][:, 1] - P[paintd][:, 0], P[paintd][:, 2] - P[paintd][:, 0]); f_ /= np.maximum(np.linalg.norm(f_, axis=1, keepdims=True), 1e-12); h = (hidden(q) & bod) | ((bod | (bp > 2)) & (f_[:, 0] < -.45) & (q[:, 0] > .3)) | ((bp == 3) & (f_[:, 1] > .6) & (q[:, 0] > .55)) | ((bp == 4) & (f_[:, 1] < -.6) & (q[:, 0] > .55)); dark[np.where(paintd)[0][h]] = 1; dark |= paintd & (c == 4); M = np.where(dark, np.where(c == 4, MATS.index('Trim'), MATS.index('Interior')), M); pt = paintd & ~dark; uv[pt] = uvof(P[pt], c[pt]); P2, N2 = P[paintd].copy(), N[paintd].copy(); P2[..., 0] *= -1; N2[..., 0] *= -1; P, N, uv, M = (np.concatenate([P, P2[:, ::-1]]), np.concatenate([N, N2[:, ::-1]]), np.concatenate([uv, uv[paintd][:, ::-1]]), np.concatenate([M, M[paintd]]))
         A = ao(P.reshape(-1, 3), N.reshape(-1, 3), allf); P = P - [0, OFF, ZO]; l['pt'] = (P[:len(pt)][pt] + [0, OFF, ZO], uv[:len(pt)][pt], B[pt])
     else: A = np.ones(len(P) * 3)
     # shared corners are kept once
@@ -87,9 +90,11 @@ json.dump(out, open(f'{HERE}/../data/car_{NAME}.json', 'w'), separators=(',', ':
 P, uv, B = L[0]['pt']; a, b = np.full((TX, TX, 3), 1., np.float32), np.full((TX, TX, 3), 1., np.float32); R = .012
 enc = lambda d: np.clip(d / R, -1, 1) * .5 + .5
 for kind, F in ((1, S.fields), (2, S.bf)):
-    k = (B == 1) == (kind == 1); pos, w = raster(P[k], uv[k], TX); v = pos[w]; f = F(v); g = np.stack([f['door'], f['lid'], f['misc']]); j = np.abs(g).argmin(0); gap = g[j, np.arange(len(j))]; a[w] = np.stack([enc(f['glass']), enc(np.minimum(f['seal'], f['inner'])), enc(gap)], -1); tn = np.minimum(f['tone'], np.where((kind == 1) & ((v[:, 1] < S.WF) | (v[:, 1] > S.WR)), v[:, 2] - .50, 9)); b[w] = np.stack([enc(tn), np.ones(len(v)), np.ones(len(v))], -1)
+    k = (B == 1) == (kind == 1)
+    if not k.any(): continue
+    pos, w = raster(P[k], uv[k], TX); v = pos[w]; f = F(v); g = np.stack([f['door'], f['lid'], f['misc']]); j = np.abs(g).argmin(0); gap = g[j, np.arange(len(j))]; a[w] = np.stack([enc(f['glass']), enc(np.minimum(f['seal'], f['inner'])), enc(gap)], -1); tn = np.minimum(f['tone'], np.where((NAME == 'coupe') & (kind == 1) & ((v[:, 1] < S.WF) | (v[:, 1] > S.WR)), v[:, 2] - .50, 9)); tn = np.minimum(tn, np.minimum(S.rw(v[:, 1], v[:, 2], S.WF), S.rw(v[:, 1], v[:, 2], S.WR)) - S.RA - .0845) if NAME == 'coupe' and kind == 2 else tn; b[w] = np.stack([enc(tn), np.ones(len(v)), np.ones(len(v))], -1)
 from scipy.ndimage import distance_transform_edt as edt
 have = np.zeros((TX, TX), bool)
-for kind in (1, 2): k = (B == 1) == (kind == 1); have |= raster(P[k], uv[k], TX)[1]
+for kind in (1, 2): k = (B == 1) == (kind == 1); have |= False if not k.any() else raster(P[k], uv[k], TX)[1]
 dd, (iy, ix) = edt(~have, return_indices=True); near = dd < 14; a = np.where(near[..., None], a[iy, ix], a); b = np.where(near[..., None], b[iy, ix], b)
 sv = lambda x, n: Image.fromarray((x * 255 + .5).astype(np.uint8)).save(f'{HERE}/../tex/car_{NAME}_{n}.png', optimize=True); sv(a, 'a'); sv(b[..., :1].repeat(3, -1), 'b'); print('done', round(time.time() - t0, 1), os.path.getsize(f'{HERE}/../data/car_{NAME}.json') // 1024, 'KB')

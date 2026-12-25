@@ -28,7 +28,7 @@ void main() {
   // which way the light comes from is read off the way it changes across the wall
   vec2 e = 1.2 / uLM; vec2 lu = (vL.xy + 1. + vS * vL.zw) / uLM; float l0 = dot(L, vec3(.33)), lx = dot(sq(texture(tWallL, lu + vec2(e.x, 0.)).rgb), vec3(.33)) * uTop.y, ly = dot(sq(texture(tWallL, lu + vec2(0., e.y)).rgb), vec3(.33)) * uTop.y; vec2 dir = clamp(vec2(lx - l0, ly - l0) / max(l0, .01) * 2.2, -1., 1.) + vec2(0., h > 6. ? -.45 : .1); float shade = clamp(1. + dot(n.xy, dir) * .9, .15, 2.2);
 #endif
-  float ao = mix(1., B.b, .85) * reveal; vec3 col = al * L * ao * shade; float sp; vec3 NN = normalize(N * n.z + X * n.x + vec3(0., n.y, 0.)); col += al * beams(vP, NN, sp) * ao;
+  float ao = mix(1., B.b, .85) * reveal; vec3 col = al * (L * shade + uSky * (.55 + .5 * smoothstep(5., 20., h))) * ao; float sp; vec3 NN = normalize(N * n.z + X * n.x + vec3(0., n.y, 0.)); col += al * beams(vP, NN, sp) * ao;
   if (glass > .02) { vec3 r; float br = c.b / 255.; if (br > .01) { r = behind(f, V, g, floor(c.g + .5), step(.5, fract(rnd * 7.3)), glass < .7 ? 4.5 : lod) * (.25 + br * .95); if (glass < .7) r *= .5; } else r = L * .05 + vec3(.002, .003, .005);
     float cs = max(dot(E, N), 0.), fr = .045 + .955 * pow(1. - cs, 5.); vec3 R = reflect(-E, N); vec3 q = vP + R * (6. + 8. * (1. - cs)); vec3 rf = R.y > .25 ? skyAt(R) : mix(groundLight(vec3(q.x, 0., q.z), 5.) * .35, skyAt(R), smoothstep(.0, .3, R.y)); col = mix(col, r * (1. - fr) + rf * fr, glass < .7 ? 1. : glass); }
 #ifndef LOW
@@ -168,11 +168,12 @@ export function makeTown(C, props, T, rects, cfg) {
   if (awn.P.length) group.add(awn.mesh(thingMat(T, false, { side: THREE.DoubleSide })));
   // guard rails follow the kerb: one piece each 2 m
   { const k = new Solid(), W_ = '#c9c9c4'; k.box([0, -.032, 0], [.06, .032, .82], W_, 0, 0, .6); for (const z of [.74, .40]) k.box([0, -.028, z], [1, .028, z + .055], W_, 0, 0, .6); const g = new THREE.InstancedBufferGeometry(), s = k.mesh(null, true).geometry; for (const n in s.attributes) g.setAttribute(n, s.attributes[n]); const V = THING_V.replace('p *= iP.w; p = vec3(p.x * iR.x', 'p.x *= iP.w; p = vec3(p.x * iR.x'), m = mat({ uniforms: { tProps: { value: T.props }, uS: { value: 1 }, uGlow: { value: 1 } }, vertexShader: V, fragmentShader: THING_F, defines: { INST: 1 } }), q = S.rail = new Many('rail', g, m, 12, [['iP', 4], ['iR', 4], ['iC', 4]], { range: 130 }); many.push(q); for (const r of C.rails) for (let i = 0; i < r.length - 1; i++) { const [a, b] = [r[i], r[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < .05 || l > 3.5) continue; q.add(a[0], -a[1], [a[0], .15, -a[1], l, (b[0] - a[0]) / l, (b[1] - a[1]) / l, 1, 0, 1, 1, 1, -1]); } }
-  const closed = new THREE.Group(); // the fences only stand during a race
   for (const e of C.ends) for (let o = -5; o <= 5; o += 2.05) put('fence', e[0] - e[3] * o, e[1] + e[2] * o, 0, -e[3], e[2]);
+  // side streets are fenced off during a race
+  const shut = S.shut = new Many('shut', shape(props.fence), S.fence.mesh.material, 12, [['iP', 4], ['iR', 4], ['iC', 4]], { range: -1 }); many.push(shut); for (const e of C.close) for (let o = -e[4] - .3; o <= e[4] + .4; o += 2.05) shut.add(e[0] - e[3] * o, -(e[1] + e[2] * o), [e[0] - e[3] * o, 0, -(e[1] + e[2] * o), 1, -e[3], e[2], 1, 0, 1, 1, 1, -1]);
   for (const q of many) if (q.rows) q.done(cells); const sg = signs(C, T, rects, cells), wi = wires(C, cells, uW); halo.done(cells); many.push(...sg, wi, halo); for (const q of many) group.add(q.mesh); wi.mesh.renderOrder = 8; halo.mesh.renderOrder = 9;
   const sk = sky(), sl = skyline(C); group.add(sk, sl);
-  return { group, cells, many, walls: W, ground: Gd, deck, roofs, sky: sk, skyline: sl, uG, uW, halo, S, C,
+  return { group, cells, many, race(on) { shut.range = on ? 230 : -1; }, walls: W, ground: Gd, deck, roofs, sky: sk, skyline: sl, uG, uW, halo, S, C,
     look(cam, reach = 1) { cells.look(cam, reach); let n = 0; for (const q of many) n += q.fill(cells); return n; },
     // pass: 'main', 'mirror' or 'cube'
     pass(p) { const low = p !== 'main'; W.material = low ? W.low : W.high; Gd.visible = !low; for (const q of many) if (!q.mirror) q.mesh.visible = !low && q.geo.instanceCount > 0; } };
