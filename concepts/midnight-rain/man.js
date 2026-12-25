@@ -10,7 +10,7 @@ export class Posts {
 export class Man {
   constructor(C, kind, x, y, a = 0, o = {}) { Object.assign(this, C.w.people.make(kind), { C, vx: 0, vy: 0, hp: 100, armour: 0, down: 0, hop: 0, r: .3, kindOf: 'man', s: { speed: 0 } }, o); this.x = x; this.z = -y; this.a = a; this.y = C.up(x, y); }
   get py() { return -this.z; } get dead() { return this.hp <= 0; } get up() { return this.hp > 0 && this.fall < .05 && !this.gone; } get speed() { return Math.hypot(this.vx, this.vy); }
-  put(x, y, a) { this.x = x; this.z = -y; if (a !== undefined) this.a = a; this.vx = this.vy = 0; this.y = this.C.up(x, y); }
+  put(x, y, a) { this.x = x; this.z = -y; if (a !== undefined) this.a = a; this.vx = this.vy = this.flash = 0; this.y = this.C.up(x, y); }
   // wx, wy: the speed they want. face: where they look, else where they go
   step(dt, wx = 0, wy = 0, face, turn = 9) {
     const C = this.C, s = this.s; this.flash = Math.max(0, (this.flash || 0) - dt * 4); if (this.fall > 0 || this.down > 0 || this.hp <= 0) return this.lie(dt);

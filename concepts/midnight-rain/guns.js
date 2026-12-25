@@ -6,7 +6,7 @@ export const GUNS = {
   bat: { name: 'Bat', melee: 1, hold: 'bat', dmg: 46, rate: .62, reach: 1.8, price: 150, text: 'Quiet. Also opens display cases.' },
   pistol: { name: 'Pistol', hold: 'pistol', dmg: 34, rate: .20, mag: 12, max: 144, spread: .010, reload: 1.15, far: 70, npc: 8, price: 600, box: [36, 60], text: 'Small, handy and good enough for most evenings.' },
   smg: { name: 'Machine pistol', hold: 'long', auto: 1, dmg: 21, rate: .085, mag: 30, max: 240, spread: .026, reload: 1.6, far: 55, npc: 5, price: 2400, box: [90, 160], text: 'Empties itself in three seconds.' },
-  shotgun: { name: 'Shotgun', hold: 'long', dmg: 17, shots: 8, rate: .82, mag: 6, max: 60, spread: .060, reload: 2.1, far: 24, npc: 15, price: 3200, box: [18, 140], text: 'For doors, and what stands behind them.' },
+  shotgun: { name: 'Shotgun', hold: 'long', dmg: 17, shots: 8, rate: .82, mag: 6, max: 60, spread: .060, reload: 2.1, far: 24, npc: 4.5, price: 3200, box: [18, 140], text: 'For doors, and what stands behind them.' },
   rifle: { name: 'Rifle', hold: 'long', auto: 1, dmg: 38, rate: .115, mag: 30, max: 210, spread: .012, reload: 1.9, far: 120, npc: 8, price: 6800, box: [60, 260], text: 'Far, fast and very loud.' } };
 export const ORDER = ['fist', 'bat', 'pistol', 'smg', 'shotgun', 'rifle'], MUZZLE = { pistol: [.05, .19], smg: [.05, .38], shotgun: [.05, .67], rifle: [.05, .66] };
 const HIGH = { van: 1.9, sedan: 1.42, coupe: 1.28, gt: 1.16 };
