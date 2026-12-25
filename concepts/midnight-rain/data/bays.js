@@ -1,0 +1,1 @@
+export default ["blank", "win", "small", "ribbon", "curtain", "balcony", "balcony2", "side", "mart", "izakaya", "records", "laundry", "arcade", "cafe", "barber", "books", "shutter", "door", "wall", "shutter2"];
