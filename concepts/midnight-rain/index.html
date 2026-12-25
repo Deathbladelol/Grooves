@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Midnight Rain</title>
-<meta name="claude:search" content="Midnight Rain is a playable street racing game set in a realistic city at night in the rain. Race three laps against seven rivals, chase your best lap, or drive freely through avenues, side streets and alleys with taxis, vans and working traffic lights. Wet roads mirror the shop signs and puddles cost you grip. Works with keyboard, controller and touch, with several steering options.">
+<meta name="claude:search" content="Midnight Rain is a playable open-city crime and driving game set in a realistic city at night in the rain. A twelve-part story on foot and at the wheel: your own garage that keeps your cars, upgrades, a paint shop that hides you from the police, gun shops, robberies, wanted stars and a police helicopter. Also street races, time trials and free drive. Works with keyboard and mouse, controller and touch.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0a0b10">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Oswald:wght@500;700&display=swap">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
@@ -13,19 +13,41 @@
   <div id="dash"><div id="speed"><b id="mph">0</b><span id="unit">mph</span></div><svg id="tach" viewBox="-160 -160 320 250" aria-hidden="true"></svg><b id="gear">1</b></div>
   <div id="big" aria-live="polite"></div><div id="note" role="status"></div><button id="pbtn" aria-label="Pause"><i></i><i></i></button>
 </div>
+<div id="chud" hidden>
+  <div id="hurtv"></div><div id="hurtd"><i></i></div>
+  <div id="cross" hidden><i></i><i></i><i></i><i></i><b></b></div><div id="hitm"><i></i><i></i></div>
+  <div id="gbox"><b id="gname2"></b><p id="goal"></p><p id="goal2"></p><span id="gtime"></span></div>
+  <div id="cinfo"><div id="cstars" aria-label="How badly the police want you"></div><b id="cmoney"></b><span id="cpay"></span><span id="chot"></span><div id="cweap"><span id="cgun"></span><b id="cammo"></b><em id="cres"></em></div></div>
+  <div id="cbars"><div class="bar hp"><i id="chp"></i></div><div class="bar ar"><i id="car_"></i></div></div>
+  <div id="ccar" hidden><div class="bar"><i></i></div><div class="bar nos" id="cnos" hidden><i></i></div></div>
+  <div id="meter" hidden><span id="mname"></span><div class="bar"><i id="mbar"></i></div></div>
+  <div id="prompt" hidden><kbd id="pkey"></kbd><span id="ptext"></span></div>
+  <div id="sub" hidden><div id="sface"></div><div><b id="sname"></b><p id="stext"></p></div></div>
+  <div id="title" aria-live="polite"><span id="tsmall"></span><b id="tbig"></b></div>
+</div>
+<div id="fade"></div>
 <div id="touch" hidden>
+ <div id="tfoot" hidden>
+  <div id="flook"></div><div id="fwalk"><div id="fstick"><div id="fknob"></div></div></div>
+  <button id="ffire">Fire</button><button id="faim">Aim</button><button id="fuse">Use</button><button id="fenter">Car</button><button id="fnext">Weapon</button><button id="freload">Reload</button><button id="fduck">Duck</button><button id="fmap">Map</button>
+ </div>
+ <div id="tcar">
   <div id="zone"><div id="stick"><div id="knob"></div></div></div>
   <div id="twheel" role="img" aria-label="Steering wheel, drag to turn"><svg viewBox="-100 -100 200 200"><circle r="82" fill="none" stroke="#0b0c10" stroke-width="26"/><circle r="82" fill="none" stroke="#ffd9a0" stroke-opacity=".5" stroke-width="2"/><path d="M-72 0H72M0 0V74" stroke="#0b0c10" stroke-width="20"/><circle r="24" fill="#0b0c10" stroke="#ffd9a0" stroke-opacity=".5" stroke-width="2"/><path d="M0-95V-70" stroke="#ff5a36" stroke-width="7"/></svg></div>
   <button id="tleft" class="arr" aria-label="Steer left"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   <button id="tright" class="arr" aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="m9 4 8 8-8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-  <button id="thand">Hand<br>brake</button><button id="tbrake">Brake</button><button id="tgas">Gas</button>
+  <button id="thand">Hand<br>brake</button><button id="tbrake">Brake</button><button id="tgas">Gas</button><button id="tnitro">Nitro</button><button id="tout">Get out</button><button id="tmap">Map</button>
+ </div>
 </div>
 <div id="load"><h1>Midnight Rain</h1><div id="bar"><i></i></div><p id="ltxt">Loading the city</p></div>
-<section id="menu" class="scr" hidden><h1>Midnight<br>Rain</h1><nav><button id="m-race" data-main="1">Race</button><button id="m-trial">Time trial</button><button id="m-roam">Free drive</button><button id="m-garage">Garage</button><button id="m-set">Settings</button></nav><p id="mrec"></p></section>
+<section id="menu" class="scr" hidden><h1>Midnight<br>Rain</h1><nav><button id="m-city" data-main="1">Story</button><button id="m-race">Race</button><button id="m-trial">Time trial</button><button id="m-roam">Free drive</button><button id="m-garage">Garage</button><button id="m-set">Settings</button></nav><p id="mrec"></p></section>
 <section id="setup" class="scr" hidden><h2>Race</h2><div class="opts" id="ropts"></div><div class="row"><button id="r-go" data-main="1">Start race</button><button id="r-back" class="alt">Back</button></div></section>
+<section id="tale" class="scr" hidden><h2>Story</h2><p id="ttxt"></p><p id="twarn" hidden>This deletes your saved story, your money and your cars.</p><div class="row"><button id="t-go" data-main="1">Keep playing</button><button id="t-new">Start</button><button id="t-back" class="alt">Back</button></div></section>
+<section id="shop" class="scr" hidden><h2 id="shn"></h2><p id="sht"></p><b id="shm"></b><div id="shl" class="list"></div><div class="row"><button id="shb" class="alt">Leave</button></div></section>
+<section id="cmap" class="scr" hidden><canvas id="cmc" aria-label="Map of the city. Click a street to set a mark"></canvas><div id="cside"><h2>Kurohama</h2><p>Select a place, or a street on the map, to mark the way.</p><div id="clist" class="list"></div><div class="row"><button id="cb">Close</button></div></div></section>
 <section id="garage" class="scr" hidden><h2 id="gname"></h2><p id="gtxt"></p><div class="opts" id="gopts"></div><div class="row"><button id="g-ok" data-main="1">Done</button></div></section>
 <section id="settings" class="scr" hidden><h2>Settings</h2><div class="opts" id="sopts"></div><h3 id="khead">Keys</h3><div id="keys"></div><p id="phint"></p><div class="row"><button id="s-ok" data-main="1">Done</button><button id="s-reset" class="alt">Usual keys</button></div></section>
-<section id="pause" class="scr" hidden><h2>Paused</h2><nav><button id="p-go" data-main="1">Keep driving</button><button id="p-again">Start again</button><button id="p-set">Settings</button><button id="p-quit">Leave</button></nav></section>
+<section id="pause" class="scr" hidden><h2>Paused</h2><nav><button id="p-go" data-main="1">Keep driving</button><button id="p-map" hidden>City map</button><button id="p-again">Start again</button><button id="p-set">Settings</button><button id="p-quit">Leave</button></nav></section>
 <section id="end" class="scr" hidden><h2 id="etitle"></h2><p id="etxt"></p><table id="etab"></table><div class="row"><button id="e-again" data-main="1">Race again</button><button id="e-quit" class="alt">Main menu</button></div></section>
 <div id="toast" role="status"></div>
 <script type="module" src="./main.js"></script></body></html>

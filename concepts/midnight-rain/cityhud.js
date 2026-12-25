@@ -28,7 +28,8 @@ export class CityHud {
   hush() { this.queue.length = 0; if (this.line) this.line.t = 0; $('sub').hidden = true; }
   // the use button moves a conversation on
   skip(a) { if (a !== 'use' && a !== 'enter' || !this.line || !this.C.scene?.talk) return false; this.line.t = 0; return true; }
-  goal(name, text) { $('gname2').textContent = name || ''; $('goal').textContent = text || ''; $('gbox').classList.remove('new'); void $('gbox').offsetWidth; $('gbox').classList.add('new'); }
+  goal2(t) { this.set('goal2', t); }
+  goal(name, text) { this.goal2(''); $('gname2').textContent = name || ''; $('goal').textContent = text || ''; $('gbox').classList.remove('new'); void $('gbox').offsetWidth; $('gbox').classList.add('new'); }
   title(small, bigT) { $('tsmall').textContent = small; $('tbig').textContent = bigT; $('title').classList.add('on'); this.tt = 3.6; }
   meter(name, v = 0, bad) { this.hide('meter', !name); if (!name) return; this.set('mname', name); $('mbar').style.transform = `scaleX(${clamp(v, 0, 1).toFixed(3)})`; this.cls('meter', 'bad', !!bad); }
   timer(t) { this.set('gtime', t === null ? '' : `${Math.floor(Math.max(0, t) / 60)}:${String(Math.ceil(Math.max(0, t)) % 60).padStart(2, '0')}`); }

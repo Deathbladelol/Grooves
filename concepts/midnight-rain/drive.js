@@ -11,8 +11,8 @@ export function makeGround(edge, wet, box) {
   // how high the ground is: pavements stand 15 cm above the road
   const up = (x, y) => { const a = g.nx, b = g.ny, d = dist(x, y, 0); g.nx = a; g.ny = b; return .15 * clamp((.06 - d) / .12, 0, 1); };
   const W = { raw: dist, dist, puddle, up, g, level: 1, gates: [], ends: [] };
-  // for the open city with people on foot: closed shutters and the ends of the map are walls too
-  W.city = (x, y, ch = 0) => { let d = dist(x, y, ch); for (const e of W.ends) { const a = x - e[0], b = y - e[1]; if (Math.abs(a) > 14 || Math.abs(b) > 14 || Math.abs(-a * e[3] + b * e[2]) > 13) continue; const k = -(a * e[2] + b * e[3]) - .7; if (k < d) { d = k; g.nx = -e[2]; g.ny = -e[3]; } } for (const p of W.gates) { if (!p.shut()) continue; const q = p.local(x, y), D = p.k.door; if (q[0] < D[0] - .5 || q[0] > D[1] + .5 || q[1] < -3 || q[1] > p.depth) continue; const k = p.hold ? q[1] - .15 : -q[1] - .1; if (k < d) { d = k; const s = p.hold ? 1 : -1; g.nx = p.n[0] * s; g.ny = p.n[1] * s; } } return g.d = d; };
+  // for the open city with people on foot: closed shutters and the ends of the map are walls too. own: the car that asks, whose middle says which side of a shutter it is on
+  W.city = (x, y, ch = 0, own) => { let d = dist(x, y, ch); for (const e of W.ends) { const a = x - e[0], b = y - e[1]; if (Math.abs(a) > 14 || Math.abs(b) > 14 || Math.abs(-a * e[3] + b * e[2]) > 13) continue; const k = -(a * e[2] + b * e[3]) - .7; if (k < d) { d = k; g.nx = -e[2]; g.ny = -e[3]; } } for (const p of W.gates) { if (!p.shut()) continue; const q = p.local(x, y), D = p.k.door; if (q[0] < D[0] - .5 || q[0] > D[1] + .5 || q[1] < -3 || q[1] > p.depth) continue; const inn = own ? p.local(own.x, -own.z)[1] > 0 : q[1] > 0, k = inn ? q[1] - .15 : -q[1] - .1; if (k < d) { d = k; const s = inn ? 1 : -1; g.nx = p.n[0] * s; g.ny = p.n[1] * s; } } return g.d = d; };
   return W;
 }
 const GEARS = [0, 3.35, 2.12, 1.52, 1.17, .94], FINAL = 4.1, RAD = .312, RED = 8200;
