@@ -73,7 +73,7 @@ def ao(P, N, f):
     for s, k in ((.03, .30), (.08, .30), (.18, .28), (.36, .22)): q = P + N * s; a -= k * np.clip(1 - f(*q.T) / s, 0, 1)
     return np.clip(a, 0, 1) * np.clip(.35 + (P[:, 2] - .1) / .35, .25, 1) ** np.where(N[:, 2] < .3, 1, 0)
 allf = lambda x, u, z: np.minimum(np.minimum(S.shell(x, u, z), np.where(u < .7, S.bumper_f(x, u, z), 9)), np.where(u > 3.4, S.bumper_r(x, u, z), 9))
-hidden = lambda P: S.inside(np.abs(P[:, 0]), P[:, 1], P[:, 2]) < -.004
+hidden = lambda P: S.inside(np.abs(P[:, 0]), P[:, 1], P[:, 2]) < (-.004 if NAME == 'coupe' else -.0006)
 out = dict(name=NAME, wf=S.WF - OFF, wr=S.WR - OFF, tx=.775, rad=.312, len=OFF, wide=.86, mats=MATS, lods=[], wheels=[])
 def pack(l, wheel=False):
     P, N, M, B = l['P'], l['N'], l['M'], l['B']; uv = np.zeros((len(P), 3, 2)); paintd = B > 0; c = charts(P, N)

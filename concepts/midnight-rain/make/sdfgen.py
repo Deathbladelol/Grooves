@@ -11,7 +11,7 @@ def build(p):
     sa, ha = np.arctan2(s1[1] - s0[1], s1[0] - s0[0]), np.arctan2(h0[1] - h1[1], h1[0] - h0[0])  # screen goes up and back, rear glass down and back
     screen = lambda X, U, Z: (U - s0[0] - .10 * (X / .7) ** 2) * -np.sin(sa) + (Z - s0[1]) * np.cos(sa) - .012 * np.sin(np.clip((Z - s0[1]) / (s1[1] - s0[1]), 0, 1) * np.pi)
     hatch = lambda X, U, Z: (U - h1[0] + .06 * (X / .65) ** 2) * np.sin(ha) + (Z - h1[1]) * np.cos(ha) - .012 * np.sin(np.clip((Z - h1[1]) / max(h0[1] - h1[1], .05), 0, 1) * np.pi)
-    def cabin(X, U, Z): d = imax(screen(X, U, Z), X - gside(U, Z), .045); d = imax(d, hatch(X, U, Z), .04); d = imax(d, (Z - _r(U) + .045 * (X / .6) ** 2) * .97, p.get('rr', .055)); return np.maximum(np.maximum(d, belt - .14 - Z), U - tail(X, Z) + .06)
+    def cabin(X, U, Z): d = imax(screen(X, U, Z), X - gside(U, Z), .045); d = imax(d, hatch(X, U, Z), .04); d = imax(d, (Z - _r(U) + .045 * (X / .6) ** 2) * .97, p.get('rr', .055)); return np.maximum(np.maximum(d, belt - .14 - Z), U - tail(X, Z) + p.get('tcut', .06))
     rw = lambda U, Z, c: np.hypot(U - c, Z - WZ); PF, PB = p.get('pocketF', []), p.get('pocketB', [])
     def shell(X, U, Z):
         X = np.abs(X); b = imax(Z - top(X, U), X - side(U, Z), .028); b = imax(b, nose(X, Z) - U, .022); b = imax(b, U - tail(X, Z), .020); b = imax(b, .21 - Z, .02); b = imin(b, cabin(X, U, Z), .010)
