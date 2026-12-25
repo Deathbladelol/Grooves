@@ -49,6 +49,6 @@ export class Input {
     if (soft) { const to = steer, same = Math.sign(to) === Math.sign(this.steer) || !this.steer; this.steer += clamp(to - this.steer, -dt * (to ? same ? 3.4 : 8 : 5.5), dt * (to ? same ? 3.4 : 8 : 5.5)); } else this.steer += (steer - this.steer) * Math.min(1, dt * 18); I.steer = this.steer; return I;
   }
   go(d) { this.move(d === 3 ? -1 : d === 4 ? 1 : 0, d === 1 ? -1 : d === 2 ? 1 : 0); }
-  btn(a) { return this.last === 'pad' ? this.pb(a) >= 0 ? FAMILY[this.kind].b[this.pb(a)] : '' : nice(this.key[a]); }
+  btn(a) { return this.last === 'touch' ? '' : this.last === 'pad' ? this.pb(a) >= 0 ? FAMILY[this.kind].b[this.pb(a)] : '' : nice(this.key[a]); }
   rumble(s, w, ms) { if (!this.g.opt.shake) return; const v = this.last === 'pad' ? readPad()?.vibrationActuator : null, t = performance.now(); if (t < (this.rt || 0) && ms < 130) return; this.rt = t + ms; if (v?.playEffect) { try { Promise.resolve(v.playEffect('dual-rumble', { duration: ms, strongMagnitude: clamp(s, 0, 1), weakMagnitude: clamp(w, 0, 1) })).catch(() => { }); } catch { } } else if (this.last === 'touch' && s > .25) { try { navigator.vibrate?.(Math.round(ms * Math.min(1, s + .2))); } catch { } } }
 }
