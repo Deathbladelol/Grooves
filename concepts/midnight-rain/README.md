@@ -60,6 +60,16 @@ Puddles are where they look like they are: the same picture that makes the road 
 - `make/` builds everything in `data/` and `tex/` with Blender: the city plan, buildings, shops, signs, cars, and the light of every lamp and sign baked into maps. `make/look.html` shows any view of the city for testing.
 - `android/` the Android app. All files are inside it, so it plays with no connection.
 
+## Trailer
+
+The trailer is 82 seconds, filmed inside the real game one picture at a time. `trailer/shots.js` stages the 37 shots, `trailer/titles.js` holds the words, and `trailer/score.js` writes the music and plays back every sound the game asked for while it was filmed. To film a shot, open the game with `?still`, start the city, and run:
+
+```js
+const film = await (await import('./trailer/shots.js')).direct(game);
+await film.start('chase', 2 * 50 / 30);  // name, length in seconds
+film.frame(0, true);                     // the next picture is on game.w.gl.domElement
+```
+
 ## Android
 
 ```
