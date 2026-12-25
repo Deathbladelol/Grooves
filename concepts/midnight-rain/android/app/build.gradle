@@ -1,0 +1,19 @@
+plugins { id 'com.android.application' }
+
+// To sign with your own key, pass -PgrooveKeystore=FILE -PgroovePassword=... Without them the debug key is used.
+def key = project.findProperty('grooveKeystore')
+
+android {
+    namespace 'com.grooveline.midnight'
+    compileSdk 35
+    defaultConfig { applicationId 'com.grooveline.midnight'; minSdk 29; targetSdk 35; versionCode 1; versionName '1.0' }
+    signingConfigs { if (key) own { storeFile file(key); storePassword project.property('groovePassword'); keyAlias 'grooveline'; keyPassword project.property('groovePassword') } }
+    buildTypes { release { minifyEnabled false; signingConfig key ? signingConfigs.own : signingConfigs.debug } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+// gradle testDebugUnitTest: feeds made-up controllers to the app, on a computer
+dependencies { testImplementation 'junit:junit:4.13.2'; testImplementation 'org.robolectric:robolectric:4.14.1'; testImplementation 'org.mockito:mockito-core:5.14.2' }
+
+tasks.register('packGame', Exec) { workingDir '../web'; commandLine 'node', 'pack.mjs' }
+preBuild.dependsOn packGame

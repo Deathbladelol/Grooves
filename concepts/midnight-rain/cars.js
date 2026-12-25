@@ -10,7 +10,7 @@ vec3 around(vec3 R, float lod) { vec3 up = textureLod(uEnv, R, lod).rgb; if (R.y
 // beads of rain sitting on the paint and glass
 vec3 beads(vec2 u, float k, float t, out float a) { vec2 g = u * k, c = floor(g), f = fract(g) - .5; float r = hash(c + 3.7); vec2 o = (vec2(hash(c + 1.3), hash(c + 8.1)) - .5) * .5; f -= o; float s = .13 + r * .26; float d = length(f); a = hash(c + 5.5) < t ? 0. : smoothstep(s, s * .72, d); return vec3(f / max(s, .01) * a, d); }
 void main() {
-  int m = int(vM); vec4 M = uM[m], Q = uE[m]; vec3 al = M.rgb, E = uEye - vP; float dist = length(E); E /= dist; vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; float rough = M.a, metal = Q.x, coat = Q.y, glass = 0., ao = vAO; float flake = vA.w;
+  int m = int(vM); vec4 M = uM[m], Q = uE[m]; vec3 al = M.rgb, E = uEye - vP; float dist = length(E); E /= dist; float nl_ = length(vN); vec3 n = nl_ > .001 ? vN / nl_ : E; if (!gl_FrontFacing) n = -n; float rough = M.a, metal = Q.x, coat = Q.y, glass = 0., ao = vAO; float flake = vA.w;
   if (m == 0) { vec3 a = (texture(tMaskA, vU).rgb * 2. - 1.) * .012; float to = (texture(tMaskB, vU).r * 2. - 1.) * .012; float w = clamp(fwidth(vU.x) + fwidth(vU.y), 1e-5, .01) * 2.4; float gl = smoothstep(w, -w, a.r), tr = smoothstep(w, -w, a.g), gap = smoothstep(.0017 + w, .0017 - w, abs(a.b)) * min(1., .0034 / max(w, .0034) + .25), lo = smoothstep(w, -w, to); al = mix(vA.rgb, vB.rgb, lo); flake *= 1. - lo; float k = max(gap, tr); al = mix(al, vec3(.004), k); coat *= 1. - k; rough = mix(rough, .5, k); glass = gl; metal = flake * .55 * (1. - k); }
   else if (m == 22) { al = vA.rgb; metal = flake * .55; } else if (m == 23) al = vB.rgb; else if (m == 18) { al = lin3(vB.w); }
   vec3 nr = n; float bd = 0.;
