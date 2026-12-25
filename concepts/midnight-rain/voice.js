@@ -4,8 +4,8 @@ import INDEX from './voices/index.js';
 import { clamp, pick, rnd } from './man.js';
 const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', NUM = Object.fromEntries([...ABC].map((c, i) => [c, i])), KEEP = 48;
 const WHO = { kaz: 'Kaz', mika: 'Mika', ox: 'Ox', toma: 'Toma', crowe: 'Crowe', hale: 'Hale' }, CAST = { cop: ['cop1', 'cop2', 'cop3'], gang: ['gang1', 'gang2', 'gang3'], m: ['m1', 'm2', 'm3'], f: ['f1', 'f2', 'f3'] };
-// jaw, lips wide, lips round, each 0 to 1. One letter in the index is a twentieth of a second: 8 steps of open, 8 steps from round to wide
-export function mouth(L, t) { const x = t * 20, i = Math.floor(x), f = x - i, a = NUM[L[i]] ?? 3, b = NUM[L[i + 1]] ?? 3, j = ((a >> 3) * (1 - f) + (b >> 3) * f) / 7, s = ((a & 7) * (1 - f) + (b & 7) * f) / 3.5 - 1; return [j * .92, Math.max(0, s) * .8, Math.max(0, -s) * .62]; }
+// jaw, lips wide, lips round, each 0 to 1. One letter in the index is a twentieth of a second: 8 steps of open, 8 steps from round to wide. It looks ahead a little, because faces follow softly
+export function mouth(L, t) { const x = (t + .04) * 20, i = Math.floor(x), f = x - i, a = NUM[L[i]] ?? 3, b = NUM[L[i + 1]] ?? 3, j = ((a >> 3) * (1 - f) + (b >> 3) * f) / 7, s = ((a & 7) * (1 - f) + (b & 7) * f) / 3.5 - 1; return [j * .92, Math.max(0, s) * .8, Math.max(0, -s) * .62]; }
 // one line on its way out of somebody's mouth. It keeps time by the sound itself, or by the game when there is no sound
 class Talk {
   constructor(V, k, o) { Object.assign(this, { V, k, o, t: 0, len: k.len, wait: 0, on: false, done: false }); this.mouth = () => this.lips(); if (o.man) o.man.voice = this.mouth; V.ready(k); }
