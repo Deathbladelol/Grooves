@@ -1,0 +1,6 @@
+// node shopsigns.mjs <folder with @fontsource packages> <output folder> -> shopsigns.png, shopsigns.json
+import { createRequire } from 'module'; import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
+const { chromium } = createRequire('/opt/')('playwright'), H = path.dirname(fileURLToPath(import.meta.url)), [F, O] = process.argv.slice(2); let css = '';
+for (const [f, w] of [['noto-sans-jp', [700, 900]], ['noto-serif-jp', [700]], ['yuji-syuku', [400]], ['zen-maru-gothic', [700]], ['oswald', [700]], ['bebas-neue', [400]], ['barlow-condensed', [600]], ['dela-gothic-one', [400]]]) for (const x of w) css += fs.readFileSync(`${F}/${f}/${x}.css`, 'utf8').replaceAll('./files/', `file://${F}/${f}/files/`);
+fs.writeFileSync(O + '/shopsigns_f.html', fs.readFileSync(H + '/shopsigns.html', 'utf8').replace('FONTS', css)); const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 2048, height: 3584 } });
+await p.goto('file://' + O + '/shopsigns_f.html'); await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(1200); fs.writeFileSync(O + '/shopsigns.json', JSON.stringify(await p.evaluate(() => R))); await p.screenshot({ path: O + '/shopsigns.png' }); await b.close();

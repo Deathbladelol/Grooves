@@ -9,6 +9,7 @@ from shapely import prepare, contains_xy, affinity
 import mapbox_earcut as earcut
 from PIL import Image, ImageDraw
 from scipy.ndimage import distance_transform_edt as edt
+from placekit import KIT, WHERE
 HERE = os.path.dirname(os.path.abspath(__file__)); R = random.Random(11); BAY, FL, GF, DEPTH = 3.0, 3.1, 3.8, 9.0
 def fillet(P, closed=False, step=1.5):
     """a line through the points with rounded corners; each point is (x, y, radius)"""
@@ -214,6 +215,21 @@ for w in W:
 SG[:] = [s for s in SG if not (s['b'] in gone and s['t'] != 'board') and clear(s['c'], s['c'][2] + s['h'] / 2)]
 for l in LAMP:
     if not clear(l, 9): l[2] = 6.2; l[3] = .8
+# ---- the garage, the shops and the bank: these houses get a real room behind the ground floor, modelled in places.py
+PLACE = []; ways, rooms, inside, holes = [], [], [], []
+for kind, i in WHERE:
+    k = KIT[kind]; b = B[i]; p, d = np.array(b['o']), np.array(b['d']); n = np.array([-d[1], d[0]]); assert b['nb'] * BAY == k['w'], (kind, i, b['nb']); b['place'] = kind; q = lambda x, y: tuple(p + d * x + n * y); rect = lambda x0, y0, x1, y1: Polygon([q(x0, y0), q(x1, y0), q(x1, y1), q(x0, y1)])
+    PLACE.append(dict(kind=kind, b=i, o=[float(v) for v in p], d=[float(v) for v in d], w=k['w'], depth=k['depth'])); room = rect(.2, .1, k['w'] - .2, k['depth'] - .2)
+    if k['door']: x0, x1, _ = k['door']; rooms.append(unary_union([room.difference(rect(0, 0, k['w'], .4)), rect(x0 + .1, -1, x1 - .1, .6)]).difference(unary_union([rect(*r) for r in k['solid']])))
+    if k.get('drive'):
+        x0, x1, _ = k['door']; far = max(.5, min(t for t in np.arange(.5, 9, .1) if drive.contains(Point(q((x0 + x1) / 2, -t))))); ways.append(unary_union([rect(x0 - .3, -far - .4, x1 + .3, .35), Polygon([q(x0 - .3, -far + 1.2), q(x1 + .3, -far + 1.2), q(x1 + 1.3, -far - .3), q(x0 - 1.3, -far - .3)])])); inside.append(rect(*k['road'])); PLACE[-1]['curb'] = round(float(far), 2)
+    front = rect(-.3, -8, k['w'] + .3, .2); door = rect((k['door'] or [k['w'] / 2 - 2, k['w'] / 2 + 2])[0] - .6, -8, (k['door'] or [0, k['w'] / 2 + 2])[1] + .6, .2); assert not any(door.contains(Point(a[:2])) for a in POLE) or not k.get('drive'), (kind, i)
+    SG[:] = [s for s in SG if not (s['b'] == i and (s['t'] == 'board' or s['t'] == 'flag' and s['c'][2] - s['h'] / 2 < 4.6))]; PR[:] = [r for r in PR if not front.contains(Point(r[1:3]))]
+    if k.get('drive'):
+        z = ways[-1].buffer(.7); RAIL[:] = [run for r in RAIL for run in (lambda c: [c[a:b] for a, b in zip([0] + [j + 1 for j, v in enumerate(c) if z.contains(Point(v))], [j for j, v in enumerate(c) if z.contains(Point(v))] + [len(c)]) if b - a > 1])(r)]
+    elif k['door']:
+        z = rect(k['door'][0] - .4, -9, k['door'][1] + .4, 0); RAIL[:] = [run for r in RAIL for run in (lambda c: [c[a:b] for a, b in zip([0] + [j + 1 for j, v in enumerate(c) if z.contains(Point(v))], [j for j, v in enumerate(c) if z.contains(Point(v))] + [len(c)]) if b - a > 1])(r)]
+ways, rooms, inside = unary_union(ways), unary_union(rooms), unary_union(inside)
 # ---- what is in every bay of every wall: which front, which room behind it, how bright, and where its light is stored
 import base64
 MI = {n: i for i, n in enumerate(MODS)}; Q = random.Random(23); CELL = []; LM = 2048; corner = {}
@@ -266,7 +282,9 @@ def cells(g, s=40):
             q = g.intersection(box(x, y, x + s, y + s))
             if q.area > .05: out.append(q)
     return out
-rd = [tri(q) for q in cells(drive.simplify(.03), 80)]; wk = [tri(q) for q in cells(walk.simplify(.03), 80)]
+road_, walk_ = drive.union(ways), walk.difference(ways); rings = [LineString(r.coords) for g in (road_.geoms if road_.geom_type == 'MultiPolygon' else [road_]) for r in [g.exterior, *g.interiors]]; doors = unary_union([Polygon([np.array(P['o']) + np.array(P['d']) * x + np.array([-P['d'][1], P['d'][0]]) * y for x, y in ((0, -.02), (P['w'], -.02), (P['w'], 3), (0, 3))]) for P in PLACE if KIT[P['kind']].get('drive')])
+rings = [q for r in rings for c in [r.difference(doors)] for q in (c.geoms if hasattr(c, 'geoms') else [c]) if q.length > .2]
+rd = [tri(q) for q in cells(road_.simplify(.03), 80)]; wk = [tri(q) for q in cells(walk_.simplify(.03), 80)]
 def flat2(L): V, T = [], []; [(T.extend([[i + len(V) for i in t] for t in q[1]]), V.extend(q[0])) for q in L]; return V, T
 KERB = [[[round(float(a), 2), round(float(b), 2)] for a, b in r.simplify(.03).coords] for r in rings]
 # distance to the edge of the road, for the car to feel the kerb. one picture for the whole city and one for the race
@@ -280,11 +298,13 @@ ends = unary_union([LineString([np.array(e[:2]) - np.array([-e[3], e[2]]) * 12, 
 free = drive.difference(ends); race = unary_union([buf(ST[0][3], 6.6), buf(ST[1][3], 7.6)]).buffer(2).buffer(-2)
 for c in CLOSE: pass
 wide = race.union(drive.intersection(LL.buffer(9.6)))
-im = Image.merge('RGB', [Image.fromarray(field(free)), Image.fromarray(field(wide)), Image.new('L', (NX, NY))]); im.save(HERE + '/../tex/edge.png', optimize=True)
+vend = [Polygon([np.array(r[1:3]) + np.array(r[4:6]) * x + np.array([r[5], -r[4]]) * y for x, y in ((0, 0), (2.1, 0), (2.1, .85), (0, .85))]) for r in PR if r[0] == 'vend']
+afoot = unary_union([drive.buffer(.02), pave0]).difference(unary_union([*vend, *[Point(k['x'] + e * st, y).buffer(.8) for k in DECK for y, st in k['col'] for e in (-1, 1)]])).difference(unary_union([Polygon(f) for f in foot]).buffer(.05)).union(rooms); free = free.union(ways).union(inside)
+im = Image.merge('RGB', [Image.fromarray(field(free)), Image.fromarray(field(wide)), Image.fromarray(field(afoot))]); im.save(HERE + '/../tex/edge.png', optimize=True)
 rr = lambda v: round(float(v), 3)
 def tidy(o): return [tidy(x) for x in o] if isinstance(o, (list, tuple)) else {k: tidy(v) for k, v in o.items()} if isinstance(o, dict) else rr(o) if isinstance(o, (float, np.floating)) else o
 rv, rt = flat2(rd); wv, wt = flat2(wk)
-city = dict(box=[X0, Y0, NX * RES, NY * RES], mods=MODS, styles=STY, shops=SHOPS, buildings=B, walls=W, signs=SG, props=PR, poles=POLE, wires=WIRE, lamps=LAMP, rails=RAIL, marks=MARK, zebra=ZEB, signals=SIGNAL, kerb=KERB, roof=ROOF, lm=[LM, LMH], cells=base64.b64encode(bytes(CELL)).decode(), road=[rv, rt], walk=[wv, wt], deck=DECK, close=CLOSE, ends=END, loop=[list(p) for p in pts], loopLen=LEN, half=6.6, avenue=[-262, 205, -200, 7.6], streets=[[n, h, [list(p) for p in q]] for n, h, w, q in ST])
+city = dict(box=[X0, Y0, NX * RES, NY * RES], mods=MODS, styles=STY, shops=SHOPS, buildings=B, walls=W, signs=SG, props=PR, poles=POLE, wires=WIRE, lamps=LAMP, rails=RAIL, marks=MARK, zebra=ZEB, signals=SIGNAL, kerb=KERB, roof=ROOF, lm=[LM, LMH], cells=base64.b64encode(bytes(CELL)).decode(), road=[rv, rt], walk=[wv, wt], deck=DECK, close=CLOSE, ends=END, loop=[list(p) for p in pts], loopLen=LEN, half=6.6, avenue=[-262, 205, -200, 7.6], streets=[[n, h, [list(p) for p in q]] for n, h, w, q in ST], places=PLACE)
 json.dump(tidy(city), open(HERE + '/../data/city.json', 'w'), separators=(',', ':'), ensure_ascii=False); print('loop', round(LEN), 'm', 'lamps', len(LAMP), 'rails', len(RAIL), 'marks', len(MARK), 'zebra', len(ZEB), 'signals', len(SIGNAL), 'close', len(CLOSE), 'in the way of a deck', len(gone), 'tris', len(rt), len(wt), 'KB', os.path.getsize(HERE + '/../data/city.json') // 1024)
 # a picture of the plan to check
 K = 2.2; im = Image.new('RGB', (int(820 * K), int(590 * K)), '#10131a'); dr = ImageDraw.Draw(im); s = lambda c: [((x + 420) * K, (290 - y) * K) for x, y in c]
@@ -301,4 +321,5 @@ for g in SIGNAL: x, y = s([g[:2]])[0]; dr.ellipse((x - 3, y - 3, x + 3, y + 3), 
 for c in CLOSE: a = np.array(c[:2]); k = np.array([-c[3], c[2]]) * c[4]; dr.line(s([a - k, a + k]), fill='#ff3030', width=4)
 for c in END: a = np.array(c[:2]); k = np.array([-c[3], c[2]]) * c[4]; dr.line(s([a - k, a + k]), fill='#ff30ff', width=4)
 for k in DECK: dr.rectangle((*s([(k['x'] - k['half'], k['y1'])])[0], *s([(k['x'] + k['half'], k['y0'])])[0]), outline='#ffd23c'); [dr.ellipse((*s([(k['x'] + e * st - 1, y + 1)])[0], *s([(k['x'] + e * st + 1, y - 1)])[0]), fill='#ffd23c') for y, st in k['col'] for e in (-1, 1)]
-im.save(HERE + '/plan.png')
+for P in PLACE: p, d = np.array(P['o']), np.array(P['d']); n = np.array([-d[1], d[0]]); dr.polygon(s([p, p + d * P['w'], p + d * P['w'] + n * P['depth'], p + n * P['depth']]), fill='#30ff90'); dr.text(s([p + n * 5])[0], P['kind'], fill='#000')
+im.save(HERE + '/plan.png'); print(len(PLACE), 'places')

@@ -1,0 +1,33 @@
+<meta charset=utf-8><style>FONTS
+*{box-sizing:border-box;margin:0}body{width:2048px;height:3584px;background:#000;position:relative}
+.s{position:absolute;overflow:hidden;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;line-height:1}
+.r{display:flex;align-items:center;justify-content:center;gap:40px}
+</style><script>
+const G='Noto Sans JP',M='Noto Serif JP',Y='Yuji Syuku',Z='Zen Maru Gothic',O='Oswald',B='Bebas Neue',C='Barlow Condensed',D='Dela Gothic One',R=[];
+function S(x,y,w,h,bg,html,st=''){R.push([x,y,w,h]);document.write(`<div class=s style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;background:${bg};${st}">${html}</div>`)}
+const T=(t,f,fs,c,wt=700,ex='')=>`<div style="font:${wt} ${fs}px '${f}';color:${c};white-space:nowrap;${ex}">${t}</div>`,N=(c,g)=>`text-shadow:0 0 6px ${g},0 0 22px ${g},0 0 50px ${g}`;
+// boards over the doors, 8 to 1
+S(0,0,2048,256,'#101820',`<div class=r>${T('SORANO',O,188,'#f4efe2',700,'letter-spacing:.06em')}<div>${T('空野自動車',G,92,'#ff8a2a',900)}${T('MOTORS · 車検 · 板金 · SINCE 1987',C,52,'#cfd6dc',600,'letter-spacing:.12em;margin-top:16px')}</div></div>`,'border:10px solid #ff8a2a');
+S(0,256,1536,256,'#120a18',`<div class=r>${T('FRESH COAT',B,250,'#ffd7f2',400,'letter-spacing:.04em;'+N(0,'#ff2fa0'))}<div>${T('塗装',G,96,'#c9fbff',900,N(0,'#20d0e8'))}${T('PAINT 24H',B,72,'#c9fbff',400,'margin-top:14px;'+N(0,'#20d0e8'))}</div></div>`);
+S(0,512,1536,256,'#1b120c',`<div class=r>${T('OX &amp; IRON',D,118,'#f0c27a',400)}<div>${T('銃砲店',M,92,'#f3e6cf',900)}${T('ARMS · AMMO · ARMOUR',C,50,'#d8a35a',600,'margin-top:16px;letter-spacing:.08em')}</div></div>`,'border:8px solid #d8a35a');
+S(0,768,1536,256,'#fdfefe',`<div style="position:absolute;inset:0 0 auto;height:46px;background:#17336b"></div><div style="position:absolute;inset:auto 0 0;height:46px;background:#f2b21b"></div><div class=r>${T('MOONDROP',O,156,'#17336b',700,'letter-spacing:.02em')}<div style="width:140px;height:140px;border-radius:50%;background:#f2b21b;box-shadow:inset -34px 10px 0 #fff3c8"></div>${T('24',O,156,'#c8261e',700)}</div>`);
+S(0,1024,2048,256,'#0d0d10',`<div class=r style="gap:70px">${T('LUMEN',M,190,'#f6e7c4',700,'letter-spacing:.34em')}${T('宝飾 · JEWELLERS',M,70,'#cdb27a',700,'letter-spacing:.12em')}</div>`);
+S(0,1280,2048,256,'#0b2233',`<div class=r style="gap:60px"><svg width=170 height=170 viewBox="0 0 100 100"><circle cx=50 cy=50 r=46 fill=none stroke="#d9e6ee" stroke-width=5 /><path d="M14 62q12-12 24 0t24 0 24 0M14 76q12-12 24 0t24 0 24 0" fill=none stroke="#d9e6ee" stroke-width=6 /><path d="M50 16v34M36 26h28" stroke="#d9e6ee" stroke-width=6 /></svg>${T('CROWE MARITIME BANK',M,106,'#e9f1f5',700,'letter-spacing:.03em')}${T('クロウ銀行',M,62,'#9fc0d2',700)}</div>`);
+S(0,1536,2048,256,'#f3f5f7',`<div class=r style="gap:60px">${T('黒浜警察署',G,140,'#14264d',900)}${T('KUROHAMA POLICE',O,112,'#14264d',700,'letter-spacing:.08em')}</div>`);
+S(0,1792,2048,256,'#0d6b58',`<div class=r style="gap:60px"><svg width=160 height=160 viewBox="0 0 10 10"><path d="M3.4 0h3.2v3.4H10v3.2H6.6V10H3.4V6.6H0V3.4h3.4z" fill="#fff"/></svg>${T('NIGHT CLINIC',O,132,'#fff',700,'letter-spacing:.06em')}${T('夜間救急',G,110,'#d6fff2',900)}</div>`);
+// 512 squares at the right and below: posters and papers
+const P=[['#f2b21b',T('板金',G,150,'#111',900)+T('RESPRAY',B,130,'#111',400,'margin-top:10px')+T('$500 · NO QUESTIONS',C,54,'#111',600)],
+['#efe6d2',`<svg width=430 height=430 viewBox="0 0 100 100"><path d="M50 6c11 0 16 9 14 20 10 4 22 9 24 30l2 38H10l2-38c2-21 14-26 24-30C34 15 39 6 50 6z" fill="#1c1c20"/><g fill=none stroke="#efe6d2" stroke-width=1.2><circle cx=50 cy=60 r=8 /><circle cx=50 cy=60 r=16 /><circle cx=50 cy=60 r=24 /></g></svg>`],
+['#1a1f28',T('PLAN A',D,96,'#ff8a2a',400)+T('IS TO HAVE NO PLAN B',C,46,'#cfd6dc',600,'margin-top:16px')+T('空野',Y,150,'#fff',400,'margin-top:24px')],
+['#fff',T('$1.00',O,170,'#c8261e',700)+T('HOT CORN SOUP',C,64,'#17336b',600,'margin-top:14px')+T('あったか～い',Z,56,'#c8261e',700,'margin-top:20px')],
+['linear-gradient(160deg,#0b2233,#1c5470)',T('YOUR DEBT.',M,62,'#fff',700)+T('OUR ANCHOR.',M,62,'#9fd0e6',700,'margin-top:14px')+T('Loans from 19.9%',C,48,'#cfe6f0',600,'margin-top:46px')],
+['#0d0d10',`<svg width=230 height=200 viewBox="0 0 100 86"><path d="M20 4h60l18 24-48 56L2 28z M2 28h96 M20 4l14 24L50 4l16 24L80 4 M34 28l16 56 16-56" fill="#dfeaf2" fill-opacity=.18 stroke="#f6e7c4" stroke-width=2 /></svg>`+T('FOREVER',M,62,'#f6e7c4',700,'letter-spacing:.3em;margin-top:30px')],
+['#fbfaf5',T('PLEASE QUEUE HERE',C,56,'#0b2233',600)+T('お待ちください',G,58,'#0b2233',700,'margin-top:16px')+T('→',G,180,'#0b2233',700)],
+['#e8e2d3',T('CAUTION',O,104,'#111',700,'background:#f2c718;padding:14px 30px')+T('足元注意',G,96,'#c4161c',900,'margin-top:30px')+T('LIFT IN USE',C,64,'#111',600,'margin-top:20px')],
+['#fff',T('12',O,280,'#111',700)+T('DEC · 12月',G,54,'#c4161c',900)],
+['#20242c',T('KUROGANE',O,86,'#fff',700,'font-style:italic')+`<svg width=260 height=260 viewBox="0 0 100 100"><circle cx=50 cy=50 r=46 fill="#0a0b0d" stroke="#555" stroke-width=2 /><circle cx=50 cy=50 r=28 fill="#aab2ba"/><g stroke="#20242c" stroke-width=5><path d="M50 22v56M22 50h56M30 30l40 40M70 30L30 70"/></g></svg>`+T('GRIP THE NIGHT',C,54,'#ffb52e',600)],
+['#c8261e',T('SALE',O,190,'#fff',700)+T('2 FOR 1 ONIGIRI',C,60,'#ffe9a8',600,'margin-top:14px')],
+['#17336b',T('OPEN 24H',O,110,'#fff',700)+T('ATM · コピー · 宅急便',G,38,'#f2b21b',700,'margin-top:24px')]];
+S(1536,256,512,512,...P[0]);S(1536,768,256,256,...['#f3f5f7',T('防犯',G,100,'#14264d',900)+T('CAMERAS ON',C,44,'#c4161c',600,'margin-top:10px')]);S(1792,768,256,256,...['#fff',T('禁煙',G,100,'#c4161c',900)+T('NO SMOKING',C,44,'#111',600,'margin-top:10px')]);
+P.slice(1).forEach((q,i)=>S(i%4*512,2048+(i>>2)*512,512,512,...q));
+</script>
