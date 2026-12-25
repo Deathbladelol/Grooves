@@ -267,7 +267,7 @@ for o in [room, face, *OB]:   # put together by hand: Blender's own join trips o
 VV, TT, UU, MM, SS, PG, SC = map(np.concatenate, (VV, TT, UU, MM, SS, PG, SC)); T3 = TT.reshape(-1, 3); ok = (T3[:, 0] != T3[:, 1]) & (T3[:, 1] != T3[:, 2]) & (T3[:, 0] != T3[:, 2]); T3 = T3[ok]; UU = UU.reshape(-1, 6)[ok]; MM = MM[ok]; SS = SS[ok]; PG = PG[ok]; SC = SC[ok]; [bpy.data.objects.remove(o) for o in [room, face, *OB]]
 # leave out whatever nobody can ever see: undersides, backs, the inside of piles
 from mathutils.bvhtree import BVHTree; bv = BVHTree.FromPolygons(VV.tolist(), T3.tolist()); rg = np.random.default_rng(3); eyes = []; fz = 0 if K.get('drive') else .15
-while len(eyes) < 420: x, y = rg.uniform(.25, Wd - .25), rg.uniform(.25, Dp - .25); any(a - .15 < x < c + .15 and b - .15 < y < d + .15 for a, b, c, d in K['solid']) or eyes.append((x, y, fz + rg.choice((.5, 1.0, 1.6, 1.7, 2.0, 2.6))))
+while K['door'] and len(eyes) < 420: x, y = rg.uniform(.25, Wd - .25), rg.uniform(.25, Dp - .25); any(a - .15 < x < c + .15 and b - .15 < y < d + .15 for a, b, c, d in K['solid']) or eyes.append((x, y, fz + rg.choice((.5, 1.0, 1.6, 1.7, 2.0, 2.6))))
 eyes += [(rg.uniform(-7, Wd + 7), -rg.uniform(.7, 13), rg.choice((.6, 1.6, 2.2, 4, 7))) for _ in range(260)]; eyes = np.array(eyes); P3 = VV[T3]; nn = np.cross(P3[:, 1] - P3[:, 0], P3[:, 2] - P3[:, 0]); seen = np.zeros(len(T3), bool); rc = bv.ray_cast
 for i in range(len(T3)):
     pk = eyes[rg.integers(0, len(eyes), 130)]; a, b = rg.random((2, 130)); f = a + b > 1; a[f], b[f] = 1 - a[f], 1 - b[f]; pt = P3[i, 0] + a[:, None] * (P3[i, 1] - P3[i, 0]) + b[:, None] * (P3[i, 2] - P3[i, 0]); dv = pt - pk; L = np.linalg.norm(dv, axis=1); fc = SC[i] | (dv @ nn[i] < 0)

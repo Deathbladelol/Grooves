@@ -7,8 +7,13 @@ export function makeGround(edge, wet, box) {
   const dist = (x, y, ch = 0) => { const u = clamp((x - box[0]) * sx - .5, 0, w - 2), v = clamp((y - box[1]) * sy - .5, 0, h - 2), i = u | 0, j = v | 0, f = u - i, k = v - j, a = at(i, j, ch), b = at(i + 1, j, ch), c = at(i, j + 1, ch), e = at(i + 1, j + 1, ch); g.nx = ((b - a) * (1 - k) + (e - c) * k) * sx; g.ny = ((c - a) * (1 - f) + (e - b) * f) * sy; return g.d = (a * (1 - f) + b * f) * (1 - k) + (c * (1 - f) + e * f) * k; };
   // how deep the water stands here, 0 to 1, the same puddles the road shader draws
   const tap = (x, z, k, o) => { const u = x / k + o, v = z / k + o; return wet.d[(((v - Math.floor(v)) * wet.h | 0) * wet.w + ((u - Math.floor(u)) * wet.w | 0)) * 4] / 255; };
-  const puddle = (x, y) => { if (!wet) return 0; const e = clamp((.75 - dist(x, y, 0)) / .65, 0, 1), t = clamp((tap(x, -y, 34, 0) * .8 + tap(x, -y, 9.7, .37) * .2 + e * e * (3 - 2 * e) * .30 - .56) / .14, 0, 1); return t * t * (3 - 2 * t) * (W.level ?? 1); };
-  const W = { dist, puddle, g, level: 1 }; return W;
+  const puddle = (x, y) => { if (!wet || dist(x, y, 0) < -.05) return 0; const e = clamp((.75 - dist(x, y, 0)) / .65, 0, 1), t = clamp((tap(x, -y, 34, 0) * .8 + tap(x, -y, 9.7, .37) * .2 + e * e * (3 - 2 * e) * .30 - .56) / .14, 0, 1); return t * t * (3 - 2 * t) * (W.level ?? 1); };
+  // how high the ground is: pavements stand 15 cm above the road
+  const up = (x, y) => { const a = g.nx, b = g.ny, d = dist(x, y, 0); g.nx = a; g.ny = b; return .15 * clamp((.06 - d) / .12, 0, 1); };
+  const W = { raw: dist, dist, puddle, up, g, level: 1, gates: [], ends: [] };
+  // for the open city with people on foot: closed shutters and the ends of the map are walls too
+  W.city = (x, y, ch = 0) => { let d = dist(x, y, ch); for (const e of W.ends) { const a = x - e[0], b = y - e[1]; if (Math.abs(a) > 14 || Math.abs(b) > 14 || Math.abs(-a * e[3] + b * e[2]) > 13) continue; const k = -(a * e[2] + b * e[3]) - .7; if (k < d) { d = k; g.nx = -e[2]; g.ny = -e[3]; } } for (const p of W.gates) { if (!p.shut()) continue; const q = p.local(x, y), D = p.k.door; if (q[0] < D[0] - .5 || q[0] > D[1] + .5 || q[1] < -3 || q[1] > p.depth) continue; const k = p.hold ? q[1] - .15 : -q[1] - .1; if (k < d) { d = k; const s = p.hold ? 1 : -1; g.nx = p.n[0] * s; g.ny = p.n[1] * s; } } return g.d = d; };
+  return W;
 }
 const GEARS = [0, 3.35, 2.12, 1.52, 1.17, .94], FINAL = 4.1, RAD = .312, RED = 8200;
 const torque = r => { const t = r / 1000; return t < 1 ? .5 : t < 5.2 ? .62 + .38 * Math.sin((t - 1) / 4.2 * Math.PI / 2) : t < 7.2 ? 1 - .03 * (t - 5.2) : Math.max(0, .94 - .42 * (t - 7.2)); };
