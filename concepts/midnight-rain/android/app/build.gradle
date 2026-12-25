@@ -6,7 +6,7 @@ def key = project.findProperty('grooveKeystore')
 android {
     namespace 'com.grooveline.midnight'
     compileSdk 35
-    defaultConfig { applicationId 'com.grooveline.midnight'; minSdk 29; targetSdk 35; versionCode 2; versionName '1.1' }
+    defaultConfig { applicationId 'com.grooveline.midnight'; minSdk 29; targetSdk 35; versionCode 3; versionName '1.2' }
     signingConfigs { if (key) own { storeFile file(key); storePassword project.property('groovePassword'); keyAlias 'grooveline'; keyPassword project.property('groovePassword') } }
     buildTypes { release { minifyEnabled false; signingConfig key ? signingConfigs.own : signingConfigs.debug } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

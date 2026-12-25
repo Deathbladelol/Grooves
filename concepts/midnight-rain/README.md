@@ -19,6 +19,7 @@ Serve this folder and open it (`npx serve .` or `python3 -m http.server`), or in
 - **Ox & Iron** (two): bats, pistols, machine pistols, shotguns, rifles, rounds and vests.
 - **Robberies**: point a gun at the clerk of a Moondrop 24; smash the cases at Lumen; ram the Crowe Maritime van until the doors give; and, once the story gets there, drill the bank. The money is yours when the police have lost you or when you reach the garage.
 - **Police**: five stars. Foot patrols and arrests first, then guns, vans, road blocks and a helicopter. Break their line of sight and keep out of the circle on the map. Arrested: a fine, the money in the bag and half your rounds. Down: the clinic's bill.
+- **Voices**: every line is spoken, in 24 voices, and mouths move with the words. The phone sounds like a phone. Officers, gangs, clerks and people on the pavement shout about what you do; dispatch follows you on the radio. Settings has its own slider for the voices.
 - **City map**: everything that is open, and a line to wherever you point.
 
 The game saves by itself after every part, purchase and robbery.
@@ -45,7 +46,7 @@ The game saves by itself after every part, purchase and robbery.
 | Crouch | C | Left stick pressed | |
 | City map | G or Tab | View | Button |
 
-Keys can be changed in Settings. Settings also has steering help (Steady, Sporty, None), rain (Heavy, Light, Stopped), mph or km/h, picture quality, speed blur, sound, radio and vibration.
+Keys can be changed in Settings. Settings also has steering help (Steady, Sporty, None), rain (Heavy, Light, Stopped), mph or km/h, picture quality, speed blur, sound, voices, radio and vibration.
 
 Puddles are where they look like they are: the same picture that makes the road shine takes grip away from the car.
 
@@ -56,13 +57,14 @@ Puddles are where they look like they are: the same picture that makes the road 
 - `drive.js` car physics, walls and bumps. `race.js` racing line and rivals. `traffic.js` everyday cars and lights.
 - The open city: `city.js` holds it together (walking, driving, shooting, saving), `story.js` the twelve parts, `jobs.js` robberies, `shops.js` the garage and every counter, `police.js`, `crowd.js` people on the pavements, `man.js` anyone on foot, `guns.js`, `field.js` finding the way, `cityhud.js` the display and the map, `bits.js` things in hands, smoke and sparks.
 - `places.js` the rooms you can walk into, `people.js` draws people (skin, cloth, hair, 72 at a time).
+- `voice.js` plays the recordings in `voices/`, decides who shouts what and when, and moves the mouths. `make/script.py` is the cast and every line; `make/voices.py` records them, listens to them again with a speech recogniser and packs them.
 - `input.js`, `pad.js` keys, touch and controllers. `hud.js` dials and map. `audio.js`, `sound.js` engine, rain, tyres, radio.
 - `make/` builds everything in `data/` and `tex/` with Blender: the city plan, buildings, shops, signs, cars, and the light of every lamp and sign baked into maps. `make/look.html` shows any view of the city for testing.
 - `android/` the Android app. All files are inside it, so it plays with no connection.
 
 ## Trailer
 
-The trailer is 82 seconds, filmed inside the real game one picture at a time. `trailer/shots.js` stages the 37 shots, `trailer/titles.js` holds the words, and `trailer/score.js` writes the music and plays back every sound the game asked for while it was filmed. To film a shot, open the game with `?still`, start the city, and run:
+The trailer is 82 seconds, filmed inside the real game one picture at a time. `trailer/shots.js` stages the 37 shots, `trailer/titles.js` holds the words, `trailer/voices.js` what is said and how the mouths move, and `trailer/score.js` writes the music and plays back every sound the game asked for while it was filmed. To film a shot, open the game with `?still`, start the city, and run:
 
 ```js
 const film = await (await import('./trailer/shots.js')).direct(game);
@@ -81,4 +83,4 @@ Without a keystore the debug key is used. `gradle :app:testDebugUnitTest` feeds 
 
 ## Made for it
 
-Every car, building, shop, sign, room and story was made for this game. The names of cars, shops, weapons and people are made up. Surfaces and small props start from CC0 scans by [Poly Haven](https://polyhaven.com) (`make/get.py` lists and fetches them). The people start from the CC0 base body, clothes and hair of [MakeHuman](http://www.makehumancommunity.org), taken from the npm package `ara3d-data` 1.4.0; faces, clothing, colours and every movement are set in Blender by `make/people.py`. The engine sound is cut from the owner's own clip.
+Every car, building, shop, sign, room and story was made for this game. The names of cars, shops, weapons and people are made up. Surfaces and small props start from CC0 scans by [Poly Haven](https://polyhaven.com) (`make/get.py` lists and fetches them). The people start from the CC0 base body, clothes and hair of [MakeHuman](http://www.makehumancommunity.org), taken from the npm package `ara3d-data` 1.4.0; faces, clothing, colours and every movement are set in Blender by `make/people.py`. The engine sound is cut from the owner's own clip. The voices are computer voices, mixed for each character from the voices of [Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0); none is meant to sound like a real person.

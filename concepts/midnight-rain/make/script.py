@@ -5,24 +5,24 @@ D = os.path.dirname(os.path.abspath(__file__)) + '/../'
 # mix: shares of the stock voices of the Kokoro model (all of them invented by mixing, nobody's own voice). pitch under 1 is a bigger person
 def V(mix, speed=1., pitch=1., **k): return dict(mix=mix, speed=speed, pitch=pitch, **k)
 CAST = {
-    'Kaz': V({'am_michael': .65, 'am_fenrir': .35}, .97, .97), 'Mika': V({'af_heart': .6, 'af_bella': .4}, 1.03, 1.), 'Ox': V({'am_onyx': .6, 'am_michael': .4}, .93, .88), 'Toma': V({'am_puck': .75, 'am_liam': .25}, 1.1, 1.05),
-    'Crowe': V({'bm_george': .75, 'bm_lewis': .25}, .9, .96, lang='b'), 'Hale': V({'bm_fable': .55, 'bm_daniel': .45}, 1., .93, lang='b'), 'Collector': V({'am_fenrir': .6, 'am_onyx': .4}, .95, .96), 'Vance': V({'bm_fable': .7, 'am_puck': .3}, 1.05, 1.03, lang='b'), 'Guard': V({'am_fenrir': .7, 'am_echo': .3}, 1.12, 1.02), 'Clerk': V({'af_nova': .6, 'af_sarah': .4}, 1.08, 1.03),
+    'Kaz': V({'am_michael': .75, 'am_onyx': .25}, .98, .96), 'Mika': V({'af_heart': .6, 'af_bella': .4}, 1.03, 1.), 'Ox': V({'am_onyx': .6, 'am_michael': .4}, .93, .88), 'Toma': V({'am_puck': .75, 'am_liam': .25}, 1.08, 1.1),
+    'Crowe': V({'bm_george': .75, 'bm_lewis': .25}, .95, .89, lang='b'), 'Hale': V({'bm_fable': .55, 'bm_daniel': .45}, 1., .88, lang='b'), 'Collector': V({'am_fenrir': .6, 'am_onyx': .4}, .95, .96), 'Vance': V({'bm_fable': .7, 'am_puck': .3}, 1.05, 1.03, lang='b'), 'Guard': V({'am_fenrir': .7, 'am_echo': .3}, 1.12, 1.02), 'Clerk': V({'af_nova': .6, 'af_sarah': .4}, 1.08, 1.03),
     'Dispatch': V({'af_kore': .7, 'af_sarah': .3}, 1.1, 1.), 'Pilot': V({'am_fenrir': .5, 'am_eric': .5}, 1.05, .98),
-    'cop1': V({'am_fenrir': 1}, 1.1, 1.02), 'cop2': V({'am_michael': .5, 'am_echo': .5}, 1.12, 1.05), 'cop3': V({'am_onyx': .5, 'am_puck': .5}, 1.1, .97),
-    'gang1': V({'am_onyx': .5, 'am_fenrir': .5}, 1.1, .95), 'gang2': V({'am_puck': .5, 'am_echo': .5}, 1.14, 1.0), 'gang3': V({'am_eric': .5, 'am_fenrir': .5}, 1.1, .98),
+    'cop1': V({'am_fenrir': .5, 'am_michael': .5}, 1.06, .96), 'cop2': V({'am_michael': .5, 'am_echo': .5}, 1.12, 1.05), 'cop3': V({'am_onyx': .5, 'am_puck': .5}, 1.1, .97),
+    'gang1': V({'am_onyx': .5, 'am_fenrir': .5}, 1.1, .95), 'gang2': V({'am_puck': .5, 'am_echo': .5}, 1.14, 1.0), 'gang3': V({'am_eric': .5, 'am_michael': .5}, 1.1, .9),
     'm1': V({'am_michael': .6, 'am_puck': .4}, 1.08, 1.05), 'm2': V({'bm_george': .5, 'bm_fable': .5}, 1.05, 1.02, lang='b'), 'm3': V({'am_liam': .5, 'am_fenrir': .5}, 1.08, 1.0), 'f1': V({'af_sarah': .6, 'af_nova': .4}, 1.08, 1.02), 'f2': V({'bf_emma': .8, 'bf_isabella': .2}, 1.05, 1., lang='b'), 'f3': V({'af_bella': .5, 'af_kore': .5}, 1.08, .98),
 }
 # cue: who can say it, and what. Each voice of a group records every line
 COP, GANG, TOWN = ['cop1', 'cop2', 'cop3'], ['gang1', 'gang2', 'gang3'], ['m1', 'm2', 'm3', 'f1', 'f2', 'f3']
 CUES = {
-    'cop.stop': (COP, ['Police! Stop right there!', 'Hands where I can see them!', 'On the ground! Now!', 'Do not move!']),
+    'cop.stop': (COP, ['This is the police! Stop!', 'Hands where I can see them!', 'On the ground! Now!', 'Do not move!']),
     'cop.shoot': (COP, ['Shots fired! Shots fired!', 'Move in! Move in!', 'Open fire!', 'Do not let him leave!']),
-    'cop.armed': (COP, ['Drop the weapon!', 'He is armed! Take cover!']),
+    'cop.armed': (COP, ['Drop the weapon!', 'He has a gun! Take cover!']),
     'cop.see': (COP, ['There! That is him!', 'I see him! Over here!']),
     'cop.lost': (COP, ['I lost him. Spread out.', 'Check the alleys.', 'Where did he go?']),
     'cop.down': (COP, ['Officer down! Officer down!', 'We need help here!']),
     'cop.got': (COP, ['You are under arrest.', 'Got him. It is over.']),
-    'cop.pull': (['cop1', 'cop3'], ['Pull over! Right now!', 'Stop the car!', 'You in the car! Pull over!']),
+    'cop.pull': (['cop1', 'cop3'], ['Pull over! Right now!', 'Stop the car!', 'Pull the car over! Now!']),
     'gang.see': (GANG, ['There he is!', 'That is him! Get him!', 'Mister Crowe says hello!']),
     'gang.fight': (GANG, ['Go around! Go around!', 'Somebody hit him!', 'He is behind the car!', 'Keep shooting!', 'You should have stayed away!']),
     'gang.down': (GANG, ['He got Danny!', 'Man down! Man down!']),
@@ -61,6 +61,8 @@ CUES = {
 # how a word is said when the spelling misleads, and lines that want another pace: text -> (what is read out, pace, pitch)
 SPELL = [(r'\bMr\b', 'Mister'), (r'\bGT\b', 'G T'), (r'\bMoondrop 24\b', 'Moondrop twenty-four'), ('’', "'"), ('…', '...'), (r'\bten\. ', 'ten. ')]
 PLAY = {'Three years. Same rain.': (None, .86, 1), 'Three years.': (None, .84, 1), 'Nobody move! Except you. You go!': (None, 1.05, 1.03), 'I left you something fast outside. Engine is running. Go, go!': (None, 1.15, 1.04), 'Three. Drive, please. Drive now.': (None, 1.12, 1.03), 'Who is that? You there!': (None, 1.12, 1.05), 'Stay off this road, boy! This is police business!': (None, 1.1, 1.05), 'You could have called.': (None, .92, 1), 'You wait. It is raining.': (None, .88, 1), 'Mr Kaz. That was my offer. There will not be another one.': (None, .9, 1), 'Fine. Fine! Take the card. I never liked those stairs.': (None, 1.1, 1.03), 'Okay. Okay! Do not shoot.': (None, 1.15, 1.05)}
+LOUD = {'Nobody move! Except you. You go!', 'Who is that? You there!', 'Stay off this road, boy! This is police business!'}  # said with the whole chest
+SLOW = {('gang1', 'You asked for this.'), ('f2', 'He has a gun! Run!'), ('m2', 'Gun! Get down!'), ('m3', 'Gun! Get down!')}  # hard to make out at full speed
 NAMES = dict(kaz='Kaz', mika='Mika', ox='Ox', toma='Toma', crowe='Crowe', hale='Hale', boss='Collector')
 def spoken(t):
     for a, b in SPELL: t = re.sub(a, b, t)
@@ -82,10 +84,14 @@ def rest():
 def clips():
     """everything to record: pack, key, voice, line, what is read out, pace, pitch"""
     out = []
-    for pack, who, t in [(f'p{p}', w, t) for p, w, t in story()] + [('city', w, t) for w, t in rest()]: say, pace, pit = PLAY.get(t, (None, 1, 1)); out.append(dict(pack=pack, key=f'{who}|{t}', voice=who, text=t, say=spoken(say or t), pace=pace, pitch=pit))
+    for pack, who, t in [(f'p{p}', w, t) for p, w, t in story()] + [('city', w, t) for w, t in rest()]: say, pace, pit = PLAY.get(t, (None, 1, 1)); out.append(dict(pack=pack, key=f'{who}|{t}', voice=who, text=t, say=spoken(say or t), pace=pace, pitch=pit, loud=t in LOUD))
     for cue, (who, L) in CUES.items():
         for w in who:
-            for t in L: out.append(dict(pack='city', key='#' + cue, voice=w, text=t, say=spoken(t), pace=1, pitch=1))
+            for t in L: loud = '!' in t and cue.split('.')[0] in ('cop', 'gang', 'town'); out.append(dict(pack='city', key='#' + cue, voice=w, text=t, say=spoken(t), pace=.92 if (w, t) in SLOW else 1.04 if loud else 1, pitch=1.07 if loud else 1, loud=loud))
     return out
+# what is said in the trailer: shot, seconds into it, who, line, pace
+TRAILER = [('walk', .60, 'Kaz', 'Three years. Same rain.', .88), ('boss', .14, 'Collector', 'Mr Crowe can wait until Friday. The building cannot.', 1.06), ('mika', .10, 'Mika', 'Crowe bought the loan on this place.', 1.04), ('mika', 2.04, 'Mika', 'Do something about it.', 1),
+    ('ox', .06, 'Ox', 'Buy a vest first. I mean it.', 1.06), ('clerk', .04, 'Clerk', 'Okay. Okay! Do not shoot.', 1.1), ('face', .10, 'Crowe', 'You have the money. What else is there?', 1), ('kaz', .62, 'Kaz', 'Three years.', .80)]
+def trailer(): return [dict(pack='trailer', key=f'{w}|{t}', shot=s, at=a, voice=w, text=t, say=spoken(t), pace=p, pitch=1, loud=False) for s, a, w, t, p in TRAILER]
 if __name__ == '__main__':
     from collections import Counter; C = clips(); print(len(C), 'clips,', sum(len(c['say'].split()) for c in C), 'words'); print(Counter(c['pack'] for c in C)); print(Counter(c['voice'] for c in C)); [print(c['pack'], c['key']) for c in C if c['key'][0] != '#'][:0]

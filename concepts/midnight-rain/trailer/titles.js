@@ -1,17 +1,14 @@
 // What is written over the picture: [first bar, last bar, kind, text, small text]. Kinds: place, say (subtitles), word (one per part of the game), stars, logo.
 import { CUT } from './shots.js';
+import { SAID } from './voices.js';
 const at = {}; let b = 0; for (const [k, n] of CUT) { at[k] = b; b += n; }
 export const TITLES = [
   [.45, 2.85, 'place', 'Kurohama', 'Twenty to twelve'],
-  [at.walk + .35, at.walk + 1.9, 'say', 'Three years. Same rain.', 'Kaz'],
-  [at.boss + .1, at.boss + 1.95, 'say', 'Mr Crowe can wait until Friday. The building cannot.', 'Collector'],
-  [at.mika + .1, at.mika + 1.2, 'say', 'Crowe bought the loan on this place while you were away.', 'Mika'],
-  [at.mika + 1.28, at.mika + 1.96, 'say', 'Do something about it.', 'Mika'],
-  [at.ox + .08, at.ox + .95, 'say', 'Buy a vest first. I mean it.', 'Ox'],
   [at.take + .1, at.take + 1.9, 'word', 'Take it'], [at.keep + .06, at.keep + .94, 'word', 'Keep it'], [at.build + .06, at.build + 1.9, 'word', 'Build it'], [at.race + .1, at.race + 1.9, 'word', 'Race it'],
   [at.arms + .06, at.arms + .94, 'word', 'Arm up'], [at.till + .06, at.drill + .9, 'word', 'Rob it'], [at.stars, at.stars + 1, 'stars'],
   [at.block + .1, at.block + .62, 'word', 'Outrun them'], [at.front + .06, at.fight + .9, 'word', 'Fight back'], [at.hide + .06, at.fresh + .9, 'word', 'Lose them'],
-  [at.face + .1, at.face + 1.42, 'say', 'You have the money. What else is there?', 'Crowe'], [at.kaz + .22, at.kaz + 1.2, 'say', 'Three years.', 'Kaz'],
+  // the subtitles stand as long as the voice
+  ...Object.entries(SAID).flatMap(([k, l]) => l.map((s, i) => [at[k] + (s.at - .04) * .6, at[k] + Math.min(s.at + s.secs + .22, l[i + 1] ? l[i + 1].at - .08 : 99) * .6, 'say', s.text, s.who])),
   [at.logo + .12, at.logo + 4, 'logo', 'Midnight Rain', 'Play it in your browser or on Android']];
 // the page that draws one title on a clear 1920 by 1080 sheet
 export const sheet = ([, , kind, a, b], n = 5) => ({

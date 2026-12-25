@@ -125,6 +125,7 @@ public class MainActivity extends Activity {
             if (p.endsWith(".png")) return "image/png";
             if (p.endsWith(".webp")) return "image/webp";
             if (p.endsWith(".wav")) return "audio/wav";
+            if (p.endsWith(".mp3")) return "audio/mpeg";
             if (p.endsWith(".woff2")) return "font/woff2";
             return "application/octet-stream";
         }
