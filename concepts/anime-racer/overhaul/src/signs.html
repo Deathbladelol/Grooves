@@ -1,0 +1,28 @@
+<meta charset=utf-8><style>FONTS
+*{box-sizing:border-box;margin:0}body{width:4096px;height:4096px;background:#000;position:relative;font-family:'Noto Sans JP'}
+.s{position:absolute;overflow:hidden;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;line-height:1}
+.v{writing-mode:vertical-rl;text-orientation:upright}.sm{font:500 34px 'Noto Sans JP';letter-spacing:.06em}
+.s::after{content:'';position:absolute;inset:0;background:radial-gradient(120% 60% at 50% 50%,#fff0 40%,#0004 100%)}
+</style><script>
+const G='Noto Sans JP',M='Noto Serif JP',Y='Yuji Syuku',Z='Zen Maru Gothic',K='Kaisei Decol',O='Oswald',B='Bebas Neue',C='Barlow Condensed',D='Dela Gothic One',R=[];
+function S(x,y,w,h,bg,html,st=''){R.push([x,y,w,h]);document.write(`<div class=s style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;background:${bg};${st}">${html}</div>`)}
+const V=(t,f,fs,c,wt=700,ex='')=>`<div class=v style="font:${wt} ${fs}px '${f}';color:${c};letter-spacing:.04em;${ex}">${t}</div>`,T=(t,f,fs,c,wt=700,ex='')=>`<div style="font:${wt} ${fs}px '${f}';color:${c};white-space:nowrap;${ex}">${t}</div>`;
+document.addEventListener('DOMContentLoaded',()=>{});
+// 16 upright signs, 256 x 1024
+const v=[
+['#f4efe2',V('ラーメン',Y,196,'#b3151b',400)],['#f3f4f1',V('歯科',G,150,'#14539a',900)+`<div class=sm style="color:#14539a;margin-top:30px">4F</div>`],['#a3131a',V('居酒屋',Y,230,'#fff3dc',400)],['#eef0ec',V('ビリヤード',G,150,'#11603c',900)],
+['#13161d',V('BAR 灯',K,170,'#ffcf8a',700)+`<div class=sm style="color:#ffcf8a;margin-top:30px">B1</div>`],['#f6d21c',V('駐車場',G,190,'#141414',900)+T('24H',O,96,'#c4161c',700,'margin-top:26px')],['#f2f3f4',V('整体 鍼灸',Z,150,'#2b7a5c',700)],['#173c8c',V('カラオケ',G,180,'#ffffff',900)],
+['#fbf6ea',V('焼鳥 夜行',Y,170,'#1a1410',400)],['#f5f5f3',V('質',M,220,'#c4161c',900,'border:12px solid #c4161c;border-radius:50%;padding:20px')+V('買取',M,140,'#c4161c',700,'margin-top:40px')],['#e9eef2',V('貸事務所',G,150,'#1a2b44',700)+`<div class=sm style="color:#1a2b44;margin-top:26px">3F · 5F</div>`],['#5a1030',V('スナック澪',K,150,'#ffd9e4',700)],
+['#f7f7f2',V('珈琲',M,230,'#4a2a16',700)+T('since 1978',C,60,'#4a2a16',600,'margin-top:40px')],['#0f5a3a',V('麻雀',M,250,'#f7e9b8',900)],['#ffffff',V('ホテル月光',M,160,'#6b1f6a',700)],['#e2571b',V('立ち飲み',Y,200,'#fff7e6',400)]];
+v.forEach(([b,h],i)=>S(i*256,0,256,1024,b,h));v.forEach(([b,h],i)=>0);
+// 16 long boards, 1024 x 256
+const h=[
+['#f7f7f4',T('大黒タイヤ商会',G,118,'#1a1a1a',900)+`<div class=sm style="color:#c4161c;margin-top:14px">交換 ・ 修理 ・ アライメント</div>`],['#1d2a22',T('喫茶 ソワレ',K,140,'#f1dfae',700)],['#fff',`<div style="display:flex;width:100%;height:100%;flex-direction:column"><div style="height:46px;background:#1d3f8f"></div><div style="height:22px;background:#ffc928"></div><div style="flex:1;display:grid;place-items:center">${T('MATSU MART',O,112,'#1d3f8f',700)}</div><div style="height:30px;background:#1d3f8f"></div></div>`],['#8d1218',T('中華そば 疾風',Y,140,'#fff1d6',400)],
+['#f3efe6',T('古書 雨月堂',M,140,'#26221c',700)],['#0f3f7a',T('湾岸モータース',G,120,'#fff',900)],['#ece9df',T('酒 田村屋',M,150,'#7a1a14',900)],['#111',T('RECORDS & TAPES',O,110,'#ffc23c',700)],
+['#fff',T('くすり',Z,150,'#c4161c',700,'letter-spacing:.2em')],['#20242c',T('DINER 88',B,190,'#ff5a4a',400,'letter-spacing:.08em')],['#d8dde2',T('湾岸第二ビル',G,110,'#3a4350',700)],['#2b1a12',T('炭火焼肉 牛若',Y,130,'#ffb24a',400)],
+['#f6f2ea',T('理容 ミナト',Z,130,'#1f4e8c',700)],['#0b4a63',T('鮮魚 魚市場 直送',Y,116,'#eaf7ff',400)],['#fafafa',T('クリーニング',Z,130,'#1877b8',700)],['#3a1450',T('月光座',M,170,'#ffe9a8',900,'letter-spacing:.3em')]];
+h.forEach(([b,q],i)=>S(i%4*1024,1024+(i>>2)*256,1024,256,b,q));
+// 8 posters 512 x 512 , 4 billboards 1024 x 512
+[['#f5f3ee',T('月極',G,150,'#111',900)+T('駐車場',G,120,'#111',900)+`<div class=sm style="margin-top:20px;color:#c4161c">空あります</div>`],['#0b5aa6',T('P',O,340,'#fff',700)],['#12151a',T('OPEN',B,210,'#ff3a2e',400)+T('5PM–3AM',B,90,'#ffd98a',400)],['#f2c718',T('徐行',G,210,'#111',900)],['#fff',T('止まれ',G,150,'#c4161c',900)],['#e9e2d2',T('祭',Y,360,'#b3151b',400)],['#1a5b41',T('湾岸線',G,120,'#fff',700)+T('Bayshore',C,90,'#fff',600)+T('↑ 500 m',C,110,'#fff',600)],['#f8f8f8',T('自動車整備',G,84,'#0f3f7a',900)+T('車検 ・ 板金',G,60,'#333',700,'margin-top:20px')]].forEach(([b,q],i)=>S(i*512,2048,512,512,b,q));
+[['linear-gradient(120deg,#0a1b33,#154b78 60%,#e0762c)',T('NIGHT DRIVE',B,220,'#fff',400,'letter-spacing:.06em')+T('88.8 FM',B,120,'#ffcf8a',400)],['linear-gradient(180deg,#e9e4da,#c8bda9)',T('深煎り。',M,220,'#2b1a12',700)+T('SOIRÉE COFFEE',O,60,'#2b1a12',500,'letter-spacing:.4em;margin-top:20px')],['#b3151b',T('夏の麦茶',M,190,'#fff',900)+T('冷えてます',M,80,'#ffe3b0',700,'margin-top:24px')],['linear-gradient(90deg,#101318,#2a3340)',T('KUROGANE TYRES',O,118,'#fff',700,'font-style:italic')+T('GRIP THE NIGHT',C,80,'#ffb52e',600,'letter-spacing:.3em')]].forEach(([b,q],i)=>S(i*1024,2560,1024,512,b,q));
+</script>

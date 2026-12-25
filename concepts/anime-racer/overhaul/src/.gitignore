@@ -1,0 +1,10 @@
+ph/
+fonts/
+out/
+*.blend
+*.exr
+*.png
+signs.json
+signs_f.html
+hud_*.html
+__pycache__/
