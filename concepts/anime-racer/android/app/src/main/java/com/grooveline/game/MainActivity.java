@@ -13,6 +13,8 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -41,6 +43,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private FrameLayout root;
     private ValueCallback<Uri[]> picking;
+    private Pads pads;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -59,6 +62,7 @@ public class MainActivity extends Activity {
             return in;
         });
         setContentView(root);
+        pads = new Pads(this, script -> { if (web != null) web.evaluateJavascript(script, null); });
         start();
     }
 
@@ -118,8 +122,12 @@ public class MainActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if (focus) fullScreen(); }
     @Override protected void onResume() { super.onResume(); web.onResume(); }
-    @Override protected void onPause() { web.onPause(); super.onPause(); }
-    @Override protected void onDestroy() { root.removeAllViews(); web.destroy(); super.onDestroy(); }
+    @Override protected void onPause() { pads.release(); web.onPause(); super.onPause(); }
+    @Override protected void onDestroy() { pads.close(); root.removeAllViews(); web.destroy(); super.onDestroy(); }
+
+    // controllers go to the game, not to the page: some WebViews miss them, and B would count as Back
+    @Override public boolean dispatchKeyEvent(KeyEvent e) { return pads.key(e) || super.dispatchKeyEvent(e); }
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent e) { return pads.move(e) || super.dispatchGenericMotionEvent(e); }
 
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() { web.evaluateJavascript("window.appBack ? appBack() : 'leave'", r -> { if ("\"leave\"".equals(r)) moveTaskToBack(true); }); }
@@ -139,6 +147,8 @@ public class MainActivity extends Activity {
                 return r;
             } catch (IOException e) { return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", new HashMap<>(), new ByteArrayInputStream(new byte[0])); }
         }
+
+        @Override public void onPageFinished(WebView v, String url) { pads.hello(); }
 
         @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest q) { return !HOST.equals(q.getUrl().getHost()); }
 
@@ -199,6 +209,8 @@ public class MainActivity extends Activity {
                 return true;
             } catch (IOException | RuntimeException e) { return false; }
         }
+
+        @JavascriptInterface public void rumble(double strong, double weak, int ms) { runOnUiThread(() -> pads.rumble(strong, weak, ms)); }
 
         @JavascriptInterface public void copy(String text) { runOnUiThread(() -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Groove Line", text))); }
     }

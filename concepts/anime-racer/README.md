@@ -22,8 +22,8 @@ These are the usual keys. Any of them can be changed in the Controls menu.
 | Control | Keyboard | Controller |
 | --- | --- | --- |
 | Drive, brake, steer | WASD or arrows | Triggers, left stick |
-| Drift | Hold Space while turning | A |
-| Boost | Shift | X |
+| Drift | Hold Space while turning | A or RB |
+| Boost | Shift | X or LB |
 | Reset, pause | R, P | B, Menu |
 | Sound on or off | M | |
 | Free roam: start, race, use | F | Y |
@@ -31,6 +31,19 @@ These are the usual keys. Any of them can be changed in the Controls menu.
 | Next radio station | T | D-pad right |
 | Free roam: photo mode | C | D-pad down |
 | Free roam: replay | V | D-pad up |
+| Look around while driving | | Right stick, pull back to see behind |
+
+### Controllers
+
+Xbox, PlayStation, Nintendo and most other controllers work, by Bluetooth or cable, in the browser and in the Android app.
+
+- The game shows the names printed on your controller. On a Nintendo controller the buttons keep their places, so drift is the lower one, B
+- Every screen works without touching anything else. A strip in the corner lists the buttons for the screen you are on
+- On the map the left stick moves a sight, which catches on nearby places. A sets a marker, the triggers zoom
+- In photo mode the sticks move the camera. In the garage and livery screens the right stick turns the car
+- Controls has a picture of the controller that lights up as you press, soft, normal or direct steering, automatic gas, and every button can be changed
+- The on-screen buttons go away while you use a controller and come back when you touch the screen. The game pauses if the controller disconnects
+- A browser only starts sound after a click or a tap. The Android app does not need one
 
 ### Free roam
 
@@ -88,7 +101,7 @@ The Controls menu (title screen and pause) changes how it drives:
 - `sky.js`: time of day. `drama.js`: guided start, scenes, calls, roaming rivals and events
 - `racing.js`, `club.js`: drag races, championships and ghosts. `replay.js`: replays and clips
 - `den.js`: the garage you walk in. `art.js`, `livery.js`: the livery editor
-- `keys.js`: key and controller settings, controller menus, vibration
+- `keys.js`: key and controller settings, controller menus, vibration. `pad.js` reads the controller, names its buttons and draws its picture. `padui.js`: what a controller does on each screen, and the hints
 - `shop.js`: money, prices, upgrades and saving
 - `sound.js`: the engine is the project owner's own V8 recording (`sounds/engine_*.wav`, cut for the Dustline Rally project), played in five bands that follow the revs. Tyres and music are synthesised
 - Car figures are in `CARS` in `game.js`
