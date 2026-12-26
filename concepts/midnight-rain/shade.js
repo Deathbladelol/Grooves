@@ -26,6 +26,8 @@ vec3 beams(vec3 p, vec3 n, out float spec) {
   }
   for (int i = 0; i < ${PTS}; i++) { if (i >= uPtN) break; vec3 r = uPt[i].xyz - p; float d = dot(r, r), R = uPt[i].w * uPt[i].w; if (d < R) { float k = 1. - d / R; o += uPtC[i] * k * k * (.22 + .78 * max(dot(n, r) / sqrt(d + 1e-4), 0.)) / (1. + d * .35); } }
   return o; }
+// what shines of the small lamps on something smooth. q: how small the shine is
+vec3 gloss(vec3 p, vec3 n, vec3 E, float q) { vec3 o = vec3(0.); for (int i = 0; i < ${PTS}; i++) { if (i >= uPtN) break; vec3 r = uPt[i].xyz - p; float d = dot(r, r), R = uPt[i].w * uPt[i].w; if (d < R) { float k = 1. - d / R; vec3 l = r / sqrt(d + 1e-4); o += uPtC[i] * k * k / (1. + d * .35) * pow(max(dot(n, normalize(l + E)), 0.), q) * (q + 8.) * .04 * smoothstep(-.1, .2, dot(n, l)); } } return o; }
 // darkness under the cars
 float under(vec3 p) { float k = 1.; for (int i = 0; i < ${CARS}; i++) { if (i >= uCarN) break; vec4 c = uCar[i]; vec2 r = p.xz - c.xy, q = abs(vec2(dot(r, c.zw), dot(r, vec2(-c.w, c.z)))) - vec2(1.95, .74); float d = length(max(q, 0.)) + min(max(q.x, q.y), 0.); k *= mix(.10, 1., smoothstep(-.12, .55, d)); } return k; }
 // wet air: glows with whatever light is near it, and with the sky further away
