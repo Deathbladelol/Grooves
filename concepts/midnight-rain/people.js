@@ -63,7 +63,7 @@ export class People {
   make(kind, o = {}) { return { kind, x: 0, y: 0, z: 0, a: 0, tint: WHITE, fall: 0, way: 0, s: { speed: 0 }, ...o }; }
   // The face: a feeling (o.mood, how strong: o.much), the words (o.voice(): jaw, wide, round, 0 to 1) and blinking, all on top of each other
   look(o, dt) {
-    const f = o.mug ||= new Float32Array(FACE), g = f13, v = o.fall > .5 ? null : o.voice?.(), q = k => 1 - Math.exp(-dt * k); if (o.fall > .5) { f[3] += (.8 - f[3]) * q(6); f[0] += (.12 - f[0]) * q(3); for (const k of [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12]) f[k] *= 1 - q(3); return; }
+    const f = o.mug ||= new Float32Array(FACE), g = f13, v = o.fall > .5 && !o.awake ? null : o.voice?.(), q = k => 1 - Math.exp(-dt * k); if (o.fall > .5 && !o.awake) { f[3] += (.8 - f[3]) * q(6); f[0] += (.12 - f[0]) * q(3); for (const k of [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12]) f[k] *= 1 - q(3); return; }
     const sore = (o.flash || 0) > .3, M = MOODS[sore ? 'pain' : o.mood || o.mood_] || MOODS.calm, much = sore ? 1 : o.much ?? 1, t = (o.lt = (o.lt ?? Math.random() * 50) + dt); for (let k = 0; k < FACE; k++) g[k] = (M[k] || 0) * much; const stir = Math.sin(t * .71) * Math.sin(t * .33 + 1.3); g[4] += Math.max(0, stir) * .10; g[7] += Math.max(0, -stir) * .06; g[11] += Math.max(0, Math.sin(t * .47 + 2) - .8) * .5;
     // while someone talks the lips belong to the words, the rest of the face to the feeling. Loud words lift or knit the brows
     const e = v ? v[0] : 0; o.loud = (o.loud || 0) + ((e > .5 ? 1 : 0) - (o.loud || 0)) * q(e > .5 ? 7 : 2.4); if (v) { g[11] = 0; g[5] *= .62; g[6] *= .7; if (g[7] > .3) { g[7] = Math.min(1, g[7] + o.loud * .22); g[12] += o.loud * .12; } else { g[4] += o.loud * .42; g[8] += o.loud * .12; } }
