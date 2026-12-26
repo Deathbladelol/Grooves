@@ -21,7 +21,7 @@ void main() { vec3 E = uEye - vP; float d = length(E); E /= d; int k = int(vT.w 
     vec3 col = al * L * lid + (field(vP, R) + skyAt(R)) * f * lid + Lk * smoothstep(.985, .994, dot(nc, H)) * .85 + gloss(vP, nc, E, 500.) * .05; O = vec4(air(col, vP), 1.); return; }
   bool tooth = k == 6; vec4 c = tooth ? vec4(texture(tFaceC, vec2(.5 + vU.x * .5, vU.y)).rgb, 1.) : texture(tA, vU); vec3 m = tooth ? vec3(0., -.05, 1.) : texture(tB, vU).rgb * 2. - 1. + vN; if (c.a < CUT) discard; float skin = k == 0 || tooth ? 1. : 0., hair = k == 4 ? 1. : 0.;
   // teeth: rounded by their place in the mouth, and darker further in
-  float deep = 1.; if (tooth) { vec3 g = cross(dFdx(vP), dFdy(vP)); g = normalize(g); if (dot(g, E) < 0.) g = -g; m = vec3(dot(vec3(v0.x, v1.x, v2.x), g), dot(vec3(v0.y, v1.y, v2.y), g), dot(vec3(v0.z, v1.z, v2.z), g)) * .5 + vec3(0., 0., .7); deep = .02 + .40 * smoothstep(-.046, -.002, vL.z - uBall.z); }
+  float deep = 1.; if (tooth) { vec3 g = cross(dFdx(vP), dFdy(vP)); g = normalize(g); if (dot(g, E) < 0.) g = -g; m = vec3(dot(vec3(v0.x, v1.x, v2.x), g), dot(vec3(v0.y, v1.y, v2.y), g), dot(vec3(v0.z, v1.z, v2.z), g)) * .5 + vec3(0., 0., .7); deep = .008 + .40 * smoothstep(-.022, .002, vL.z - uBall.z); }
 #ifdef FINE
   // pores and small unevenness, too fine for the pictures of the skin
   float fine = skin * (1. - vM) * (1. - smoothstep(1.2, 3.2, d)) * (tooth ? 0. : 1.); if (fine > 0.) { vec3 a = abs(m); vec2 q = a.x > max(a.y, a.z) ? vL.zy : a.y > a.z ? vL.xz : vL.xy; vec3 w = texture(tWet, q * 23.).rgb - .5, w2 = texture(tWet, q * 7. + .37).rgb - .5; vec3 w3 = texture(tWet, q * 61. + .7).rgb - .5; m += vec3(w.x + w3.y, w.y - w3.x, w.z) * .13 * fine; c.rgb *= 1. + (w.z * .07 + w3.z * .09 + w2.z * .035) * fine; c.r *= 1. + w2.x * .03 * fine; }
@@ -33,7 +33,7 @@ void main() { vec3 E = uEye - vP; float d = length(E); E /= d; int k = int(vT.w 
 #endif
   vec3 col = al * (L + bm);
   // wet cloth and skin catch the lamps along their edges, but not the thin edges of the lips
-  float nv = hair > .5 ? .25 + .75 * abs(dot(n, E)) : max(dot(n, E), 0.), fr = (.028 + pow(1. - nv, 5.) * mix(.5, .16, hair)) * mix(.55, 1.2, skin) * (k == 3 ? 1.6 : 1.) * (1. - .9 * vM); if (tooth) fr = .02; vec3 R = reflect(-E, n); vec3 rf = R.y > .25 ? field(vP, R) * .6 + skyAt(R) : field(vP, R) * .9; col += rf * fr * (1. + uRain * .7);
+  float nv = hair > .5 ? .25 + .75 * abs(dot(n, E)) : max(dot(n, E), .8 * abs(dot(normalize(cross(dFdx(vP), dFdy(vP))), E))), fr = (.028 + pow(1. - nv, 5.) * mix(.5, .16, hair)) * mix(.55, 1.2, skin) * (k == 3 ? 1.6 : 1.) * (1. - .9 * vM); if (tooth) fr = .02; vec3 R = reflect(-E, n); vec3 rf = R.y > .25 ? field(vP, R) * .6 + skyAt(R) : field(vP, R) * .9; col += rf * fr * (1. + uRain * .7);
 #ifdef FINE
   col += tooth ? gloss(vP, n, E, 60.) * .05 * deep : skin > .5 ? gloss(vP, n, E, 14.) * .040 + gloss(vP, n, E, 70.) * (.030 + .05 * uWetS) * (1. - .5 * vM) : hair > .5 ? gloss(vP, n, E, 26.) * (.05 + al * .8) : k == 3 ? gloss(vP, n, E, 40.) * .05 : gloss(vP, n, E, 9.) * (.012 + .03 * uWetS) * (.3 + al);
 #endif
