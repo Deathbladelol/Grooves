@@ -1,0 +1,11 @@
+[configuration]
+
+entry_symbol = "softcar_init"
+compatibility_minimum = "4.3"
+
+[libraries]
+
+linux.x86_64 = "res://addons/softcar/libsoftcar.linux.x86_64.so"
+windows.x86_64 = "res://addons/softcar/softcar.windows.x86_64.dll"
+macos = "res://addons/softcar/libsoftcar.macos.universal.dylib"
+android.arm64 = "res://addons/softcar/libsoftcar.android.arm64.so"

@@ -1,0 +1,3 @@
+.godot/
+build/
+addons/softcar/mac-*.dylib

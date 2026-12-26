@@ -1,0 +1,50 @@
+# Builds, signs and publishes Last Car Rolling for Android on every push.
+# The game looks for its own lastcar-N tags when it opens and offers the newest one.
+name: Last Car Rolling Android release
+
+on:
+  push:
+    branches: [last-car-rolling]
+    paths: ["last-car-rolling/**", ".github/workflows/last-car-rolling.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: last-car-rolling-release
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - name: Get Godot
+        run: |
+          cd "$RUNNER_TEMP"
+          base=https://github.com/godotengine/godot/releases/download/4.5-stable
+          curl -fsSLO $base/Godot_v4.5-stable_linux.x86_64.zip
+          curl -fsSLO $base/Godot_v4.5-stable_export_templates.tpz
+          unzip -q Godot_v4.5-stable_linux.x86_64.zip
+          t=~/.local/share/godot/export_templates/4.5.stable; mkdir -p $t ~/.config/godot
+          unzip -qj Godot_v4.5-stable_export_templates.tpz 'templates/android_*' templates/version.txt -d $t
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" > ~/.config/godot/editor_settings-4.5.tres
+      - name: Build signed APK
+        env:
+          KS_B64: ${{ secrets.DL_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.DL_KEYSTORE_PASSWORD }}
+          KEYSTORE_USER: dustline
+        run: |
+          export BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 100)) KEYSTORE="$RUNNER_TEMP/release.jks" GODOT="$RUNNER_TEMP/Godot_v4.5-stable_linux.x86_64"
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
+          echo "$KS_B64" | base64 -d > "$KEYSTORE"
+          trap 'rm -f "$KEYSTORE"' EXIT
+          bash last-car-rolling/release/build_apk.sh "$RUNNER_TEMP/last-car-rolling.apk"
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "lastcar-$BUILD_NUMBER" "$RUNNER_TEMP/last-car-rolling.apk" --target "$GITHUB_SHA" \
+            --title "Last Car Rolling build $BUILD_NUMBER" --notes "Automatic build. Installs over the previous version." --latest=false
