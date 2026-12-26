@@ -16,7 +16,7 @@ var ui_vol := 7
 var rumble_on := true
 var auto_update := true
 var best := {}                   ## "arena" -> best score
-var _from_game := {}
+var just_updated := false        ## first start after a new build went in
 
 
 func _ready() -> void:
@@ -68,6 +68,10 @@ func load_settings() -> void:
 	rumble_on = c.get_value("input", "rumble", true)
 	auto_update = c.get_value("app", "auto_update", true)
 	best = c.get_value("race", "best", {})
+	var now := int(ProjectSettings.get_setting("application/config/build_number", 0))
+	if now > int(c.get_value("app", "build", 0)):
+		just_updated = true
+		save_settings()
 
 
 func save_settings() -> void:
@@ -76,7 +80,8 @@ func save_settings() -> void:
 	var c := ConfigFile.new()
 	for v: Array in [["race", "arena", Game.arena], ["race", "livery", Game.livery], ["race", "laps", Game.laps], ["race", "field", Game.field_size],
 			["race", "strength", Game.strength_i], ["race", "best", best], ["video", "high", Game.high], ["audio", "engine", engine_vol],
-			["audio", "crash", crash_vol], ["audio", "ui", ui_vol], ["input", "rumble", rumble_on], ["app", "auto_update", auto_update]]:
+			["audio", "crash", crash_vol], ["audio", "ui", ui_vol], ["input", "rumble", rumble_on], ["app", "auto_update", auto_update],
+			["app", "build", int(ProjectSettings.get_setting("application/config/build_number", 0))]]:
 		c.set_value(v[0], v[1], v[2])
 	c.save(FILE)
 

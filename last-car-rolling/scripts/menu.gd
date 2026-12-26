@@ -35,6 +35,8 @@ func _ready() -> void:
 	App.device_changed.connect(_repaint)
 	Updater.changed.connect(_on_update)
 	open(screen)
+	if App.just_updated:
+		_say_updated()
 	_on_update.call_deferred()
 
 
@@ -120,6 +122,23 @@ func _heading(t: String) -> void:
 	var h := Kit.label(t, 62, Kit.GOLD, Kit.title)
 	h.position = Vector2(70, 34)
 	_page.add_child(h)
+
+
+## "It worked": shown once, on the first start after an update.
+func _say_updated() -> void:
+	App.just_updated = false
+	var t := "UPDATED TO BUILD %d" % Updater.build()
+	var c := _canvas(func(on: Control) -> void:
+		var w := Kit.width(t, 34, Kit.title) + 70.0
+		var o := Vector2(on.size.x - w - 50.0, 34)
+		Kit.quad(on, Rect2(o, Vector2(w, 58)), Kit.GOLD)
+		Kit.quad(on, Rect2(o, Vector2(12, 58)), Kit.HOT)
+		Kit.text(on, o + Vector2(38, 42), t, 34, Kit.INK, HORIZONTAL_ALIGNMENT_LEFT, -1, Kit.title, false))
+	var tw := create_tween()
+	tw.tween_property(c, "position:x", 0.0, 0.4).from(700.0).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(6.0)
+	tw.tween_property(c, "modulate:a", 0.0, 0.6)
+	tw.tween_callback(c.queue_free)
 
 
 func _main() -> void:
