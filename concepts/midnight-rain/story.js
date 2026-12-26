@@ -5,6 +5,7 @@ import { Field } from './field.js';
 import { Man, Fighter, clamp, wrap, rnd, pick } from './man.js';
 import { steer } from './police.js';
 import { money } from './city.js';
+import { Film, BLOCKS, lines } from './film.js';
 const BLACK = ['#0b0c10', '#0b0c10', '#17181b', .3], SUIT = { m1: ['#3a3d44', '#4a4d55'], m2: ['#2c2f36', '#3d4048'], m3: ['#33363e', '#44474f'], m4: ['#2a2c33', '#3a3d45'] };
 import { tint } from './people.js';
 // ---------- what a script can do
@@ -18,6 +19,8 @@ class Run {
   note(t, d) { this.C.note(t, d); }
   // lines on the phone or over the street, while you go on playing
   call(...l) { let last; if (l.length) this.C.snd.play1('ring', .5); for (let i = 0; i < l.length; i += 2) last = this.C.hud.say(l[i], l[i + 1], { call: 1, quiet: i > 0 }); return () => last.done; }
+  // a cutscene from the screenplay
+  *film(name, o) { const f = new Film(this.C, name, o); this.reel = f; yield dt => f.done || f.step(dt); this.reel = null; }
   say(who, t, o) { return this.C.hud.say(who, t, o); }
   // two people face each other and talk. lines: who, text, who, text
   *talk(npc, ...l) {

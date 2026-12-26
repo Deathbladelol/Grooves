@@ -46,3 +46,4 @@ table{border-collapse:collapse;font-size:max(2.8rem,16px);font-variant-numeric:t
 #tfoot button.hot{background:#ffd9a0e6;color:#1a1207;border-color:#ffd9a0}.tc #prompt{padding:12px 18px;border:2px solid #ffd9a066}
 @media(max-aspect-ratio:1/1){#touch #fmap,#touch #tmap{left:calc(50% - 32px);top:calc(62px + var(--st))}#shop.look{padding-top:calc(40vh + var(--st));justify-content:flex-start}}
 .scene #title{top:14%;left:6%;right:auto;text-align:left}.scene #title b{font-size:max(9rem,38px)}
+.film #sub{background:none;text-align:center;justify-content:center;bottom:calc(9% + 1.6rem + var(--sb));text-shadow:0 .1rem .5rem #000,0 0 1.2rem #000c}.film #sname{display:inline;font:500 max(2.6rem,14px)/1 Oswald,sans-serif}.film #stext{font-size:max(3.2rem,17px);max-width:min(86vw,120rem);text-wrap:balance}.film #hud:after,.film #hud:before{height:9%}.film #ccar,.film #meter,.film #touch{display:none!important}
