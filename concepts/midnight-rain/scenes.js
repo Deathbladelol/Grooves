@@ -461,7 +461,7 @@ mika [cold, quiet] It's the next corner. By the lamp.
 * kaz at 1.9 2.4 -130
 * mika hold flowers
 * music sad
-* cam -2.6 3.9 .5 to -2.2 3.4 .7 look .3 1.2 1.1 fov 42 secs 7
+* cam -3.5 1.5 .42 to -2.7 1.3 .62 look .25 1.0 .95 fov 40 secs 7
 * fade in .8
 * wait 1.4
 * mika pose kneel
