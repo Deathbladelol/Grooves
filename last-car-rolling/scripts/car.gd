@@ -68,7 +68,11 @@ var _burn := 0.0
 var _fire_light: OmniLight3D
 var _smoke: CPUParticles3D
 var _fire: CPUParticles3D
-var _tyre_smoke: CPUParticles3D
+var ground: GroundFx
+var _in_water := [0.0, 0.0, 0.0, 0.0]
+var _splashed := -9.0
+var _mud := 0.0                  ## how much of the track is stuck to the car
+var _mud_loop: AudioStreamPlayer3D
 var _boost: CPUParticles3D
 var _engine: AudioStreamPlayer3D
 var _skid: AudioStreamPlayer3D
@@ -158,7 +162,7 @@ func pull(dt: float, track: Track) -> void:
 	for m in _mats:
 		m.set_shader_parameter("node_disp", _skin)
 	_pull_panels(dt)
-	_paint.set_shader_parameter("dirt", clampf(0.2 + damage[2] * 0.3 + damage[3] * 0.3 + progress / 9000.0, 0.0, 0.8))
+	_paint.set_shader_parameter("dirt", clampf(0.2 + damage[2] * 0.3 + damage[3] * 0.3 + progress / 9000.0 + _mud, 0.0, 1.15))
 	_broke = clampf(damage[4] * 1.8 + maxf(damage[2], damage[3]) * 0.5 + maxf(0.0, damage[0] - 0.5) * 0.5, 0.0, 1.0)
 	_glass.set_shader_parameter("crack", _broke)
 	_tail.set_shader_parameter("glow", 3.5 if throttle < 0.0 and not is_wreck else 0.35)
@@ -235,8 +239,9 @@ func _tear(who: String) -> void:
 func _pull_wheels(track: Track) -> void:
 	var w := soft.get_wheels(id)
 	var slip := 0.0
+	var dig := 0.0
 	for k in 4:
-		var o := k * 8
+		var o := k * 12
 		var p := Vector3(w[o], w[o + 1], w[o + 2])
 		if w[o + 6] > 0.5:
 			if not _lost[k]:
@@ -249,14 +254,37 @@ func _pull_wheels(track: Track) -> void:
 			continue
 		var side := 1.0 if k % 2 == 1 else -1.0
 		_wheels[k].transform = Transform3D(Basis(Vector3.UP, w[o + 3]) * Basis(Vector3.RIGHT, -w[o + 4]) * Basis(Vector3.UP, 0.0 if side > 0.0 else PI), p)
-		if w[o + 7] > 200.0 and w[o + 5] > 3.2 and speed() > 5.0:
-			slip = maxf(slip, w[o + 5])
-			track.skid(_xf_b * p, clampf(w[o + 5] * 0.03, 0.0, 0.4))
-	_tyre_smoke.emitting = slip > 5.0
-	_skid.volume_db = lerpf(_skid.volume_db, linear_to_db(clampf((slip - 3.0) * 0.12, 0.0001, 0.7)), 0.25)
+		var touching := w[o + 7] > 200.0
+		var water: float = w[o + 8] if touching else 0.0
+		var loose: float = w[o + 9]
+		if touching:
+			var at := _xf_b * (p - Vector3(0, 0.32, 0))
+			var out := _xf_b.basis.x * side
+			var fast := speed()
+			if w[o + 5] > 3.2 and fast > 5.0 and water < 0.3:
+				slip = maxf(slip, w[o + 5])
+				track.skid(at, clampf(w[o + 5] * 0.03, 0.0, 0.4))
+			elif Game.arena == 1 and loose > 0.3 and fast > 1.0:
+				track.skid(at, 0.05 * loose) # ruts: every pass digs a little deeper
+			if water > 0.45 and _in_water[k] < 0.2 and fast > 6.0:
+				ground.splash(at, velocity, out)
+				if fast > 9.0 and _clock - _splashed > 0.22:
+					_splashed = _clock
+					noise.emit(at, "splash")
+			ground.wheel(at, velocity, forward(), out, water, loose, w[o + 10], maxf(0.0, w[o + 5] - absf(w[o + 10]) * 0.45))
+			dig += loose * clampf(fast / 22.0, 0.0, 1.0) * 0.25
+			_mud = clampf(_mud + (loose * 0.00045 - water * 0.0009) * minf(fast, 25.0) * 0.04, 0.0, 0.9)
+		_in_water[k] = lerpf(_in_water[k], water, 0.35)
+	if _mud_loop:
+		_mud_loop.volume_db = lerpf(_mud_loop.volume_db, linear_to_db(maxf(dig, 0.0001)) - 5.0, 0.2)
+		_mud_loop.pitch_scale = 0.75 + clampf(speed() / 40.0, 0.0, 1.0) * 0.5
+	_skid.volume_db = lerpf(_skid.volume_db, linear_to_db(clampf((slip - 3.0) * 0.12 * (0.0 if Game.arena == 1 else 1.0), 0.0001, 0.7)), 0.25)
 
 
-func _process(_dt: float) -> void:
+## Where to draw the car right now, between two physics ticks. The race calls this
+## for every car *before* it places the camera: if the camera went first it would aim
+## at last frame's car, and uneven frame times would make the car jump back and forth.
+func present() -> void:
 	transform = _xf_a.interpolate_with(_xf_b, clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0))
 
 
@@ -500,9 +528,6 @@ func _build() -> void:
 	_fire = Fx.puffs(Color(1.0, 0.42, 0.08, 0.9), 26, 0.65, 0.7, 0.25, Vector3.UP, 2.6, Vector3(0, 1.5, 0), true)
 	_fire.position = Vector3(0, 0.85, -1.5)
 	add_child(_fire)
-	_tyre_smoke = Fx.puffs((Color(0.42, 0.33, 0.25, 0.26) if Game.arena == 1 else Color(0.85, 0.78, 0.70, 0.16)), 70, 1.6, 0.7, 4.2, Vector3.UP, 1.2, Vector3(0, 0.4, 0))
-	_tyre_smoke.position = Vector3(0, 0.2, 1.5)
-	add_child(_tyre_smoke)
 	_boost = Fx.puffs(Color(1.0, 0.55, 0.15, 0.9), 30, 0.2, 0.42, 0.1, Vector3.BACK, 9.0, Vector3.ZERO, true)
 	_boost.local_coords = true
 	_boost.position = Vector3(0, 0.38, 2.45)
@@ -520,6 +545,9 @@ func _build() -> void:
 	add_child(_engine)
 	_skid = Fx.loop3d("skid", -80.0, 8.0)
 	add_child(_skid)
+	if is_player and Game.arena == 1:
+		_mud_loop = Fx.loop3d("mud", -80.0, 9.0)
+		add_child(_mud_loop)
 
 
 func set_livery(i: int) -> void:

@@ -46,6 +46,8 @@ var _crash: Array[AudioStreamPlayer3D] = []
 var _beep: AudioStreamPlayer
 var _scrape: AudioStreamPlayer3D
 var _rub := 0.0
+var _knocked := -1.0
+var _ground: GroundFx
 var _look := 0.0
 var _view: Array = []
 var _last_take := -1
@@ -110,6 +112,8 @@ func _ready() -> void:
 	soft.set_strength(Game.STRENGTHS[Game.strength_i][1] * soft_scale)
 	soft.set_body(Game.STRENGTHS[Game.strength_i][2], Game.STRENGTHS[Game.strength_i][3])
 	_track = Track.create(soft)
+	_ground = GroundFx.new()
+	add_child(_ground)
 	_environment()
 	add_child(_track)
 	_spawn()
@@ -261,6 +265,7 @@ func _spawn() -> void:
 		c.driver = "YOU" if i == 0 else names[i - 1]
 		c.livery = Game.livery if i == 0 else (Game.livery + i) % Game.LIVERIES.size()
 		c.field = cars
+		c.ground = _ground
 		add_child(c)
 		# You start at the back: the whole field is in front of you.
 		var slot := n - 1 if i == 0 else i - 1
@@ -277,7 +282,7 @@ func _spawn() -> void:
 			ai.corner_speed = _track.corner_speed() * randf_range(0.93, 1.03)
 			ais.append(ai)
 		var fair := 1.0 if i == 0 and not _auto else randf_range(0.90, 0.985)
-		soft.set_tuning(c.id, fair * (0.74 if Game.arena == 1 else 1.0), 0.86 if Game.arena == 1 else 1.0)
+		soft.set_tuning(c.id, fair * (0.74 if Game.arena == 1 else 1.0), 1.0)
 
 
 # --- Tick -------------------------------------------------------------------
@@ -331,6 +336,7 @@ func _physics_process(dt: float) -> void:
 	_scrape.volume_db = lerpf(_scrape.volume_db, linear_to_db(clampf(_rub, 0.0001, 1.0)) - 2.0, 1.0 - exp((-22.0 if _rub > 0.02 else -7.0) * dt))
 	for c in cars:
 		c.pull(sdt, _track)
+	_track.after_step(self)
 	if show_beams:
 		_draw_beams()
 
@@ -449,8 +455,28 @@ func _play_at(p: Vector3, take: String, takes: int, db: float) -> void:
 	a.play()
 
 
+## Tyres and barrels that just got hit.
+func prop_knocks(list: PackedVector4Array) -> void:
+	var loud := -1
+	for i in list.size():
+		if loud < 0 or list[i].w > list[loud].w:
+			loud = i
+	if loud < 0 or list[loud].w < 1.5 or time - _knocked < 0.09:
+		return
+	var p := Vector3(list[loud].x, list[loud].y, list[loud].z)
+	if p.distance_to(player.pos()) > 60.0:
+		return
+	_knocked = time
+	_fx_i = (_fx_i + 1) % _sparks.size()
+	_play_at(p, "barrel" if randf() < 0.5 else "tyre", 3, clampf(linear_to_db(list[loud].w / 16.0), -16.0, 0.0))
+
+
 func _on_noise(at: Vector3, kind: String) -> void:
 	_fx_i = (_fx_i + 1) % _sparks.size()
+	if kind == "splash":
+		if at.distance_to(player.pos()) < 60.0:
+			_play_at(at, "splash", 4, -5.0)
+		return
 	_shards[_fx_i].global_position = at
 	_shards[_fx_i].color = Color(0.55, 0.65, 0.68) if kind == "glass" else Color(0.12, 0.12, 0.12)
 	_shards[_fx_i].restart()
@@ -507,6 +533,8 @@ func _finish() -> void:
 # --- Picture ----------------------------------------------------------------
 
 func _process(dt: float) -> void:
+	for c in cars: # cars first, then the camera that follows them
+		c.present()
 	if _shots != "": # screenshots: only draw near the moments we keep
 		var near := false
 		for t: float in _shot_times:
@@ -520,6 +548,8 @@ func _process(dt: float) -> void:
 		_menu_camera(dt)
 	else:
 		_chase_camera(dt)
+	if not get_tree().paused:
+		_ground.show_frame(dt * slowmo, _cam.global_position)
 	if _shots != "" and _shot_i < _shot_times.size() and time >= _shot_times[_shot_i]:
 		_save_shot()
 		if _shot_i >= _shot_times.size() and (Game.in_menu or _auto and laps > 90):

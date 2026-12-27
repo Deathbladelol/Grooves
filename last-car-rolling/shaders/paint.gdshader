@@ -41,6 +41,13 @@ void fragment() {
 	col *= 1.0 - 0.5 * smoothstep(0.10, 0.8, bent) * smoothstep(0.35, 0.75, folds(p));
 	float d = smoothstep(0.55, 0.85, n1.r * 0.7 + (1.0 - smoothstep(0.3, 1.0, p.y)) * 0.45 * (0.6 + dirt)) * (0.35 + dirt);
 	col = mix(col, vec3(0.16, 0.12, 0.085), clamp(d, 0.0, 0.85));
+	// thick splatter, flung up behind the wheels and climbing the doors as the race goes on
+	float arch = max(exp(-pow((p.z - 0.95 * -1.0) / 0.55, 2.0)), exp(-pow((p.z - 1.95) / 0.45, 2.0)));
+	float reach = (dirt - 0.42) * 1.5 * (0.65 + 0.5 * arch) * (1.15 - smoothstep(0.25, 1.05, p.y));
+	float blob = texture(noise_tex, p.zy * 1.9 + p.x * 0.7).r * 0.6 + texture(noise_tex, p.zy * 5.3 - p.x).g * 0.4;
+	float splat = smoothstep(0.0, 0.06, blob - 0.86 + reach);
+	col = mix(col, vec3(0.105, 0.064, 0.038) * (0.7 + blob * 0.6), splat);
+	d = max(d, splat);
 	float ru = rust * smoothstep(0.66 - rust * 0.16, 0.74 - rust * 0.16, n1.r * 0.6 + n1.g * 0.45);
 	col = mix(col, texture(rust_tex, p.zy * 0.7 + p.x).rgb * vec3(0.7, 0.5, 0.4), ru);
 	d = max(d, ru * 0.9);

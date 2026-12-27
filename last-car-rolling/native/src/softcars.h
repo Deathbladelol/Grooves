@@ -29,6 +29,7 @@ struct Wheel {
 	V3 rest; int n[6]; double w[6]; V3 off; int nf, na;
 	bool front = false, lost = false;
 	double toe = 0, spin = 0, travel = 0, load = 0, slip = 0;
+	double water = 0, loose = 0, extra = 0; // what it is standing in, and how much faster the tread turns than the road passes
 };
 struct Frame { V3 x, y, z, o; V3 to_world(const V3 &l) const { return o + x * l.x + y * l.y + z * l.z; } V3 to_local(const V3 &w) const { V3 d = w - o; return { d.dot(x), d.dot(y), d.dot(z) }; } V3 rot(const V3 &l) const { return x * l.x + y * l.y + z * l.z; } };
 
@@ -46,13 +47,17 @@ struct SoftCar {
 };
 struct Bump { double s, up, down, h, d0, d1; };
 struct Post { double x, z, r, top; };
+/// Something loose on the track (tyre, barrel): a small rigid cylinder. q = orientation, local y is the axis.
+struct Prop { V3 p, v, w, f, t; double q[4] = { 0, 0, 0, 1 }; double r, h, m, im, ii; int kind; bool awake = false; double still = 0; int by = -1; };
 struct Pair { int a, b, i, j; };
 
 class SoftCars : public godot::RefCounted {
 	GDCLASS(SoftCars, godot::RefCounted)
 	std::vector<SoftCar> cars; std::vector<Pair> pairs;
 	struct Hit { int a, b; double imp; V3 pos; int cnt; }; std::vector<Hit> hits;
-	std::vector<Bump> bumps; std::vector<Post> posts;
+	std::vector<Bump> bumps; std::vector<Post> posts; std::vector<Prop> props; std::vector<std::pair<int, int>> near; std::vector<godot::Vector4> knocks;
+	std::vector<uint8_t> surf; int SW = 0, SH = 0; // ground cover, (s, d) grid: water, loose stuff
+	void surface(double s, double d, double &water, double &loose) const; void find_near(); void hit_props(double h); void move_props(double h); static void axes(const Prop &q, V3 &x, V3 &y, V3 &z);
 	double TL = 110, TR = 90, THW = 11, B0 = 0.12, B1 = 0.36, YIELD = 1.0, SKIN = 0.35, TOUGH = 1.6, WHEEL = 0.42, HARD = 14;
 	int substeps = 32;
 	void frame_of(SoftCar &c); void ground(SoftCar &c); void hit_posts(SoftCar &c, double dt); V3 normal(double s, double d, const V3 &out) const; void beams(SoftCar &c, double dt); void wheels(SoftCar &c, double dt);
@@ -65,6 +70,16 @@ public:
 	double track_height(double s, double d) const;
 	void add_bump(double s, double up, double down, double height, double d0, double d1);
 	void add_post(double x, double z, double radius, double height);
+	/// kind groups props for drawing; they sleep until something touches them
+	int add_prop(int kind, const godot::Vector3 &pos, double yaw, double radius, double height, double mass);
+	/// 12 floats a prop, ready for MultiMesh.buffer
+	godot::PackedFloat32Array get_props(int kind) const;
+	bool props_moving() const { for (auto &q : props) if (q.awake) return true; return false; }
+	/// Props struck this step: xyz = where, w = how hard (m/s)
+	godot::PackedVector4Array get_knocks() const;
+	/// RG8 image, w = along the lap, h = across the road: R water, G mud or dust
+	void set_surface(const godot::PackedByteArray &rg, int w, int h);
+	godot::Vector2 surface_at(double s, double d) const;
 	void set_plow(int c, double front_scale);
 	int add_car(const godot::Transform3D &t);
 	void place(int c, const godot::Transform3D &t, bool repair);

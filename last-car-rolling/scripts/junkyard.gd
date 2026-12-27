@@ -5,6 +5,14 @@ extends Track
 
 const PAINT := [Color("7d1a1c"), Color("1d3f78"), Color("1b6a66"), Color("b9b2a2"), Color("4a2a70"), Color("a8460f"), Color("b58a10"), Color("2c5a30")]
 
+## Hand-placed puddles: how far round the lap (0..1), offset, half length, half width
+const PUDDLES := [[0.055, 2.0, 9.0, 2.6], [0.17, -3.5, 7.0, 3.2], [0.30, 3.0, 12.0, 3.4], [0.42, -5.0, 8.0, 2.6],
+	[0.50, 5.5, 8.0, 3.0], [0.655, -1.0, 9.0, 4.0], [0.77, 4.0, 11.0, 3.0], [0.88, -4.5, 9.0, 3.0], [0.955, 3.5, 8.0, 2.8]]
+## Loose junk to drive through: how far round the lap, offset, what
+const PILES := [[0.115, -8.5, "tyres"], [0.245, -6.0, "barrels"], [0.36, 6.5, "tyres"], [0.47, 8.5, "barrels"],
+	[0.70, 0.5, "tyres"], [0.715, 3.6, "barrels"], [0.80, -8.0, "tyres"], [0.92, 7.5, "barrels"]]
+
+var _props: Array[MultiMesh] = []
 var _hulks: Array = [[], [], []]  # per variant: [Transform3D, Color]
 
 
@@ -19,11 +27,7 @@ func _shape() -> void:
 		[L * 1.25, 10.0, 8.0, 1.35, -4.0, 13.5],     # front straight: jump right, or go round it
 		[back + L * 0.72, 11.0, 9.0, 1.6, -13.5, 13.5],  # back straight: no way round
 	]
-	obstacles = []
-	for i in 3: # island of dead cars splitting the back straight
-		obstacles.append(Vector4(back + L * 1.45 + i * 2.2, 0.5, 1.25, 2.2))
-	for p: Vector2 in [Vector2(2.0 * L + PI * R * 0.5, -6.5), Vector2(2.0 * back - PI * R * 0.5, 5.5), Vector2(L * 0.55, -8.5)]:
-		obstacles.append(Vector4(p.x, p.y, 0.8, 1.3))
+	obstacles = [] # nothing on the road is bolted down: see PILES
 
 
 func corner_speed() -> float:
@@ -45,6 +49,8 @@ func _build() -> void:
 	_sheds()
 	_gantry()
 	_place_hulks()
+	_piles()
+	_flush_boxes()
 
 
 func _mud(on_track: float) -> ShaderMaterial:
@@ -56,6 +62,7 @@ func _mud(on_track: float) -> ShaderMaterial:
 	m.set_shader_parameter("lap", LENGTH)
 	m.set_shader_parameter("half_width", HALF_WIDTH)
 	m.set_shader_parameter("on_track", on_track)
+	m.set_shader_parameter("cover_tex", ImageTexture.create_from_image(ground_cover))
 	return m
 
 
@@ -117,11 +124,6 @@ func _stacks() -> void:
 			var q := flat_point(s, -HALF_WIDTH - 3.4)
 			for k in randi_range(1, 2):
 				_hulk(q, yaw + (PI / 2 if i % 8 == 0 else 0.0), k)
-	for o in obstacles:
-		if o.z > 1.0 and absf(delta_s(o.x, obstacles[1].x)) < 0.1: # one visible stack per island
-			var yaw := atan2(-tangent(o.x).x, -tangent(o.x).z)
-			for k in 2:
-				_hulk(point(o.x, o.y), yaw, k, 0.03)
 	# scrap mountains in the infield
 	for m in 7:
 		var c := Vector3(randf_range(-L * 0.95, L * 0.95), 0, randf_range(-18, 18))
@@ -193,10 +195,6 @@ func _clutter() -> void:
 	var stack := func(p: Vector3, n: int) -> void:
 		for k in n:
 			tyres.append(Transform3D(Basis(Vector3.UP, randf() * TAU), p + Vector3(randf_range(-0.05, 0.05), k * 0.2, randf_range(-0.05, 0.05))))
-	for o in obstacles:
-		if o.z < 1.0: # solid tyre stacks on the road
-			for a in 4:
-				stack.call(point(o.x, o.y) + Vector3(cos(a * TAU / 4) * 0.42, 0, sin(a * TAU / 4) * 0.42), 6)
 	for i in 70:
 		var s := randf() * LENGTH
 		stack.call(flat_point(s, -HALF_WIDTH - randf_range(1.0, 1.7)), randi_range(2, 6))
@@ -225,6 +223,47 @@ func _clutter() -> void:
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	add_child(mmi)
+
+
+## Tyre stacks and barrels standing on the track. Real physics objects: hit them and they fly.
+func _piles() -> void:
+	for q: Array in PILES:
+		var s: float = q[0] * LENGTH
+		var fwd := tangent(s)
+		var out := outward(s)
+		if q[2] == "tyres":
+			for c: Vector2 in [Vector2(0, 0), Vector2(0.66, 0.1), Vector2(0.3, 0.62)]:
+				for k in (5 if c == Vector2.ZERO else 4):
+					var p := point(s + c.x, q[1] + c.y) + Vector3.UP * (0.10 + k * 0.19)
+					soft.add_prop(0, p + fwd * randf_range(-0.04, 0.04) + out * randf_range(-0.04, 0.04), randf() * TAU, 0.33, 0.19, 11.0)
+		else:
+			for c: Vector2 in [Vector2(0, 0), Vector2(0.75, 0.15), Vector2(0.2, 0.8), Vector2(-0.7, 0.5)]:
+				soft.add_prop(1, point(s + c.x, q[1] + c.y) + Vector3.UP * 0.45, randf() * TAU, 0.29, 0.88, 24.0)
+	for kind in 2:
+		var scene: Node = load("res://assets/props/%s.glb" % ["tyre", "barrel"][kind]).instantiate()
+		var src: Mesh = Car._find_mesh(scene)
+		var mid := src.get_aabb().get_center()
+		var st := SurfaceTool.new()
+		st.append_from(src, 0, Transform3D(Basis.from_scale(Vector3.ONE * (1.1 if kind == 0 else 1.0)), -mid * (1.1 if kind == 0 else 1.0)))
+		var mesh := st.commit()
+		var mat: Material = _mat(Color(0.035, 0.033, 0.032), 0.92) if kind == 0 else src.surface_get_material(0)
+		var n := soft.get_props(kind).size() / 12
+		var blank := []
+		blank.resize(n)
+		blank.fill(Transform3D())
+		var mm := _many(mesh, blank, mat)
+		mm.custom_aabb = AABB(Vector3(-200, -5, -200), Vector3(400, 60, 400))
+		mm.buffer = soft.get_props(kind)
+		_props.append(mm)
+		scene.free()
+
+
+## Called after every physics tick.
+func after_step(race: Node) -> void:
+	if soft.props_moving():
+		for kind in 2:
+			_props[kind].buffer = soft.get_props(kind)
+	race.prop_knocks(soft.get_knocks())
 
 
 func _cranes() -> void:
@@ -285,6 +324,7 @@ func _sheds() -> void:
 	tin.albedo_texture = _tex("rusty_painted_metal_Diffuse.jpg")
 	tin.albedo_color = Color(0.62, 0.52, 0.46)
 	tin.uv1_triplanar = true
+	tin.uv1_world_triplanar = true
 	tin.uv1_scale = Vector3.ONE * 0.22
 	tin.roughness = 0.85
 	var dark := _mat(Color(0.04, 0.035, 0.03), 0.9)

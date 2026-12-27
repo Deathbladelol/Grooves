@@ -48,6 +48,71 @@ V3 SoftCars::normal(double s, double d, const V3 &out) const {
 }
 void SoftCars::add_bump(double s, double up, double down, double h, double d0, double d1) { bumps.push_back({ s, up, down, h, d0, d1 }); }
 void SoftCars::add_post(double x, double z, double r, double h) { double s, d; V3 o; project({ x, 0, z }, s, d, o); posts.push_back({ x, z, r, track_height(s, d) + h }); }
+void SoftCars::set_surface(const PackedByteArray &rg, int w, int h) { surf.assign(rg.ptr(), rg.ptr() + rg.size()); SW = w; SH = h; }
+void SoftCars::surface(double s, double d, double &water, double &loose) const {
+	water = loose = 0; if (surf.empty()) return; double len = 4 * TL + 2 * PI_ * TR;
+	double x = std::fmod(std::fmod(s / len, 1.0) + 1.0, 1.0) * SW - 0.5, y = clampd((d + THW) / (2 * THW) * SH - 0.5, 0, SH - 1.001);
+	int x0 = (int)std::floor(x), y0 = (int)y; double fx = x - x0, fy = y - y0;
+	for (int k = 0; k < 4; k++) { int X = (x0 + (k & 1) + SW) % SW, Y = y0 + (k >> 1); double q = ((k & 1) ? fx : 1 - fx) * ((k >> 1) ? fy : 1 - fy) / 255.0; const uint8_t *t = &surf[(Y * SW + X) * 2]; water += t[0] * q; loose += t[1] * q; }
+}
+Vector2 SoftCars::surface_at(double s, double d) const { double a, b; surface(s, d, a, b); return Vector2(a, b); }
+
+// ------------------------------------------------- loose tyres and barrels ----
+int SoftCars::add_prop(int kind, const Vector3 &p, double yaw, double r, double h, double m) {
+	Prop q; q.kind = kind; q.p = v(p); q.r = r; q.h = h; q.m = m; q.im = 1 / m; q.ii = 1 / (m * (3 * r * r + h * h) / 12 * 1.4); q.q[1] = std::sin(yaw / 2); q.q[3] = std::cos(yaw / 2); props.push_back(q); return (int)props.size() - 1;
+}
+void SoftCars::axes(const Prop &o, V3 &x, V3 &y, V3 &z) {
+	double a = o.q[0], b = o.q[1], c = o.q[2], w = o.q[3];
+	x = { 1 - 2 * (b * b + c * c), 2 * (a * b + c * w), 2 * (a * c - b * w) }; y = { 2 * (a * b - c * w), 1 - 2 * (a * a + c * c), 2 * (b * c + a * w) }; z = { 2 * (a * c + b * w), 2 * (b * c - a * w), 1 - 2 * (a * a + b * b) };
+}
+void SoftCars::find_near() {
+	near.clear(); knocks.clear();
+	for (int i = 0; i < (int)props.size(); i++) { Prop &q = props[i];
+		for (int c = 0; c < (int)cars.size(); c++) { V3 d = q.p - cars[c].fr.o; double R = 3.4 + q.r + (cars[c].vel - q.v).len() / 50; if (cars[c].asleep && !q.awake) continue; if (d.dot(d) < R * R) near.push_back({ i, c }); }
+	}
+}
+/// Cars push props through their body nodes; props push back a little.
+void SoftCars::hit_props(double h) {
+	for (auto &pr : near) { Prop &q = props[pr.first]; SoftCar &c = cars[pr.second]; V3 ax, ay, az; axes(q, ax, ay, az);
+		V3 lq = c.fr.to_local(q.p); if (std::fabs(lq.x) > 1.5 + q.r || std::fabs(lq.z) > 3.2 + q.r || lq.y > 2.2 || lq.y < -1) continue;
+		for (auto &n : c.n) { if (!n.shell) continue;
+			V3 d = q.p - n.p; if (std::fabs(d.x) > 1.2 || std::fabs(d.z) > 1.2) continue;
+			// nearest point of the cylinder to this node
+			V3 b = d * -1.0; double a = clampd(b.dot(ay), -q.h / 2, q.h / 2); V3 rad = b - ay * b.dot(ay); double rl = rad.len(); if (rl > q.r) rad = rad * (q.r / rl); V3 near_p = ay * a + rad, gap = b - near_p; double l = gap.len(); if (l > SR + 0.06) continue;
+			V3 wn = l > 1e-4 ? gap * (-1 / l) : d.unit(); wn.y *= 0.45; wn = wn.unit();
+			V3 rv = q.v + q.w.cross(near_p) - n.v; double vn = rv.dot(wn), F = clampd(6e4 * (SR + 0.06 - l) - 160 * vn, 0, 9000); if (F <= 0) continue;
+			if (!q.awake || vn < -4) { if (q.still >= 0) knocks.push_back(Vector4(q.p.x, q.p.y, q.p.z, -vn)); q.still = -0.4; }
+			q.awake = true; q.by = pr.second; c.asleep = c.asleep && F < 2000; V3 t = rv - wn * vn; double tl = t.len(); V3 f = wn * F; if (tl > 1e-3) f -= t * (std::min(0.35 * F, 60 * tl) / tl);
+			q.f += f; q.t += near_p.cross(f); n.f -= f;
+		}
+	}
+	// neighbours in a stack
+	for (size_t i = 0; i < props.size(); i++) for (size_t j = i + 1; j < props.size(); j++) { Prop &a = props[i], &b = props[j]; if (!a.awake && !b.awake) continue;
+		V3 d = b.p - a.p; double R = a.kind == b.kind && a.h < 0.3 ? 0.62 : a.r + b.r + 0.1; if (std::fabs(d.x) > R || std::fabs(d.y) > R || std::fabs(d.z) > R) continue; double l = d.len() + 1e-6;
+		if (!b.awake && a.v.len() > 0.6) { b.awake = true; b.still = 0; } if (!a.awake && b.v.len() > 0.6) { a.awake = true; a.still = 0; }
+		// flat tyres rest on each other; everything else bumps as round lumps
+		double want = a.h < 0.3 && b.h < 0.3 ? (std::fabs(d.y) > std::hypot(d.x, d.z) * 0.6 ? (a.h + b.h) / 2 : a.r + b.r - 0.06) : a.r + b.r - 0.02; if (l > want) continue;
+		V3 wn = d * (1 / l), rv = b.v - a.v; double F = clampd(1.6e4 * (want - l) - 90 * rv.dot(wn), 0, 4000); V3 t = rv - wn * rv.dot(wn), f = wn * F - t * std::min(18.0, 0.4 * F / (t.len() + 1e-3)); b.f += f; a.f -= f;
+	}
+}
+void SoftCars::move_props(double h) {
+	for (Prop &q : props) { if (!q.awake) { q.f = q.t = {}; continue; }
+		V3 x, y, z; axes(q, x, y, z); double s, d; V3 out; project(q.p, s, d, out); V3 gn = normal(s, d, out); double gd = q.p.x * gn.x + track_height(s, d) * gn.y + q.p.z * gn.z, hgt = q.p.dot(gn) - gd, reach = q.r + q.h / 2;
+		q.f.y -= 9.81 * q.m;
+		if (hgt < reach) for (int k = 0; k < 12; k++) { // twelve points around the two rims
+			double an = (k % 6) * PI_ / 3; V3 r = x * (std::cos(an) * q.r) + z * (std::sin(an) * q.r) + y * (k < 6 ? q.h / 2 : -q.h / 2); double e = (q.p + r).dot(gn) - gd; if (e > 0) continue;
+			V3 pv = q.v + q.w.cross(r); double vn = pv.dot(gn), F = clampd(-1400 * q.m * e - 9 * q.m * vn, 0, 260 * q.m); V3 t = pv - gn * vn; double tl = t.len(); V3 f = gn * F; if (tl > 1e-3) f -= t * (std::min(0.55 * F, 12 * q.m * tl) / tl); q.f += f; q.t += r.cross(f); }
+		double over = std::fabs(d) + q.r * 0.8 - THW; if (over > 0 && hgt < 1.4) { V3 wn = out * (d > 0 ? -1.0 : 1.0); double vn = q.v.dot(wn); q.f += wn * clampd(3000 * q.m * over - 14 * q.m * vn, 0, 900 * q.m); }
+		q.v += q.f * (q.im * h); q.w += q.t * (q.ii * h); bool down = hgt < q.h / 2 + 0.05 || hgt < q.r + 0.05; q.v = q.v * (1 - (down ? 0.5 : 0.1) * h); q.w = q.w * (1 - (down ? 2.2 : 0.4) * h); double wl = q.w.len(), vl = q.v.len(); if (wl > 40) q.w = q.w * (40 / wl); if (vl > 60) q.v = q.v * (60 / vl);
+		q.p += q.v * h; double *a = q.q, H = h / 2; V3 w = q.w; double dq[4] = { (w.x * a[3] + w.y * a[2] - w.z * a[1]) * H, (w.y * a[3] + w.z * a[0] - w.x * a[2]) * H, (w.z * a[3] + w.x * a[1] - w.y * a[0]) * H, (-w.x * a[0] - w.y * a[1] - w.z * a[2]) * H }; double L = 0; for (int k = 0; k < 4; k++) { a[k] += dq[k]; L += a[k] * a[k]; } L = 1 / std::sqrt(L); for (int k = 0; k < 4; k++) a[k] *= L;
+		q.f = q.t = {};
+		q.still = q.still < 0 ? std::min(0.0, q.still + h) : (vl < 0.25 && wl < 0.6 ? q.still + h : 0); if (q.still > 0.6) { q.awake = false; q.v = q.w = {}; q.still = 0; }
+	}
+}
+PackedFloat32Array SoftCars::get_props(int kind) const {
+	PackedFloat32Array a; for (const Prop &q : props) { if (q.kind != kind) continue; V3 x, y, z; axes(q, x, y, z); for (double e : { x.x, y.x, z.x, q.p.x, x.y, y.y, z.y, q.p.y, x.z, y.z, z.z, q.p.z }) a.push_back(e); } return a;
+}
+PackedVector4Array SoftCars::get_knocks() const { PackedVector4Array a; for (auto &k : knocks) a.push_back(k); return a; }
 void SoftCars::set_plow(int c, double k) { for (Beam &b : cars[c].b) if ((cars[c].n[b.a].rest.z + cars[c].n[b.b].rest.z) * 0.5 < -0.7) b.yield *= k; }
 void SoftCars::hit_posts(SoftCar &c, double h) {
 	for (const Post &q : posts) {
@@ -153,19 +218,28 @@ void SoftCars::wheels(SoftCar &c, double dt) {
 	for (auto &w : c.w) {
 		if (w.lost) continue;
 		V3 P, V; for (int q = 0; q < 6; q++) { P += c.n[w.n[q]].p * w.w[q]; V += c.n[w.n[q]].v * w.w[q]; }
-		P += c.fr.rot(w.off); const V3 gn = c.n[w.n[0]].gn; double h = P.dot(gn) - c.n[w.n[0]].gd, comp = WR + 0.06 - h; w.travel = clampd(WR - h, -0.10, 0.13);
-		if (comp <= 0 || c.fr.y.dot(gn) < 0.2) { w.load = 0; continue; }
+		P += c.fr.rot(w.off); const V3 gn = c.n[w.n[0]].gn; double ws, wd; V3 wo; project(P, ws, wd, wo); surface(ws, wd, w.water, w.loose);
+		// churned ground is lumpy, and a puddle sits in a dip
+		double lump = w.loose * 0.014 * (std::sin(ws * 2.1 + wd * 1.7) + std::sin(ws * 4.7 - wd * 2.9)) - w.water * 0.02;
+		double h = P.dot(gn) - c.n[w.n[0]].gd - lump, comp = WR + 0.06 - h; w.travel = clampd(WR - h, -0.10, 0.13);
+		if (comp <= 0 || c.fr.y.dot(gn) < 0.2) { w.load = 0; if (w.front || c.dead) w.extra *= 1 - 2 * dt; else w.extra += (14 * std::max(0.0, c.throttle) - w.extra) * 4 * dt; w.spin += (sp + w.extra) / WR * dt; continue; }
 		c.grounded++;
 		double Fz = 6.0e4 * comp - 5200 * V.dot(gn); if (comp > 0.15) Fz += 3e5 * (comp - 0.15); Fz = clampd(Fz, 0, 30000); w.load = Fz;
 		// bent mounts steer the wheel: this is where "pulls to the left" comes from
 		V3 lf = c.fr.to_local(c.n[w.nf].p), la = c.fr.to_local(c.n[w.na].p), rf = c.n[w.nf].rest, ra = c.n[w.na].rest;
 		w.toe = clampd(-(std::atan2(lf.x - la.x, la.z - lf.z) - std::atan2(rf.x - ra.x, ra.z - rf.z)) * 0.22, -0.3, 0.3);
 		double a = (w.front ? delta : 0) + w.toe; V3 dir = c.fr.rot({ -std::sin(a), 0, -std::cos(a) }); dir = (dir - gn * dir.dot(gn)).unit(); V3 lat = dir.cross(gn);
-		double vl = V.dot(dir), vs = V.dot(lat), mu = 1.75 * c.grip * (w.front ? 1.0 : 1.08) * (c.dead ? 0.55 : 1);
-		double al = std::atan2(vs, std::fabs(vl) + 1.2), Fs = -mu * Fz * std::sin(1.45 * std::atan(9.5 * al));
+		double vl = V.dot(dir), vs = V.dot(lat), av = std::fabs(vl);
+		// mud gives less grip and gives it later, so the car drifts instead of snapping; deep water lifts the tyre as speed rises
+		double plane = w.water * clampd((av - 7) / 22, 0, 1), mu = 1.75 * c.grip * (w.front ? 1.0 : 1.08) * (c.dead ? 0.55 : 1) * (1 - 0.24 * w.loose) * (1 - 0.18 * w.water - 0.42 * plane);
+		double al = std::atan2(vs, av + 1.2), Fs = -mu * Fz * std::sin(1.45 * std::atan((9.5 - 3.6 * w.loose) * al));
 		double Fl = acc * c.mass * (w.front ? 0.2 : 0.3) - clampd(vl * 4, -1, 1) * brake * c.mass * 0.25;
+		double ask = Fl / (mu * Fz * 1.1 + 1); // more than the ground can take? the wheel spins or locks
 		double lim = mu * Fz * 1.1, tot = std::sqrt(Fs * Fs + Fl * Fl); if (tot > lim) { Fs *= lim / tot; Fl *= lim / tot; }
-		w.slip = std::fabs(vs) + (brake > 8 ? sp * 0.2 : 0); w.spin += vl / WR * dt;
+		double want = c.dead ? 0 : ask > 0 ? clampd((ask - 0.62) * 16, 0, 13) * (w.front ? 0.5 : 1) + w.loose * std::max(0.0, c.throttle) * 3.5 * clampd(1 - sp / 45, 0.15, 1) : -clampd((-ask - 0.75) * 3, 0, 0.9) * av;
+		w.extra += (want - w.extra) * std::min(1.0, 14 * dt); w.slip = std::fabs(vs) + std::fabs(w.extra) * 0.45 + (brake > 8 ? sp * 0.2 : 0); w.spin += (vl + w.extra) / WR * dt;
+		// ploughing through mud and pushing water aside both cost speed, on this wheel only: clip a puddle with one side and it tugs that way
+		Fl -= clampd(vl, -1, 1) * (w.loose * 0.030 * Fz + w.water * std::min(1.15 * vl * vl, 1500.0));
 		V3 f = gn * Fz + dir * Fl + lat * Fs; for (int q = 0; q < 6; q++) c.n[w.n[q]].f += f * w.w[q];
 	}
 	// Arcade help: yaw toward what the driver asked for, plus downforce.
@@ -207,7 +281,7 @@ void SoftCars::measure(SoftCar &c) {
 	for (auto &n : c.n) { V3 r = n.p - C; L += r.cross(n.v - c.vel) * n.m; I += r.dot(r) * n.m; } c.omega = L * (1 / (I * 0.8));
 }
 void SoftCars::step(double dt) {
-	hits.clear(); find_pairs(); double h = dt / substeps;
+	hits.clear(); find_pairs(); find_near(); double h = dt / substeps;
 	for (auto &c : cars) c.wall_imp = 0;
 	for (int s = 0; s < substeps; s++) {
 		for (auto &c : cars) { if (c.asleep) continue;
@@ -221,7 +295,7 @@ void SoftCars::step(double dt) {
 				if (over > 0) { V3 wn = c.out * (d > 0 ? -1.0 : 1.0); double vn = n.v.dot(wn), F = clampd(5e5 * over - 600 * vn, 0, 1.2e5); V3 t = n.v - wn * vn; double tl = t.len(); n.f += wn * F; if (tl > 1e-3) n.f -= t * (std::min(0.14 * F, 300 * tl) / tl); n.wear += F * tl * h; c.wall_imp += F * h; c.wall_pos = n.p; }
 			}
 		}
-		contacts(h);
+		contacts(h); if (!props.empty()) { hit_props(h); move_props(h); }
 		for (auto &c : cars) { if (c.asleep) continue; for (auto &n : c.n) { n.v += n.f * (n.im * h); double q = n.v.dot(n.v); if (q > 8100) n.v = n.v * (90 / std::sqrt(q)); n.p += n.v * h; } }
 	}
 	for (auto &c : cars) { if (c.asleep) continue;
@@ -246,10 +320,10 @@ PackedVector3Array SoftCars::get_displacement(int i) const { const SoftCar &c = 
 PackedVector4Array SoftCars::get_skin(int i) const { const SoftCar &c = cars[i]; PackedVector4Array a; a.resize(c.n.size()); Vector4 *p = a.ptrw(); for (size_t k = 0; k < c.n.size(); k++) { V3 d = c.fr.to_local(c.n[k].p) - c.n[k].rest; double l = d.len(), m = 1.15; if (l > m * 0.6) d = d * ((m * 0.6 + m * 0.4 * std::tanh((l - m * 0.6) / (m * 0.4))) / l); p[k] = Vector4(d.x, d.y, d.z, 1 - std::exp(-c.n[k].wear / 32000)); } return a; }
 PackedVector3Array SoftCars::get_rest(int i) const { PackedVector3Array a; for (auto &n : cars[i].n) a.push_back(g(n.rest)); return a; }
 PackedVector3Array SoftCars::get_beam_lines(int i) const { PackedVector3Array a; const SoftCar &c = cars[i]; for (auto &b : c.b) if (!b.broken) { a.push_back(g(c.fr.to_local(c.n[b.a].p))); a.push_back(g(c.fr.to_local(c.n[b.b].p))); } return a; }
-/// Per wheel: x y z (car space), steer angle, spin, slip, lost, load
+/// Per wheel: x y z (car space), steer angle, spin, slip, lost, load, water, loose, wheelspin (m/s), spare
 PackedFloat32Array SoftCars::get_wheels(int i) const {
-	const SoftCar &c = cars[i]; PackedFloat32Array a; a.resize(32); float *o = a.ptrw(); double sp = std::fabs(c.vel.dot(c.fr.z)), delta = c.steer * clampd(9.0 / (sp + 6.0), 0.085, 0.62);
-	for (int k = 0; k < 4; k++) { const Wheel &w = c.w[k]; V3 P; for (int q = 0; q < 6; q++) P += c.n[w.n[q]].p * w.w[q]; P = c.fr.to_local(P) + w.off; P.y += w.travel; double q[8] = { P.x, P.y, P.z, (w.front && !c.dead ? delta * 1.6 : 0) + w.toe, w.spin, w.slip, w.lost ? 1.0 : 0.0, w.load }; for (int j = 0; j < 8; j++) o[k * 8 + j] = q[j]; }
+	const SoftCar &c = cars[i]; PackedFloat32Array a; a.resize(48); float *o = a.ptrw(); double sp = std::fabs(c.vel.dot(c.fr.z)), delta = c.steer * clampd(9.0 / (sp + 6.0), 0.085, 0.62);
+	for (int k = 0; k < 4; k++) { const Wheel &w = c.w[k]; V3 P; for (int q = 0; q < 6; q++) P += c.n[w.n[q]].p * w.w[q]; P = c.fr.to_local(P) + w.off; P.y += w.travel; double q[12] = { P.x, P.y, P.z, (w.front && !c.dead ? delta * 1.6 : 0) + w.toe, w.spin, w.slip, w.lost ? 1.0 : 0.0, w.load, w.water, w.loose, w.extra, 0 }; for (int j = 0; j < 12; j++) o[k * 12 + j] = q[j]; }
 	return a;
 }
 /// front, rear, left, right, cabin (0..1), broken beams, wheels lost, up-ness, wall impulse, wall pos xyz
@@ -276,6 +350,12 @@ void SoftCars::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("track_height", "s", "d"), &SoftCars::track_height);
 	ClassDB::bind_method(D_METHOD("add_bump", "s", "up", "down", "height", "d0", "d1"), &SoftCars::add_bump);
 	ClassDB::bind_method(D_METHOD("add_post", "x", "z", "radius", "height"), &SoftCars::add_post);
+	ClassDB::bind_method(D_METHOD("add_prop", "kind", "position", "yaw", "radius", "height", "mass"), &SoftCars::add_prop);
+	ClassDB::bind_method(D_METHOD("get_props", "kind"), &SoftCars::get_props);
+	ClassDB::bind_method(D_METHOD("props_moving"), &SoftCars::props_moving);
+	ClassDB::bind_method(D_METHOD("get_knocks"), &SoftCars::get_knocks);
+	ClassDB::bind_method(D_METHOD("set_surface", "rg", "width", "height"), &SoftCars::set_surface);
+	ClassDB::bind_method(D_METHOD("surface_at", "s", "d"), &SoftCars::surface_at);
 	ClassDB::bind_method(D_METHOD("set_plow", "car", "front_scale"), &SoftCars::set_plow);
 	ClassDB::bind_method(D_METHOD("add_car", "transform"), &SoftCars::add_car);
 	ClassDB::bind_method(D_METHOD("place", "car", "transform", "repair"), &SoftCars::place);
