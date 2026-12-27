@@ -846,9 +846,9 @@ mika [worried, quiet] And drive careful. I don't like how quiet the street is.
 == office2 | 10 | cut
 @ office
 * fade out 0
-* crowe at 6.2 6.4 200
+* crowe at 6.3 6.85 215
 * hale at 4.0 4.4 20
-* vance at 2.2 3.0 30
+* vance at .40 3.6 0
 * vance pose lean
 * music dark
 * prop glass 6.6 6.0 .80 0
@@ -1021,18 +1021,18 @@ kaz [sad, cu, cry, quiet] He'd give it all away.
 == ward | 13 | cut
 @ ward
 * fade out 0
-* ox at 4.1 4.35 -90 lie
-* kaz at 2.9 3.2 40 sit
-* mika at 5.5 2.6 150
-* doc at 5.9 .9 120
+* ox at 4.1 2.62 -90 lie
+* kaz at 3.12 3.55 25 sit
+* mika at 5.3 3.2 160
+* doc at 5.2 1.3 110
 * mika pose cross
 * music sad
-* cam 1.2 1.0 1.6 to 1.6 1.3 1.5 look 4.0 3.8 1.0 fov 42 secs 7
+* cam 1.0 1.0 1.55 to 1.5 1.35 1.4 look 4.1 3.6 .95 fov 44 secs 7
 * fade in 1
 * title The clinic, an hour before closing time | 
 * wait 1.2
 doc [tired, keep, point] Ten minutes. And nobody makes him laugh.
-* doc walk 6.6 .4 1
+* doc walk 1.1 .5 1.2
 * ox look kaz
 * wait .5
 * doc gone
@@ -1046,7 +1046,7 @@ ox [calm, push, weak, slow] Crowe Maritime. Everything he took from that street 
 kaz [cold, cu] Vance's card opens the stairs. Toma holds the elevator.
 ox [sad, cu, weak] And I drive. That was always the job. I was supposed to be the one with the car.
 * mika pose none
-* mika walk 4.9 2.9 1
+* mika walk 4.95 3.5 .8
 mika [calm, mcu, stop] Not tonight. Tonight it's me.
 kaz [worried, cu, look mika, quiet] Mika.
 mika [cold, ecu, cry, quiet, slow, after .9] He asked about the milk, Kaz.
@@ -1087,11 +1087,11 @@ mika [happy, loud] Left! Go left!
 == office3 | 13 | cut
 @ office
 * fade out 0
-* crowe at 4.6 6.8 -90
-* hale at 3.0 3.6 60
-* prop suitcase 4.7 5.9 .78 0
+* crowe at 5.6 6.85 -90
+* hale at 3.6 3.8 45
+* prop suitcase 5.5 5.98 .78 -90
 * music dark
-* cam 2.0 1.6 1.4 to 2.5 2.1 1.4 look 4.4 6.2 1.4 fov 40 secs 6
+* cam 2.2 1.6 1.4 to 2.7 2.1 1.4 look 5.0 6.2 1.35 fov 40 secs 6
 * fade in .8
 hale [scared, keep, fast] It's gone. All of it. They've got the vault, they've got the book, they've got us on tape!
 crowe [calm, cu, look down] I know, Inspector. I can also read.
