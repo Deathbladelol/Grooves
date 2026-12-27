@@ -28,9 +28,9 @@ right. BODY shows the soft body, FLIP rights the car.
 ## Arenas
 
 - **Sunset Speedway:** banked asphalt oval, flat out.
-- **The Junkyard:** tight dirt oval inside walls of crushed cars. Two jumps, tyre
-  stacks and a scrap island on the racing line. Every car carries a ram plow, so
-  noses last longer and head-on ramming pays.
+- **The Junkyard:** tight dirt oval inside walls of crushed cars. Two jumps, and tyre
+  stacks and barrels on the track that go flying when hit. Mud makes the wheels spin,
+  gets thrown up and sticks to the car; puddles splash, drag, slide and wash it off.
 
 ## The game
 
@@ -75,7 +75,9 @@ formula, and steering has an arcade assist.
 | Grip, power, steering assist | `SoftCars::wheels()` |
 | Draft and slam | constants at the top of `scripts/car.gd` |
 | Track shape and banking | `_shape()` in `scripts/track.gd` |
-| Junkyard layout, jumps, obstacles | `_shape()` in `scripts/junkyard.gd` |
+| Junkyard layout, jumps, puddles, loose junk | `_shape()`, `PUDDLES`, `PILES` in `scripts/junkyard.gd` |
+| Where mud, water and dust lie | `tests/bake_surface.gd` (run it after changing a track) |
+| Mud, water and dust spray | `scripts/ground_fx.gd` |
 | Look: sky, sun, fog | `environment()` in each arena; final grade in `shaders/post.gdshader` |
 | AI aggression | `scripts/driver_ai.gd` |
 
@@ -83,7 +85,7 @@ After changing C++: `native/build.sh GODOT_CPP_DIR PYTHON_WITH_ZIGLANG linux|win
 (for android also set `NDK=/path/to/android-ndk`; r28b was used)
 (godot-cpp branch `godot-4.5-stable`; join the two Mac files with `native/fat.py`).
 
-Tests: `godot --headless --path . -s tests/crash_lab.gd`
+Tests: `godot --headless --path . -s tests/crash_lab.gd` (also `ground_lab.gd`, `smooth_lab.gd`)
 Touch controls: `godot --headless --path . --fixed-fps 60 -s tests/touch_lab.gd -- --touch`
 Menus and controller: `godot --headless --path . --fixed-fps 60 -s tests/ui_lab.gd -- --test`
 Updater: run `python3 tests/update_server.py 8765`, then `godot --headless --path . -s tests/update_lab.gd -- --test`
@@ -111,7 +113,7 @@ signs and publishes the next `lastcar-N` release.
   Credit is required if you publish. A commenter there asked whether the
   uploader owned the rights, so replace or clear it before selling the game.
 - Engine: loops cut from the owner's own engine recording (also used in Dustline Rally).
-- Crash, glass and scrape sounds: made from CC0 recordings on OpenGameArt.
+- Crash, glass, scrape, splash and mud sounds: made from CC0 recordings on OpenGameArt.
 - Sky and surface textures: Poly Haven, CC0.
 - Fonts: Racing Sans One and Anton, SIL Open Font License.
 - Drivers, teams and sponsors are made up. NASCAR is a trademark: using the name
