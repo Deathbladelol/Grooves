@@ -238,6 +238,9 @@ func _settings() -> void:
 		Game.high = not Game.high
 		_go(true), 470)
 	v.add_child(first)
+	v.add_child(Kit.Stepper.new("TEXTURES", func() -> String: return "DETAILED" if Game.pbr else "SIMPLE", func(_d: int) -> void:
+		Game.pbr = not Game.pbr
+		_go(true), 470))
 	for r: Array in [["ENGINE SOUND", "engine_vol"], ["CRASH SOUND", "crash_vol"], ["MENU SOUND", "ui_vol"]]:
 		v.add_child(Kit.Stepper.new(r[0], func() -> String: return "%d" % App.get(r[1]), func(d: int) -> void:
 			App.set(r[1], clampi(App.get(r[1]) + d, 0, 10))

@@ -55,8 +55,11 @@ func _build() -> void:
 
 func _mud(on_track: float) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/mud.gdshader")
-	for k: Array in [["albedo_tex", "muddy_tracks_Diffuse.jpg"], ["rough_tex", "muddy_tracks_Rough.jpg"], ["normal_tex", "muddy_tracks_nor_gl.jpg"], ["height_tex", "muddy_tracks_Displacement.jpg"], ["noise_tex", "noise.png"]]:
+	m.shader = load("res://shaders/mud_pbr.gdshader" if Game.pbr else "res://shaders/mud.gdshader")
+	if Game.pbr:
+		m.set_shader_parameter("march", 10 if Game.high else 5)
+		m.set_shader_parameter("march_far", 30.0 if Game.high else 18.0)
+	for k: Array in [["albedo_tex", "pbr_brown_mud_03_col.jpg"], ["rough_tex", "pbr_brown_mud_03_arh.jpg"], ["normal_tex", "pbr_brown_mud_03_nor.jpg"], ["noise_tex", "noise.png"]] if Game.pbr else [["albedo_tex", "muddy_tracks_Diffuse.jpg"], ["rough_tex", "muddy_tracks_Rough.jpg"], ["normal_tex", "muddy_tracks_nor_gl.jpg"], ["height_tex", "muddy_tracks_Displacement.jpg"], ["noise_tex", "noise.png"]]:
 		m.set_shader_parameter(k[0], _tex(k[1]))
 	m.set_shader_parameter("skid_tex", _skid_tex)
 	m.set_shader_parameter("lap", LENGTH)
@@ -86,6 +89,10 @@ func _barrier() -> void:
 	conc.normal_enabled = true
 	conc.normal_texture = _tex("concrete_wall_003_nor_gl.jpg")
 	conc.roughness = 0.95
+	if Game.pbr:
+		_scan(conc, "concrete_wall_006", 0.42)
+		conc.roughness = 1.0
+		conc.albedo_color = Color(1.25, 1.2, 1.12)
 	conc.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var haz := StandardMaterial3D.new()
 	haz.albedo_texture = _tex("hazard.png")
@@ -134,7 +141,7 @@ func _stacks() -> void:
 
 
 func _place_hulks() -> void:
-	var sh: Shader = load("res://shaders/hulk.gdshader")
+	var sh: Shader = load("res://shaders/hulk_pbr.gdshader" if Game.pbr else "res://shaders/hulk.gdshader")
 	for v in 3:
 		var scene: Node = load("res://assets/props/hulk%d.glb" % v).instantiate()
 		var mesh: Mesh = Car._find_mesh(scene).duplicate()
@@ -143,7 +150,9 @@ func _place_hulks() -> void:
 			if kind == "wpaint":
 				var m := ShaderMaterial.new()
 				m.shader = sh
-				m.set_shader_parameter("rust_tex", _tex("rusty_painted_metal_Diffuse.jpg"))
+				m.set_shader_parameter("rust_tex", _tex("pbr_rusty_metal_04_col.jpg" if Game.pbr else "rusty_painted_metal_Diffuse.jpg"))
+				if Game.pbr:
+					m.set_shader_parameter("rust_arh", _tex("pbr_rusty_metal_04_arh.jpg"))
 				m.set_shader_parameter("noise_tex", _tex("noise.png"))
 				m.set_shader_parameter("rusting", 0.53)
 				mesh.surface_set_material(i, m)
@@ -327,6 +336,13 @@ func _sheds() -> void:
 	tin.uv1_world_triplanar = true
 	tin.uv1_scale = Vector3.ONE * 0.22
 	tin.roughness = 0.85
+	if Game.pbr:
+		_scan(tin, "corrugated_iron_03", 0.22, false)
+		tin.albedo_texture = _tex("pbr_rusty_sheet_col.jpg")
+		tin.albedo_color = Color(0.9, 0.85, 0.8)
+		tin.roughness = 1.0
+		tin.metallic = 0.35
+		tin.normal_scale = 1.8
 	var dark := _mat(Color(0.04, 0.035, 0.03), 0.9)
 	for i in 9:
 		var s := LENGTH * i / 9.0 + 30.0

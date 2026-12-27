@@ -3,6 +3,7 @@ class_name Game
 static var in_menu := true
 static var arena := 0
 static var high := true          ## graphics quality
+static var pbr := true           ## scanned textures; off = simpler and faster
 static var livery := 0
 static var laps := 5
 static var field_size := 12

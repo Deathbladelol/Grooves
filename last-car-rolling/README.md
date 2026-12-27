@@ -113,7 +113,7 @@ signs and publishes the next `lastcar-N` release.
   Credit is required if you publish. A commenter there asked whether the
   uploader owned the rights, so replace or clear it before selling the game.
 - Engine: loops cut from the owner's own engine recording (also used in Dustline Rally).
-- Crash, glass, scrape, splash and mud sounds: made from CC0 recordings on OpenGameArt.
+- Crash, glass, scrape and mud sounds: made from CC0 recordings on OpenGameArt.
 - Sky and surface textures: Poly Haven, CC0.
 - Fonts: Racing Sans One and Anton, SIL Open Font License.
 - Drivers, teams and sponsors are made up. NASCAR is a trademark: using the name

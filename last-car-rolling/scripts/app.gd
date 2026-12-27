@@ -62,6 +62,7 @@ func load_settings() -> void:
 	Game.field_size = clampi(c.get_value("race", "field", Game.field_size), 2, 16)
 	Game.strength_i = clampi(c.get_value("race", "strength", 1), 0, 2)
 	Game.high = c.get_value("video", "high", Game.high)
+	Game.pbr = c.get_value("video", "pbr", Game.pbr)
 	engine_vol = c.get_value("audio", "engine", engine_vol)
 	crash_vol = c.get_value("audio", "crash", crash_vol)
 	ui_vol = c.get_value("audio", "ui", ui_vol)
@@ -79,7 +80,7 @@ func save_settings() -> void:
 		return
 	var c := ConfigFile.new()
 	for v: Array in [["race", "arena", Game.arena], ["race", "livery", Game.livery], ["race", "laps", Game.laps], ["race", "field", Game.field_size],
-			["race", "strength", Game.strength_i], ["race", "best", best], ["video", "high", Game.high], ["audio", "engine", engine_vol],
+			["race", "strength", Game.strength_i], ["race", "best", best], ["video", "high", Game.high], ["video", "pbr", Game.pbr], ["audio", "engine", engine_vol],
 			["audio", "crash", crash_vol], ["audio", "ui", ui_vol], ["input", "rumble", rumble_on], ["app", "auto_update", auto_update],
 			["app", "build", int(ProjectSettings.get_setting("application/config/build_number", 0))]]:
 		c.set_value(v[0], v[1], v[2])

@@ -173,6 +173,25 @@ func _tex(n: String) -> Texture2D:
 	return load("res://assets/textures/" + n)
 
 
+## Full scanned set: colour, normal, and AO / roughness / height in one map.
+func _scan(m: StandardMaterial3D, set_name: String, scale: float, colour := true) -> void:
+	if colour:
+		m.albedo_texture = _tex("pbr_%s_col.jpg" % set_name)
+	m.normal_enabled = true
+	m.normal_texture = _tex("pbr_%s_nor.jpg" % set_name)
+	m.normal_scale = 1.2
+	m.roughness_texture = _tex("pbr_%s_arh.jpg" % set_name)
+	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+	m.ao_enabled = Game.high # one texture read less on phones
+	m.ao_texture = _tex("pbr_%s_arh.jpg" % set_name)
+	m.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	m.ao_light_affect = 0.4
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3.ONE * scale
+
+
 func _mat(c: Color, rough := 0.85, metal := 0.0, glow := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
@@ -182,6 +201,14 @@ func _mat(c: Color, rough := 0.85, metal := 0.0, glow := 0.0) -> StandardMateria
 		m.emission_enabled = true
 		m.emission = c
 		m.emission_energy_multiplier = glow
+	if Game.pbr and glow <= 0.0 and rough > 0.1:
+		if metal >= 0.4 or rough <= 0.7: # sheet and painted metal
+			_scan(m, "blue_metal_plate", 0.16, false)
+			m.albedo_texture = _tex("pbr_painted_grey_col.jpg")
+			m.normal_scale = 0.5
+			m.roughness = clampf(rough * 1.5, 0.3, 1.0)
+		else:
+			_scan(m, "rust_coarse_01", 0.6, false)
 	return m
 
 
@@ -256,10 +283,10 @@ func _road() -> void:
 	var mesh := _sweep(5, func(s: float, k: int) -> Vector3: return point(s, ds[k]),
 		func(s: float, k: int) -> Vector4: return Vector4(ds[k] * 0.2, s * 0.2, s, ds[k]), 2.5)
 	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/road.gdshader")
-	m.set_shader_parameter("albedo_tex", _tex("asphalt_track_Diffuse.jpg"))
-	m.set_shader_parameter("rough_tex", _tex("asphalt_track_Rough.jpg"))
-	m.set_shader_parameter("normal_tex", _tex("asphalt_track_nor_gl.jpg"))
+	m.shader = load("res://shaders/road_pbr.gdshader" if Game.pbr else "res://shaders/road.gdshader")
+	m.set_shader_parameter("albedo_tex", _tex("pbr_asphalt_02_col.jpg" if Game.pbr else "asphalt_track_Diffuse.jpg"))
+	m.set_shader_parameter("rough_tex", _tex("pbr_asphalt_02_arh.jpg" if Game.pbr else "asphalt_track_Rough.jpg"))
+	m.set_shader_parameter("normal_tex", _tex("pbr_asphalt_02_nor.jpg" if Game.pbr else "asphalt_track_nor_gl.jpg"))
 	m.set_shader_parameter("noise_tex", _tex("noise.png"))
 	m.set_shader_parameter("skid_tex", _skid_tex)
 	m.set_shader_parameter("cover_tex", ImageTexture.create_from_image(ground_cover))
@@ -277,9 +304,17 @@ func _ground() -> void:
 	grass.uv1_triplanar = true
 	grass.uv1_world_triplanar = true
 	grass.uv1_scale = Vector3.ONE * 0.06
+	var field := grass # the flat part
+	if Game.pbr:
+		grass.albedo_color = Color(0.80, 0.92, 0.78)
+		_scan(grass, "sparse_grass", 0.33)
+		grass.normal_scale = 1.6
+		field = grass.duplicate()
+		field.uv1_triplanar = false # it covers half the screen: read each map once, not three times
+		field.uv1_scale = Vector3.ONE * 594.0
 	var pl := PlaneMesh.new()
 	pl.size = Vector2(1800, 1800)
-	_add(pl, grass, Transform3D(Basis(), Vector3(0, -0.12, 0)), false)
+	_add(pl, field, Transform3D(Basis(), Vector3(0, -0.12, 0)), false)
 	# embankment holding up the banking
 	_add(_sweep(3, func(s: float, k: int) -> Vector3:
 		return point(s, HALF_WIDTH) * Vector3(1, 0, 1) + outward(s) * [0.4, 3.0, 26.0][k] + Vector3.UP * (soft.track_height(s, HALF_WIDTH) + 0.3 if k < 2 else -0.2),
@@ -292,6 +327,10 @@ func _walls() -> void:
 	conc.normal_enabled = true
 	conc.normal_texture = _tex("concrete_wall_003_nor_gl.jpg")
 	conc.roughness = 0.9
+	if Game.pbr:
+		_scan(conc, "concrete_wall_006", 0.42)
+		conc.roughness = 1.0
+		conc.albedo_color = Color(1.45, 1.42, 1.38)
 	conc.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var ban := StandardMaterial3D.new()
 	ban.albedo_texture = _tex("banners.png")

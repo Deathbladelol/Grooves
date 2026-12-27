@@ -70,7 +70,6 @@ var _smoke: CPUParticles3D
 var _fire: CPUParticles3D
 var ground: GroundFx
 var _in_water := [0.0, 0.0, 0.0, 0.0]
-var _splashed := -9.0
 var _mud := 0.0                  ## how much of the track is stuck to the car
 var _mud_loop: AudioStreamPlayer3D
 var _boost: CPUParticles3D
@@ -268,9 +267,6 @@ func _pull_wheels(track: Track) -> void:
 				track.skid(at, 0.05 * loose) # ruts: every pass digs a little deeper
 			if water > 0.45 and _in_water[k] < 0.2 and fast > 6.0:
 				ground.splash(at, velocity, out)
-				if fast > 9.0 and _clock - _splashed > 0.22:
-					_splashed = _clock
-					noise.emit(at, "splash")
 			ground.wheel(at, velocity, forward(), out, water, loose, w[o + 10], maxf(0.0, w[o + 5] - absf(w[o + 10]) * 0.45))
 			dig += loose * clampf(fast / 22.0, 0.0, 1.0) * 0.25
 			_mud = clampf(_mud + (loose * 0.00045 - water * 0.0009) * minf(fast, 25.0) * 0.04, 0.0, 0.9)
@@ -438,8 +434,12 @@ static func _bind(s: SoftCars, path: String, surf: Array[String], split := false
 	return out
 
 
+static var _wheel_kinds: Array[String] = []
+
+
 static func _load_shared(s: SoftCars) -> void:
 	if _body:
+		_dress_wheels()
 		return
 	_body = _bind(s, "res://assets/car/body.glb", _surf, true)
 	_guts = _bind(s, "res://assets/car/guts.glb", _guts_surf)
@@ -447,14 +447,29 @@ static func _load_shared(s: SoftCars) -> void:
 	var scene: Node = load("res://assets/car/wheel.glb").instantiate()
 	_wheel = _find_mesh(scene).duplicate()
 	for i in _wheel.get_surface_count():
+		_wheel_kinds.append(_wheel.surface_get_material(i).resource_name)
+	scene.free()
+	_dress_wheels()
+
+
+## Separate from loading, because the TEXTURES setting can change between races.
+static func _dress_wheels() -> void:
+	for i in _wheel.get_surface_count():
 		var m := StandardMaterial3D.new()
-		var tyre := _wheel.surface_get_material(i).resource_name == "tyre"
+		var tyre := _wheel_kinds[i] == "tyre"
 		m.albedo_texture = load("res://assets/car/%s.png" % ("tyre" if tyre else "rim"))
 		m.albedo_color = Color(0.45, 0.45, 0.45) if tyre else Color(0.9, 0.9, 0.9)
 		m.roughness = 0.9 if tyre else 0.3
 		m.metallic = 0.0 if tyre else 0.7
+		if Game.pbr:
+			var scan := "asphalt_02" if tyre else "blue_metal_plate" # dusty rubber, brushed metal
+			m.normal_enabled = true
+			m.normal_texture = load("res://assets/textures/pbr_%s_nor.jpg" % scan)
+			m.roughness_texture = load("res://assets/textures/pbr_%s_arh.jpg" % scan)
+			m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+			m.roughness = 0.95 if tyre else 0.6
+			m.metallic = 0.0 if tyre else 0.95
 		_wheel.surface_set_material(i, m)
-	scene.free()
 
 
 func _build() -> void:
@@ -472,12 +487,14 @@ func _build() -> void:
 		var kind := _surf[i]
 		match kind:
 			"paint":
-				m.shader = load("res://shaders/paint.gdshader")
+				m.shader = load("res://shaders/paint_pbr.gdshader" if Game.pbr else "res://shaders/paint.gdshader")
+				if Game.pbr:
+					m.set_shader_parameter("rust_arh", load("res://assets/textures/pbr_rust_coarse_01_arh.jpg"))
 				var n: String = Game.LIVERIES[livery]
 				for k: Array in [["left_tex", "L"], ["right_tex", "R"], ["top_tex", "T"]]:
 					m.set_shader_parameter(k[0], load("res://assets/liveries/%s_%s.png" % [n, k[1]]))
 				m.set_shader_parameter("noise_tex", grain)
-				m.set_shader_parameter("rust_tex", load("res://assets/textures/rusty_painted_metal_Diffuse.jpg"))
+				m.set_shader_parameter("rust_tex", load("res://assets/textures/%s.jpg" % ("pbr_rust_coarse_01_col" if Game.pbr else "rusty_painted_metal_Diffuse")))
 				m.set_shader_parameter("rust", (0.4 if is_player else randf_range(0.45, 0.85)) if Game.arena == 1 else 0.0)
 				_paint = m
 			"glass":

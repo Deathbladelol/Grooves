@@ -88,6 +88,8 @@ func _ready() -> void:
 				_closeup = true
 			"--arena":
 				Game.arena = int(v)
+			"--plain":
+				Game.pbr = false
 			"--low":
 				Game.high = false
 			"--digital":
@@ -473,10 +475,6 @@ func prop_knocks(list: PackedVector4Array) -> void:
 
 func _on_noise(at: Vector3, kind: String) -> void:
 	_fx_i = (_fx_i + 1) % _sparks.size()
-	if kind == "splash":
-		if at.distance_to(player.pos()) < 60.0:
-			_play_at(at, "splash", 4, -5.0)
-		return
 	_shards[_fx_i].global_position = at
 	_shards[_fx_i].color = Color(0.55, 0.65, 0.68) if kind == "glass" else Color(0.12, 0.12, 0.12)
 	_shards[_fx_i].restart()
