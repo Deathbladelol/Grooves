@@ -1,0 +1,105 @@
+# Builds the Godot version of Dustline Rally for Android and publishes it as a "godot-N" pre-release.
+# It is a separate app: it installs beside the main game, and the main game's updater (which looks for build-N) ignores it.
+# Signed with the same repository secrets as android-release.yml.
+name: Dustline Rally Godot Android
+
+on:
+  push:
+    branches: [main, claude/beautiful-brown-zgmcyh]
+    paths:
+      - "rally-godot/**"
+      - ".github/workflows/godot-android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dustline-godot-android
+  cancel-in-progress: false
+
+env:
+  GODOT: "4.8"
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check signing secrets
+        id: secrets
+        env:
+          KS_B64: ${{ secrets.DL_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.DL_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ] || [ -z "$KS_PASS" ]; then
+            echo "::warning::DL_KEYSTORE_B64 / DL_KEYSTORE_PASSWORD are not set, so no APK was built."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-java@v4
+        if: steps.secrets.outputs.ok == 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Get Godot and its Android template
+        if: steps.secrets.outputs.ok == 'true'
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT}-stable"
+          curl -fsSL -o godot.zip "$base/Godot_v${GODOT}-stable_linux.x86_64.zip"
+          curl -fsSL -o templates.tpz "$base/Godot_v${GODOT}-stable_export_templates.tpz"
+          unzip -q godot.zip && mv "Godot_v${GODOT}-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          dir="$HOME/.local/share/godot/export_templates/${GODOT}.stable"
+          mkdir -p "$dir"
+          unzip -q -j templates.tpz templates/version.txt templates/android_debug.apk templates/android_release.apk -d "$dir"
+          rm godot.zip templates.tpz
+
+      - name: Build the C++ part
+        if: steps.secrets.outputs.ok == 'true'
+        run: |
+          sudo apt-get install -y -q ninja-build
+          pip install --quiet pillow
+          python3 rally-godot/tools/setup_assets.py
+          common="-G Ninja -DCMAKE_BUILD_TYPE=Release"
+          cmake -S rally-godot/native -B "$RUNNER_TEMP/host" $common
+          cmake --build "$RUNNER_TEMP/host" --target dustline
+          cmake -S rally-godot/native -B "$RUNNER_TEMP/arm64" $common -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 \
+            -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_LATEST_HOME}/build/cmake/android.toolchain.cmake"
+          cmake --build "$RUNNER_TEMP/arm64" --target dustline
+          "${ANDROID_NDK_LATEST_HOME}"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip rally-godot/bin/libdustline.android.arm64-v8a.so
+
+      - name: Export signed APK
+        if: steps.secrets.outputs.ok == 'true'
+        env:
+          KS_B64: ${{ secrets.DL_KEYSTORE_B64 }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.DL_KEYSTORE_PASSWORD }}
+        run: |
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/release.jks"
+          echo "$KS_B64" | base64 -d > "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
+          alias=$(keytool -list -keystore "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" -storepass "$GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD" | grep -m1 PrivateKeyEntry | cut -d, -f1)
+          export GODOT_ANDROID_KEYSTORE_RELEASE_USER="$alias"
+          mkdir -p ~/.config/godot
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' \
+            "$ANDROID_HOME" "$JAVA_HOME" > ~/.config/godot/editor_settings-${GODOT}.tres
+          cd rally-godot
+          sed -i "s/^version\/code=.*/version\/code=${{ github.run_number }}/; s/^version\/name=.*/version\/name=\"0.${{ github.run_number }}\"/" export_presets.cfg
+          mkdir -p exports
+          "$RUNNER_TEMP/godot" --headless --import
+          "$RUNNER_TEMP/godot" --headless --export-release Android exports/dustline-rally-godot.apk
+          rm -f "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
+          ls -la exports
+          test -s exports/dustline-rally-godot.apk
+
+      - name: Publish pre-release
+        if: steps.secrets.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "godot-${{ github.run_number }}" rally-godot/exports/dustline-rally-godot.apk \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Dustline Rally (Godot) ${{ github.run_number }}" \
+            --notes "Early Godot version, built from ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). Installs beside the main game as Dustline Rally G."

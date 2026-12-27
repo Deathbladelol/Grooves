@@ -95,6 +95,7 @@ static unsigned char* ReadFile(const char* name, int* size) {
     *size = 0;
     Ref<FileAccess> f = FileAccess::open(name, FileAccess::READ);
     if (f.is_null()) f = FileAccess::open(String("res://") + name, FileAccess::READ);
+    if (f.is_null()) f = FileAccess::open(String("res://assets/") + name, FileAccess::READ);   // Android spells paths from the assets folder
     if (f.is_null()) return nullptr;
     PackedByteArray b = f->get_buffer(f->get_length());
     if (b.is_empty()) return nullptr;

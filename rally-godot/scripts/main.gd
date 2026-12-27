@@ -31,6 +31,7 @@ var args := {}
 var steer := 0.0
 var touch := {}          # filled by the HUD on touch screens
 var paused := false
+var grass: MultiMeshInstance3D
 
 
 func _ready() -> void:
@@ -42,6 +43,7 @@ func _ready() -> void:
 	_make_environment()
 	_make_lights()
 	_make_particles()
+	_make_grass()
 	add_child(ring_root)
 	$Sound.stream = core.audio_stream()
 	$Sound.play()
@@ -173,6 +175,12 @@ func load_stage(id: int, time_of_day: int) -> void:
 	_apply_theme(t)
 	lamp_data = core.lights()
 	lamp_timer = 0.0
+	var g := core.ground_image()
+	var gc := core.ground_colors()
+	if g and gc:
+		mats.grass.set_shader_parameter("ground", ImageTexture.create_from_image(g))
+		mats.grass.set_shader_parameter("ground_col", ImageTexture.create_from_image(gc))
+		mats.grass.set_shader_parameter("half_size", core.ground_half())
 	_make_rings()
 	hud.set_map(core.map_line())
 
@@ -377,6 +385,37 @@ func _make_particles() -> void:
 	add_child(weather)
 
 
+func _make_grass() -> void:
+	var area := 44.0 if mobile else 70.0
+	mats.grass = _mat("grass", {"atlas": _tex("foliage"), "area": area})
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 2:
+		var d := Vector3(0.45, 0, 0) if k == 0 else Vector3(0, 0, 0.45)
+		var u := 0.25 * k
+		var c := [[-d, u + 0.004, 0.998], [d, u + 0.246, 0.998], [d + Vector3(0, 0.42, 0), u + 0.246, 0.804], [-d + Vector3(0, 0.42, 0), u + 0.004, 0.804]]
+		for i in [0, 1, 2, 0, 2, 3]:
+			st.set_uv(Vector2(c[i][1], c[i][2]))
+			st.set_normal(Vector3.UP)
+			st.set_color(Color.WHITE)
+			st.add_vertex(c[i][0])
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = st.commit()
+	var n := 5000 if mobile else 26000
+	mm.instance_count = n
+	var r := RandomNumberGenerator.new()
+	r.seed = 7
+	for i in n:
+		mm.set_instance_transform(i, Transform3D(Basis(), Vector3(r.randf() * area, 0, r.randf() * area)))
+	grass = MultiMeshInstance3D.new()
+	grass.multimesh = mm
+	grass.material_override = mats.grass
+	grass.custom_aabb = AABB(Vector3(-5000, -500, -5000), Vector3(10000, 1000, 10000))
+	grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(grass)
+
+
 func _set_weather(rain: float, snow: float) -> void:
 	weather.emitting = rain > 0.0 or snow > 0.0
 	if not weather.emitting:
@@ -532,6 +571,7 @@ func step(dt: float) -> void:
 	state = core.hud()
 	cam.global_transform = core.camera_transform()
 	cam.fov = core.camera_fov()
+	mats.grass.set_shader_parameter("eye", cam.global_position)
 	hud.feed(state)
 	var xf := core.car_transform()
 	for i in 2:
