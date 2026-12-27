@@ -45,7 +45,7 @@ static void AddSurface(RID rid, int n, const float* pos, const float* nrm, const
         if (k >= n) k = i;
         p[i] = godot::Vector3(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]);
         q[i] = nrm ? godot::Vector3(nrm[k * 3], nrm[k * 3 + 1], nrm[k * 3 + 2]) : godot::Vector3(0, 1, 0);
-        if (q[i].length_squared() < 1e-8f) q[i] = godot::Vector3(0, 1, 0);
+        if (!q[i].is_finite() || q[i].length_squared() < 1e-8f) q[i] = godot::Vector3(0, 1, 0);
         u[i] = uv ? godot::Vector2(uv[k * 2], uv[k * 2 + 1]) : godot::Vector2();
         c[i] = col ? godot::Color(col[k * 4] / 255.0f, col[k * 4 + 1] / 255.0f, col[k * 4 + 2] / 255.0f, col[k * 4 + 3] / 255.0f) : godot::Color(1, 1, 1, 1);
     }

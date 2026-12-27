@@ -104,7 +104,7 @@ void fragment() {
 		}
 		vec3 fc = mix(vec3(0.05, 0.052, 0.056), vec3(0.42, 0.41, 0.38), step(0.55, hash3(vec3(floor(id / 40.0), 2.0, 8.0))) * (1.0 - is_shop));
 		float k = 1.0 - pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 5.0);
-		EMISSION = to_lin(clamp(c, 0.0, 4.0)) * (1.0 - fr) * k * mix(1.15, 0.9, dl_night);
+		EMISSION = to_lin(clamp(c, 0.0, 4.0)) * (1.0 - fr) * k * mix(mix(1.3, 2.6, is_shop), 0.9, dl_night);
 		ALBEDO = to_lin(fc) * fr;
 		ROUGHNESS = mix(0.04, 0.55, fr);
 		SPECULAR = mix(0.9, 0.4, fr);

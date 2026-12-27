@@ -32,7 +32,7 @@ void fragment() {
 		// flakes: each a tiny mirror at its own angle, seen only from close by
 		vec3 fq = floor(lpos * 420.0);
 		float near = 1.0 - smoothstep(3.0, 14.0, dist);
-		vec3 j = (vec3(hash3(fq), hash3(fq + 17.1), hash3(fq + 41.7)) - 0.5) * 0.16 * near;
+		vec3 j = (vec3(hash3(fq), hash3(fq + 17.1), hash3(fq + 41.7)) - 0.5) * 0.07 * near;
 		NORMAL = normalize(NORMAL + j);
 	}
 	float low = 1.0 - smoothstep(-0.4, 0.45, lpos.y), rear = 1.0 - smoothstep(-2.2, -1.2, lpos.z);

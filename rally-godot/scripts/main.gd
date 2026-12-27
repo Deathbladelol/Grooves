@@ -31,6 +31,7 @@ var args := {}
 var steer := 0.0
 var touch := {}          # filled by the HUD on touch screens
 var paused := false
+var title_t := -1.0     # seconds on the title screen, where the camera circles the car
 var grass: MultiMeshInstance3D
 
 
@@ -57,6 +58,8 @@ func _ready() -> void:
 func open_menu() -> void:
 	load_stage(_stage_of(1), 1)
 	core.start("free")
+	core.teleport(200.0, 1.8)
+	title_t = 0.0
 	core.set_music(1.0)
 	core.set_volume(0.3)
 	paused = false
@@ -72,6 +75,7 @@ func _stage_of(kind: int) -> int:
 
 
 func play(mode: String, stage_id: int, time_of_day: int) -> void:
+	title_t = -1.0
 	load_stage(stage_id, time_of_day)
 	core.set_music(0.0)
 	core.set_volume(0.8)
@@ -120,10 +124,13 @@ func _make_materials() -> void:
 
 
 func _make_environment() -> void:
+	if mobile:
+		get_viewport().msaa_3d = Viewport.MSAA_4X
+		get_viewport().use_taa = false
 	sky_mat.shader = load("res://shaders/sky.gdshader")
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
-	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	sky.radiance_size = Sky.RADIANCE_SIZE_128 if mobile else Sky.RADIANCE_SIZE_256
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
@@ -160,7 +167,7 @@ func _make_environment() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if mobile else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance = 140.0 if mobile else 320.0
 	sun.directional_shadow_blend_splits = not mobile
-	sun.light_angular_distance = 0.0 if mobile else 0.6
+	sun.light_angular_distance = 0.0 if mobile else 0.25
 	sun.shadow_bias = 0.04
 	sun.shadow_normal_bias = 1.4
 
@@ -184,10 +191,6 @@ func load_stage(id: int, time_of_day: int) -> void:
 	_make_rings()
 	hud.set_map(core.map_line())
 
-
-func _lin(c: Color) -> Vector3:
-	var l := c.srgb_to_linear()
-	return Vector3(l.r, l.g, l.b)
 
 
 func _apply_theme(t: Dictionary) -> void:
@@ -221,7 +224,7 @@ func _apply_theme(t: Dictionary) -> void:
 	var dir: Vector3 = t.sun_dir
 	sun.look_at_from_position(dir.normalized() * 100.0, Vector3.ZERO, Vector3.UP if absf(dir.normalized().y) < 0.99 else Vector3.RIGHT)
 	sun.light_color = t.sun
-	sun.light_energy = 0.12 if night else 0.55 if dusk else 0.8 if gloomy else 2.6
+	sun.light_energy = 2.8 if night else 0.9 if dusk else 0.9 if gloomy else 2.5
 	sky_mat.set_shader_parameter("zenith", t.sky_zenith)
 	sky_mat.set_shader_parameter("horizon", t.sky_horizon)
 	sky_mat.set_shader_parameter("ground", (t.fog as Color).darkened(0.25))
@@ -230,8 +233,10 @@ func _apply_theme(t: Dictionary) -> void:
 	sky_mat.set_shader_parameter("cloud_cover", t.clouds)
 	sky_mat.set_shader_parameter("night", 1.0 if night else 0.0)
 	sky_mat.set_shader_parameter("energy", 1.0)
-	env.ambient_light_sky_contribution = 1.0
-	env.ambient_light_energy = 1.0
+	# moonlight is painted in: a night sky this dark lights nothing by itself
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if night else Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_color = Color(0.50, 0.64, 1.0)
+	env.ambient_light_energy = 0.55 if night else 1.6 if dusk else 0.95
 	env.fog_light_color = t.fog
 	env.fog_light_energy = 0.8
 	env.fog_density = t.fog_density * (0.35 if not gloomy else 0.8)
@@ -239,12 +244,12 @@ func _apply_theme(t: Dictionary) -> void:
 	env.volumetric_fog_density = 0.012 if gloomy or t.snowfall > 0.0 else 0.0035
 	env.volumetric_fog_albedo = Color(0.9, 0.92, 0.95)
 	env.volumetric_fog_ambient_inject = 0.4
-	env.tonemap_exposure = 1.0
-	env.adjustment_contrast = 1.06
-	env.adjustment_saturation = 1.10
-	var amb := (_lin(t.sky_zenith) + _lin(t.sky_horizon)) * 0.5
-	RenderingServer.global_shader_parameter_set("dl_sky_amb", Vector3(amb.x, amb.y, amb.z).clamp(Vector3.ZERO, Vector3.ONE))
-	RenderingServer.global_shader_parameter_set("dl_sun_col", _lin(t.sun))
+	env.tonemap_exposure = 1.25 if night else lerpf(1.75, 1.25, smoothstep(0.1, 0.5, dir.normalized().y))
+	env.adjustment_contrast = 1.1
+	env.adjustment_saturation = 1.14
+	var amb: Color = (t.sky_zenith as Color).lerp(t.sky_horizon, 0.6)
+	RenderingServer.global_shader_parameter_set("dl_sky_amb", Vector3(amb.r, amb.g, amb.b))
+	RenderingServer.global_shader_parameter_set("dl_sun_col", Vector3(t.sun.r, t.sun.g, t.sun.b))
 	RenderingServer.global_shader_parameter_set("dl_night", 1.0 if night else 0.6 if dusk else 0.0)
 	RenderingServer.global_shader_parameter_set("dl_wet", clampf(t.rain * 1.2, 0.0, 1.0))
 	RenderingServer.global_shader_parameter_set("dl_city", 1.0 if style == 1 else 0.0)
@@ -271,9 +276,9 @@ func _make_lights() -> void:
 		h.position = Vector3(0.58 * s, 0.1, 2.12)
 		h.rotation = Vector3(-0.035, PI, 0)
 		h.spot_range = 95.0
-		h.spot_angle = 27.0
+		h.spot_angle = 36.0
 		h.spot_attenuation = 0.8
-		h.light_energy = 22.0
+		h.light_energy = 30.0
 		h.light_color = Color(1.0, 0.95, 0.86)
 		h.shadow_enabled = s < 0 and not mobile
 		h.visible = false
@@ -281,7 +286,7 @@ func _make_lights() -> void:
 		heads.append(h)
 	tails = OmniLight3D.new()
 	tails.light_color = Color(1.0, 0.06, 0.03)
-	tails.omni_range = 5.0
+	tails.omni_range = 4.0
 	add_child(tails)
 	flame_light = OmniLight3D.new()
 	flame_light.light_color = Color(1.0, 0.6, 0.25)
@@ -291,7 +296,7 @@ func _make_lights() -> void:
 
 # the lamps, signs and lit windows that matter most from here become real lights
 func _place_lamps() -> void:
-	var lit := env.sky != null and (sun.light_energy < 0.7)
+	var lit := tails.visible
 	var eye := cam.global_position
 	var best := []
 	for d in lamp_data:
@@ -571,13 +576,20 @@ func step(dt: float) -> void:
 	state = core.hud()
 	cam.global_transform = core.camera_transform()
 	cam.fov = core.camera_fov()
+	if title_t >= 0.0:
+		title_t += dt
+		var at: Vector3 = core.car_transform().origin
+		var a := 0.55 + 0.25 * sin(title_t * 0.12)
+		var f: Vector3 = core.car_transform().basis.z
+		cam.look_at_from_position(at + f.rotated(Vector3.UP, a) * 5.6 + Vector3(0, 0.55, 0), at + f.rotated(Vector3.UP, a - PI * 0.5) * 1.5 + Vector3(0, 0.35, 0))
+		cam.fov = 42.0
 	mats.grass.set_shader_parameter("eye", cam.global_position)
 	hud.feed(state)
 	var xf := core.car_transform()
 	for i in 2:
 		heads[i].global_transform = xf * Transform3D(Basis.from_euler(Vector3(-0.035, PI, 0)), Vector3(0.58 * (i * 2 - 1), 0.1, 2.12))
 	tails.global_position = xf * Vector3(0, 0.25, -2.35)
-	tails.light_energy = 0.6 + 2.2 * float(state.brake)
+	tails.light_energy = 0.15 + 0.7 * float(state.brake)
 	flame_light.global_position = xf * Vector3(0.3, -0.1, -2.4)
 	flame_light.light_energy = 9.0 * float(state.flame)
 	flame_light.visible = state.flame > 0.02

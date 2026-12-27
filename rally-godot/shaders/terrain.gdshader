@@ -67,7 +67,8 @@ void fragment() {
 	float fade = 1.0 - smoothstep(50.0, 140.0, dist);
 	vec3 nn = normalize(n - (grad - n * dot(grad, n)) * fade);
 	NORMAL = normalize((VIEW_MATRIX * vec4(nn, 0.0)).xyz);
-	ALBEDO = to_lin(base) * mix(1.0, 0.7, dl_wet);
+	base = mix(base, vec3(luma(base)) * vec3(1.04, 1.0, 0.9), 0.38 * green2);
+	ALBEDO = to_lin(min(base, vec3(0.86))) * 0.8 * mix(1.0, 0.7, dl_wet);
 	ROUGHNESS = clamp(rough - dl_wet * 0.35, 0.2, 1.0);
 	SPECULAR = 0.35;
 	AO = mix(1.0, ao, 0.85);

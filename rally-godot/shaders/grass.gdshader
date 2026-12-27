@@ -38,7 +38,8 @@ void vertex() {
 void fragment() {
 	vec4 t = texture(atlas, UV);
 	if (alive < 0.05 || t.a < 0.4) discard;
-	vec3 c = to_lin(tone * t.rgb * 1.7);
+	vec3 g = tone * t.rgb * 1.5;
+	vec3 c = to_lin(mix(g, vec3(luma(g)) * vec3(1.04, 1.0, 0.8), 0.35));
 	ALBEDO = c * mix(0.55, 1.1, clamp(COLOR.r * 3.0, 0.0, 1.0));
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	BACKLIGHT = c * 0.5;

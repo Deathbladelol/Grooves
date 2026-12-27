@@ -105,7 +105,7 @@ func _draw() -> void:
 	else:
 		buttons.erase("act")
 	if s.state == "finished":
-		var head := "FINISHED" if s.mode != "race" else ["", "1ST PLACE", "2ND PLACE", "3RD PLACE", "4TH PLACE", "5TH PLACE", "6TH PLACE"][clampi(s.position, 1, 6)]
+		var head: String = "FINISHED" if s.mode != "race" else ["", "1ST PLACE", "2ND PLACE", "3RD PLACE", "4TH PLACE", "5TH PLACE", "6TH PLACE"][clampi(s.position, 1, 6)]
 		_text(big, Vector2(size.x * 0.5, 150), head, 96, AMBER if s.position == 1 else Color.WHITE, 1)
 		_text(small, Vector2(size.x * 0.5, 196), ("%d points" % int(s.drift_score)) if s.mode == "drift" else fmt(s.time), 32, Color.WHITE, 1)
 		var r := Rect2(size.x * 0.5 - 130, size.y - 120, 260, 60)
