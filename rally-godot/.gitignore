@@ -1,0 +1,15 @@
+.godot/
+bin/
+native/build/
+shots/
+exports/
+*.translation
+# copied from ../rally/assets by tools/setup_assets.py
+assets/tex/
+assets/shared/
+assets/people/
+assets/models/
+assets/*.wav
+assets/*.wav.import
+assets/*.ttf
+assets/*.ttf.import

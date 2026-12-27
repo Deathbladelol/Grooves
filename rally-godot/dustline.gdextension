@@ -1,0 +1,14 @@
+[configuration]
+
+entry_symbol = "dustline_init"
+compatibility_minimum = "4.8"
+reloadable = false
+
+[libraries]
+
+linux.x86_64 = "res://bin/libdustline.linux.x86_64.so"
+windows.x86_64 = "res://bin/dustline.windows.x86_64.dll"
+macos = "res://bin/libdustline.macos.universal.dylib"
+android.arm64 = "res://bin/libdustline.android.arm64-v8a.so"
+android.arm32 = "res://bin/libdustline.android.armeabi-v7a.so"
+android.x86_64 = "res://bin/libdustline.android.x86_64.so"
