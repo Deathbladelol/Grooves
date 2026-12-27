@@ -30,6 +30,7 @@ var ring_root := Node3D.new()
 var args := {}
 var steer := 0.0
 var touch := {}          # filled by the HUD on touch screens
+const SAVE := "user://dustline.cfg"
 var paused := false
 var title_t := -1.0     # seconds on the title screen, where the camera circles the car
 var grass: MultiMeshInstance3D
@@ -48,11 +49,48 @@ func _ready() -> void:
 	add_child(ring_root)
 	$Sound.stream = core.audio_stream()
 	$Sound.play()
+	get_tree().quit_on_go_back = false
 	if args.has("shot"):
 		menu.hide()
 		add_child(load("res://scripts/capture.gd").new())
 		return
+	load_game()
 	open_menu()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
+		if menu.visible:
+			menu.go_back()
+		else:
+			menu.show_pause()
+	elif what == NOTIFICATION_APPLICATION_PAUSED and is_node_ready():
+		save_game()
+		if not menu.visible:
+			menu.show_pause()
+
+
+# the two cars in the garage and the speed units
+func save_game() -> void:
+	if args.has("shot"):
+		return
+	var f := ConfigFile.new()
+	f.set_value("garage", "bays", [state.get("bay0", 0), state.get("bay1", 1)])
+	f.set_value("options", "mph", hud.mph)
+	f.save(SAVE)
+
+
+func load_game() -> void:
+	var f := ConfigFile.new()
+	if args.has("shot") or f.load(SAVE) != OK:
+		return
+	var bays: Array = f.get_value("garage", "bays", [])
+	var n: int = core.cars().size()
+	if bays.size() == 2 and bays[0] != bays[1]:
+		for i in 2:
+			if int(bays[i]) >= 0 and int(bays[i]) < n:
+				core.set_bay_car(i, int(bays[i]))
+	hud.mph = f.get_value("options", "mph", true)
 
 
 func open_menu() -> void:

@@ -7,6 +7,7 @@ var big: Font = load("res://assets/shared/hud_display.ttf")
 var small: Font = load("res://assets/shared/hud_ui.ttf")
 var box: VBoxContainer
 var kiosk_bay := 0
+var on_title := false
 
 @onready var main: Node3D = get_node("/root/Main")
 
@@ -37,6 +38,7 @@ func _page(title: String, sub: String, paused: bool) -> void:
 	main.paused = paused
 	main.core.set_paused(paused)
 	main.hud.visible = false
+	on_title = false
 	var shade := TextureRect.new()
 	var g := Gradient.new()
 	g.set_color(0, Color(0.015, 0.02, 0.03, 0.88))
@@ -94,13 +96,16 @@ func _button(t: String, act: Callable, first := false) -> Button:
 
 func show_title() -> void:
 	_page("DUSTLINE RALLY", "", false)
+	on_title = true
 	_button("FREE ROAM", func(): main.play("free", main._stage_of(1), 0), true)
 	_button("RALLY STAGES", show_stages)
 	_button("STREET RACE", func(): main.play("race", main._stage_of(1), 1))
 	_button("CIRCUIT RACE", func(): main.play("race", main._stage_of(2), 0))
 	_button("DRIFT", func(): main.play("drift", main._stage_of(3), 0))
 	if not OS.has_feature("web"):
-		_button("QUIT", func(): get_tree().quit())
+		_button("QUIT", func():
+			main.save_game()
+			get_tree().quit())
 
 
 func show_stages() -> void:
@@ -125,6 +130,17 @@ func _stage_mode(id: int, title: String) -> void:
 	_button("BACK", show_stages)
 
 
+# the phone's back button: out of the menu page that is showing, and out of the game from the title
+func go_back() -> void:
+	if main.title_t < 0.0:
+		_resume()
+	elif on_title:
+		main.save_game()
+		get_tree().quit()
+	else:
+		main.open_menu()
+
+
 func _resume() -> void:
 	main.paused = false
 	main.core.set_paused(false)
@@ -140,6 +156,7 @@ func show_pause() -> void:
 		_button("RESTART", func(): main.play(m, main.stage, main.tod))
 	_button("SPEED IN KM/H" if main.hud.mph else "SPEED IN MPH", func():
 		main.hud.mph = not main.hud.mph
+		main.save_game()
 		show_pause())
 	_button("MAIN MENU", main.open_menu)
 
@@ -176,6 +193,7 @@ func show_kiosk() -> void:
 			main.core.set_bay_car(kiosk_bay, id)
 			main.core.tick(0.0)
 			main.state = main.core.hud()
+			main.save_game()
 			show_kiosk(), here)
 		b.disabled = other
 	_button("DONE", _resume)
